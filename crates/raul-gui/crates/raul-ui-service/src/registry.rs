@@ -873,6 +873,15 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The plugins a run leaves out because a master is missing, shown on the LOD page and on Home.
+        id: "lod-masters",
+        action: Action::Lod,
+        words: &["masters"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "lod-generate",
         action: Action::Lod,
         words: &["generate"],

@@ -157,10 +157,10 @@ select.inp{padding-right:8px}
 /* the track is always visible, as wide as its container: sel with a line edge (a light outline in high contrast) */
 .pb{height:8px;border-radius:4px;background:var(--sel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;position:relative}
 .pb i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .35s ease;background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.25) 50%,rgba(255,255,255,0) 100%);background-size:60px 100%;background-repeat:no-repeat;animation:sheen 1.4s linear infinite}
-.jp{display:flex;flex-direction:column;gap:4px;min-width:0}.jps{color:var(--muted);font-size:.9rem}
-.jpr{display:flex;align-items:center;gap:8px}.jpr .pb{flex:1;min-width:0}
-.jpt{flex:none;width:10ch;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}.jpt.r{text-align:right}
-.jpc{align-self:center;width:5ch;text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.jp{display:flex;flex-direction:column;gap:4px;min-width:0}.jps{color:var(--muted);font-size:.9rem;text-align:center}
+.jpr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.jpr .pb{grid-column:1/-1}
+.jpt{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}.jpt.r{text-align:right}
+.jpc{text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .pb.warn i{background-color:var(--warn)}.pb.err i{background-color:var(--err)}
 .pb.ind i{position:absolute;width:30%;animation:slide 1.2s ease-in-out infinite;background-image:none}
 @keyframes sheen{from{background-position:-60px 0}to{background-position:calc(100% + 60px) 0}}
@@ -936,8 +936,8 @@ function tick() {
 const jp = k => J[k] ? J[k].p : 0;
 
 /* ===== the one progress widget of every long job, as a video player shows it =====
-   The step line, then one row: time taken | bar | time left (-9:12), then the percentage centred under the bar.
-   The times and the percentage sit in fixed, tabular slots so nothing moves while they tick; the title of a job never
+   The step line centred just above a full-width bar (4 px gap), then one row under the bar: time taken at its left end,
+   the percentage centred, time left (-9:12) at its right end. The same padding all round; the title of a job never
    carries the percentage. The time left is smoothed, says "estimating" until it exists and never goes negative. */
 const clockT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
 function jobEta(j) {
@@ -950,7 +950,7 @@ function jbar(j, step, cls = '') {
   const e = jobEta(j), over = e.left != null && e.left <= 0;
   const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
   const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr">${pbar(j.p, cls)}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${Math.round(j.p * 100)} %</span><span class="jpt r">${left}</span></div></div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
@@ -1177,6 +1177,8 @@ function landmark(kind, r, rich) {
 /* ===== app shell and pages ===== */
 let ABAR = '';
 const abar = h => { ABAR = h; };
+/** Plugins the LOD leaves out because a master they need is not installed: [plugin, master]. */
+const lodLeftOut = p => p.id === 'beaut' ? [['Tale of Bi Wastelands - TTW Reputations patch.esp', 'TTW Reputations.esm']] : [];
 const NAV = [['PLAY', [['home', 'Home', 'home'], ['bench', 'Benchmarks', 'bolt'], ['stab', 'Stability tests', 'shield'], ['game', 'Game settings', 'sliders']]], ['MODS', [['mods', 'Installed', 'mods'], ['colls', 'Collections', 'box'], ['vers', 'Versions', 'clock'], ['load', 'Load order', 'load'], ['far', 'LOD', 'lod'], ['pics', 'Side by side', 'camera']]], ['SYSTEM', [['system', 'System', 'versions'], ['doctor', 'Doctor', 'doctor'], ['settings', 'Settings', 'settings']]]];
 const PAGES = {};
 const stableChip = p => !p.mods.some(m => m.on) ? '' : stableNow(p) ? tag('Tested stable', 'ok', 'shield') : tag('Not tested yet', 'warn', 'warn');
@@ -1554,6 +1556,7 @@ PAGES.far = () => {
   abar(btn('Fine-tune', { k: 'ghost', icon: 'sliders', act: 'nav', arg: 'farset' }) + (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild LOD', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' })));
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
+    ${lodLeftOut(p).length ? `<div class="card" style="margin:8px 0"><div style="font-weight:600">${stt('warn', plural(lodLeftOut(p).length, 'plugin') + (lodLeftOut(p).length === 1 ? ' needs a master that isn\'t installed' : ' need masters that aren\'t installed'))}. The LOD is built without them.</div>${lodLeftOut(p).map(l => `<div class="muted">Left out of the LOD: ${esc(l[0])} (needs ${esc(l[1])}, which is not installed)</div>`).join('')}<div style="margin-top:8px">${btn('Load order', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'load' })} ${btn('Collections', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'colls' })}</div></div>` : ''}
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${b ? `Last build: ${b.size} GB · ` : ''}With these settings: about ${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min${b ? '' : ' · first estimate'}</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
     <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd>${b && b.key ? `<dt>Built from</dt><dd>${plural(b.np, 'plugin')}</dd><dt></dt><dd>${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'} quality</dd><dt></dt><dd>${b.fine ? 'Custom settings' : 'Default settings'}</dd><dt></dt><dd>lodwright ${esc(b.gen)}</dd>` : ''}</dl>` : ''}</div>`);
 };

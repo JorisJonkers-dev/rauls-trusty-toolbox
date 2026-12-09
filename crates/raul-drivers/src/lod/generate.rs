@@ -682,6 +682,12 @@ fn generate_stopped(
         tool,
     });
 
+    // A plugin that cannot load is not built from: the run says which, and why, before it starts.
+    for left in &plan.left_out {
+        emit(Event::Warning {
+            message: left.words(),
+        });
+    }
     // What lodwright's plan says for these settings is worked out beside the run (it reads the plugins and plans the
     // worlds, which takes seconds), so that the record of the run can say how much the plan was off.
     let model = {

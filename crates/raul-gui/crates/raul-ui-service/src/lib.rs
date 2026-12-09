@@ -20,6 +20,7 @@ use raul_testkit as _;
 
 pub mod archives;
 pub mod benchmark;
+pub mod bus;
 pub mod cli_parts;
 pub mod collection_install;
 pub mod conflicts;
@@ -45,8 +46,10 @@ pub mod profile_backing;
 pub mod registry;
 pub mod service;
 pub mod stability;
+pub mod watch;
 pub mod wiring;
 
+pub use bus::{Bus, Change, Subscription, Topic, Topics};
 pub use conflicts::{
     ConflictsReport, ConflictsRequest, PluginsReport, PluginsRequest, TreeReport, TreeRequest,
 };

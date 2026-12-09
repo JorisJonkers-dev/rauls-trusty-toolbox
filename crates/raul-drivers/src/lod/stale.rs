@@ -531,6 +531,7 @@ mod tests {
             ))
             .unwrap(),
             allow_in_repo: false,
+            left_out: Vec::new(),
         }
     }
 

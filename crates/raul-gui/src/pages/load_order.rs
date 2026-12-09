@@ -171,11 +171,21 @@ pub struct LoadOrder {
     profile: Option<String>,
     /// The header's sub line as parts with their tones, as the page last drew it.
     header_parts: Vec<(String, Option<Tone>)>,
+    /// The change events the list follows (ADR-0032): plugins and mods changed by another page, a job or outside.
+    live: crate::live::Live,
 }
+
+/// What the Load order page shows: the plugins, which the Mods that carry them decide.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Mods,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     List,
+    /// The list read again in place after a change made elsewhere (ADR-0032).
+    Refresh,
     Preview,
     Apply,
     Undo,
@@ -253,7 +263,7 @@ impl LoadOrder {
     fn command(&self, job: Job) -> Option<Command> {
         let i = self.state.instance.as_deref()?;
         Some(match job {
-            Job::List => list_command(i),
+            Job::List | Job::Refresh => list_command(i),
             Job::Preview => preview_command(i),
             Job::Apply => apply_command(i),
             Job::Undo => undo_command(i),
@@ -273,17 +283,20 @@ impl LoadOrder {
             return;
         };
         match job {
-            Job::List => self.state.loading(),
+            Job::List => {
+                self.live.catch_up(cx.jobs.bus());
+                self.state.loading();
+            }
             Job::Preview => self.state.sorting(),
             Job::Apply => self.state.applying(),
             Job::Undo => self.state.undoing(),
             Job::Enable | Job::Disable | Job::Move => self.state.changing(),
             // Read in the background: it changes nothing the person sees until it answers.
-            Job::Doctor => {}
+            Job::Doctor | Job::Refresh => {}
         }
         match start(cx, &command) {
             Ok(id) => self.pending.add(job, id),
-            Err(_) if job == Job::Doctor => {}
+            Err(_) if matches!(job, Job::Doctor | Job::Refresh) => {}
             Err(e) => self.state.failed(Problem {
                 id: e.id,
                 cause: e.what.to_owned(),
@@ -334,6 +347,17 @@ impl LoadOrder {
         self.run(cx, Job::List);
     }
 
+    /// The list read again after a change made elsewhere: only a list at rest takes the new rows, so a preview or a
+    /// change on its way keeps what it shows. A read that failed changes nothing.
+    fn refreshed(&mut self, result: &Result<Output, String>) {
+        if let Ok(r) = parse(result, serde_json::from_value::<PluginsReport>)
+            && matches!(self.state.phase, Phase::Listed | Phase::Applied)
+        {
+            self.state
+                .listed(r.profile, r.plugins.iter().map(plugin).collect());
+        }
+    }
+
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             let command = self.command(job).map(|c| c.shown());
@@ -352,6 +376,7 @@ impl LoadOrder {
                     }
                     Err(why) => self.state.failed(problem(&LIST_FAILED, why)),
                 },
+                Job::Refresh => self.refreshed(&result),
                 // A Doctor that cannot be read leaves the list without a warning: the sort still tells the truth.
                 Job::Doctor => {
                     self.state.order_errors = result
@@ -963,6 +988,11 @@ impl Page for LoadOrder {
             self.run(cx, Job::List);
         }
         self.take_answers(cx);
+        let ready =
+            matches!(self.state.phase, Phase::Listed | Phase::Applied) && self.pending.is_empty();
+        if self.live.poll(cx, LIVE, ready).is_some() {
+            self.run(cx, Job::Refresh);
+        }
         self.untested = cx.shell.untested == Untested::Shown;
         self.header_parts = self.parts();
         // The answer counts only while the list rests as it was read, and for the plugin the dialog named.

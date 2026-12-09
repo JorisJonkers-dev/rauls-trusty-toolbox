@@ -31,6 +31,7 @@ use raul_ui_model::pages::home::{
     Block, Launch, Level, Readiness, Row, RowId, State, Step, TTW_MOD, Why, doctor_command,
     load_order_command, parse_order_errors, stop_command,
 };
+use raul_ui_model::pages::lod::masters_words;
 use raul_ui_model::pages::mods::{
     generated_command, list_command, parse_generated, parse_list, stable_revert_command,
 };
@@ -97,6 +98,8 @@ crate::texts!(TEXTS {
     DETAIL_LOD = "Generated and checked on its own page";
     DETAIL_LOD_STALE = "Mods or the load order changed since the last build. Rebuild it on the LOD page.";
     WORD_LOD_STALE = "Out of date";
+    DETAIL_LOD_MASTERS = "{words}. The LOD is built without them. Open the LOD page to see which, and where to fix it.";
+    WORD_LOD_MASTERS = "{n} left out";
     MARK_OK = "OK";
     MARK_INSTALLED = "Installed";
     MARK_WARNING = "Warning";
@@ -203,7 +206,19 @@ pub struct Home {
     revert_seen: (Option<String>, usize),
     /// The last Profile the shell named: a switch to another one looks the stable point up anew.
     revert_profile: String,
+    /// The change events the status rows follow (ADR-0032).
+    live: crate::live::Live,
 }
+
+/// What Home's status rows show of the Instance: its Mods (TTW among them), its load order and its generated LOD.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Mods,
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Lod,
+];
+
+/// The reads of the Instance that the status rows show.
+const INSTANCE_READS: [Job; 4] = [Job::LoadOrder, Job::OrderErrors, Job::Mods, Job::Generated];
 
 /// The wait for the end of a game that was started from Home.
 #[derive(Debug, Clone, Copy)]
@@ -305,6 +320,7 @@ impl Home {
             return;
         }
         self.state.instance_exists = Some(true);
+        self.live.catch_up(cx.jobs.bus());
         match start(cx, &load_order_command(instance)) {
             Ok(id) => {
                 self.pending.add(Job::LoadOrder, id);
@@ -334,6 +350,35 @@ impl Home {
             Ok(id) => self.pending.add(Job::Generated, id),
             // As with the mod list: the LOD row says the read failed rather than leaving "Not checked" to mean both.
             Err(e) => self.lod_error = Some(e.what.to_owned()),
+        }
+    }
+
+    /// Reads the Instance's rows again when another page, a job or a change outside the app changed them (ADR-0032).
+    /// Each row keeps what it showed until its new answer is in: nothing goes back to "Checking".
+    fn follow_changes(&mut self, cx: &mut PageCx<'_>) {
+        let ready = !self.state.reading() && INSTANCE_READS.iter().all(|j| !self.pending.has(*j));
+        if self.live.poll(cx, LIVE, ready).is_none() || self.state.instance_exists != Some(true) {
+            return;
+        }
+        let Some(instance) = self
+            .state
+            .config
+            .ready()
+            .and_then(|c| c.get(Key::Instance))
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let commands = [
+            load_order_command(&instance),
+            doctor_command(&instance),
+            list_command(&instance),
+            generated_command(&instance),
+        ];
+        for (job, command) in INSTANCE_READS.into_iter().zip(commands) {
+            if let Ok(id) = start(cx, &command) {
+                self.pending.add(job, id);
+            }
         }
     }
 
@@ -708,8 +753,10 @@ fn step_text(step: Step) -> &'static str {
 impl Page for Home {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
+        self.follow_changes(cx);
         // The LOD page checks how up to date the LOD is whenever the mods change; the row follows its last answer.
         self.state.lod_freshness = cx.shell.lod_freshness;
+        self.state.lod_masters = cx.shell.lod_left_out;
         self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);
@@ -1569,6 +1616,14 @@ impl Home {
             let detail = self.mods_error.clone().unwrap_or_default();
             return (Mark::Unset, detail, MARK_NOT_CHECKED.to_owned());
         }
+        if row.why == Why::LodMasters {
+            let n = self.state.lod_masters;
+            return (
+                Mark::Warning,
+                DETAIL_LOD_MASTERS.replace("{words}", &masters_words(n)),
+                WORD_LOD_MASTERS.replace("{n}", &n.to_string()),
+            );
+        }
         let word = self
             .out_of_order_word(row)
             .unwrap_or_else(|| mark_word(row).to_owned());
@@ -1832,6 +1887,7 @@ fn row_detail(row: &Row) -> String {
         Why::OrderValid => DETAIL_ORDER_VALID.to_owned(),
         Why::LodGenerated => DETAIL_LOD_GENERATED.to_owned(),
         Why::LodStale => DETAIL_LOD_STALE.to_owned(),
+        Why::LodMasters => String::new(),
         Why::OnItsPage if row.id == RowId::Lod => DETAIL_LOD.to_owned(),
         Why::OnItsPage => DETAIL_LOAD_ORDER.to_owned(),
     }

@@ -43,7 +43,8 @@ pub use game::answer as game_answer;
 pub use lod::{LodJob, generate_job as lod_generate_job, generate_job_in as lod_generate_job_in};
 pub use lod::{
     Refusal as LodRefusal, estimate_document as lod_estimate_document,
-    mods_document as lod_mods_document, plan_document as lod_plan_document,
+    masters_document as lod_masters_document, mods_document as lod_mods_document,
+    plan_document as lod_plan_document,
 };
 pub use lod_settings::answer as lod_settings_answer;
 pub use stable::answer as stable_answer;
@@ -198,6 +199,7 @@ usage:
   raul lod mods [--instance <dir>] [--profile <name>] [--json]
                               the generated LOD Mods the profile lists, highest priority first; nothing is written
   raul lod estimate [--instance <dir>] [--profile <name>] [--json]
+  raul lod masters [--instance <dir>] [--profile <name>] [--json]
                               the size and time lodwright's plan expects for a run (terrain only; objects and trees
                               are not in the plan); reads the plugins, writes nothing
   raul lod settings show [--instance <dir>] [--profile <name>] [--json]

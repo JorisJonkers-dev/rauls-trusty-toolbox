@@ -485,6 +485,7 @@ impl App {
         self.shell.picker.begin_frame();
         self.overlay_keys(&ctx);
         self.jobs.poll();
+        self.jobs.watch_instance(self.shell.instance.as_deref());
         self.pages_in_background(&ctx);
         self.track_instance();
         self.track_versions();
