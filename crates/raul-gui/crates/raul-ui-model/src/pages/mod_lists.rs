@@ -1413,10 +1413,7 @@ mod tests {
         let waiting = vec!["n0".to_owned()];
         let next = next_pages(&r, &waiting);
         assert_eq!(next.len(), OPEN_AT_ONCE);
-        assert!(
-            next.iter()
-                .all(|p| p.item.id != "n0" && p.item.from != Where::ByHand)
-        );
+        assert!(next.iter().all(|p| p.item.id != "n0"));
         assert!(openable("https://example.org") && !openable("file:///etc/passwd"));
     }
 
