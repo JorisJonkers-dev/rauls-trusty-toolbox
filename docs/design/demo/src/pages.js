@@ -110,7 +110,7 @@ function sideHTML() {
   const pv = p.versions.find(v => v.id === p.cur), psw = `<button type="button" class="profsw" data-act="profMenu" data-arg="side" data-k="profMenu:side" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:side')}"><span class="pav">${esc(p.name.slice(0, 1).toUpperCase())}</span><span class="pnm"><b>${esc(p.name)}</b><small>${pv ? esc(vName(pv)) + ' · ' : ''}${stableNow(p) ? 'Tested stable' : 'Not tested'}</small></span>${ic('chevd', 16)}</button>`;
   return `<nav class="side" aria-label="Pages">${psw}${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
 }
-function docSummary() { if (!S.g.docRun) return null; const L = checks(); const f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
+function docSummary() { if (!S.g.docRun) return null; const it = docItems(P()), V = DOC.flatMap(g => g[1]).map(k => it[k]); const f = V.filter(c => c.st === 'fail').length, w = V.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
   /* the job the open page shows comes first, so the footer and the page bar read the same number */
   const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').sort((a, b) => (b[1].nav === U.page) - (a[1].nav === U.page));
@@ -561,7 +561,7 @@ PAGES.doctor = () => {
   const groups = DOC.map(([title, ks], gi) => `<div class="sec">${sech(title, `${ks.length}`, { fold: U.secs['doc' + gi] !== false, click: ['docFold', gi], plain: title })}<div class="rows" ${U.secs['doc' + gi] === false ? 'hidden' : ''}>${ks.map(k => {
     const i = idx++, v = it[k]; const done = ran && (!j || i < Math.floor(j.p * keys.length)); const cur = j && i === Math.floor(j.p * keys.length);
     const s = cur ? stt('run', 'Checking…') : !done ? stt('wait', 'Not checked') : stt(v.st, v.t);
-    return `<div class="r"><span class="nm">${v.n}</span><span class="end">${s}${done && v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`;
+    return listRow({ name: esc(v.n), cols: [s], cw: '240px', action: done && v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : '', cls: 'doc' });
   }).join('')}</div></div>`).join('');
   abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run all checks again' : 'Run all checks', { k: 'primary', icon: 'refresh', act: 'docRun', arg: '' }));
   return pageWrap('doctor', hdr('doctor', 'Doctor', status + (ran && !j ? `<span class="muted" style="margin-left:8px">Ran ${ago(ran)} · ${esc(p.name)}</span>` : '')) + groups);

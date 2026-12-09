@@ -202,7 +202,7 @@ const ML_CATALOG = [
   { id: 'beautiful-lite', name: 'Beautiful Lite', desc: 'The same look with lighter textures, for older graphics cards.', mods: 210, gb: 18.2, ttw: true, src: 'bundled', proposed: true },
   { id: 'wsg', name: 'Wasteland Survival Guide', desc: 'The base New Vegas list: fixes, stability and a few quality-of-life mods.', mods: 160, gb: 9.5, ttw: false, src: 'bundled', proposed: true, terms: 'The guide must allow a list that only references its mods: to check.' },
   { id: 'wsg-ttw', name: 'Wasteland Survival Guide with TTW', desc: 'The guide above on top of Tale of Two Wastelands.', mods: 175, gb: 31.0, ttw: true, src: 'bundled', proposed: true, terms: 'Same terms question as the base guide.' },
-  { id: 'essentials', name: 'Essentials: fixes only', desc: 'Only the bug fixes and the stability mods. No looks change.', mods: 38, gb: 0.4, ttw: false, src: 'bundled', proposed: true },
+  { id: 'essentials', name: 'Essentials: fixes only', desc: 'Only the bug fixes and the stability mods. No looks change.', mods: 38, gb: 0.4, ttw: false, src: 'bundled' },
   { id: 'vnv', name: 'Viva New Vegas style essentials', desc: 'The well-known essentials, as a list of references.', mods: 120, gb: 6.8, ttw: false, src: 'bundled', proposed: true, terms: 'Unclear: its terms are to be read before it is bundled; the owner decides.' }
 ];
 const mlStatus = (L, p) => {

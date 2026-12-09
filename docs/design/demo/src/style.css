@@ -892,3 +892,5 @@ body{line-height:1.35}
 :root,[data-theme]{--info:#A3ADB8}
 .bdg.upd,.bdg.info{background:var(--accent)!important;color:var(--on-accent)!important}
 .farhero .btn.manage{margin-left:-10px}
+.dwrap{max-width:none}
+.lrow.dr .nm{font-weight:500}.dsum{padding-left:36px}

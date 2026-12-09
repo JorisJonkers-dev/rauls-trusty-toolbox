@@ -57,8 +57,8 @@ PAGES.doctor = () => {
   const f = items.filter(x => x.done && x.v.st === 'fail').length, w = items.filter(x => x.done && x.v.st === 'warn').length;
   const sum = j ? stt('run', `Checking ${Math.min(keys.length, Math.floor(j.p * keys.length) + 1)} of ${keys.length}`) : !ran ? '<span class="muted">Not run yet</span>' : f ? stt('fail', plural(f, 'problem')) + (w ? stt('warn', plural(w, 'warning')) : '') : w ? stt('warn', plural(w, 'warning')) : stt('ok', 'All good');
   const run = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run again' : 'Run all checks', { k: ran ? 'sec' : 'primary', icon: 'refresh', act: 'docRun', arg: '' });
-  const row = x => `<div class="drow2 ${x.done ? x.v.st : 'wait'}"><span class="dn">${x.v.n}</span><span class="ds">${x.cur ? stt('run', 'Checking…') : !x.done ? stt('wait', 'Not checked') : stt(x.v.st, x.v.t)}</span><span class="da">${x.done && x.v.fix && x.v.st !== 'ok' ? btn(x.v.fix[0], { k: 'sec', cls: 'sm', act: x.v.fix[1], arg: x.v.fix[2] }) : ''}</span></div>`;
-  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap rows"><div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>${list.map(row).join('')}</div>`);
+  const row = x => listRow({ name: x.v.n, cols: [x.cur ? stt('run', 'Checking…') : !x.done ? stt('wait', 'Not checked') : stt(x.v.st, x.v.t)], cw: '260px', action: x.done && x.v.fix && x.v.st !== 'ok' ? btn(x.v.fix[0], { k: 'sec', cls: 'sm', act: x.v.fix[1], arg: x.v.fix[2] }) : '', cls: 'dr ' + (x.done ? x.v.st : 'wait') });
+  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap"><div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>${list.map(row).join('')}</div>`);
 };
 
 /* Side by side: the locations as a strip of chips (arrow keys step through them); no zoom */
