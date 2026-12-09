@@ -505,3 +505,8 @@ body{line-height:1.35}
 .mrow.calm .hit{margin-left:0}
 .mrow.calm .src{flex:0 0 96px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mrow.calm .ra{flex:0 0 120px}
+/* no containers around lists: a section is a header and its rows, separated by space and dividers */
+.mscroll div.sec{background:none;padding:0;border-radius:0}
+.mscroll .sec>.rows>.mrow,.mscroll .sec>.rows>.r{background:transparent;border-radius:0;border-bottom:1px solid var(--line)}
+.mscroll .sec>.rows>.mrow:hover{background:var(--hover)}
+.mscroll .sech .t::before{height:12px}

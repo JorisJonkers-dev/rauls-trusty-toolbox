@@ -58,7 +58,7 @@ const CHANGED = [
   ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, by hand.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
-  ['The installer choices view', 'The install-options dialog of a mod, with its choices and pictures.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('rd'); }],
+  ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
   ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
   ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
   ['The Installed page', 'One Install button, a managed group, no double actions.', () => nav('mods')],

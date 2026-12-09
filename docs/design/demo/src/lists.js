@@ -304,7 +304,7 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 /* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
-const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'By hand'], ['log', 'Run log']];
+const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'By hand'], ['ch', 'Installer choices'], ['log', 'Run log']];
 const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
@@ -324,6 +324,10 @@ function mlPlanTabs(p, L, x) {
     body = grpHead(`Ready to install · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
   } else if (tab === 'in') {
     body = grpHead(`Installed · ${c.present}`, btn(`Enable all (${nOn} of ${inst.length})`, { k: 'sec', cls: 'sm', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length })) + sch + x.secs + x.none;
+  } else if (tab === 'ch') {
+    const withQ = L.mods.filter(m => m.q);
+    const rows = withQ.map(m => { const qs = mlQs(m); return `<div class="r" style="min-height:40px"><span class="infoc" style="display:inline-flex">${ic('sliders', 16)}</span><span class="nm" style="flex:0 0 220px;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</span><span style="flex:1;min-width:0;display:flex;gap:6px;flex-wrap:wrap">${qs.map(g => `<span class="tag" title="${esc(g.t)}">${esc(g.opts[0][1])}</span>`).join('')}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mlAsk', arg: m.id, title: 'Change the choices' })}</div>`; }).join('');
+    body = withQ.length ? `<div class="bar"><span class="muted">${plural(withQ.length, 'mod')} with installer choices</span><span style="margin-left:auto">${btn('Review all', { k: 'sec', cls: 'sm', icon: 'edit', act: 'mlAsk', arg: '' })}</span></div><div class="rows calmrows">${rows}</div>` : '<div class="empty">No mod of this collection asks for choices.</div>';
   } else if (tab === 'hand') {
     body = x.hand || '<div class="empty">Nothing in this collection needs doing by hand.</div>';
   } else {
