@@ -25,7 +25,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.locator(`.mrow[data-plugin="${f}"] .sub`).first().click(); await w(); ok(await ev(([f, o]) => P().plugins.find(x => x.f === f).on !== o, [f, on0]), 'plugin row: click on mod name toggles');
   await pg.screenshot({ path: `${OUT}/plugin-row-toggled.png` });
   await pg.click('[data-act="nav"][data-arg="system"]'); await pg.waitForTimeout(2200); await pg.locator('[data-act="vopen"][data-arg="toolbox"] .sub').click(); await w(); ok(await ev(() => U.vopen === 'toolbox'), 'System row: click on its role text opens the change list');
-  await pg.click('[data-act="nav"][data-arg="settings"]'); await pg.locator('.sech[data-arg="s_look"] .t').click(); await w(); ok(await ev(() => U.secs.s_look), 'settings section: click on title unfolds');
+  await pg.click('[data-act="nav"][data-arg="settings"]'); if (!(await pg.locator('.sech[data-arg="s_look"] .t').count())) { await pg.evaluate(() => A.ptab('settings:b')); await w(); } await pg.locator('.sech[data-arg="s_look"] .t').click(); await w(); ok(await ev(() => U.secs.s_look), 'settings section: click on title unfolds');
   await pg.locator('.r', { hasText: 'Reduce motion' }).locator('.nm').click(); await w(); ok(await ev(() => S.g.motion === false), 'switch row: click on label toggles');
   await pg.locator('.r', { hasText: 'Reduce motion' }).hover(); await pg.screenshot({ path: `${OUT}/settings-switch-row-hover.png` });
   await pg.locator('.r', { hasText: 'Reduce motion' }).locator('.sw').click(); await w(); ok(await ev(() => S.g.motion === true), 'the switch itself toggles once');

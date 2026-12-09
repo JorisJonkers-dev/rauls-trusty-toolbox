@@ -26,28 +26,28 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   const OLD = [/\bplanned\b/i, /masterlist/i, /far view/i, /\bswitched (on|off)\b/i, /\bMod lists?\b/, /\bmods? (is|are) (on|off)\b/i];
   for (const page of ['home', 'bench', 'stab', 'game', 'mods', 'colls', 'vers', 'load', 'far', 'pics', 'system', 'doctor', 'settings']) {
     await ev(p => A.nav(p), page); await w(page === 'system' ? 2600 : 300);
-    const o = await ev(() => ({ tabs: document.querySelectorAll('[role="tab"][data-act="tab"], [data-act="tab"]').length, prof: document.querySelectorAll('[data-act="profMenu"]').length, play: document.querySelectorAll('[data-act="play"]').length, top: !!document.querySelector('.tbar, .top [data-act="profMenu"], [data-act="profMenu"][data-arg="top"]'), t: document.querySelector('#app').innerText }));
+    const o = await ev(() => ({ tabs: document.querySelectorAll('[role="tab"][data-act="tab"], [data-act="tab"]').length, prof: document.querySelectorAll('[data-act="profMenu"]').length, play: document.querySelectorAll('[data-act="play"]').length, top: !!document.querySelector('.tbar, .top [data-act="profMenu"], [data-act="profMenu"][data-arg="side"]'), t: document.querySelector('#app').innerText }));
     const bad = OLD.filter(r => r.test(o.t)).map(String);
     ok(!o.tabs && o.prof === 1 && o.play === 1 && !bad.length, `${page}: no tabs, one profile switcher, one Play, no old words ${JSON.stringify([o.tabs, o.prof, o.play, bad])}`);
   }
-  ok(await ev(() => document.querySelector('[data-act="profMenu"]').closest('.top, header, .tb, #app > div') !== null && document.querySelector('[data-act="profMenu"]').dataset.arg === 'top'), 'the profile switcher is the top bar one');
+  ok(await ev(() => document.querySelector('[data-act="profMenu"]') !== null && document.querySelector('[data-act="profMenu"]').dataset.arg === 'side'), 'the profile switcher is the sidebar one');
   // page titles
-  for (const [p, t] of [['mods', 'Installed'], ['colls', 'Collections'], ['vers', 'Versions of'], ['bench', 'Benchmarks'], ['stab', 'Stability tests'], ['pics', 'Side by side'], ['game', 'Game settings']]) { await ev(p => A.nav(p), p); await w(250); ok((await text()).includes(t), `page ${p} is titled ${t}`); }
+  for (const [p, t] of [['mods', 'Installed'], ['colls', 'Collections'], ['vers', 'Versions'], ['bench', 'Benchmarks'], ['stab', 'Stability tests'], ['pics', 'Side by side'], ['game', 'Game settings']]) { await ev(p => A.nav(p), p); await w(250); ok((await text()).includes(t), `page ${p} is titled ${t}`); }
 
   // ---------- wording: enabled and disabled, requires, LOOT rules
-  await ev(() => A.nav('mods')); await w(250); let t = await text(); ok(/\d+ of \d+ enabled/.test(t) && t.includes('Enabled') && t.includes('Disabled'), 'Installed counts enabled and disabled mods');
+  await ev(() => A.nav('mods')); await w(250); let t = await text(); ok(/Enabled \d+/.test(t) && /Disabled \d+/.test(t), 'Installed counts enabled and disabled mods');
   await ev(() => A.nav('system')); await w(2600); ok(/Load order rules/i.test(await text()), 'System says Load order rules');
   await ev(() => A.nav('colls')); await w(250); ok(/TTW/.test(await text()), 'Collections mentions TTW');
 
   // ---------- Installed groups: engine, generated LOD and TTW look like groups
   await ev(() => A.nav('mods')); await w(300); t = await text();
-  ok(/plugins built in/i.test(t), 'Installed has the Engine line'); ok(/generated lod/i.test(t) && /tale of two wastelands/i.test(t), 'Installed has the groups Generated LOD and Tale of Two Wastelands');
+  ok(/managed by the toolbox/i.test(t), 'Installed has the Managed by the Toolbox group'); ok(/tale of two wastelands/i.test(t), 'Installed has the Tale of Two Wastelands group');
 
   // ---------- the changes bar and the View changes dialog
   await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(400);
   await ev(() => { U.toasts = []; render(); }); const mid = await ev(() => P().mods.find(m => m.on).id); await click(act('modToggle', mid));
   ok(await until(() => document.querySelector('.abar') && document.querySelector('.abar').innerText.includes('You have unsaved changes')), 'a change shows the changes bar');
-  ok(!(await ev(() => !!document.querySelector('.toast'))) , 'a visible change makes no toast');
+  ok(!(await ev(() => !!document.querySelector('.toast:not(.snack)'))) , 'a visible change makes no toast (the stability card is not one)');
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens'); const d = await pg.locator('.dlg').innerText();
   ok(/Discard all/.test(d) && /Create new version…/.test(d) && /Save to /.test(d) && /disabled|enabled/.test(d) && d.includes(' → '), 'the dialog has sections with before → after and Discard all, Create new version…, Save to');
   await pg.keyboard.press('Escape'); await until(() => !document.querySelector('.dlg'));
@@ -56,11 +56,11 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await started('beaut'); await click(act('nav', 'game'));
   t = await text(); ok(t.includes('Display') && t.includes('Graphics') && t.includes('Advanced') && t.includes('Window mode') && t.includes('V-sync'), 'Game settings is one pane: Display, Graphics, Advanced and Window mode');
   await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); await w(200);
-  ok((await text()).includes('Unsaved settings') && (await text()).includes('Save changes') && (await text()).includes('Discard'), 'a change shows the Unsaved settings bar');
+  ok((await text()).includes('Unsaved settings') && (await text()).includes('Apply') && (await text()).includes('Revert'), 'a change shows the Unsaved settings bar with Apply and Revert');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
   await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
   ok(await ev(p => JSON.stringify(P().pending) === p, pend0), 'saving game settings adds no change to the version bar');
-  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
+  await click(act('profMenu', 'side')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
   ok(await ev(() => S.g.gs.win === 'Windowed'), 'Game settings are global: the same under another profile');
   await click(act('gcat', 'Advanced')); await w(200); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('INI files') && t.includes('From mods'), 'Advanced lists the INI files in the sub-nav, the mods\' own under From mods');
   await click(act('gsGo', 'shadow')); await w(250); ok(await ev(() => U.gcat === 'Graphics') && (await text()).includes('Shadow distance'), 'an INI line that an option controls links to that option');
@@ -77,13 +77,13 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   ok(await ev(() => !!S.g.modsLater), 'finishing with the mods left marks the setup as still to finish'); ok((await text()).includes('Mods'), 'Home lists the Mods check');
 
   // ---------- Add from Nexus and enabling a collection's mods
-  await started('empty'); await click(act('nav', 'colls')); t = await text(); ok(t.includes('Add from Nexus…') && t.includes('Import from Nexus…'), 'Collections offers Add from Nexus and Import from Nexus');
+  await started('empty'); await click(act('nav', 'colls')); t = await text(); ok(t.includes('Add a collection'), 'Collections offers Add a collection (bundled, from Nexus, from a file)');
   await click(act('nxcOpen')); await click(act('nxcSample')); await click(act('nxcCheck')); ok(await until(() => document.querySelector('.dlg').innerText.includes('Add it as')), 'Add from Nexus checks the link and offers to add it');
   t = await pg.locator('.dlg').innerText(); ok(t.includes('New profile') && /Add to /.test(t), 'a collection can go into a new profile or the current one');
   await click(act('nxcGo')); ok(await until(() => S.profiles.some(p => p.name === 'Wasteland reborn'), null, 60000), 'the collection becomes a new profile, downloaded, installed, sorted, with LOD');
   await started('empty'); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(300);
   const id = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.find(m => c.st.get(m.id) === 'present' && mlProfMod(P(), m)).id; });
-  await click(act('mlModToggle', id)); await w(200); ok(await ev(() => P().mods.some(m => m.on)), 'a present mod of a collection is enabled for this profile from its list');
+  await ev(() => A.mlTab('in')); await w(200); await click(act('mlModToggle', id)); await w(200); ok(await ev(() => P().mods.some(m => m.on)), 'a present mod of a collection is enabled for this profile from its list');
   await click(act('mlAllOn')); await w(400); ok(await ev(() => P().mods.filter(m => m.on).length > 5), 'Enable all enables every present mod');
 
   // ---------- running jobs: a spinner on the sidebar item and a floating snackbar on every page
@@ -92,7 +92,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   ok(await until(() => !!document.querySelector('.toast.job')), 'a running benchmark shows a snackbar on Home');
   ok(await ev(() => !!document.querySelector('.nav[data-arg="bench"] .jspin')), 'the Benchmarks sidebar item shows a spinner');
   ok(!(await ev(() => !!document.querySelector('.nav[data-arg="stab"] .jspin'))), 'other sidebar items show none');
-  t = await pg.locator('.toast.job').innerText(); ok(/Benchmark/.test(t) && /%/.test(t) && t.includes('Cancel') && t.includes('Go to'), 'the snackbar shows the job, its progress, Cancel and Go to');
+  t = await pg.locator('.toast.job').innerText(); ok(/Benchmark/.test(t) && /%/.test(t) && t.includes('Show benchmark'), 'the snackbar shows the job, its progress and a button to its page (Cancel lives on the job page)');
   await click(act('nav', 'mods')); ok(await ev(() => !!document.querySelector('.toast.job')), 'the snackbar stays on another page');
   await click('.toast.job [data-act="nav"]'); ok(await ev(() => U.page === 'bench'), 'Go to opens the page of the job');
   ok(!(await ev(() => !!document.querySelector('.toast.job'))), 'the job\'s own page shows no snackbar: it has the progress and Cancel');

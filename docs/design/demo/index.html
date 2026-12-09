@@ -638,7 +638,7 @@ body{line-height:1.35}
 .sech.click:hover{background:var(--hover)}
 .sech.click:hover .fold{color:var(--text)}
 .sech.click:hover .fold:not(.on){transform:translateX(2px)}
-.sech.click:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.sech.click:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
 .sec .rows{animation:open .15s ease}
 @keyframes open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.fold,.sec .rows{transition:none;animation:none}}
@@ -1888,7 +1888,7 @@ PAGES.home = () => {
   const farRow = all.find(c => c.id === 'far' && c.st !== 'ok');
   /* the next thing to do: a failed or warned check first, then an update, then an unbuilt LOD */
   const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: ROWNAV[bad.id], b: 'Fix' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
-  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div><div class="hplay">${busy ? '' : btn('Play', { k: 'primary', cls: 'big', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' })}</div></div>`;
+  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div></div>`;
   /* one list: every check with its status pill; a failed or warned one has its fix button, a pending update and an unbuilt LOD are rows too */
   const ord = { fail: 0, warn: 1 };
   const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
@@ -1898,7 +1898,7 @@ PAGES.home = () => {
   const chips = `<div class="sec">${sech('Checks')}<div class="hrows">${list.map(crow).join('')}${upd}</div></div>`;
   const next = '';
   const rec = S.g.sessions.slice(-4).reverse();
-  const act = !rec.length ? '' : `<div class="hact">${ic('clock', 16)}${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet. Press Play to start one.</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
+  const act = !rec.length ? '' : `<div class="hact">${ic('clock', 16)}<span class="muted">Last played</span>${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet. Press Play to start one.</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
   return pageWrap('home', hdr('home', 'Home', '') + card + recCard(p, 'home') + hero + next + chips + act);
 };
 
@@ -3544,7 +3544,8 @@ function copyDetails(a) {
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-
+/* error cards: Copy details, and Open log (the failure log of the configuration folder) */
+const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a }) + btn('Open log', { k: 'ghost', icon: 'term', act: 'openLog', arg: '' });
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -4697,7 +4698,13 @@ A.sysTech = () => openDlg({ t: 'tech' });
 A.plSort = a => { U.plSort = a; render(); };
 function stabPlaces(p) {
   const bad = new Set(testLog(p).filter(l => l.k === 'warn' && /^[A-Z][^:]+: /.test(l.t)).map(l => l.t.split(':')[0]));
-  return PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)).map(x => { const h = hash(x[1] + p.id); const issue = bad.has(x[1]); return { n: x[1], reg: x[2], s: +(1.1 + (h % 22) / 10 + (issue ? 0.6 : 0)).toFixed(1), h: issue ? 2 : h % 11 === 0 ? 1 : 0, issue }; });
+  const pl = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)).map(x => { const h = hash(x[1] + p.id); const issue = bad.has(x[1]); return { n: x[1], reg: x[2], s: +(1.1 + (h % 22) / 10 + (issue ? 0.6 : 0)).toFixed(1), h: 0, issue, k: h }; });
+  /* the hitches per location add up to the hitches of the last run (the hero says the same number): the places with an issue first, then the rest in a fixed order */
+  const last = p.stab[p.stab.length - 1];
+  let left = last && last.ok ? last.hitches || 0 : 0;
+  const order = [...pl.filter(x => x.issue), ...pl.filter(x => !x.issue).sort((a, b) => a.k % 97 - b.k % 97)];
+  for (let r = 0; left > 0 && order.length; r++) for (const x of order) { if (left <= 0) break; x.h++; left--; }
+  return pl;
 }
 stabV2 = (function (o) { return function () {
   const h = o(), p = P(), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, pl = stabPlaces(p), last = p.stab[p.stab.length - 1];
@@ -4880,8 +4887,8 @@ function benchAxis(p) {
   const grid = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="gl2" vector-effect="non-scaling-stroke"/>`).join('');
   const ylab = ticks.map(t => `<span class="axy" style="top:${(y(t) / H * 100).toFixed(2)}%">${t}</span>`).join('');
   const xl = [0, Math.floor((rs.length - 1) / 2), rs.length - 1].filter((v, i, a) => a.indexOf(v) === i).map(i => `<span class="axx" style="left:${(x(i) / W * 100).toFixed(2)}%">${fdate(rs[i].t)}</span>`).join('');
-  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-tip="${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps"></button>`).join('');
-  return `<div class="bax"><div class="bxl">${ic('bolt', 14)}Average fps, last ${rs.length} runs</div><div class="spw" style="height:${H}px;flex:none;margin-bottom:22px">${ylab}${xl}<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Average fps per run, from ${lo} to ${hi}">${grid}<polygon class="area" points="${x(0)},${y(lo)} ${pts} ${x(rs.length - 1)},${y(lo)}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/></svg>${dots}</div></div>`;
+  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
+  return `<div class="bax chart"><div class="bxl">${ic('bolt', 14)}Average fps, last ${rs.length} runs</div><div class="spw" style="height:${H}px;flex:none;margin-bottom:22px">${ylab}${xl}<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Average fps per run, from ${lo} to ${hi}">${grid}<polygon class="area" points="${x(0)},${y(lo)} ${pts} ${x(rs.length - 1)},${y(lo)}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/></svg>${dots}</div></div>`;
 }
 function benchV3() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
@@ -4901,7 +4908,7 @@ function versionsV3(p) {
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
   const rows = vs.map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
-    return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
+    return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use this version' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
   }).join('');
   return `<div class="vlist">${rows}</div>`;
 }

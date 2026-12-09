@@ -21,7 +21,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'beaut', far: 'built', q: 'high' }; A.wizFinish(); S.profiles.forEach(p => p.groups.forEach(g => { g.open = true; })); U.toasts = []; render(); });
   // the Versions page
   await click(act('nav', 'vers')); await shot('versions-start');
-  let t = await text(); ok(t.includes('Versions of Beautiful') && t.includes('Current') && t.includes('First version'), 'Versions page names the profile, marks the current version and lists the first one');
+  let t = await text(); ok(t.includes('Beautiful') && t.includes('Current') && t.includes('First version') && t.includes('Restore') && t.includes('Compare'), 'Versions page (profile in the sidebar) marks the current version, lists the first one and offers Restore and Compare');
   ok(!(await ev(() => !!document.querySelector('[data-act="tab"]'))), 'no tabs anywhere: Versions is a page of its own');
   // nothing is a version until the player saves
   await click(act('nav', 'mods')); await click(act('modToggle', 'wfo')); await age();
@@ -67,7 +67,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'vers'));
   await click('[data-act="vRevert"]'); await shot('pick-later-confirm'); await click('[data-k="dlgok"]'); await until(() => !U.dlg); await shot('versions-picked-later');
   // delete a version
-  await click(act('nav', 'vers')); const vid = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('vexp', vid)); await click(act('vDelete', vid)); await shot('delete-version');
+  await click(act('nav', 'vers')); const vid = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('pmenu', 'vm:' + vid)); await click('.menu [data-act="vDelete"]'); await shot('delete-version');
   t = await pg.locator('.dlg').innerText(); ok(t.includes('Delete version') && t.includes('Frees'), 'deleting a version says what it frees'); await click('[data-k="dlgok"]'); ok(await until(id => !P().versions.some(v => v.id === id), vid), 'the version is deleted');
   // revert to last stable from the Home card
   await ev(() => { const p = P(); p.stable = [{ sig: sig(p), t: Date.now() }]; commit(); });

@@ -35,13 +35,13 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.click(`[data-act="grpMenu"][data-arg="${gid}"]`); await pg.click('.menu [data-act="grpRename"]'); await w(); await pg.keyboard.press('ControlOrMeta+a'); await pg.keyboard.type('Weather mods'); await pg.keyboard.press('Enter'); await w(300);
   ok(await ev(() => P().groups.some(g => g.name === 'Weather mods')), 'Enter renames the group');
   // profile name
-  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profNew"]'); await w(); await pg.keyboard.type('Keyboard'); await pg.keyboard.press('Enter'); await w(300);
+  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profNew"]'); await w(); await pg.keyboard.type('Keyboard'); await pg.keyboard.press('Enter'); await w(300);
   ok(await ev(() => P().name === 'Keyboard'), 'Enter creates the profile');
   // Escape cancels
-  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profRename"]'); await w(); await pg.keyboard.type(' x'); await pg.keyboard.press('Escape'); await w();
+  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profRename"]'); await w(); await pg.keyboard.type(' x'); await pg.keyboard.press('Escape'); await w();
   ok(await ev(() => !U.dlg && P().name === 'Keyboard'), 'Escape cancels rename');
   // install: archive row Enter -> options, Enter -> next page, Enter -> review, Enter -> install
-  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await w();
+  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="beaut"]'); await w();
   await pg.click('[data-act="install"]'); await w(); await pg.locator('[data-act="archSel"][data-arg="1"]').focus(); await pg.keyboard.press('Enter');
   /* the page behind the dialog holds the whole Beautiful collection, so a redraw takes a moment: wait for the state instead of a fixed time */
   const until = async f => { try { await pg.waitForFunction(f, null, { timeout: 4000 }); return true; } catch { return false; } };

@@ -142,7 +142,13 @@ A.sysTech = () => openDlg({ t: 'tech' });
 A.plSort = a => { U.plSort = a; render(); };
 function stabPlaces(p) {
   const bad = new Set(testLog(p).filter(l => l.k === 'warn' && /^[A-Z][^:]+: /.test(l.t)).map(l => l.t.split(':')[0]));
-  return PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)).map(x => { const h = hash(x[1] + p.id); const issue = bad.has(x[1]); return { n: x[1], reg: x[2], s: +(1.1 + (h % 22) / 10 + (issue ? 0.6 : 0)).toFixed(1), h: issue ? 2 : h % 11 === 0 ? 1 : 0, issue }; });
+  const pl = PLACES.filter(x => x[2] !== 'Capital Wasteland' || ttwActive(p)).map(x => { const h = hash(x[1] + p.id); const issue = bad.has(x[1]); return { n: x[1], reg: x[2], s: +(1.1 + (h % 22) / 10 + (issue ? 0.6 : 0)).toFixed(1), h: 0, issue, k: h }; });
+  /* the hitches per location add up to the hitches of the last run (the hero says the same number): the places with an issue first, then the rest in a fixed order */
+  const last = p.stab[p.stab.length - 1];
+  let left = last && last.ok ? last.hitches || 0 : 0;
+  const order = [...pl.filter(x => x.issue), ...pl.filter(x => !x.issue).sort((a, b) => a.k % 97 - b.k % 97)];
+  for (let r = 0; left > 0 && order.length; r++) for (const x of order) { if (left <= 0) break; x.h++; left--; }
+  return pl;
 }
 stabV2 = (function (o) { return function () {
   const h = o(), p = P(), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, pl = stabPlaces(p), last = p.stab[p.stab.length - 1];
