@@ -763,6 +763,8 @@ pub struct ModLists {
     look_round: u64,
     /// Mods found a moment ago, with when.
     found: Vec<(String, f64)>,
+    /// The files already told of as picked up (file, Mod), so a later look that finds one again stays quiet.
+    told: std::collections::BTreeSet<(String, String)>,
     /// When each file that is waited for started to be waited for, on the shell's clock.
     watch_since: Vec<(String, f64)>,
     /// The download folders as of the last look; `None` asks for a look once they hold steady.
@@ -1560,7 +1562,10 @@ impl ModLists {
         let now = cx.shell.now;
         let mut changed = false;
         for (file, name) in &report.found {
-            cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            // Each file is told of once: later looks that find the same file in Downloads say nothing.
+            if self.told.insert((file.clone(), name.clone())) {
+                cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
+            }
             if let Some(m) = self
                 .open_doc()
                 .and_then(|d| d.mods.iter().find(|m| m.name == *name))
@@ -1797,7 +1802,9 @@ impl ModLists {
                                 .corner_radius(4.0)
                                 .inner_margin(egui::Margin::symmetric(6, 2))
                                 .show(ui, |ui| {
-                                    ui.add(egui::Label::new(RichText::new(file).monospace()).wrap());
+                                    ui.add(
+                                        egui::Label::new(RichText::new(file).monospace()).wrap(),
+                                    );
                                 });
                         }
                         if let Some(how) = &row.item.how {
@@ -6196,6 +6203,22 @@ mod tests {
             "the file the watch took in is ready to install"
         );
         assert!(h.query_by_label(ML_INSTALL_ONE).is_some());
+    }
+
+    #[test]
+    fn looks_that_find_the_same_file_again_toast_once() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        settle(&mut h);
+        for _ in 0..3 {
+            h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
+            settle(&mut h);
+            assert!(
+                h.query_all_by_label_contains("Picked up").count() <= 1,
+                "the same file was told of twice"
+            );
+        }
     }
 
     #[test]

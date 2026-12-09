@@ -477,12 +477,20 @@ fn handle(
         .file_name
         .clone()
         .unwrap_or_else(|| candidate.name.clone());
-    if let Err(why) = stage(&entry.path, staging, &kept, wanted[pos].md5.as_deref()) {
-        let _ = writeln!(out, "Could not stage {}: {why}", candidate.name);
-        report
-            .refused
-            .push(json!({ "id": id, "file": candidate.name, "why": why }));
-        return Handled::Problem;
+    let copied = match stage(&entry.path, staging, &kept, wanted[pos].md5.as_deref()) {
+        Ok(copied) => copied,
+        Err(why) => {
+            let _ = writeln!(out, "Could not stage {}: {why}", candidate.name);
+            report
+                .refused
+                .push(json!({ "id": id, "file": candidate.name, "why": why }));
+            return Handled::Problem;
+        }
+    };
+    if !copied && !flags.install {
+        // The file was taken in by an earlier look: it is not picked up, or told of, a second time.
+        wanted.remove(pos);
+        return Handled::Ignored;
     }
     let _ = writeln!(
         out,
@@ -518,16 +526,16 @@ fn handle(
 /// Copy `src` into the staging folder as `name`; a file of that name that is the same size is taken as already there.
 /// The copy is checked before it is kept: as big as the original, an archive by its first bytes, and with the md5 the
 /// list names when it names one.
-fn stage(src: &Path, staging: &Path, name: &str, md5: Option<&str>) -> Result<(), String> {
+fn stage(src: &Path, staging: &Path, name: &str, md5: Option<&str>) -> Result<bool, String> {
     std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
     let dest = staging.join(name);
     if src == dest {
-        return Ok(());
+        return Ok(false);
     }
     if let Ok(meta) = std::fs::metadata(&dest) {
         let same = std::fs::metadata(src).is_ok_and(|m| m.len() == meta.len());
         return if same {
-            Ok(())
+            Ok(false)
         } else {
             Err(format!("a different file named {name} is already staged"))
         };
@@ -554,7 +562,9 @@ fn stage(src: &Path, staging: &Path, name: &str, md5: Option<&str>) -> Result<()
         let _ = std::fs::remove_file(&partial);
         return Err(why);
     }
-    std::fs::rename(&partial, &dest).map_err(|e| e.to_string())
+    std::fs::rename(&partial, &dest)
+        .map(|()| true)
+        .map_err(|e| e.to_string())
 }
 
 fn install(
