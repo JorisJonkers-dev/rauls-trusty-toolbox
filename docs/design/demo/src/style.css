@@ -402,3 +402,6 @@ div.sec>.sech:last-child{margin-bottom:0}
 .mrow.calm .ra{flex:0 0 150px;display:flex;justify-content:flex-end;gap:6px;opacity:0}
 .mrow.calm:hover .ra,.mrow.calm:focus-within .ra,.mrow.calm .ra.keep{opacity:1}
 .tgl{display:inline-flex;align-items:center;gap:8px;margin-left:12px;color:var(--muted)}
+.nmx{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:600}
+details.det{margin:18px 0}
+details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weight:600}

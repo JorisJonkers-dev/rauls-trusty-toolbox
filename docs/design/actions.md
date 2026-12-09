@@ -88,3 +88,15 @@ paste field and a "Where do I get a key?" link.
   its reason below the name). Download and Open page show on hover or focus; a failure or a wait stays visible.
 - Rows are separated by a thin divider, not cards. Groups have more space between them and a sticky header with a thin
   progress bar, the count ("1 of 30 present") and the group's bulk action ("Download all (29)").
+
+## Benchmarks, Side by side and the Stability log
+
+- **Benchmarks**: results first (one headline sentence, the tiles, a history of the last five runs). "Run benchmark" is
+  the one primary in the header; its "▾" menu holds the game window and the settings choice (remembered, one hint line).
+  Routes, settings editing and the chart sit under a closed "Details".
+- **Side by side**: each setup is named "Profile · Version", cut with an ellipsis and the full name on hover, never an id
+  or a path. One headline ("X is 12 % faster than Y") sits above the two pictures. The place, zoom and any failure log are
+  under "Details". One primary (Take pictures) plus "⋯" (change a profile, show one picture).
+- **Stability log**: closed under "Details" on the run's result. The visible line is the warning chip (it jumps to the
+  warning), one summary line and the warning itself. Opened: one toolbar row with search, a "Warnings only" toggle and
+  a "⋯" (Export, Expand). No run picker: the log follows the run chosen in the history.

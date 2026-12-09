@@ -409,6 +409,9 @@ div.sec>.sech:last-child{margin-bottom:0}
 .mrow.calm .ra{flex:0 0 150px;display:flex;justify-content:flex-end;gap:6px;opacity:0}
 .mrow.calm:hover .ra,.mrow.calm:focus-within .ra,.mrow.calm .ra.keep{opacity:1}
 .tgl{display:inline-flex;align-items:center;gap:8px;margin-left:12px;color:var(--muted)}
+.nmx{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:600}
+details.det{margin:18px 0}
+details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weight:600}
 </style>
 </head>
 <body>
@@ -1214,7 +1217,7 @@ const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>
 /* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
    "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
    floating bars as they were. */
-const PROP_PAGES = ['colls', 'mods', 'vers'];
+const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab'];
 const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
 function headActions(bar) {
   const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
@@ -1372,6 +1375,34 @@ PAGES.mods = () => {
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
 PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
+/* Proposal: results first. "Run benchmark ▾" in the header: the run, and in its menu the game window and the settings (remembered). */
+const benchNm = (p, r) => { const v = p.versions.find(x => x.id === r.vid); return `${p.name} · ${v ? vName(v) : 'earlier'}`; };
+const short = (t, n = 28) => `<span class="nmx" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + '…' : t)}</span>`;
+function benchCalm() {
+  const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
+  U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v, cur: v === bw })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v })), { sep: 1 }, { label: 'Your game settings never change', icon: 'info', act: 'noop', arg: '', dis: 1 }];
+  const split = T.jb ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : undefined })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: `Game window: ${bw === 'head' ? 'headless' : bw === 'min' ? 'minimized' : 'full screen'}; settings: ${bc.custom ? 'custom' : 'same as game'}` })}</span>`;
+  const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
+  const head = last ? `<div class="card"><div class="muted">${short(benchNm(p, last), 40)} · ${fdate(last.t)}</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">${delta === null ? `${last.avg} fps on average` : delta === 0 ? `Same speed as ${fdate(prev.t)}: ${last.avg} fps` : `${Math.abs(delta)} % ${delta > 0 ? 'faster' : 'slower'} than ${fdate(prev.t)}: ${last.avg} fps${last.low >= prev.low ? ', no more stutter' : ', more stutter'}`}</div></div>` : T.tiles;
+  const hist = p.bench.slice(-5).reverse().map((r, i) => `<div class="r" style="min-height:44px"><span class="muted" style="flex:0 0 70px">${fdate(r.t)}</span><span style="flex:1;min-width:0">${short(benchNm(p, r))}</span><span style="flex:0 0 90px"><b>${r.avg}</b> fps</span><span style="flex:0 0 120px" class="muted">1 % low ${r.low}</span>${i === 0 ? tag('Latest', 'acc') : ''}</div>`).join('');
+  const det = `<details class="det"><summary>Details</summary>${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:12px">${benchChart(p)}</div></details>`;
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows calmrows">${hist}</div></div>` : '') + det);
+}
+function picsCalm() {
+  const p = P(), T = testParts(p), j = T.jpix, A = T.A, B = T.B, one = U.picMode === 'one';
+  const nm = s => `${s.pr.name} · ${vName(s.v)}`;
+  const avgOf = s => { const rs = s.pr.bench.filter(r => r.vid === s.v.id); return rs.length ? rs[rs.length - 1].avg : null; };
+  const a = avgOf(A), b = avgOf(B);
+  const headline = a && b ? (a === b ? `${nm(B)} and ${nm(A)} run alike: ${b} fps` : `${short(nm(b > a ? B : A), 30)} is ${Math.round(Math.abs(b - a) / Math.min(a, b) * 100)} % faster than ${short(nm(b > a ? A : B), 30)}`) : 'No benchmark of both yet: run one to compare their speed';
+  U.pactItems = [{ label: 'Profile of A…', icon: 'user', act: 'picMenu', arg: 'A:p' }, { label: 'Profile of B…', icon: 'user', act: 'picMenu', arg: 'B:p' }, { sep: 1 }, { label: one ? 'Show both side by side' : 'Show one picture', icon: 'camera', act: 'picMode', arg: one ? 'two' : 'one' }];
+  const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'pc', key: 'pmenu:pc', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:pc'), title: 'More actions' });
+  const main = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '', title: 'The game starts and takes pictures of each location.' });
+  const cap = (s, w) => `<div class="cap"><b>${w}</b>${short(nm(s), 30)}${T.msel(vName(s.v) + (s.v.id === s.pr.cur ? ' · current' : ''), w + ':v')}</div>`;
+  const pic = (s, w) => T.pic(s, w).replace(/<div class="cap">.*?<\/div><div class="vp">/s, cap(s, w) + '<div class="vp">');
+  const body = j ? T.pics.slice(T.pics.indexOf('<div class="card sunk">')) : one ? `<div class="pics fit one">${pic(B, 'B')}</div>` : `<div class="pics fit">${pic(A, 'A')}${pic(B, 'B')}</div>`;
+  const det = `<details class="det"><summary>Details</summary><div class="bar">${T.msel(T.curPlace[1], 'pl')}${seg([[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']].map(([v, t]) => [String(v), t]), [1, 2, 4, 8].includes(U.zoom) ? String(U.zoom) : '', 'zoom', 'Zoom')}<span class="muted" style="margin-left:auto">Wheel zooms, drag pans, double-click resets</span></div>${U.picsWhy ? `<div class="card sunk"><b class="errc">The pictures could not be taken</b><div style="user-select:text;margin-top:6px">${esc(U.picsWhy)}</div></div>` : ''}</details>`;
+  return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`, `<span class="pacts">${main}${more}</span>`)}<div class="card"><div class="muted">${T.curPlace[1]}</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${headline}</div></div>${body}${det}</div>`;
+}
 PAGES.bench = () => { const p = P(); return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run')) + testParts(p).bench); };
 PAGES.stab = () => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + t.log); };
 PAGES.pics = () => { const p = P(), j = J['pics:' + p.id]; abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'primary', icon: 'camera', act: 'picsGo', arg: '', title: 'The game starts and takes pictures of each location.' })); return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', `${plural(new Set(p.pics.map(r => r.vid)).size, 'version')} pictured`)}${testParts(p).pics}</div>`; };
@@ -1525,7 +1556,7 @@ function testParts(p) {
   const logH = `<div class="sec">${sech('Log', `${nw ? tag(plural(nw, 'warning'), 'warn', 'warn') : ''}${ne ? tag(plural(ne, 'error'), 'err', 'err') : ''}${!nw && !ne ? tag('Clean', 'ok', 'ok') : ''}`)}
     <div class="bar"><select id="logRun" class="inp" data-in="logRun" data-val="${U.logRun}" data-k="logRun" aria-label="Run" style="height:34px">${testRuns().map((r, i) => `<option value="${i}"${String(i) === String(U.logRun) ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
     <div class="bar">${seg([['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], U.logF, 'logF', 'Log filter')}${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}<span style="margin-left:auto"></span>${btn(U.logBig ? 'Shrink log' : 'Expand log', { k: 'sec', cls: 'sm', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' })}${btn('Export log', { k: 'sec', cls: 'sm', icon: 'dl', act: 'logExport', arg: '' })}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div></div>`;
-  return { bench, stab, pics, log: logH };
+  return { bench, stab, pics, log: logH, tiles, benchRun, benchSettings, bc, A, B, pic, msel, curPlace, allPlaces, jpix, jb, noMod, noModWhy, last, prev };
 }
 /* The log shows one run: this one, or an older one picked here (the last 10 runs, or 30 days, whichever is more, are kept). */
 function testRuns() { return ['Today 14:02 · Extended · this run · 14 min', 'Yesterday 21:30 · Rapid · Passed · 2 min', 'Yesterday 21:10 · Extended · Passed · 14 min', '5 Dec 09:12 · Extended · Crashed · 4 min', '2 Dec 18:40 · Extended · Cancelled · 35 s']; }
@@ -1736,6 +1767,22 @@ function versionsTab(p) {
   const warn = p.pending ? `<div class="banner warn"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">You have unsaved changes</div></div><div class="ba">${btn('View changes', { k: 'sec', act: 'vChanges', arg: '' })}</div></div>` : '';
   return warn + `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }
+
+/* Proposal: the log is closed under "Details" on the run's result; one line says what it holds. The log follows the run chosen in the history. */
+function stabCalm() {
+  const p = P(), t = testParts(p), log = testLog(p), warns = log.filter(l => l.k === 'warn'), errs = log.filter(l => l.k === 'err');
+  const q = (U.logQ || '').toLowerCase(), only = !!U.logWarnOnly;
+  const shown = log.filter(l => (!only || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
+  const first = warns[0] || errs[0];
+  const chip = errs.length ? `<button type="button" class="tag err" data-act="logJump" data-arg="" data-k="logjump:">${ic('err', 14)}${plural(errs.length, 'error')}</button>` : warns.length ? `<button type="button" class="tag warn" data-act="logJump" data-arg="" data-k="logjump:">${ic('warn', 14)}${plural(warns.length, 'warning')}</button>` : tag('Clean', 'ok', 'ok');
+  const sum = `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${chip}<span>${esc((log.find(l => l.k === 'info' && /loaded/.test(l.t)) || log[0]).t)}</span></div>${first ? `<div class="logt ${first.k}" style="margin-top:8px"><span class="tm">${first.tm}</span><span class="tx">${esc(first.t)}</span>${first.d ? `<div class="logd">${esc(first.d)}</div>` : ''}</div>` : ''}`;
+  U.pactItems = [{ label: 'Export log', icon: 'dl', act: 'logExport', arg: '' }, { label: U.logBig ? 'Shrink log' : 'Expand log', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' }];
+  const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'lg', key: 'pmenu:lg', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:lg'), title: 'Export or expand the log' });
+  const inner = U.stabLogOpen ? `<div class="bar" style="margin:8px 0">${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(only, 'logWarnOnly', '', 'Warnings only')}</label>${more}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : '';
+  return sum + `<details class="det" ${U.stabLogOpen ? 'open' : ''} style="margin:10px 0 0"><summary data-act="logToggle" data-arg="" data-k="logtoggle:">Details · the log of this run</summary>${inner}</details></div>`;
+}
+PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabCalm()); })() : o())(PAGES.stab);
+{ const ob = PAGES.bench, op = PAGES.pics; PAGES.bench = () => PROP() ? benchCalm() : ob(); PAGES.pics = () => PROP() ? picsCalm() : op(); }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== setup wizard: runs on first open; its stage is stored, so a reload resumes ===== */
@@ -3266,6 +3313,9 @@ A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
 A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logToggle = () => { U.stabLogOpen = !U.stabLogOpen; render(); };
+A.logWarnOnly = () => { U.logWarnOnly = !U.logWarnOnly; render(); };
+A.logJump = () => { U.stabLogOpen = true; U.logWarnOnly = true; render(); setTimeout(() => { const e = document.querySelector('.logbox .logt.warn, .logbox .logt.err'); if (e) e.scrollIntoView({ block: 'center' }); }, 50); };
 A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
