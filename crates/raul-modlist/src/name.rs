@@ -292,7 +292,16 @@ pub fn parse_name(name: &str) -> ParsedName {
         parsed.base = base;
         parsed.version = version;
     }
-    parsed.key = underscored(&parsed.base.to_lowercase());
+    // A mod that writes its version into its name ("Main File 2.7.3") is the same mod under the next one.
+    let mut words: Vec<&str> = parsed.base.split(' ').collect();
+    while words.len() > 1
+        && words
+            .last()
+            .is_some_and(|w| w.contains('.') && is_version_token(w))
+    {
+        words.pop();
+    }
+    parsed.key = underscored(&words.join(" ").to_lowercase());
     parsed
 }
 

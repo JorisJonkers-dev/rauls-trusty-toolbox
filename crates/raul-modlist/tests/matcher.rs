@@ -105,7 +105,7 @@ fn a_name_match_with_the_wrong_size_or_md5_is_refused_not_taken() {
     let o = run(&ws, &files, &[]);
     assert!(o.refused[0].why.contains("could not be read"));
     let o = run(&ws, &files, &[("A.7z", "AA")]);
-    assert_eq!(got(&o, &files, "a"), Some(("A.7z", By::Name)));
+    assert_eq!(got(&o, &files, "a"), Some(("A.7z", By::Md5)));
     assert!(o.refused.is_empty());
 }
 
@@ -139,12 +139,12 @@ fn md5_beats_the_name_and_reads_only_files_of_the_listed_size() {
 #[test]
 fn md5_names_a_file_whose_name_and_size_are_unknown_when_the_name_points_to_it() {
     let mut a = w("a", None, None, Some("aa"));
-    a.nexus = Some(("newvegas".into(), 5, None));
-    let files = [f("x-5-1-0-1700000000.zip", 3), f("y.zip", 3)];
-    let o = run(&[a], &files, &[("x-5-1-0-1700000000.zip", "aa"), ("y.zip", "aa")]);
+    a.nexus = Some(("newvegas".into(), 55, None));
+    let files = [f("x-55-1-0-1700000000.zip", 3), f("y.zip", 3)];
+    let o = run(&[a], &files, &[("x-55-1-0-1700000000.zip", "aa"), ("y.zip", "aa")]);
     assert_eq!(
         got(&o, &files, "a"),
-        Some(("x-5-1-0-1700000000.zip", By::Md5)),
+        Some(("x-55-1-0-1700000000.zip", By::Md5)),
         "y.zip has nothing that points to it, so it is not read"
     );
 }
@@ -203,17 +203,18 @@ fn a_version_placeholder_takes_a_version_and_nothing_else() {
 fn a_name_beats_a_pattern_and_a_pattern_beats_the_mod_id() {
     let mut a = pat("a", "Alpha*.7z");
     a.file_name = Some("Alpha 1.0.7z".into());
-    a.nexus = Some(("newvegas".into(), 9, None));
+    a.nexus = Some(("newvegas".into(), 99, None));
     let files = [
         f("Alpha 2.0.7z", 5),
         f("Alpha 1.0.7z", 5),
-        f("Other-9-9-0-1700000000.7z", 5),
+        f("Other-99-9-0-1700000000.7z", 5),
     ];
     let o = run(&[a.clone()], &files, &[]);
     assert_eq!(got(&o, &files, "a"), Some(("Alpha 1.0.7z", By::Name)));
-    let o = run(&[a], &files[..2], &[]);
-    assert_eq!(got(&o, &files[..2], "a"), Some(("Alpha 2.0.7z", By::Pattern)));
-    let mut b = nexus("b", None, 9);
+    let some = [files[0].clone(), files[2].clone()];
+    let o = run(&[a], &some, &[]);
+    assert_eq!(got(&o, &some, "a"), Some(("Alpha 2.0.7z", By::Pattern)));
+    let mut b = nexus("b", None, 99);
     b.pattern = None;
     let o = run(&[b], &files[2..], &[]);
     assert_eq!(got(&o, &files[2..], "b").map(|g| g.1), Some(By::ModId));
@@ -268,34 +269,33 @@ fn a_mod_page_with_several_files_in_the_list_is_told_apart_by_the_name() {
 
 #[test]
 fn one_file_never_satisfies_two_entries() {
-    let ws = [
-        nexus("a", None, 7),
-        nexus("b", None, 7),
-        w("c", Some("C.7z"), None, None),
-    ];
-    let files = [f("Thing-7-1-0-1700000000.7z", 5), f("C.7z", 5)];
+    // `a` has the mod id, `b` a pattern: the file goes to the stronger rule, and `a` is left without.
+    let mut b = w("b", None, None, None);
+    b.pattern = Some("Thing*.7z".into());
+    let ws = [nexus("a", None, 77), b, w("c", Some("C.7z"), None, None)];
+    let files = [f("Thing-77-1-0-1700000000.7z", 5), f("C.7z", 5)];
     let o = run(&ws, &files, &[]);
     assert_eq!(o.matches.len(), 2, "{o:?}");
-    let files_used: std::collections::BTreeSet<usize> = o.matches.iter().map(|m| m.file).collect();
-    assert_eq!(files_used.len(), 2);
+    assert_eq!(got(&o, &files, "b").map(|g| g.1), Some(By::Pattern));
     assert_eq!(got(&o, &files, "c"), Some(("C.7z", By::Name)));
+    assert!(o.of("a").is_none(), "the one file is not given twice");
 }
 
 #[test]
 fn a_file_a_stronger_rule_gave_to_one_entry_is_not_taken_by_another() {
     // `a` wants its newest file by mod id; the file named by `b` is the very newest, but `b` has it by name.
-    let ws = [nexus("a", None, 7), {
-        let mut b = nexus("b", Some("Mod-7-2-0-1800000000.7z"), 8);
-        b.nexus = Some(("newvegas".into(), 8, None));
+    let ws = [nexus("a", None, 77), {
+        let mut b = nexus("b", Some("Mod-77-2-0-1800000000.7z"), 88);
+        b.nexus = Some(("newvegas".into(), 88, None));
         b
     }];
     let files = [
-        f("Mod-7-2-0-1800000000.7z", 5),
-        f("Mod-7-1-0-1700000000.7z", 5),
+        f("Mod-77-2-0-1800000000.7z", 5),
+        f("Mod-77-1-0-1700000000.7z", 5),
     ];
     let o = run(&ws, &files, &[]);
-    assert_eq!(got(&o, &files, "b"), Some(("Mod-7-2-0-1800000000.7z", By::Name)));
-    assert_eq!(got(&o, &files, "a"), Some(("Mod-7-1-0-1700000000.7z", By::ModId)));
+    assert_eq!(got(&o, &files, "b"), Some(("Mod-77-2-0-1800000000.7z", By::Name)));
+    assert_eq!(got(&o, &files, "a"), Some(("Mod-77-1-0-1700000000.7z", By::ModId)));
 }
 
 #[test]
@@ -366,14 +366,14 @@ fn the_living_desert_files_are_told_apart_and_found_by_name_with_spaces_and_dots
 
 #[test]
 fn partial_and_hidden_files_are_never_matched() {
-    let ws = [w("a", Some("A.7z"), None, None), nexus("b", None, 5)];
+    let ws = [w("a", Some("A.7z"), None, None), nexus("b", None, 55)];
     let files = [
         f("A.7z.part", 5),
         f("A.7z.crdownload", 5),
         f("A.7z.download", 5),
-        f("Mod-5-1-0-1700000000.7z.opdownload", 5),
+        f("Mod-55-1-0-1700000000.7z.opdownload", 5),
         f(".A.7z", 5),
-        f("Mod-5-1-0-1700000000.7z.tmp", 5),
+        f("Mod-55-1-0-1700000000.7z.tmp", 5),
     ];
     assert!(run(&ws, &files, &[]).matches.is_empty());
 }
@@ -381,8 +381,8 @@ fn partial_and_hidden_files_are_never_matched() {
 #[test]
 fn every_archive_extension_is_matched() {
     for ext in ["7z", "zip", "rar", "fomod", "ZIP"] {
-        let ws = [nexus("m", None, 5)];
-        let files = [f(&format!("Mod-5-1-0-1700000000.{ext}"), 5)];
+        let ws = [nexus("m", None, 55)];
+        let files = [f(&format!("Mod-55-1-0-1700000000.{ext}"), 5)];
         assert_eq!(run(&ws, &files, &[]).matches.len(), 1, "{ext}");
     }
 }
@@ -449,7 +449,7 @@ fn the_lookup_asks_only_about_files_nothing_else_placed_and_within_its_budget() 
     let mut a = w("a", Some("A.7z"), None, None);
     a.nexus = Some(("newvegas".into(), 7, None));
     let mut b = w("b", None, None, None);
-    b.nexus = Some(("newvegas".into(), 8, None));
+    b.nexus = Some(("newvegas".into(), 88, None));
     let files = [f("A.7z", 1), f("x1.7z", 1), f("x2.7z", 1), f("x3.7z", 1)];
     let fake = Fake {
         answers: vec![("h3", nref(8, 1))],

@@ -452,9 +452,21 @@ fn by_md5(
         None => plausible(ctx, want),
     };
     let mut hit: Vec<usize> = candidates
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|&i| hashes.get(i).as_deref() == Some(md5.as_str()))
         .collect();
+    // With no size to narrow it and no name that pointed to the file, the other files are read (once each, and kept
+    // by the caller's cache), so a renamed file is still found by its content.
+    if hit.is_empty() && want.size.is_none() {
+        hit = ctx
+            .usable
+            .iter()
+            .copied()
+            .filter(|i| !candidates.contains(i))
+            .filter(|&i| hashes.get(i).as_deref() == Some(md5.as_str()))
+            .collect();
+    }
     let target = want.file_name.as_deref().map(normalize);
     hit.sort_by_key(|&i| {
         (
