@@ -111,7 +111,7 @@ crate::texts!(TEXTS {
     LOD_WAITS_BODY = "LOD is built from your mods. {n} mods still to install. You can build it from the LOD page.";
     LOD_WAITS_UNREAD = "LOD is built from your mods. The list of Mods could not be read. You can build it from the LOD page.";
     NEXUS_LABEL = "Nexus key";
-    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download by hand.";
+    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download manually.";
     NEXUS_HINT_SAVED = "A key is saved. It is never shown.";
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
