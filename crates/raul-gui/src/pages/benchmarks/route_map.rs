@@ -81,7 +81,9 @@ pub fn maps(ui: &mut egui::Ui, t: &Tokens, routes: &[BenchRoute]) {
     #[allow(clippy::cast_precision_loss)]
     let n = routes.len() as f32;
     // Whole points, so rounding never pushes the last tile to a line of its own.
-    let width = ((ui.available_width() - GAP * (n - 1.0)) / n).floor().max(MIN_TILE);
+    let width = ((ui.available_width() - GAP * (n - 1.0)) / n)
+        .floor()
+        .max(MIN_TILE);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
         for route in routes {
