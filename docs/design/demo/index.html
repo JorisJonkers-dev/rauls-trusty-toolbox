@@ -2181,10 +2181,10 @@ function mlPlanParts(p, L) {
   const bar = `<div class="bar">${srch('Search the collection', 'Search the collection', q, 'mlq', 'in:mlq')}${seg([['all', `All ${c.all}`], ['ready', `Ready ${c.ready}`], ['missing', `To download ${c.missing}`], ['present', `Present ${c.present}`], ['off', `Disabled ${c.off}`]], filt, 'mlFilt', 'Filter the collection')}</div>`;
   const openN = Math.min(10, L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).length);
   const nxb = typeof nxPlanActions === 'function' ? nxPlanActions(L, c, mine, need) : '';
-  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn(mine.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'mlCancel', arg: '', dis: !!mine.stopping }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(`Enable all for ${p.name}`, { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
+  const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn(mine.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'mlCancel', arg: '', dis: !!mine.stopping }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + nxb + btn(nOn < inst.length && inst.length < L.mods.length ? `Enable ${inst.length - nOn} of ${L.mods.length}` : 'Enable all', { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet; the rest are enabled when they arrive (a plugin waits for its master first)' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
   return { head, top, tiles, bar, secs, none, actsH, openN, nxb, canGo, ready, running, c };
 }
-function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
+function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
@@ -2357,6 +2357,13 @@ function nxPlanActions(L, c, mine, need) {
   const label = k === 1 ? 'Download 1 mod' : `Download ${k} mods`;
   if (!nxPremium()) return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '', dis: true, title: nxHas() ? 'Premium downloads automatically. A free account downloads by hand.' : 'Add your Nexus key first' });
   return btn(label, { k: 'sec', icon: 'dl', act: 'nxGoDl', arg: '' });
+}
+/* the big status slot where the four summary cards were: it is there before the click, so the rows below never move. The chips under it carry the totals, and they move as each file lands. */
+function nxStatus(L, c) {
+  const r = nxState().run, active = r && r.list === L.id && (r.state === 'running' || r.state === 'paused');
+  if (!active && !(c && c.missing) && !(r && r.list === L.id)) return '';
+  const start = active && r.i === 0 && r.stage === 'dl' && r.p === 0 ? `<div class="card sunk" role="status"><b>Starting…</b> <span class="muted">Looking up files on Nexus (1 of ${r.queue.length})</span></div>` : '';
+  return `<div class="nxslot" style="min-height:96px;margin-bottom:12px">${active ? (start || nxCard(L, r)) : ''}</div>`;
 }
 /* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
 function nxResult(L) {

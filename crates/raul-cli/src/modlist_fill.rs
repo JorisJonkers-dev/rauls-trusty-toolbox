@@ -141,6 +141,8 @@ struct Report<'a> {
     out: &'a mut dyn Write,
     json: bool,
     files: Vec<Wanted>,
+    /// The Mod each file is for, in the order of `files` (so a window can say which Mod came in).
+    mods: Vec<String>,
     seq: u64,
     finished: usize,
 }
@@ -151,6 +153,7 @@ impl<'a> Report<'a> {
             out,
             json,
             files,
+            mods: Vec::new(),
             seq: 0,
             finished: 0,
         }
@@ -204,6 +207,17 @@ impl<'a> Report<'a> {
         }
     }
 
+    /// The lookup of the next mod's file begins: `index` of `of` (from 1), so a window can say where it is while
+    /// it asks Nexus.
+    fn lookup(&mut self, index: usize, of: usize, name: &str) {
+        if self.json {
+            self.json_line(
+                "lookup",
+                serde_json::json!({ "mod": name, "index": index, "of": of }),
+            );
+        }
+    }
+
     /// A mod whose file could not be chosen, and why.
     fn unresolved(&mut self, name: &str, why: &str, page: &str) {
         if self.json {
@@ -220,10 +234,12 @@ impl<'a> Report<'a> {
         let of = self.files.len();
         if self.json {
             let name = self.files[index].name.clone();
+            let size = self.files[index].size;
+            let who = self.mods.get(index).cloned().unwrap_or_default();
             let finished = self.finished;
             self.json_line(
                 "progress",
-                serde_json::json!({ "phase": phase, "file": name, "index": index + 1, "finished": finished, "of": of }),
+                serde_json::json!({ "phase": phase, "file": name, "index": index + 1, "finished": finished, "of": of, "size": size, "mod": who }),
             );
         }
     }
@@ -417,7 +433,8 @@ fn look_up(
     let mut found = Vec::new();
     let mut seen = Seen::new();
     let mut stopped = None;
-    for (name, want) in ask {
+    for (n, (name, want)) in ask.iter().enumerate() {
+        report.lookup(n + 1, ask.len(), name);
         if nvmod_core::cancel::requested() {
             stopped = Some(Stop::Cancelled);
         }
@@ -501,6 +518,7 @@ fn fetch_phase(
         to.wanted.push((name, w));
     }
     report.files.clone_from(to.files);
+    report.mods = to.wanted.iter().map(|(n, _)| n.clone()).collect();
     let halted = matches!(looked.stopped, Some(Stop::Cancelled | Stop::PremiumEnded));
     let stop = AtomicBool::new(halted);
     let mut summary = fetch_all_until(&client, &curl, to.files, dir, report, &stop);
@@ -598,6 +616,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         (0, hands.len() + files.len() + missing.ask.len())
     };
     let mut report = Report::new(out, flags.json, files.clone());
+    report.mods = wanted.iter().map(|(n, _)| n.clone()).collect();
     report.start(&plan.name, &profile, to_fetch, by_hand);
 
     let mut outcome: Option<Summary> = None;
