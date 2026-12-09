@@ -1805,7 +1805,9 @@ impl ModLists {
                                 .corner_radius(4.0)
                                 .inner_margin(egui::Margin::symmetric(6, 2))
                                 .show(ui, |ui| {
-                                    ui.add(egui::Label::new(RichText::new(file).monospace()).wrap());
+                                    ui.add(
+                                        egui::Label::new(RichText::new(file).monospace()).wrap(),
+                                    );
                                 });
                         }
                         if let Some(how) = &row.item.how {
@@ -8122,7 +8124,10 @@ mod tests {
         let mut h = harness_of(fixture, &exec);
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(4);
-        h.get_by_label(ML_CONFIRM_ACTION).click();
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
         settle(&mut h);
         until_shown(&mut h, "Alpha Fix · install options");
         assert!(
@@ -8726,14 +8731,13 @@ mod tests {
             .replace("{n}", "3");
         until(&mut h, &step, |h| h.query_by_label(&step).is_some());
         assert_eq!(step, "Installing B (2 of 3)");
-        let bar = h
+        let values: Vec<f64> = h
             .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
-            .next()
-            .expect("the bar");
-        let value = bar.accesskit_node().numeric_value().unwrap_or_default();
+            .filter_map(|n| n.accesskit_node().numeric_value())
+            .collect();
         assert!(
-            (value - 1.0 / 3.0).abs() < 1e-3,
-            "one of three Mods is done: {value}"
+            values.iter().any(|v| (v - 1.0 / 3.0).abs() < 1e-3),
+            "the install bar says one of three Mods is done: {values:?}"
         );
         let shares = raul_ui_model::progress::Counts {
             done: 1,

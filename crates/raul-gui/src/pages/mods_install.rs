@@ -1075,15 +1075,24 @@ impl Panel {
         // One Mod is a run of one: the bar fills as it ends, and the times run from the start. A collection's Mod
         // reports how it ended and says which it is.
         let job = self.running.and_then(|id| cx.jobs.table().get(id));
-        let counts = job.and_then(|j| j.tally).map(|t| raul_ui_model::progress::Counts {
-            done: t.done,
-            skipped: t.skipped,
-            failed: t.failed,
-            total: t.total,
-        });
+        let counts = job
+            .and_then(|j| j.tally)
+            .map(|t| raul_ui_model::progress::Counts {
+                done: t.done,
+                skipped: t.skipped,
+                failed: t.failed,
+                total: t.total,
+            });
         let fraction = job.and_then(raul_ui_model::job::JobView::progress_fraction);
         let run = self.running.map_or(0, |id| id.0);
-        widgets::job_progress_of_run_counted(ui, run, Some(fraction.unwrap_or(0.0)), line, None, counts);
+        widgets::job_progress_of_run_counted(
+            ui,
+            run,
+            Some(fraction.unwrap_or(0.0)),
+            line,
+            None,
+            counts,
+        );
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;

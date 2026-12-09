@@ -295,29 +295,8 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             "raul modlist install: could not write {STATE_FILE}: {why}"
         );
     }
-    let text = if flags.json {
-        let doc = document(
-            &plan,
-            &profile,
-            &results,
-            flags.dry_run,
-            sort_note.as_deref(),
-            group_note.as_deref(),
-            &choices,
-        );
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&doc).unwrap_or_default()
-        )
-    } else {
-        text_of(
-            &list,
-            &plan,
-            &results,
-            flags.dry_run,
-            (sort_note.as_deref(), group_note.as_deref()),
-        )
-    };
+    let notes = (sort_note.as_deref(), group_note.as_deref());
+    let text = report(&flags, &list, &plan, &profile, &results, notes, &choices);
     let code = crate::write_or_fail(out, err, &text);
     if code != crate::OK {
         code
@@ -325,6 +304,27 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         crate::FAILED
     } else {
         crate::OK
+    }
+}
+
+/// What the run prints: the `--json` document, or the text for people.
+fn report(
+    flags: &Flags,
+    list: &ModList,
+    plan: &InstallPlan,
+    profile: &str,
+    results: &[(&Step, Result_)],
+    (sort, groups): (Option<&str>, Option<&str>),
+    choices: &[Chosen],
+) -> String {
+    if flags.json {
+        let doc = document(plan, profile, results, flags.dry_run, sort, groups, choices);
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        )
+    } else {
+        text_of(list, plan, results, flags.dry_run, (sort, groups))
     }
 }
 
@@ -841,7 +841,15 @@ mod tests {
         assert_eq!(installed, ["Alpha"], "the second Mod is not started");
         assert!(matches!(results[0].1, Result_::Installed));
         assert!(matches!(results[1].1, Result_::Cancelled));
-        let doc = document(&plan_of(&steps), "Default", &results, false, None, None, &[]);
+        let doc = document(
+            &plan_of(&steps),
+            "Default",
+            &results,
+            false,
+            None,
+            None,
+            &[],
+        );
         assert_eq!(doc["steps"][0]["result"], "installed");
         assert_eq!(doc["steps"][1]["result"], "cancelled");
     }

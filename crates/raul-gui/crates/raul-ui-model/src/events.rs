@@ -437,6 +437,7 @@ mod tests {
         assert_eq!(phase, "Installing B (2 of 3)");
         assert_eq!((done, total), (1, Some(3)));
         assert_eq!(message.as_deref(), Some("tally: 1 0 0 0 3"));
+        let end = r#"{"stream":"modlist-install","seq":4,"event":"done","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":1,"result":"failed"}"#;
         let mut table = crate::job::JobTable::default();
         table.apply(JobEvent::Started {
             id: JobId(1),
@@ -446,7 +447,10 @@ mod tests {
         });
         table.apply(install_job_event(JobId(1), end).unwrap());
         let job = table.get(JobId(1)).unwrap();
-        assert_eq!(job.tally.map(|t| (t.done, t.failed, t.total)), Some((1, 1, 3)));
+        assert_eq!(
+            job.tally.map(|t| (t.done, t.failed, t.total)),
+            Some((1, 1, 3))
+        );
         assert!(install_job_event(JobId(1), "{}").is_none());
         let out = format!("{begin}\n{end}\n{{\n  \"steps\": []\n}}\n");
         let doc: serde_json::Value = serde_json::from_str(&without_install_stream(&out)).unwrap();
