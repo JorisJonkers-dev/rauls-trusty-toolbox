@@ -87,7 +87,7 @@ function gameV2() {
   const row = f => gsRowV2(p, f);
   const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}</nav>`;
   const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
-  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + GS_FIELDS.filter(f => f.card === cat).map(row).join('') + (cat === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '');
+  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + gsPane(p, cat, row) + (cat === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '');
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }

@@ -670,3 +670,21 @@ body{line-height:1.35}
 .chf{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 4px}
 .chr{height:40px!important;padding:0 12px!important;grid-template-columns:20px minmax(0,1fr) 16px!important}
 .chr .chn{display:flex;flex-direction:column;line-height:1.15}.chr .chn small{font-weight:400;font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
+
+/* Game settings, Advanced: the INI files on the left, the lines of the open file on the right */
+.ini2{display:grid;grid-template-columns:200px 1fr;gap:var(--pad);align-items:start}
+.inil{display:flex;flex-direction:column;gap:2px}
+.inil button{display:flex;align-items:center;height:var(--h);padding:0 10px;border-radius:8px;color:var(--muted);text-align:left;min-width:0}
+.inil button .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inil button.on{background:var(--raise2);color:var(--text)}
+.inil button:hover{color:var(--text)}
+.inie{padding:8px 10px;font-size:.9rem}
+.gh2.ini{padding-top:12px}
+.gh2.ini.mono{text-transform:none;letter-spacing:0;font-size:.82rem}
+.inih{display:flex;align-items:center;gap:12px;padding-bottom:4px}
+.inih .srch{flex:1;max-width:360px}
+.ini2 .grow .gl.mono{font-size:.88rem}
+.ini2 .grow.dim .gl{color:var(--muted)}
+.ini2 .grow.hl{background:var(--sel);border-radius:8px}
+.ini2 .grow .inp{width:220px;height:32px}
+.grow .hsel b{white-space:nowrap}

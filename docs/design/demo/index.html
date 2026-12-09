@@ -677,6 +677,24 @@ body{line-height:1.35}
 .chf{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 4px}
 .chr{height:40px!important;padding:0 12px!important;grid-template-columns:20px minmax(0,1fr) 16px!important}
 .chr .chn{display:flex;flex-direction:column;line-height:1.15}.chr .chn small{font-weight:400;font-size:.72rem;overflow:hidden;text-overflow:ellipsis}
+
+/* Game settings, Advanced: the INI files on the left, the lines of the open file on the right */
+.ini2{display:grid;grid-template-columns:200px 1fr;gap:var(--pad);align-items:start}
+.inil{display:flex;flex-direction:column;gap:2px}
+.inil button{display:flex;align-items:center;height:var(--h);padding:0 10px;border-radius:8px;color:var(--muted);text-align:left;min-width:0}
+.inil button .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inil button.on{background:var(--raise2);color:var(--text)}
+.inil button:hover{color:var(--text)}
+.inie{padding:8px 10px;font-size:.9rem}
+.gh2.ini{padding-top:12px}
+.gh2.ini.mono{text-transform:none;letter-spacing:0;font-size:.82rem}
+.inih{display:flex;align-items:center;gap:12px;padding-bottom:4px}
+.inih .srch{flex:1;max-width:360px}
+.ini2 .grow .gl.mono{font-size:.88rem}
+.ini2 .grow.dim .gl{color:var(--muted)}
+.ini2 .grow.hl{background:var(--sel);border-radius:8px}
+.ini2 .grow .inp{width:220px;height:32px}
+.grow .hsel b{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -3490,6 +3508,8 @@ const GS_SIZES = ['1280 × 720', '1920 × 1080', '2560 × 1440', '3840 × 2160']
 const GS_DISPLAYS = [['Primary display', 3], ['DELL U2720Q · 3840×2160', 4], ['LG 27GL850 · 2560×1440', 3]];
 const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(null, { id: 'display', def: 'Primary display' })) || GS_DISPLAYS[0])[1]);
 /* one field = one control and the INI keys it writes: [file, section, key] with the text each value becomes */
+/* the layout the system's default output has now (the engine follows it when the setting is unset) */
+const GS_AUTO_SPK = 'Automatic (detected: Stereo headphones)';
 const GS_FIELDS = [
   { id: 'display', card: 'Display', label: 'Display', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['FalloutPrefs.ini', 'Display', 'iSize W'], ['FalloutPrefs.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
@@ -3508,11 +3528,13 @@ const GS_FIELDS = [
   { id: 'voice', card: 'Audio', label: 'Voice', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fVoiceVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'radio', card: 'Audio', label: 'Radio', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fRadioVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'foot', card: 'Audio', label: 'Footsteps', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fFootstepVolume']], ini: v => [(v / 100).toFixed(2)] },
-  { id: 'bgmute', card: 'Audio', label: 'Mute in the background', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMuteInBackground']], ini: v => [v ? '1' : '0'] },
-  { id: 'spk', card: 'Audio', label: 'Speaker setup', type: 'sel', pending: true, opts: ['Stereo', 'Headphones', '5.1', '7.1'], def: 'Stereo', keys: [['FalloutPrefs.ini', 'Audio', 'sSpeakerSetup']], ini: v => [v] },
+  { id: 'bgmute', card: 'Audio', label: 'Mute in the background', type: 'sw', pending: true, def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMuteInBackground']], ini: v => [v ? '1' : '0'] },
+  { id: 'spk', card: 'Audio', label: 'Speaker setup', help: 'Follows the system’s default output until you pick a layout', type: 'sel', opts: [GS_AUTO_SPK, 'Stereo', 'Headphones', '5.1', '7.1'], def: GS_AUTO_SPK, keys: [['FalloutPrefs.ini', 'Audio', 'sSpeakerSetup']], ini: v => [v === GS_AUTO_SPK ? 'auto' : v] },
   { id: 'dyn', card: 'Audio', label: 'Dynamic range', type: 'sel', pending: true, opts: ['Full', 'Night mode'], def: 'Full', keys: [['FalloutPrefs.ini', 'Audio', 'sDynamicRange']], ini: v => [v] },
   { id: 'subs', card: 'Audio', label: 'Subtitles', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Interface', 'bGeneralSubtitles']], ini: v => [v ? '1' : '0'] },
   { id: 'subsize', card: 'Audio', label: 'Subtitle size', type: 'sel', opts: ['Small', 'Medium', 'Large'], def: 'Medium', keys: [['FalloutPrefs.ini', 'Interface', 'sSubtitleSize']], ini: v => [v] },
+  { id: 'quest', card: 'Gameplay', label: 'Quest markers', help: 'Show the arrow to the next objective', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'General', 'bShowQuestMarkers']], ini: v => [v ? '1' : '0'] },
+  { id: 'diff', card: 'Gameplay', label: 'Difficulty', type: 'sel', opts: ['Very easy', 'Easy', 'Normal', 'Hard', 'Very hard'], def: 'Normal', keys: [['FalloutPrefs.ini', 'General', 'iDifficulty']], ini: v => [String(['Very easy', 'Easy', 'Normal', 'Hard', 'Very hard'].indexOf(v))] },
   { id: 'sens', card: 'Controls', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, step: 0.1, def: 5, keys: [['FalloutPrefs.ini', 'Controls', 'fMouseHeadingSensitivity']], ini: v => [(v * 0.0007).toFixed(4)] },
   { id: 'accel', card: 'Controls', label: 'Mouse acceleration', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseAcceleration']], ini: v => [v ? '1' : '0'] },
   { id: 'vsame', card: 'Controls', label: 'Vertical = horizontal', help: 'Same speed up and down', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseVerticalMatch']], ini: v => [v ? '1' : '0'] },
@@ -3522,7 +3544,6 @@ const GS_CARDS = ['Display', 'Graphics', 'Gameplay', 'Audio', 'Controls'];
 /* lines with no option: they live in the INI files only */
 const GS_UNKNOWN = [
   ['Fallout.ini', 'General', 'uGridsToLoad', '5'], ['Fallout.ini', 'General', 'bPreemptivelyUnloadCells', '0'], ['Fallout.ini', 'Archive', 'bInvalidateOlderFiles', '1'],
-  ['FalloutPrefs.ini', 'General', 'bShowQuestMarkers', '1'], ['FalloutPrefs.ini', 'General', 'iDifficulty', '2'],
   ['FalloutCustom.ini', 'General', 'bUseMyGamesDirectory', '1']
 ];
 /* INI files that come with mods: [mod id, file, [[section, key, value]]] */
@@ -3592,23 +3613,45 @@ function gsUi(p) {
   };
   return GS_CARDS.map(c => `<div class="sec">${sech(c)}<div class="rows">${GS_FIELDS.filter(f => f.card === c).map(rowOf).join('')}${c === 'Controls' ? gsMatchRow(p) : ''}</div></div>`).join('');
 }
+/* Advanced → INI files: the files on the left (the mods' own under "From mods"), the lines of the open file on the right grouped by
+   [Section]; a line an option controls is one muted row with a link to the option, the others are key = value rows with an edit */
 function gsIni(p) {
   const mods = gsModFiles(p), modNames = mods.map(m => m[1]), files = [...GS_FILES, ...modNames], file = files.includes(U.iniFile) ? U.iniFile : files[0], mod = GS_MODINIS.find(m => m[1] === file);
-  const bar = `<div class="bar"><span class="muted" style="min-width:84px">Game files</span>${seg(GS_FILES.map(f => [f, f]), file, 'iniFile', 'Game files')}</div><div class="bar"><span class="muted" style="min-width:84px">Mod files</span>${mods.length ? seg(modNames.map(f => [f, f]), file, 'iniFile', 'Mod files') : '<span class="muted">No enabled mod ships an INI.</span>'}</div>`;
-  const fixed = 'min-height:48px;flex-wrap:nowrap';
-  if (mod) {
-    const body = mod[2].map(([s, k, v]) => { const f = GS_FIELDS.find(x => x.keys.some(y => y[1] === s && y[2] === k)); return `<div class="r" style="${fixed}"><span class="mono nm">${k}=${v}</span><span class="sub mono">[${s}]</span><span class="end">${f ? `${tag(`Overridden by ${f.label}`, 'warn')}${btn('Show', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: f.id })}` : ''}</span></div>`; }).join('');
-    return bar + `<div class="sec">${sech(file, 'Read only')}<div class="rows">${body}</div></div>`;
-  }
-  const lines = gsFile(p, file), group = (title, note, ls, html) => ls.length ? `<div class="sec">${sech(title, note)}<div class="rows">${ls.map(html).join('')}</div></div>` : '';
-  const edit = l => { const id = l.own === 'ini' ? l.f.id + '|' + l.key : l.id, hl = l.own === 'ini' && U.hl === l.f.id; return `<div class="r" style="${fixed}${hl ? ';background:var(--sel)' : ''}"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=</span><input class="inp mono" style="width:240px;flex:none" value="${esc(l.val)}" data-val="${esc(l.val)}" data-in="gsRaw" data-id="${esc(id)}" data-k="gsraw:${esc(id)}" aria-label="${esc(l.key)}" autocomplete="off" spellcheck="false"><span class="end">${l.own === 'ini' ? tag('Edited in INI', 'warn') : ''}</span></div>`; };
-  const locked = l => `<div class="r" style="${fixed};opacity:.7"><span class="mono muted" style="min-width:76px">[${l.sec}]</span><span class="mono nm" style="min-width:150px">${l.key}=${esc(l.val)}</span><span class="end">${tag('Set in Options', '', 'lock')}${btn('Open option', { k: 'ghost', cls: 'sm', act: 'gsGo', arg: l.f.id })}</span></div>`;
-  return bar
-    + group('Edited in INI', '', lines.filter(l => l.own === 'ini'), edit)
-    + group('Set in Options', '', lines.filter(l => l.own === 'ui'), locked)
-    + group('Other lines', '', lines.filter(l => l.own === 'raw'), edit);
+  const q = (U.iniQ || '').trim().toLowerCase(), hit = l => !q || `${l.sec} ${l.key} ${l.val}`.toLowerCase().includes(q);
+  const all = mod ? mod[2].map(([sec, key, val]) => ({ sec, key, val, own: 'mod', f: GS_FIELDS.find(x => x.keys.some(y => y[1] === sec && y[2] === key)) })) : gsFile(p, file);
+  const lines = all.filter(hit);
+  const fileBtn = n => `<button type="button" class="${n === file ? 'on' : ''}" data-act="iniFile" data-arg="${esc(n)}" data-k="inif:${esc(n)}" aria-current="${n === file}"><span class="mono">${esc(n)}</span></button>`;
+  const list = `<nav class="inil" aria-label="INI files"><div class="gh2 ini">Game files</div>${GS_FILES.map(fileBtn).join('')}<div class="gh2 ini">From mods</div>${modNames.length ? modNames.map(fileBtn).join('') : '<div class="muted inie">No enabled mod adds an INI file.</div>'}</nav>`;
+  const link = l => `<button type="button" class="btn ghost icon" data-act="gsGo" data-arg="${l.f.id}" data-k="inigo:${l.f.id}:${esc(l.key)}" title="Set in Options \u2192 ${l.f.card}" aria-label="${esc(l.key)}: set in Options \u2192 ${l.f.card}">${ic('link', 16)}</button>`;
+  const row = l => {
+    if (l.own === 'ui') return `<div class="grow dim"><span class="gl mono">${esc(l.key)}</span><span class="gc"><span class="mono muted">${esc(l.val)}</span>${link(l)}</span></div>`;
+    if (l.own === 'mod') return `<div class="grow dim"><span class="gl mono">${esc(l.key)}</span><span class="gc"><span class="mono muted">${esc(l.val)}</span>${l.f ? `${tag(`Overridden by ${l.f.label}`, 'warn')}${link(l)}` : ''}</span></div>`;
+    const id = l.own === 'ini' ? l.f.id + '|' + l.key : l.id, hl = l.own === 'ini' && U.hl === l.f.id;
+    return `<div class="grow ${hl ? 'hl' : ''}"><label class="gl mono" for="ini-${esc(id)}">${esc(l.key)}</label><span class="gc"><input id="ini-${esc(id)}" class="inp mono" value="${esc(l.val)}" data-val="${esc(l.val)}" data-in="gsRaw" data-id="${esc(id)}" data-k="gsraw:${esc(id)}" autocomplete="off" spellcheck="false">${l.own === 'ini' ? tag('Edited here', 'warn') : ''}</span></div>`;
+  };
+  const secs = [...new Set(lines.map(l => l.sec))];
+  const body = secs.length ? secs.map(sec => `<div class="gh2 ini mono">[${esc(sec)}]</div>${lines.filter(l => l.sec === sec).map(row).join('')}`).join('') : `<div class="muted inie">${q ? `No line in ${esc(file)} matches \u201c${esc(U.iniQ.trim())}\u201d.` : 'This file has no lines.'}</div>`;
+  const top = `<div class="inih">${srch('Search lines', 'Search ' + file, U.iniQ || '', 'iniQ', 'iniq')}${mod ? '<span class="muted">Read only: the mod owns this file</span>' : ''}</div>`;
+  return `<div class="ini2">${list}<div class="inip">${top}${body}</div></div>`;
+}
+/* the pane of one category: its rows under small sub-headers where the category has more than one kind of option */
+const GS_GROUPS = { Audio: [['Output', ['output', 'spk', 'dyn']], ['Volume', ['vol', 'music', 'sfx', 'voice', 'radio', 'foot', 'bgmute']], ['Speech', ['subs', 'subsize']]], Controls: [['Mouse', ['sens', 'accel', 'vsame', 'invy']]] };
+/* the mouse feel of another shooter, as one grid row: its game, its sensitivity and the mouse's dpi, and what it comes to here */
+function gsMatchV2(p) {
+  const s = gsSens(), m = gsMatch(), hand = !!gsRaw(p, GS_FIELDS.find(f => f.id === 'sens'));
+  const inp = (id, label, w) => `<input type="number" class="inp" style="width:${w}px;height:32px" min="0.01" step="0.01" value="${esc(s[id])}" data-val="${esc(s[id])}" data-in="gsSensIn" data-id="${id}" data-k="gsm:${id}" aria-label="${label}">`;
+  const out = m ? `<span class="muted" style="white-space:nowrap">${m.cm.toFixed(1)} cm per turn \u2192 ${m.val.toFixed(1)}${m.clamped ? ' (nearest the slider allows)' : ''}</span>` : '<span class="muted">Enter both numbers</span>';
+  return `<div class="grow"><span class="gl" title="Same mouse feel as your shooter">Match sensitivity from</span><span class="gc" style="flex-wrap:wrap">${hsel('gs:matchgame', GS_GAMES.map(g => g[1]), GS_GAMES.find(g => g[0] === s.game)[1], x => { gsSens().game = GS_GAMES.find(g => g[1] === x)[0]; gsSens().applied = null; render(); }, 'Game')}${inp('sens', 'Its sensitivity', 76)}<span class="muted">sens.</span>${inp('dpi', 'Mouse dpi', 76)}<span class="muted">dpi</span></span></div>`
+    + `<div class="grow"><span class="gl muted">Result</span><span class="gc">${out}${btn(s.applied ? `Using ${s.applied}` : 'Use this', { k: 'ghost', cls: 'sm', act: 'gsSensUse', arg: '', dis: !m || hand || !!s.applied })}</span></div>`;
+}
+function gsPane(p, cat, row) {
+  const fs = GS_FIELDS.filter(f => f.card === cat), groups = GS_GROUPS[cat];
+  if (cat === 'Controls') return `<div class="gh2"><b>Mouse</b></div>${fs.map(row).join('')}<div class="gh2"><b>Match another shooter</b></div>${gsMatchV2(p)}`;
+  if (!groups || groups.length < 2) return fs.map(row).join('');
+  return groups.map(([h, ids]) => `<div class="gh2"><b>${h}</b></div>${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
 }
 function gameHooks(A, IN) {
+IN.iniQ = v => { U.iniQ = v; U.focus = 'iniq'; render(); };
 IN.gsSensIn = (v, el) => { const s = gsSens(); s[el.dataset.id] = v; s.applied = null; render(); };
 Object.assign(A, {
   gsSensGame: a => { const s = gsSens(); s.game = a; s.applied = null; render(); },
@@ -3628,7 +3671,7 @@ Object.assign(A, {
     const kind = { range: 'slider', sw: 'switch', select: 'list', seg: 'buttons' }[f.type]; openDlg({ t: 'confirm', title: `Go back to the ${kind}?`, text: `Your INI value (${esc(gsRawText(f, gsRaw(p, f)))}) will be replaced by ${esc(gsShow(f, gsVal(p, f)))}.`, ok: `Use ${kind}`, cancel: 'Keep INI value', act: 'gsHandOff', arg: a });
   },
   gsHandOff: a => { const p = P(), f = GS_FIELDS.find(x => x.id === a); U.dlg = null; const g = gsW(), ini = { ...(g.ini || {}) }; delete ini[a]; g.ini = ini; U.focus = 'gsrow:' + a; gsDone(); },
-  iniFile: a => { U.iniFile = a; U.hl = null; render(); }
+  iniFile: a => { U.iniFile = a; U.hl = null; U.iniQ = ''; render(); }
 });
 IN.gsCap = v => { const n = +v; U.capDraft = v; if (!v.trim() || !Number.isInteger(n) || n < 20 || n > 500) { U.capErr = 'Use 20 to 500'; return render(); } U.capErr = ''; U.capEdit = false; gsW().cap = String(n); gsDone(); };
 IN.gsRaw = (v, el) => {
@@ -4331,7 +4374,7 @@ function gameV2() {
   const row = f => gsRowV2(p, f);
   const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}</nav>`;
   const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
-  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + GS_FIELDS.filter(f => f.card === cat).map(row).join('') + (cat === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '');
+  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + gsPane(p, cat, row) + (cat === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '');
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
