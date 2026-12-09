@@ -422,7 +422,7 @@ function mlHooks(A, IN) {
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
     mlShowOff: () => { UM.showOff = !UM.showOff; R(); },
     mlGrpDl: a => { const L = mlGet(UM.open), n = L.mods.filter(m => (m.g || '') === a && m.src !== 'manual').length; toast(`Downloading the missing files of this group`); },
-    mlCatalog: () => { U.secs.addcoll = !U.secs.addcoll; render(); },
+    mlCatalog: () => { U.secs.addcoll = !addCollOpen(); render(); },
     mlCatAdd: a => { U.dlg = null; toast('Added ' + a + ' (the demo only has Beautiful)'); R(); },
     mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
@@ -482,8 +482,11 @@ function mlWatch(L, m) {
 
 /* Add a collection: one quiet row at the end of the list that opens a panel in place */
 function addColl() {
-  const o = !!U.secs.addcoll, have = new Set(mlAll().map(l => l.id));
+  const o = addCollOpen(), have = new Set(mlAll().map(l => l.id));
   const cat = ML_CATALOG.filter(c => !c.proposed).map(c => listRow({ icon: `<span class="accc" style="display:inline-flex">${ic('box', 16)}</span>`, name: esc(c.name), sub: esc(c.desc), cols: [`<span class="muted">${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}</span>`], cw: '190px', action: have.has(c.id) ? stt('ok', 'Added') : btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlCatAdd', arg: c.id }) })).join('');
   const panel = `<div class="acp" id="acp"><div class="gh2">Bundled</div><div class="acl">${cat}</div><div class="gh2">From Nexus</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('link', 16)}</span><input class="inp" style="width:100%" placeholder="Paste a collection link" aria-label="Collection link" data-in="nxcLink" data-k="in:nxcLink"><span class="acm"></span><span class="aca">${btn('Add', { k: 'sec', cls: 'sm', act: 'nxcOpen', arg: '' })}</span></div><div class="gh2">From a file</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="muted">A collection file you were given</span><span class="acm"></span><span class="aca">${btn('Choose file…', { k: 'sec', cls: 'sm', act: 'mlImport', arg: '' })}</span></div></div>`;
   return `<div class="addc"><div class="sech click addrow" role="button" tabindex="0" aria-expanded="${o}" aria-controls="acp" data-act="mlCatalog" data-arg="" data-k="addcoll"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="t">Add a collection</span>${fold(o, 'mlCatalog', '', (o ? 'Fold' : 'Unfold') + ' Add a collection')}</div>${o ? panel : ''}</div>`;
 }
+
+/* a short list shows the catalog open until the person folds it */
+function addCollOpen() { return U.secs.addcoll === undefined ? mlAll().length <= 1 : !!U.secs.addcoll; }

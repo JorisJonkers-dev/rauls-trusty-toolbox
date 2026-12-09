@@ -832,3 +832,13 @@ body{line-height:1.35}
 .phdr [data-act=mlBack]{border:0!important;background:none!important;box-shadow:none!important;color:var(--muted)}
 .phdr [data-act=mlBack]:hover{color:var(--text);background:var(--hover)!important}
 .drow.ovg>span:first-child{width:auto;height:auto;justify-content:flex-start}
+
+.cb.mixed{background:var(--accent);border-color:var(--accent)}.cb .dash{display:block;width:10px;height:2px;background:var(--on-accent);margin:auto;border-radius:1px}
+/* the page primary is an outlined accent button so it never competes with Play */
+.mscroll .phdr .btn.primary,.utabs .tabact .btn.primary{background:none!important;color:var(--accent)!important;border:1px solid var(--accent)!important;box-shadow:none!important}
+
+/* profile switcher: the first thing in the sidebar */
+.profsw{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;margin:0 0 10px;border-radius:12px;background:var(--raise2);text-align:left;color:var(--text)}
+.profsw:hover{background:var(--hover)}
+.profsw .pav{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-weight:750}
+.profsw .pnm{display:flex;flex-direction:column;min-width:0;flex:1}.profsw .pnm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.profsw .pnm small{color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

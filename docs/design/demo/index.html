@@ -839,6 +839,16 @@ body{line-height:1.35}
 .phdr [data-act=mlBack]{border:0!important;background:none!important;box-shadow:none!important;color:var(--muted)}
 .phdr [data-act=mlBack]:hover{color:var(--text);background:var(--hover)!important}
 .drow.ovg>span:first-child{width:auto;height:auto;justify-content:flex-start}
+
+.cb.mixed{background:var(--accent);border-color:var(--accent)}.cb .dash{display:block;width:10px;height:2px;background:var(--on-accent);margin:auto;border-radius:1px}
+/* the page primary is an outlined accent button so it never competes with Play */
+.mscroll .phdr .btn.primary,.utabs .tabact .btn.primary{background:none!important;color:var(--accent)!important;border:1px solid var(--accent)!important;box-shadow:none!important}
+
+/* profile switcher: the first thing in the sidebar */
+.profsw{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;margin:0 0 10px;border-radius:12px;background:var(--raise2);text-align:left;color:var(--text)}
+.profsw:hover{background:var(--hover)}
+.profsw .pav{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-weight:750}
+.profsw .pnm{display:flex;flex-direction:column;min-width:0;flex:1}.profsw .pnm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.profsw .pnm small{color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1053,7 +1063,7 @@ const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) :
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
 const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
 const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role="switch" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, title: label, disabled: !!dis })}></button>`;
-const cbx = (on, act, arg, label) => `<button type="button" class="cb" role="checkbox" ${attrs({ 'aria-checked': String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on ? ic('check', 15) : ''}</button>`;
+const cbx = (on, act, arg, label) => `<button type="button" class="cb ${on === 'mixed' ? 'mixed' : ''}" role="checkbox" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on === 'mixed' ? '<span class="dash"></span>' : on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
 let pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
 /* the one search field: the same shaded pill, icon and height wherever it is used */
@@ -1744,7 +1754,6 @@ function topHTML() {
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div>
   <button type="button" class="tchip" data-act="nav" data-arg="settings" data-k="top:game" title="Game folder">${ic('folder', 16)}New Vegas${S.g.scen.game || !S.g.gameOk ? ' ' + tag('Not found', 'err') : ''}</button>
   <button type="button" class="tchip" data-act="nav" data-arg="system" data-k="top:engine" title="Engine build">${ic('bolt', 16)}Engine <b class="mono">${S.g.engine}</b></button>
-  <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;
 }
@@ -1754,7 +1763,8 @@ function sideHTML() {
   const b = (n, k, t) => n ? `<span class="bdg ${k}" title="${t}" aria-label="${t}">${n}</span>` : '';
   const bdg = { vers: p.pending ? b(1, 'warn', 'You have unsaved changes') : '', load: b(mm + ooo + unt, mm ? 'err' : 'warn', [mm && plural(mm, 'missing master'), ooo && `${ooo} out of order`, unt && 'untested change'].filter(Boolean).join(', ')), stab: !stableNow(p) && p.mods.some(m => m.on) ? b(1, 'warn', 'Not tested yet') : '', far: fs === 'never' || fs.startsWith('stale') ? b(1, 'warn', fs === 'never' ? 'LOD not built' : 'LOD out of date') : '', mods: b(att, mm ? 'err' : 'warn', plural(att, 'mod') + (att === 1 ? ' needs' : ' need') + ' attention'), system: updAvail() ? `<span class="bdg" title="Update available">${ic('up', 13)}</span>` : '', doctor: doc ? `<span class="bdg ${doc[0]}" title="${doc[1]}">${doc[2]}</span>` : '' };
   const busyNav = new Set(runningJobs().map(j => j.nav));
-  return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
+  const pv = p.versions.find(v => v.id === p.cur), psw = `<button type="button" class="profsw" data-act="profMenu" data-arg="side" data-k="profMenu:side" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:side')}"><span class="pav">${esc(p.name.slice(0, 1).toUpperCase())}</span><span class="pnm"><b>${esc(p.name)}</b><small>${pv ? esc(vName(pv)) + ' · ' : ''}${stableNow(p) ? 'Tested stable' : 'Not tested'}</small></span>${ic('chevd', 16)}</button>`;
+  return `<nav class="side" aria-label="Pages">${psw}${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
 }
 function docSummary() { if (!S.g.docRun) return null; const L = checks(); const f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
@@ -1903,7 +1913,7 @@ function modList(p) {
     const trows = sysRow({ n: 1, ctl: cbx(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'enabled' : 'disabled'}`), hit: 'data-act="ttwToggle" data-arg=""', name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
       + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, ctl: cbx(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'enabled' : 'disabled'}`), hit: `data-act="ttwPart" data-arg="${id}"`, name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
       + lockRow(TTWD.length + 2, 'Fallout 3', 'Fallout3.esm') + lockRow(TTWD.length + 3, 'TTW core files', 'TaleOfTwoWastelands.esm');
-    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
+    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, TTWD.length + 3, cbx(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
   }
   /* groups */
   let n = 0; const filtered = !!q || filt !== 'all';
@@ -1933,7 +1943,7 @@ function modList(p) {
     return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
-      <span class="r8">${gm.length}${gm.length ? sw(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
+      <span class="r8">${gm.length}${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
       ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty">${isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
@@ -2915,7 +2925,7 @@ function mlHooks(A, IN) {
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
     mlShowOff: () => { UM.showOff = !UM.showOff; R(); },
     mlGrpDl: a => { const L = mlGet(UM.open), n = L.mods.filter(m => (m.g || '') === a && m.src !== 'manual').length; toast(`Downloading the missing files of this group`); },
-    mlCatalog: () => { U.secs.addcoll = !U.secs.addcoll; render(); },
+    mlCatalog: () => { U.secs.addcoll = !addCollOpen(); render(); },
     mlCatAdd: a => { U.dlg = null; toast('Added ' + a + ' (the demo only has Beautiful)'); R(); },
     mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
@@ -2975,11 +2985,14 @@ function mlWatch(L, m) {
 
 /* Add a collection: one quiet row at the end of the list that opens a panel in place */
 function addColl() {
-  const o = !!U.secs.addcoll, have = new Set(mlAll().map(l => l.id));
+  const o = addCollOpen(), have = new Set(mlAll().map(l => l.id));
   const cat = ML_CATALOG.filter(c => !c.proposed).map(c => listRow({ icon: `<span class="accc" style="display:inline-flex">${ic('box', 16)}</span>`, name: esc(c.name), sub: esc(c.desc), cols: [`<span class="muted">${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}</span>`], cw: '190px', action: have.has(c.id) ? stt('ok', 'Added') : btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlCatAdd', arg: c.id }) })).join('');
   const panel = `<div class="acp" id="acp"><div class="gh2">Bundled</div><div class="acl">${cat}</div><div class="gh2">From Nexus</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('link', 16)}</span><input class="inp" style="width:100%" placeholder="Paste a collection link" aria-label="Collection link" data-in="nxcLink" data-k="in:nxcLink"><span class="acm"></span><span class="aca">${btn('Add', { k: 'sec', cls: 'sm', act: 'nxcOpen', arg: '' })}</span></div><div class="gh2">From a file</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="muted">A collection file you were given</span><span class="acm"></span><span class="aca">${btn('Choose file…', { k: 'sec', cls: 'sm', act: 'mlImport', arg: '' })}</span></div></div>`;
   return `<div class="addc"><div class="sech click addrow" role="button" tabindex="0" aria-expanded="${o}" aria-controls="acp" data-act="mlCatalog" data-arg="" data-k="addcoll"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="t">Add a collection</span>${fold(o, 'mlCatalog', '', (o ? 'Fold' : 'Unfold') + ' Add a collection')}</div>${o ? panel : ''}</div>`;
 }
+
+/* a short list shows the catalog open until the person folds it */
+function addCollOpen() { return U.secs.addcoll === undefined ? mlAll().length <= 1 : !!U.secs.addcoll; }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== Nexus Mods key, account check and automatic downloads (Premium) ===== */
@@ -3930,7 +3943,7 @@ A.openLink = a => { toast(a.startsWith('browse') ? 'Your file browser opened' : 
 A.findMod = a => { U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' + a; nav('mods'); };
 
 /* profiles */
-A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' }; render(); };
+A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' || a === 'side' }; render(); };
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
 A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod disabled. Your installed mods are shared.</p>');
