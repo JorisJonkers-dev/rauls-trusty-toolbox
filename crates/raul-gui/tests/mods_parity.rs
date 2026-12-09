@@ -390,9 +390,16 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
     );
     let mut h = f.app(f.exec());
     until(&mut h, "the empty state", |h| {
-        has(h, "No mods in Default yet")
+        has(h, "No mods in Default yet. Install the first one from the top of the page.")
     });
-    assert!(has(&h, "0 of 0 enabled") || has(&h, "No Mods"));
+    // The page has one Install action (the header's) and its count says what it counts.
+    assert_eq!(
+        h.query_all_by_label("Install mod…").count(),
+        1,
+        "the empty state does not repeat the header's primary action"
+    );
+    assert!(has(&h, "No mods of your own"));
+    assert!(!has(&h, "0 of 0 enabled"));
     // The extenders are folded until the card is opened; each says how far the engine is.
     assert!(!has(&h, "Done Extender"));
     click(&mut h, "Built into the engine");

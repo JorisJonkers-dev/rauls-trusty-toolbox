@@ -49,7 +49,7 @@ use std::sync::mpsc::{Receiver, channel};
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_LOADING = "Reading the mod list";
-    STATE_EMPTY = "No Mods";
+    STATE_EMPTY = "No mods of your own";
     STATE_CHANGING = "Changing the mod list";
     NO_INSTANCE = "Mods belong to the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     OPEN_SETTINGS = "Settings";
@@ -108,7 +108,7 @@ crate::texts!(TEXTS {
     DETAIL_SIZE = "Size";
     DETAIL_INSTALLED = "Installed";
     DETAIL_OFF = "Disabled";
-    EMPTY_TITLE = "No mods in {profile} yet";
+    EMPTY_TITLE = "No mods in {profile} yet. Install the first one from the top of the page.";
     EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
@@ -1958,20 +1958,9 @@ impl Mods {
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
     fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).strong());
-            if self.install.can_open()
-                && widgets::button_icon(
-                    ui,
-                    ButtonKind::Primary,
-                    Some(Icon::Plus),
-                    install_panel::INSTALL,
-                )
-                .clicked()
-            {
-                self.install.open(instance, cx.shell.home.as_deref());
-            }
-        });
+        // One line of text, above the groups: the page's one Install action is the header's.
+        ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()));
+        ui.add_space(8.0);
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t);

@@ -173,6 +173,35 @@ fn the_json_report_names_each_step_and_its_result() {
 }
 
 #[test]
+fn with_progress_each_mod_has_a_line_as_it_begins_and_ends_before_the_document() {
+    let f = Fixture::new("modlist-install-progress");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = install(&f, &["--json", "--progress"]);
+    assert!(out.status.success(), "{out:?}");
+    let t = text(&out);
+    let lines: Vec<Value> = t
+        .lines()
+        .take_while(|l| l.contains("\"stream\":\"modlist-install\""))
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2, "{t}");
+    assert_eq!(lines[0]["event"], "mod");
+    assert_eq!(lines[0]["name"], "Beta");
+    assert_eq!(lines[0]["index"], 1);
+    assert_eq!(lines[0]["of"], 1);
+    assert_eq!(lines[1]["result"], "installed");
+    assert_eq!(lines[1]["installed"], 1);
+    let rest: String = t.lines().skip(2).collect::<Vec<_>>().join("\n");
+    let doc: Value = serde_json::from_str(&rest).unwrap();
+    assert_eq!(doc["steps"][0]["result"], "installed");
+    let dry = install(&f, &["--json", "--progress", "--dry-run"]);
+    assert!(
+        serde_json::from_slice::<Value>(&dry.stdout).is_ok(),
+        "a dry run prints only its document"
+    );
+}
+
+#[test]
 fn without_an_instance_the_install_is_refused() {
     let f = Fixture::new("modlist-install-none");
     let list = f.path("tiny.toml");

@@ -135,7 +135,7 @@ crate::texts!(TEXTS {
     ML_HAND_WAIT_SITE = "Download this file from {site}; it will be picked up from Downloads.";
     ML_CANCEL = "Cancel";
     ML_INSTALLING = "Installing mods";
-    ML_INSTALLING_SUB = "{n} mods · you can leave this page";
+    ML_INSTALLING_MOD = "Installing {name} ({i} of {n})";
     ML_STOPPED_TITLE = "Install stopped";
     ML_STOPPED_BODY = "You cancelled it. The mods installed so far stay.";
     ML_STOPPED_AT = "You cancelled it at {done} of {total}. The mods installed so far stay.";
@@ -861,6 +861,8 @@ pub struct ModLists {
     choices: choices::Queue,
     /// The change events the open list follows (ADR-0032): Mods, Plugins and archives changed elsewhere.
     live: crate::live::Live,
+    /// The next install leaves every Mod with install options for the person ("Ask me for each").
+    ask_each: bool,
 }
 
 /// What the Collections tab counts: the Mods of the Profile and the archives in the store.
@@ -1138,6 +1140,9 @@ impl ModLists {
                             if let Some(id) = id {
                                 doc.id = id;
                             }
+                            if let Ok(out) = &result {
+                                self.choices.take_show(&doc.id, &out.stdout);
+                            }
                             let id = doc.id.clone();
                             self.state.docs.push(doc);
                             self.rebuild();
@@ -1160,6 +1165,9 @@ impl ModLists {
                 }
                 Job::Plan => match read(&result, model::parse_plan) {
                     Ok(plan) => {
+                        if let Ok(out) = &result {
+                            self.choices.take_plan(&out.stdout);
+                        }
                         self.state.plan = Some(plan);
                         reread = true;
                     }
@@ -1986,8 +1994,40 @@ impl ModLists {
         } else if counts.to_download > 1 {
             body.push(ML_CONFIRM_LEFT.replace("{n}", &counts.to_download.to_string()));
         }
+        // A Mod with install options the collection recommends: all with them, or each one asked (ADR-0034).
+        let with_options = self
+            .rows
+            .iter()
+            .filter(|r| r.row == Row::Ready)
+            .filter(|r| {
+                self.state
+                    .open
+                    .as_deref()
+                    .is_some_and(|l| self.choices.recommended(l, &r.item.id).is_some())
+            })
+            .count();
+        let picks = (with_options > 0).then(|| {
+            body.push(choices::CONFIRM_OPTIONS.replace("{n}", &with_options.to_string()));
+            crate::dialog::PickList {
+                rows: vec![
+                    crate::dialog::PickRow {
+                        name: choices::USE_ALL.to_owned(),
+                        path: std::path::PathBuf::from(choices::USE_ALL_SUB),
+                        free: None,
+                    },
+                    crate::dialog::PickRow {
+                        name: choices::ASK_EACH.to_owned(),
+                        path: std::path::PathBuf::from(choices::ASK_EACH_SUB),
+                        free: None,
+                    },
+                ],
+                selected: Some(0),
+                other: None,
+            }
+        });
         self.asked = true;
         cx.dialogs.open(Dialog {
+            picks,
             action: Some(ML_CONFIRM_ACTION.to_owned()),
             command: self.state.open.as_deref().and_then(|id| {
                 cx.shell
@@ -2051,7 +2091,19 @@ impl ModLists {
 
     /// Takes in what the installer choices dialog finished: a Mod it installed reads the profile again.
     fn take_choices(&mut self, cx: &mut PageCx<'_>) {
-        if self.choices.background(cx) {
+        let installed = self.choices.background(cx);
+        let failed = self.choices.take_failed();
+        if !failed.is_empty() {
+            // A Mod of the queue that failed shows on its row with why; the queue went on with the next one.
+            let left = &mut self.state.overlay.left;
+            for (id, why) in failed {
+                left.asking.retain(|a| *a != id);
+                left.failed.retain(|(f, _)| *f != id);
+                left.failed.push((id, why));
+            }
+            self.rebuild();
+        }
+        if installed {
             self.reload(cx);
         }
     }
@@ -2078,6 +2130,13 @@ impl ModLists {
                     id: row.item.id.clone(),
                     name: row.item.name.clone(),
                     archive,
+                    list: self.state.open.clone().unwrap_or_default(),
+                    rec: self
+                        .state
+                        .open
+                        .as_deref()
+                        .and_then(|l| self.choices.recommended(l, &row.item.id))
+                        .cloned(),
                 }),
                 None => cx
                     .shell
@@ -2093,7 +2152,12 @@ impl ModLists {
             return;
         };
         let total = Counts::of(&self.rows).installable();
-        let command = model::install_command(&id, &instance, Self::profile(cx).as_deref());
+        let mut command = model::install_command(&id, &instance, Self::profile(cx).as_deref());
+        if std::mem::take(&mut self.ask_each) {
+            command
+                .words
+                .extend(["--fomod".to_owned(), "ask".to_owned()]);
+        }
         match start(cx, &command) {
             Ok(job) => {
                 self.install_job = Some(job);
@@ -2159,7 +2223,12 @@ impl ModLists {
         self.take_choices(cx);
         self.choices.ui(ui.ctx(), cx, &t);
         self.follow_changes(cx);
+        let ask_each = matches!(
+            cx.dialogs.take_pick(INSTALL_DIALOG),
+            Some(crate::dialog::PickOutcome::Chosen(p)) if p == std::path::Path::new(choices::ASK_EACH_SUB)
+        );
         if cx.dialogs.take_answer(INSTALL_DIALOG) == Some(Answer::Confirmed) && self.asked {
+            self.ask_each = ask_each;
             self.start_install(cx);
         }
         self.read_key(cx);
@@ -3137,36 +3206,24 @@ impl ModLists {
         let counts = Counts::of(&self.rows);
         match self.state.run.clone() {
             Run::Running { list, total } if list == doc.id => {
-                // The job's own count of files and its last line, as the install reports them.
                 let job = self
                     .install_job
                     .and_then(|id| cx.jobs.table().get(id))
                     .cloned();
-                let (sub, fraction) = match job.as_ref().and_then(|j| j.total.map(|t| (j, t))) {
-                    Some((j, of)) => {
-                        let last = j.log_tail.last().cloned().unwrap_or_default();
-                        let text = format!("{} · {last}", j.progress_text());
-                        #[allow(clippy::cast_precision_loss)] // counts of files, far below 2^24
-                        let fraction = j.done as f32 / of.max(1) as f32;
-                        (text, Some(fraction.min(1.0)))
-                    }
-                    // An added collection is installed before its mods are counted: no number is made up.
-                    None if total == 0 => (ML_LEAVE_PAGE.to_owned(), None),
-                    None => (ML_INSTALLING_SUB.replace("{n}", &total.to_string()), None),
-                };
                 let heading = if self.stopping() {
                     ML_STOPPING
                 } else {
                     ML_INSTALLING
                 };
+                let run = self.install_job.map_or(0, |j| j.0);
                 widgets::card(ui, |ui| {
                     ui.horizontal(|ui| {
                         icon(ui, t, Mark::Working);
                         ui.label(RichText::new(heading).strong());
-                        ui.label(RichText::new(sub).color(t.muted.color()));
+                        ui.label(RichText::new(ML_LEAVE_PAGE).color(t.muted.color()));
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, fraction);
+                    install_bar(ui, run, job.as_ref(), total);
                 });
             }
             Run::Stopped { list, total, done } if list == doc.id => {
@@ -3496,6 +3553,7 @@ impl ModLists {
                             let why = self.unresolved.get(&row.item.name)?;
                             (row.row == Row::ToDownload).then(|| why.clone())
                         }),
+                    custom: self.choices.is_custom(key),
                 }
             })
             .collect();
@@ -3622,6 +3680,8 @@ pub(super) struct RowMarks {
     pub(super) master: Option<String>,
     /// What the row's own Download is doing.
     pub(super) fetch: RowFetch,
+    /// Whether the Mod was installed with other install options than the collection recommends.
+    pub(super) custom: bool,
 }
 
 /// What the row's own Download is doing.
@@ -3788,6 +3848,7 @@ pub(super) fn plan_groups(
                     wrong: mark.wrong.clone(),
                     master: mark.master.clone(),
                     fetch: mark.fetch,
+                    custom: mark.custom,
                     open: view.expanded.contains(&key),
                     list_len: doc.mods.len(),
                     group: title.clone(),
@@ -3854,6 +3915,7 @@ struct RowView {
     wrong: Option<String>,
     master: Option<String>,
     fetch: RowFetch,
+    custom: bool,
     open: bool,
     list_len: usize,
     group: String,
@@ -4215,6 +4277,9 @@ fn plan_row(
     match &row.row {
         Row::Present => {
             widgets::status_text(&mut trailing, Tone::Ok, ML_PRESENT);
+            if view.custom {
+                widgets::tag(&mut trailing, Tone::Info, choices::CUSTOM);
+            }
             if let Some(on) = view.on {
                 let mut switched = on;
                 let switch = trailing
@@ -4268,9 +4333,14 @@ fn plan_row(
             widgets::status_text(&mut trailing, Tone::Err, ML_FAILED);
         }
         Row::Asks => {
-            if widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS)
-                .clicked()
-            {
+            let install =
+                widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS);
+            // A screen reader hears which Mod: every such row says "Install".
+            let named = choices::INSTALL_NAMED.replace("{name}", &row.item.name);
+            install.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, named.as_str())
+            });
+            if install.clicked() {
                 event = Some(Event::Answer);
             }
             widgets::tag_icon(&mut trailing, Tone::Info, Some(Icon::Info), ML_ASKS);
@@ -4854,6 +4924,51 @@ pub fn fixtures() -> Vec<super::Fixture> {
         page("stopped", stopped),
         page("questions", asking),
     ]
+}
+
+/// The bar of a collection's install run: "Installing <mod> (i of N)" over a bar segmented by how each Mod ended,
+/// the times from the pace of the Mods, and the counts beside the percentage. Before the run counts its Mods (a
+/// download that installs after it), the job's own count of files moves the bar; with no count at all the bar starts
+/// at nothing of the Mods the plan named.
+fn install_bar(
+    ui: &mut egui::Ui,
+    run: u64,
+    job: Option<&raul_ui_model::job::JobView>,
+    total: usize,
+) {
+    if let Some(j) = job
+        && let Some(tally) = j.tally
+        && tally.total > 0
+    {
+        let counts = raul_ui_model::progress::Counts {
+            done: tally.done,
+            skipped: tally.skipped,
+            failed: tally.failed,
+            total: tally.total,
+        };
+        widgets::job_progress_of_run_counted(
+            ui,
+            run,
+            j.progress_fraction(),
+            &j.phase,
+            None,
+            Some(counts),
+        );
+        return;
+    }
+    match job.and_then(|j| j.progress_fraction().map(|f| (j, f))) {
+        Some((j, fraction)) => {
+            let last = j.log_tail.last().cloned().unwrap_or_default();
+            widgets::job_progress_of_run(ui, run, Some(fraction), &last, None);
+        }
+        // An added collection is installed before its Mods are counted: no number is made up.
+        None if total == 0 => {
+            widgets::job_progress_of_run(ui, run, None, "", None);
+        }
+        None => {
+            widgets::job_progress_of_run(ui, run, Some(0.0), "", None);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -6733,6 +6848,7 @@ mod tests {
             wrong: None,
             master: None,
             fetch: RowFetch::None,
+            custom: false,
             open: true,
             list_len: doc.mods.len(),
             group: "Textures".to_owned(),
@@ -7777,7 +7893,7 @@ mod tests {
             "the row keeps its state"
         );
         assert!(h.query_by_label(ML_WAITING_ANSWERS).is_some());
-        let install = h.get_by_label(choices::INSTALL_ASKS);
+        let install = h.get_by_label("Install Alpha Fix");
         assert!(
             !install.accesskit_node().is_disabled(),
             "the row Install is enabled"
@@ -7875,7 +7991,7 @@ mod tests {
         fixture.page = Box::new(page);
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_of(fixture, &exec);
-        h.get_by_label(choices::INSTALL_ASKS).click();
+        h.get_by_label("Install Alpha Fix").click();
         let mut shown = false;
         for _ in 0..400 {
             h.run_steps(2);
@@ -7897,6 +8013,300 @@ mod tests {
         );
         assert!(h.query_by_label("Fancy").is_some());
         assert!(h.query_by_label("Plain").is_some());
+    }
+
+    /// What the collection of the fixture recommends for Alpha Fix: Fancy, locked, with a message and a reason.
+    const RECOMMENDS: &str = r#"{"id":"synthetic","mods":[{"id":"alpha-fix","name":"Alpha Fix","fomod":{
+      "message":"Set up for the collection's look.",
+      "choices":[{"step":"Look","group":"Style","options":[
+        {"name":"Fancy","why":"Matches the other textures.","locked":true,"reason":"The collection's LOD expects it."}]}]}}]}"#;
+
+    /// The window on the questions fixture, the Instance holding the FOMOD of Alpha Fix, the collection recommending
+    /// options for it; Install… on the row has been pressed.
+    fn prompted() -> (nvmod_testkit::TempDir, Harness<'static, App>, Arc<Canned>) {
+        let (root, instance) = instance_with_fomod("Alpha-Fix-1.2.ZIP");
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "questions")
+            .expect("the questions fixture");
+        fixture.shell.instance = Some(instance);
+        let mut state = fixture_state(&["ttw"], &["alpha-fix"]);
+        for m in &mut state.docs[0].mods {
+            if m.id == "alpha-fix" {
+                m.file = Some("alpha-fix-1.2.zip".to_owned());
+            }
+        }
+        state.overlay = RunOverlay {
+            list: state.open.clone().unwrap(),
+            left: model::Overlay {
+                failed: Vec::new(),
+                asking: vec!["alpha-fix".to_owned()],
+            },
+        };
+        let list = state.open.clone().unwrap();
+        let mut page = ModLists::with(state);
+        page.choices.take_show(&list, RECOMMENDS);
+        fixture.page = Box::new(page);
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness_of(fixture, &exec);
+        h.get_by_label("Install Alpha Fix").click();
+        h.run_steps(4);
+        (root, h, exec)
+    }
+
+    fn until_exact(h: &mut Harness<'static, App>, label: &str) {
+        for _ in 0..400 {
+            h.run_steps(2);
+            if h.query_by_label(label).is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{label} never showed");
+    }
+
+    fn until_shown(h: &mut Harness<'static, App>, label: &str) {
+        for _ in 0..400 {
+            h.run_steps(2);
+            if h.query_by_label_contains(label).is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{label} never showed");
+    }
+
+    #[test]
+    fn a_mod_with_recommended_options_opens_on_the_prompt_with_the_message_and_why() {
+        use super::super::mods_install::{CHOOSE_MYSELF, FROM_COLLECTION, USE_RECOMMENDED};
+        let (_root, h, _) = prompted();
+        assert!(h.query_by_label(FROM_COLLECTION).is_some());
+        assert!(
+            h.query_by_label("Set up for the collection's look.")
+                .is_some()
+        );
+        assert!(h.query_by_label("Style: Fancy").is_some());
+        assert!(h.query_by_label("Matches the other textures.").is_some());
+        assert!(
+            h.query_by_label("Locked: The collection's LOD expects it.")
+                .is_some()
+        );
+        let rec = h.get_by_label(USE_RECOMMENDED);
+        assert_eq!(
+            rec.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True),
+            "Use recommended is the default"
+        );
+        assert_eq!(
+            h.get_by_label(CHOOSE_MYSELF).accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::False)
+        );
+    }
+
+    #[test]
+    fn use_recommended_answers_the_pages_itself_and_goes_to_the_review() {
+        use super::super::mods_install::CONTINUE;
+        let (_root, mut h, _) = prompted();
+        h.get_by_label(CONTINUE).click();
+        until_exact(&mut h, super::super::mods_install::INSTALL_ACTION);
+        assert!(
+            h.query_by_label_contains("install options").is_none(),
+            "no page of options was shown"
+        );
+        assert!(
+            h.query_by_label_contains("Fancy").is_some(),
+            "the review names the recommended option"
+        );
+    }
+
+    #[test]
+    fn choose_myself_shows_the_pages_with_the_recommended_option_ticked_and_the_locked_ones_fixed()
+    {
+        use super::super::mods_install::{CHOOSE_MYSELF, CONTINUE};
+        let (_root, mut h, _) = prompted();
+        h.get_by_label(CHOOSE_MYSELF).click();
+        h.run_steps(2);
+        h.get_by_label(CONTINUE).click();
+        until_shown(&mut h, "Alpha Fix · install options");
+        let fancy = h.get_by_label("Fancy");
+        assert_eq!(
+            fancy.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True),
+            "ticked as recommended"
+        );
+        assert!(fancy.accesskit_node().is_disabled(), "locked");
+        let plain = h.get_by_label("Plain");
+        assert!(
+            plain.accesskit_node().is_disabled(),
+            "ruled out by the locked one"
+        );
+        assert_eq!(
+            plain.accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::False)
+        );
+        let reason = "Locked by the collection: The collection's LOD expects it.";
+        for option in ["Fancy", "Plain"] {
+            let node = h.get_by_label(option);
+            let text = node.accesskit_node().description().unwrap_or_default();
+            assert!(text.contains(reason), "{option}: {text}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)] // one queue of three Mods, start to end
+    fn a_mod_that_fails_in_the_queue_is_marked_with_why_and_the_next_one_still_installs() {
+        use super::super::mods_install::{CONTINUE, INSTALL_ACTION};
+        let (_root, instance) = instance_with_fomod("alpha-fix-1.2.zip");
+        let downloads = std::path::Path::new(&instance).join("downloads");
+        std::fs::copy(
+            downloads.join("alpha-fix-1.2.zip"),
+            downloads.join("gamma-roads-1.zip"),
+        )
+        .unwrap();
+        std::fs::write(downloads.join("beta-patch-1.zip"), b"not an archive at all").unwrap();
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "questions")
+            .expect("the questions fixture");
+        fixture.shell.instance = Some(instance);
+        let ids = ["alpha-fix", "beta-patch", "gamma-roads"];
+        let mut state = fixture_state(&["ttw"], &ids);
+        for m in &mut state.docs[0].mods {
+            match m.id.as_str() {
+                "alpha-fix" => m.file = Some("alpha-fix-1.2.zip".to_owned()),
+                "beta-patch" => m.file = Some("beta-patch-1.zip".to_owned()),
+                "gamma-roads" => m.file = Some("gamma-roads-1.zip".to_owned()),
+                _ => {}
+            }
+        }
+        state.overlay = RunOverlay {
+            list: state.open.clone().unwrap(),
+            left: model::Overlay {
+                failed: Vec::new(),
+                asking: ids.iter().map(|&i| i.to_owned()).collect(),
+            },
+        };
+        let list = state.open.clone().unwrap();
+        let mut page = ModLists::with(state);
+        let rec = |id: &str| {
+            format!(
+                r#"{{"id":"{id}","fomod":{{"choices":[{{"step":"Look","group":"Style","options":[{{"name":"Fancy"}}]}}]}}}}"#
+            )
+        };
+        page.choices.take_show(
+            &list,
+            &format!(
+                r#"{{"id":"{list}","mods":[{},{},{}]}}"#,
+                rec(ids[0]),
+                rec(ids[1]),
+                rec(ids[2])
+            ),
+        );
+        fixture.page = Box::new(page);
+        let exec = Arc::new(Canned::new(ok(
+            r#"{"list":"synthetic","profile":"Default","present":0,"steps":[{"id":"x","name":"X","archive":"x.zip","result":"installed"}]}"#,
+        )));
+        let mut h = harness_of(fixture, &exec);
+        h.get_by_label_contains("Install 3").click();
+        let installs = |exec: &Canned| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.starts_with("modlist install") && c.contains("--only"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        for name in ["Alpha Fix", "Gamma Roads"] {
+            until_shown(&mut h, CONTINUE);
+            h.get_by_label(CONTINUE).click();
+            // The review; the bar may also say Install, so the dialog's button is the last one drawn.
+            until_exact(&mut h, super::super::mods_install::PLUGINS);
+            // Let the dialog settle in place before its button is pressed.
+            h.run_steps(6);
+            h.get_all_by_label(INSTALL_ACTION).last().unwrap().click();
+            for _ in 0..200 {
+                h.run_steps(2);
+                if installs(&exec).iter().any(|c| {
+                    c.contains(&format!("--only {}", name.to_lowercase().replace(' ', "-")))
+                }) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            if name == "Alpha Fix" {
+                // Beta Patch: its archive cannot be read.
+                until_shown(&mut h, CONTINUE);
+                h.get_by_label(CONTINUE).click();
+            }
+        }
+        let mut said = false;
+        for _ in 0..100 {
+            h.run_steps(2);
+            if h.query_by_label_contains("2 installed, 1 failed").is_some() {
+                said = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(said, "the queue says how it went");
+        settle(&mut h);
+        let done = installs(&exec);
+        assert!(
+            done.iter().any(|c| c.contains("--only alpha-fix")),
+            "{done:?}"
+        );
+        assert!(
+            done.iter().any(|c| c.contains("--only gamma-roads")),
+            "{done:?}"
+        );
+        assert!(
+            !done.iter().any(|c| c.contains("--only beta-patch")),
+            "{done:?}"
+        );
+        assert!(
+            h.query_by_label(ML_FAILED_ROW).is_some(),
+            "Beta Patch's row says it failed"
+        );
+    }
+
+    #[test]
+    fn an_install_with_mods_that_ask_opens_the_queue_and_shows_no_failure() {
+        let (_root, instance) = instance_with_fomod("alpha-fix-1.2.zip");
+        let mut fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == "plan")
+            .expect("the plan fixture");
+        fixture.shell.instance = Some(instance);
+        let mut state = fixture_state(&["ttw"], &["alpha-fix"]);
+        for m in &mut state.docs[0].mods {
+            if m.id == "alpha-fix" {
+                m.file = Some("alpha-fix-1.2.zip".to_owned());
+            }
+        }
+        fixture.page = Box::new(ModLists::with(state));
+        let exec = Arc::new(Canned::new(ok(
+            r#"{"list":"synthetic","profile":"Default","present":1,"steps":[
+              {"id":"alpha-fix","name":"Alpha Fix","archive":"alpha-fix-1.2.zip","result":"needs-answers",
+               "why":"its installer asks questions and the collection stores no choices for it"}]}"#,
+        )));
+        let mut h = harness_of(fixture, &exec);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(4);
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        settle(&mut h);
+        until_shown(&mut h, "Alpha Fix · install options");
+        assert!(
+            h.query_by_label(choices::CHOICES_ONE).is_some(),
+            "the queue says how many wait"
+        );
+        assert!(
+            h.query_by_label(ML_FAILED_ROW).is_none(),
+            "waiting is no failure"
+        );
     }
 
     /// The canned commands, with a download that prints its start and then runs until it is told to stop, and ends
@@ -8417,6 +8827,103 @@ mod tests {
         gate.release();
     }
 
+    /// The canned commands, with an install that reports its first Mod done and its second begun, and ends once the
+    /// gate opens.
+    struct Counting {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+    }
+
+    impl Exec for Counting {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.canned.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            _cancel: &CancelHandle,
+        ) -> Result<Output, String> {
+            let reads = args.iter().any(|a| a == "--dry-run");
+            if reads || args.get(1).map(String::as_str) != Some("install") {
+                return self.run_streaming(args, on_line);
+            }
+            let line = |seq: u32, event: &str, name: &str, index: u32, installed: u32| {
+                format!(
+                    r#"{{"stream":"modlist-install","seq":{seq},"event":"{event}","name":"{name}","index":{index},"of":3,"installed":{installed},"skipped":0,"failed":0}}"#
+                )
+            };
+            on_line(&line(1, "mod", "A", 1, 0));
+            on_line(&line(2, "done", "A", 1, 1));
+            on_line(&line(3, "mod", "B", 2, 1));
+            self.gate.wait();
+            self.canned.run(args)
+        }
+    }
+
+    #[test]
+    fn a_three_mod_install_says_which_mod_it_installs_and_fills_one_segment_per_finished_mod() {
+        let gate = Arc::new(Gate::default());
+        let exec = Counting {
+            canned: Arc::new(Canned::new(install_output("", None))),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_NONE));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["sort-preview"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(3);
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        let step = ML_INSTALLING_MOD
+            .replace("{name}", "B")
+            .replace("{i}", "2")
+            .replace("{n}", "3");
+        until(&mut h, &step, |h| h.query_by_label(&step).is_some());
+        assert_eq!(step, "Installing B (2 of 3)");
+        let values: Vec<f64> = h
+            .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+            .filter_map(|n| n.accesskit_node().numeric_value())
+            .collect();
+        assert!(
+            values.iter().any(|v| (v - 1.0 / 3.0).abs() < 1e-3),
+            "the install bar says one of three Mods is done: {values:?}"
+        );
+        let shares = raul_ui_model::progress::Counts {
+            done: 1,
+            skipped: 0,
+            failed: 0,
+            total: 3,
+        }
+        .shares()
+        .unwrap();
+        assert!(
+            shares[0] == 0.0 && shares[1] == 0.0 && (shares[2] - 1.0 / 3.0).abs() < 1e-6,
+            "one segment, the accent's done one: {shares:?}"
+        );
+        gate.release();
+        settle(&mut h);
+    }
+
     #[test]
     fn an_added_collection_says_no_count_before_its_install_reports_one() {
         let gate = Arc::new(Gate::default());
@@ -8433,8 +8940,8 @@ mod tests {
         });
         assert!(h.query_by_label(ML_LEAVE_PAGE).is_some());
         assert!(
-            h.query_by_label(&ML_INSTALLING_SUB.replace("{n}", "0"))
-                .is_none()
+            h.query_by_label_contains("0 installed").is_none(),
+            "no count is made up before the install counts its Mods"
         );
         gate.release();
         settle(&mut h);

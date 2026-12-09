@@ -2,7 +2,9 @@
 //! The failure log: every command of the window that did not succeed is appended to `logs/failures.log` in the
 //! configuration folder, with what is needed to read it later or attach it to a bug report: the time, the command and
 //! its arguments (keys and tokens hidden), the exit code, the whole of standard error, the last lines of standard
-//! output, and the profile, Instance and versions. The log rotates, so it stays small.
+//! output, and the profile, Instance and versions. The log rotates, so it stays small. A collection install (its own
+//! document, or the one `modlist fill` ends with) is summed up first: the count of each result, and every Mod that did
+//! not go in with why, which the last lines alone cut off.
 
 use crate::exec::Output;
 use std::fmt::Write as _;
@@ -85,6 +87,49 @@ fn value_of<'a>(args: &'a [String], option: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+/// The summary of a collection install in `stdout`: how many steps ended each way, then each step that did not go in,
+/// with its result and why. `None` when `stdout` holds no such document.
+#[must_use]
+pub fn install_summary(stdout: &str) -> Option<String> {
+    use serde_json::Value;
+    let stdout = &raul_ui_model::events::without_install_stream(stdout);
+    let whole = serde_json::from_str::<Value>(stdout.trim()).ok();
+    let doc = whole
+        .filter(|v| v.get("steps").is_some())
+        .or_else(|| {
+            stdout
+                .lines()
+                .rev()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .find_map(|v| v.get("install").cloned())
+        })
+        .filter(|v| v.get("steps").is_some())?;
+    let steps = doc.get("steps")?.as_array()?;
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut left = String::new();
+    for step in steps {
+        let result = step
+            .get("result")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        *counts.entry(result.to_owned()).or_insert(0) += 1;
+        if result != "installed" && result != "would-install" {
+            let name = step.get("name").and_then(Value::as_str).unwrap_or("?");
+            let why = step
+                .get("why")
+                .and_then(Value::as_str)
+                .unwrap_or("no reason given");
+            let _ = writeln!(left, "  {name}: {result}: {why}");
+        }
+    }
+    let counted: Vec<String> = counts.iter().map(|(r, n)| format!("{r} {n}")).collect();
+    Some(format!(
+        "summary: {}
+{left}",
+        counted.join(", ")
+    ))
+}
+
 /// The text of one entry: `when` is the time line, `args` the command line as it was run.
 #[must_use]
 pub fn entry(when: &str, args: &[String], out: &Output) -> String {
@@ -117,6 +162,9 @@ pub fn entry(when: &str, args: &[String], out: &Output) -> String {
     text.push_str("stderr:\n");
     for line in out.stderr.lines() {
         let _ = writeln!(text, "  {line}");
+    }
+    if let Some(summary) = install_summary(&out.stdout) {
+        text.push_str(&summary);
     }
     let _ = writeln!(text, "stdout (last {} lines):", tail.len());
     for line in tail {
@@ -322,5 +370,34 @@ mod tests {
         let aside = std::fs::read_to_string(file.with_file_name("failures.log.1")).unwrap();
         assert!(aside.starts_with("new") && !aside.contains('x'));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_collection_install_is_summed_up_with_every_mod_that_did_not_go_in() {
+        let doc = r#"{"list":"b","steps":[
+          {"name":"A","result":"installed","why":null},
+          {"name":"B","result":"needs-answers","why":"its installer asks questions"},
+          {"name":"C","result":"failed","why":"the archive is damaged"}]}"#;
+        let summary = install_summary(doc).unwrap();
+        assert!(
+            summary.starts_with("summary: failed 1, installed 1, needs-answers 1\n"),
+            "{summary}"
+        );
+        assert!(summary.contains("  B: needs-answers: its installer asks questions\n"));
+        assert!(summary.contains("  C: failed: the archive is damaged\n"));
+        assert!(!summary.contains("  A:"));
+        let fill = format!(
+            "{{\"stream\":\"modlist-fill\",\"event\":\"start\"}}\n{{\"stream\":\"modlist-fill\",\"event\":\"done\",\"install\":{}}}\n",
+            doc.replace('\n', "")
+        );
+        assert!(install_summary(&fill).is_some_and(|s| s.contains("C: failed")));
+        assert_eq!(install_summary("plain words"), None);
+        let out = Output {
+            code: Some(4),
+            stdout: doc.to_owned(),
+            stderr: String::new(),
+        };
+        let e = entry("now", &words(&["modlist", "install", "b"]), &out);
+        assert!(e.find("summary:").unwrap() < e.find("stdout (last").unwrap());
     }
 }

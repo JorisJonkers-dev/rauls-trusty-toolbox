@@ -130,6 +130,7 @@ pub fn export_modlist(instance: &Path, options: &ExportOptions) -> Result<ModLis
             source,
             how: None,
             note: None,
+            fomod: None,
         });
     }
 

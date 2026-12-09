@@ -10,6 +10,7 @@ use raul_testkit as _;
 mod bundled;
 mod error;
 mod export;
+pub mod fomod;
 pub mod groups;
 pub mod install;
 pub mod matcher;

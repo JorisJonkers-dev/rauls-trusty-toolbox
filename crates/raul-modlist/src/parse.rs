@@ -92,6 +92,9 @@ fn mod_problems(m: &ModEntry, groups: &BTreeSet<&str>, out: &mut Vec<String>) {
             "Mod `{id}` is switched off and does not say why (`why_off`)"
         ));
     }
+    if let Some(choices) = &m.fomod {
+        choices.problems(id, out);
+    }
     if m.plugins.iter().any(|p| p.trim().is_empty()) {
         out.push(format!("Mod `{id}` lists a blank Plugin name"));
     }
