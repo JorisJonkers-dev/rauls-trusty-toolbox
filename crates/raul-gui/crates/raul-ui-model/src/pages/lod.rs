@@ -418,6 +418,23 @@ pub fn estimate_command(instance: &str) -> Command {
     )
 }
 
+/// `raul lod masters --instance <dir>`: the plugins a run leaves out because a master they need is not there.
+pub fn masters_command(instance: &str) -> Command {
+    Command::read(
+        "lod-masters",
+        2,
+        &["lod", "masters", "--instance", instance],
+    )
+}
+
+/// How many plugins need masters that are not installed, in words, for the pages that say so before a build.
+pub fn masters_words(n: usize) -> String {
+    match n {
+        1 => "1 plugin needs a master that isn't installed".to_owned(),
+        n => format!("{n} plugins need masters that aren't installed"),
+    }
+}
+
 impl Progress {
     /// The share done, 0 to 100, once the total is known.
     pub fn percent(&self) -> Option<u8> {
@@ -714,6 +731,20 @@ mod tests {
         );
         assert_eq!(estimate_command("/i").rest(), ["--instance", "/i"]);
         assert_eq!(estimate_command("/i").id, "lod-estimate");
+    }
+
+    #[test]
+    fn the_masters_read_and_its_words() {
+        assert_eq!(masters_command("/i").id, "lod-masters");
+        assert_eq!(masters_command("/i").rest(), ["--instance", "/i"]);
+        assert_eq!(
+            masters_words(1),
+            "1 plugin needs a master that isn't installed"
+        );
+        assert_eq!(
+            masters_words(3),
+            "3 plugins need masters that aren't installed"
+        );
     }
 
     #[test]
