@@ -736,3 +736,6 @@ body{line-height:1.35}
 .grow .swt{color:var(--muted);font-size:.86rem;margin-right:8px;min-width:24px;text-align:right}
 .grow .gc>.mono.muted,.grow .gc>span.muted{font-weight:400}
 .grow .ro{color:var(--muted);padding-right:8px}
+.gsh{margin:0;padding:16px 8px 6px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.gsec:first-child .gsh{padding-top:0}
+.gsec{scroll-margin-top:4px}

@@ -180,7 +180,7 @@ PAGES.home = () => {
   const next = '';
   const rec = S.g.sessions.slice(-4).reverse();
   const act = `<div class="hact">${ic('clock', 16)}${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet. Press Play to start one.</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
-  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') + hero + next + chips + act);
+  return pageWrap('home', hdr('home', 'Home', '') + card + recCard(p, 'home') + hero + next + chips + act);
 };
 
 /* ---------- Collections ---------- */

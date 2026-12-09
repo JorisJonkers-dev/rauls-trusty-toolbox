@@ -41,7 +41,7 @@ function stabV2() {
 const GCATS = [['Display', 'display'], ['Graphics', 'lod'], ['Audio', 'audio'], ['Controls', 'pad'], ['Gameplay', 'game'], ['Advanced', 'sliders']];
 const GPRESETS = { Low: { shadow: 1, aniso: 'Off', up: 'FSR' }, Medium: { shadow: 2, aniso: '4x', up: 'Off' }, High: { shadow: 3, aniso: '8x', up: 'Off' }, Ultra: { shadow: 5, aniso: '16x', up: 'Off' } };
 const gsPreset = p => Object.keys(GPRESETS).find(n => Object.entries(GPRESETS[n]).every(([k, v]) => String(gsVal(p, GS_FIELDS.find(f => f.id === k))) === String(v))) || 'Custom';
-A.gcat = a => { U.gcat = a; render(); };
+A.gcat = a => { const was = U.gcat; U.gcat = a; if (a === 'Advanced' || was === 'Advanced') { render(); if (a !== 'Advanced') setTimeout(() => gsJump(a), 0); } else { document.querySelectorAll('.gnav button').forEach(b => b.classList.toggle('on', b.dataset.arg === a)); gsJump(a); } };
 A.gsPreset = a => { if (!GPRESETS[a]) return; Object.assign(gsW(), GPRESETS[a]); gsDone(); };
 A.gsStep = a => { const [id, d] = a.split(':'), f = GS_FIELDS.find(x => x.id === id), opts = id === 'res' ? gsSizes() : f.opts, v = String(gsVal(P(), f)), i = Math.max(0, opts.indexOf(v)), n = Math.min(opts.length - 1, Math.max(0, i + +d)); gsW()[id] = opts[n]; gsDone(); };
 
@@ -73,7 +73,7 @@ function gsRowV2(p, f) {
   else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = f.locked ? `<span class="ro">${esc(String(v))}</span>` : hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
   return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' <span class="tag" title="The engine cannot apply this yet">needs engine support</span>' : ''}</span><span class="gc">${ctl}</span></div>`;
 }
-A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); };
+A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); if (U.gcat !== 'Advanced') setTimeout(() => gsJump(U.gcat), 0); };
 function benchSettingsV2(p) {
   const c = bsCfg(p), same = !c.custom;
   GS_SRC = same ? gsSaved() : null;
@@ -87,7 +87,9 @@ function gameV2() {
   const row = f => gsRowV2(p, f);
   const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}</nav>`;
   const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
-  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + gsPane(p, cat, row) + (cat === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '');
+  /* one scrolling pane: every category in turn, the sub-nav jumps to it and follows the scroll; Advanced (the INI files) is its own view */
+  const sect = c => `<section class="gsec" data-cat="${c}" id="gs-${c}"><h3 class="gsh">${c}</h3>${(c === 'Graphics' ? preset : '') + gsPane(p, c, row) + (c === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '')}</section>`;
+  const pane = cat === 'Advanced' ? gsIni(p) : GCATS.filter(g => g[0] !== 'Advanced').map(g => sect(g[0])).join('');
   return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }

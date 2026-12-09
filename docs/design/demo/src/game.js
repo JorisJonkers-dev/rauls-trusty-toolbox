@@ -178,3 +178,15 @@ IN.gsRaw = (v, el) => {
   gsDone();
 };
 }
+
+/* the sub-nav of Game settings: jump to a section, and follow the scroll */
+let gsLock = 0;
+function gsJump(c) { gsLock = Date.now(); const e = document.getElementById('gs-' + c); if (e) e.scrollIntoView({ block: 'start' }); }
+document.addEventListener('scroll', ev => {
+  const t = ev.target; if (!t || !t.querySelector || !document.querySelector('.gsec') || Date.now() - gsLock < 600) return;
+  const secs = [...document.querySelectorAll('.gsec')], top = t.getBoundingClientRect().top + 24;
+  let cur = secs[0];
+  secs.forEach(s => { if (s.getBoundingClientRect().top <= top + 8) cur = s; });
+  if (t.scrollHeight - t.scrollTop - t.clientHeight < 4) cur = secs[secs.length - 1];
+  const c = cur.dataset.cat; if (U.gcat !== c) { U.gcat = c; document.querySelectorAll('.gnav button').forEach(b => b.classList.toggle('on', b.dataset.arg === c)); }
+}, true);
