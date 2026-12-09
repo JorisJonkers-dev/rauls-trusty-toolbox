@@ -503,7 +503,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-watch",
         action: Action::Modlist,
         words: &["watch"],
-        flags: &["--instance", "--profile", "--once", "--json"],
+        flags: &["--instance", "--profile", "--once", "--fetch", "--json"],
         writes: false,
         awaits: None,
     },
@@ -984,11 +984,12 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
-        // The Stability tests page: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
+        // The Stability tests page: the Rapid test (`--suite rapid`), or the Extended one: the Mojave sweep, then the Capital
+        // Wasteland one with Tale of Two Wastelands.
         id: "stability-sweep",
         action: Action::Stability,
         words: &[],
-        flags: &["--instance", "--profile", "--places"],
+        flags: &["--instance", "--profile", "--places", "--suite"],
         writes: false,
         awaits: None,
     },

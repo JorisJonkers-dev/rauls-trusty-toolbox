@@ -851,7 +851,7 @@ impl Panel {
         let mut go = false;
         let mut close = false;
         let mut browse = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             go = ui
                 .add_enabled_ui(self.state.can_start(), |ui| {
                     widgets::button(ui, ButtonKind::Primary, NEXT)
@@ -905,7 +905,7 @@ impl Panel {
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             cancel = ui
                 .add_enabled_ui(!stopping, |ui| {
                     widgets::button(ui, ButtonKind::Quiet, CANCEL)
@@ -988,7 +988,7 @@ impl Panel {
         }
         ui.add_space(12.0);
         let (mut next, mut back) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             next = widgets::button(ui, ButtonKind::Primary, NEXT).clicked();
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
         });
@@ -1093,6 +1093,7 @@ impl Panel {
                         .alt_text(format!("Picture of {}", key.1))
                         .sense(egui::Sense::click()),
                 );
+                let response = widgets::hand(response);
                 open |= response.clicked();
                 ui.horizontal(|ui| {
                     ui.add_space(widgets::sizes::ROW_PADDING_X);
@@ -1103,6 +1104,7 @@ impl Panel {
                             egui::Label::new(RichText::new(FULL_SIZE).color(t.muted.color()))
                                 .sense(egui::Sense::click()),
                         );
+                        let link = widgets::hand(link);
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                         crate::icons::paint(ui.painter(), rect, Icon::Ext, t.muted.color());
@@ -1226,7 +1228,7 @@ impl Panel {
         Self::muted(ui, t, LOAD_ORDER_NOTE);
         ui.add_space(12.0);
         let (mut install, mut back) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             install = widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL_ACTION)
                 .clicked();
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
@@ -1295,7 +1297,7 @@ impl Panel {
         }
         ui.add_space(12.0);
         let (mut again, mut close) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             close = widgets::button(ui, ButtonKind::Primary, CLOSE).clicked();
             again = widgets::button(ui, ButtonKind::Quiet, PICK_ANOTHER).clicked();
         });
@@ -1327,6 +1329,7 @@ fn archive_row(
             egui::Sense::click()
         },
     );
+    let response = widgets::hand(response);
     let label = if archive.installed {
         format!("{}, {sub}, {INSTALLED_TAG}", archive.name)
     } else {
@@ -1446,6 +1449,7 @@ fn option_card(
             egui::Sense::hover()
         },
     );
+    let response = widgets::hand(response);
     let role = if radio {
         egui::Role::RadioButton
     } else {

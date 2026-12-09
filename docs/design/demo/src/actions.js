@@ -21,6 +21,8 @@ A.filt = a => { U.filt = a; render(); };
 A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
+A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
 A.zoom = a => { zoomAt(+a, 0.5, 0.5); };
@@ -172,26 +174,34 @@ A.farBuild = a => {
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
+A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
+A.stabSuite = a => { U.stabSuite = a === 'rapid' ? 'rapid' : 'ext'; render(); };
 A.stabGo = a => {
+  /* The button on the page runs the chosen test; the Home banner, the palette and a recommendation run the Extended one, the test that counts. */
   const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
+  const suite = a === 'tab' ? U.stabSuite : 'ext', rapid = suite === 'rapid', cells = STAB_SUITES[suite].places;
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
-  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
-    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
+  job('stab:' + pid, rapid ? 3000 : 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, suite, cells, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: STAB_SUITES[suite].mins }); if (!rapid && !pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast(rapid ? 'Rapid test passed. The setup still needs an Extended test to count as tested' : 'Stability test passed. This setup is now Tested stable'); commit(); },
+    { label: STAB_SUITES[suite].name + ' stability test', suite, failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, suite, cells: Math.round(cells * 0.55), crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
-  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
-  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
+  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
+  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), set: setNow }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
-A.picsGo = a => { const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) { U.picsWhy = 'Pictures are already being taken.'; render(); return; } U.picsWhy = ''; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); U.picsWhy = ''; commit(); }, { label: 'Taking pictures', end: () => { U.picsWhy = ''; } }); };
+A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
+A.picsCopy = () => { try { navigator.clipboard.writeText(U.picsWhy + '\n' + (U.picsFail ? U.picsFail.place + ': ' + U.picsFail.why : '')).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ } toast('Copied'); };
+A.picsLog = () => { U.picsLogOpen = !U.picsLogOpen; render(); };
+A.picsExport = () => { toast('Log exported to Downloads'); };
+A.picsGo = a => { U.picsRounds = (U.picsRounds || 0) + 1; if (U.picsRounds % 3 === 0 && !J['pics:' + P().id]) { A.picsFail(); return; } const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) { U.picsWhy = 'Pictures are already being taken.'; render(); return; } U.picsWhy = ''; U.picsFail = null; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); U.picsWhy = ''; commit(); }, { label: 'Taking pictures', end: () => { U.picsWhy = ''; } }); };
 IN.logQ = v => { U.logQ = v; render(); };
 A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); commit(); };
 
 /* play */
 let playT = null;
 A.play = () => {
-  if (U.run || (U.play && U.play.state === 'checking')) return;
+  if (U.run || gameJob() || (U.play && U.play.state === 'checking')) return;
   const list = checks(P()); U.play = { state: 'checking', i: 0, list }; nav('home');
   clearInterval(playT);
   playT = setInterval(() => {
@@ -274,6 +284,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +gsG().cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } const g = gsW(); g[el.dataset.id] = v; if (el.dataset.id === 'display' && !gsSizes().includes(g.res)) g.res = gsSizes()[gsSizes().length - 1]; gsDone(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); gsW()[k] = v; gsDone(); };
 A.gfxVsync = () => { const g = gsW(); g.vsync = !gsVal(null, { id: 'vsync', def: true }); gsDone(); };
+A.benchWin = a => { S.g.benchWin = a; commit(); };
 A.engChan = a => { S.g.engChan = a; commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
@@ -336,6 +347,7 @@ document.addEventListener('click', ev => {
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });
+IN.logRun = v => { U.logRun = v; render(); };
 document.addEventListener('change', ev => { const el = ev.target; if (el.tagName === 'SELECT' && el.dataset.in && IN[el.dataset.in]) IN[el.dataset.in](el.value, el); });
 IN.palQ = v => { if (!U.pal) return; U.pal.q = v; U.pal.i = 0; render(); };
 IN.q = v => { U.q = v; render(); };
@@ -485,8 +497,14 @@ A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor ===
 mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
-A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your profiles are saved.', 'Quit', 'quitDo', '');
-A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
+/* Quitting asks only while something runs ("A stability test is running. Quit and stop it?"); with nothing running the window just closes. SIGTERM and logging out skip the question: the app stops the jobs and closes. */
+A.quitAsk = () => {
+  const run = runningJobs();
+  if (!run.length) return A.quitDo();
+  const what = run.length === 1 ? `${run[0].label.replace(/\.\.\.$|…$/, '')} is running` : `${run.length} jobs are running`;
+  confirmDlg('Quit Raul’s Toolbox?', `${what}. Quit and stop ${run.length === 1 ? 'it' : 'them'}? A stopped run is kept as interrupted.`, 'Quit and stop', 'quitDo', '', true);
+};
+A.quitDo = () => { Object.keys(J).forEach(k => { if (runningJobs().some(j => j.key === k)) delete J[k]; }); U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
 A.reopen = () => location.reload();
 document.getElementById('tbi').innerHTML = ic('app', 16);
 fitWin();
