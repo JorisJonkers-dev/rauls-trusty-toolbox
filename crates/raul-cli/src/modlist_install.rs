@@ -825,6 +825,7 @@ mod tests {
             archive: format!("{name}.7z"),
             place: Place::Top,
             enabled: true,
+            by: raul_modlist::matcher::By::Name,
         }
     }
 

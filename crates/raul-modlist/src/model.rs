@@ -59,6 +59,12 @@ pub enum Source {
         /// The archive's name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_name: Option<String>,
+        /// A pattern for the archive's name instead of one exact name: `*` for any text, `?` for one character and
+        /// `{version}` for a version number, compared without regard to case and with spaces as underscores
+        /// (`Vanilla_UI_Plus_New_Vegas_*.7z`, `Gamma_Mod_{version}.7z`). With a name and a pattern, the name is
+        /// tried first. Of several files the pattern fits, the newest version is taken.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_pattern: Option<String>,
         /// The archive's size in bytes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<u64>,
@@ -78,6 +84,12 @@ pub enum Source {
         /// The archive's name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_name: Option<String>,
+        /// A pattern for the archive's name instead of one exact name: `*` for any text, `?` for one character and
+        /// `{version}` for a version number, compared without regard to case and with spaces as underscores
+        /// (`Vanilla_UI_Plus_New_Vegas_*.7z`, `Gamma_Mod_{version}.7z`). With a name and a pattern, the name is
+        /// tried first. Of several files the pattern fits, the newest version is taken.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_pattern: Option<String>,
     },
     /// A file the person finds or already has; raul only lists it.
     Manual {
@@ -87,6 +99,12 @@ pub enum Source {
         /// The archive's name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_name: Option<String>,
+        /// A pattern for the archive's name instead of one exact name: `*` for any text, `?` for one character and
+        /// `{version}` for a version number, compared without regard to case and with spaces as underscores
+        /// (`Vanilla_UI_Plus_New_Vegas_*.7z`, `Gamma_Mod_{version}.7z`). With a name and a pattern, the name is
+        /// tried first. Of several files the pattern fits, the newest version is taken.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_pattern: Option<String>,
         /// What the person needs to know.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
@@ -109,6 +127,30 @@ pub enum Source {
         /// The add-on's id.
         id: String,
     },
+}
+
+impl Source {
+    /// The archive's exact name, when the source gives one.
+    #[must_use]
+    pub fn file_name(&self) -> Option<&str> {
+        match self {
+            Source::Nexus { file_name, .. }
+            | Source::Url { file_name, .. }
+            | Source::Manual { file_name, .. } => file_name.as_deref(),
+            Source::Tool { .. } | Source::Generated { .. } | Source::Addon { .. } => None,
+        }
+    }
+
+    /// The pattern for the archive's name, when the source gives one (`file_pattern`).
+    #[must_use]
+    pub fn file_pattern(&self) -> Option<&str> {
+        match self {
+            Source::Nexus { file_pattern, .. }
+            | Source::Url { file_pattern, .. }
+            | Source::Manual { file_pattern, .. } => file_pattern.as_deref(),
+            Source::Tool { .. } | Source::Generated { .. } | Source::Addon { .. } => None,
+        }
+    }
 }
 
 fn yes() -> bool {

@@ -362,6 +362,7 @@ pub fn to_modlist(revision: &CollectionRevision) -> ModList {
                 mod_id: f.mod_id,
                 file: Some(f.file_id),
                 file_name: Some(f.name.clone()),
+                file_pattern: None,
                 size: Some(f.size),
                 md5: None,
                 uploaded: None,

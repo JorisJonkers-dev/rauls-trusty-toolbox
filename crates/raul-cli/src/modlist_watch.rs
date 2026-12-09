@@ -4,9 +4,8 @@
 //! folders, copies files and calls nvmod's own install job.
 //!
 //! Where an import goes: the file is copied into the Instance's downloads folder (`<Instance>/downloads`), which is
-//! where `nvmod downloads` already looks. With `--install` the Mod is then installed into the Profile through
-//! `nvmod_api::downloads::install`, the existing install path. Install-into-profile in list order (#681) does not
-//! exist yet, so an installed Mod is placed last, and the Mod is named as the list names it.
+//! where `nvmod downloads` already looks. With `--install` the Mod is then installed as `raul modlist install --only`
+//! installs it: with the list's FOMOD choices (ADR-0034), at its place, under the list's name and into its group.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -14,18 +13,18 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use nvmod_api::downloads::{InstallRequest, downloads_dir};
-use nvmod_api::install::InstallOutput;
-use nvmod_api::{CancelToken, NoProgress, Outcome};
+use nvmod_api::downloads::downloads_dir;
 use raul_core::context::Context;
 use raul_core::nexus::download::{CurlFetcher, Fetcher};
 use raul_modlist::ModList;
 use raul_modlist::plan::{self, Acquire, NoResolver};
+use raul_modlist::store::{HashCache, cache_path};
 use raul_modlist::watch::{
-    Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, is_direct,
-    looks_whole, md5_file, name_of_url,
+    Candidate, Entry, Md5Lookup, NoLookup, Poller, Verdict, Wanted, classify, download_dirs,
+    is_direct, looks_whole, md5_file, name_of_url,
 };
 use serde_json::json;
+use std::cell::{Cell, RefCell};
 
 use crate::modlist::{Flags, instance_root, present_in_instance};
 
@@ -244,6 +243,23 @@ pub(crate) fn watch(
     }
     let mut imported = 0_usize;
     let mut problems = 0_usize;
+    let cache = RefCell::new(HashCache::load(&cache_path(&root)));
+    let game = wanted
+        .iter()
+        .find_map(|w| w.nexus.as_ref().map(|(g, _, _)| g.clone()))
+        .unwrap_or_else(|| "newvegas".to_owned());
+    let client = crate::modlist_fill::stored_key(ctx).map(|secret| {
+        raul_core::nexus::NexusClient::new(
+            raul_core::nexus::curl::CurlTransport::default(),
+            secret,
+            env!("CARGO_PKG_VERSION"),
+        )
+    });
+    let nexus_lookup = client.as_ref().map(|c| NexusLookup::new(c, &cache, game));
+    let lookup: &dyn Md5Lookup = match &nexus_lookup {
+        Some(l) => l,
+        None => &NoLookup,
+    };
     loop {
         for d in &dirs {
             let listing = if flags.once {
@@ -262,7 +278,10 @@ pub(crate) fn watch(
                     continue;
                 }
                 match handle(
+                    ctx,
                     &entry,
+                    &cache,
+                    lookup,
                     &mut wanted,
                     &root,
                     &staging,
@@ -286,6 +305,7 @@ pub(crate) fn watch(
         imported += got;
         problems += failed;
     }
+    let _ = cache.borrow_mut().save();
     let _ = writeln!(said, "Imported {imported}; {} still wanted.", wanted.len());
     if flags.json {
         let waiting: Vec<serde_json::Value> = wanted
@@ -434,8 +454,12 @@ enum Handled {
     Ignored,
 }
 
+#[allow(clippy::too_many_arguments)] // the look's state, threaded through each file it finds
 fn handle(
+    ctx: &Context,
     entry: &Entry,
+    cache: &RefCell<HashCache>,
+    lookup: &dyn Md5Lookup,
     wanted: &mut Vec<Wanted>,
     root: &Path,
     staging: &Path,
@@ -450,8 +474,8 @@ fn handle(
     let verdict = classify(
         &candidate,
         wanted,
-        &mut || md5_file(&entry.path).ok(),
-        &NoLookup,
+        &mut || cache.borrow_mut().md5_of(&entry.path).ok(),
+        lookup,
     );
     let (id, by) = match verdict {
         Verdict::Unmatched => return Handled::Ignored,
@@ -472,6 +496,7 @@ fn handle(
         return Handled::Ignored;
     };
     let name = wanted[pos].name.clone();
+    let mod_id = wanted[pos].id.clone();
     // The file is kept under the name the list gives, so the install finds it whatever the browser called it.
     let kept = wanted[pos]
         .file_name
@@ -504,14 +529,14 @@ fn handle(
         .found
         .push(json!({ "file": candidate.name, "name": name }));
     if flags.install {
-        match install(root, staging, &kept, &name, flags.profile.as_deref()) {
+        match install(ctx, root, flags, &mod_id) {
             Ok(Some(report)) => {
                 let _ = writeln!(out, "  installed {report}.");
             }
             Ok(None) => {
                 let _ = writeln!(
                     out,
-                    "  left staged: its installer asks questions (answer them with `nvmod downloads install`)."
+                    "  left staged: its installer waits for your choices (the list's own do not cover it)."
                 );
             }
             Err(why) => {
@@ -567,31 +592,92 @@ fn stage(src: &Path, staging: &Path, name: &str, md5: Option<&str>) -> Result<bo
         .map_err(|e| e.to_string())
 }
 
-fn install(
-    root: &Path,
-    staging: &Path,
-    archive: &str,
-    name: &str,
-    profile: Option<&str>,
-) -> Result<Option<String>, String> {
-    let request = InstallRequest {
-        instance: root.to_path_buf(),
-        downloads: Some(staging.to_path_buf()),
-        archive: archive.to_owned(),
-        profile: profile.map(str::to_owned),
-        name: Some(name.to_owned()),
-        dry_run: false,
-        answers: None,
-        placement: nvmod_modinstall::Placement::Top,
-        max_extract_bytes: None,
-        extract_limits: nvmod_modinstall::LimitOverrides::default(),
-    };
-    match nvmod_api::downloads::install(&request, &mut NoProgress, &CancelToken::new()) {
-        Ok(Outcome::Done(o)) => Ok(match o.install {
-            InstallOutput::Installed(r) => Some(format!("{} ({} files)", r.r#mod, r.files.len())),
-            InstallOutput::Questions(_) => None,
-        }),
-        Ok(Outcome::Cancelled) => Err("cancelled".to_owned()),
-        Err(e) => Err(e.to_string()),
+/// Installs the Mod `id` of the list as `raul modlist install <list> --only <id>` does: with the list's FOMOD choices
+/// (ADR-0034), at its place, under its name and into its group on the Installed page. `None` when its installer waits
+/// for the person's choices.
+fn install(ctx: &Context, root: &Path, flags: &Flags, id: &str) -> Result<Option<String>, String> {
+    let mut args = vec![
+        flags.list.clone().unwrap_or_default(),
+        "--instance".to_owned(),
+        root.display().to_string(),
+        "--only".to_owned(),
+        id.to_owned(),
+        "--no-sort".to_owned(),
+        "--json".to_owned(),
+    ];
+    if let Some(p) = &flags.profile {
+        args.extend(["--profile".to_owned(), p.clone()]);
+    }
+    let mut said = Vec::new();
+    let mut err = Vec::new();
+    crate::modlist_install::run(ctx, &args, &mut said, &mut err);
+    let doc: serde_json::Value = serde_json::from_slice(&said)
+        .map_err(|_| String::from_utf8_lossy(&err).trim().to_owned())?;
+    let step = doc["steps"]
+        .as_array()
+        .and_then(|s| s.first())
+        .ok_or("the list has no archive ready for it")?;
+    match step["result"].as_str() {
+        Some("installed") => Ok(Some(step["name"].as_str().unwrap_or(id).to_owned())),
+        Some("needs-answers") => Ok(None),
+        _ => Err(step["why"]
+            .as_str()
+            .unwrap_or("it did not go in")
+            .to_owned()),
+    }
+}
+
+/// How many files a run asks Nexus about at most (the rest is left for the next run; an answer is kept).
+const LOOKUPS_PER_RUN: usize = 25;
+
+/// The Nexus md5 search, behind the matcher's seam: asked only for files nothing else placed, kept in the hash cache.
+pub(crate) struct NexusLookup<'a> {
+    api: &'a dyn raul_core::nexus::client::NexusApi,
+    cache: &'a RefCell<HashCache>,
+    game: String,
+    left: Cell<usize>,
+}
+
+impl<'a> NexusLookup<'a> {
+    pub(crate) fn new(
+        api: &'a dyn raul_core::nexus::client::NexusApi,
+        cache: &'a RefCell<HashCache>,
+        game: String,
+    ) -> Self {
+        NexusLookup {
+            api,
+            cache,
+            game,
+            left: Cell::new(LOOKUPS_PER_RUN),
+        }
+    }
+}
+
+impl Md5Lookup for NexusLookup<'_> {
+    fn budget_left(&self) -> bool {
+        self.left.get() > 0
+    }
+
+    fn by_md5(&self, md5: &str) -> Option<raul_modlist::watch::NexusRef> {
+        if let Some(known) = self.cache.borrow().answer(md5) {
+            return known;
+        }
+        self.left.set(self.left.get().saturating_sub(1));
+        match self.api.md5_lookup(&self.game, md5) {
+            Ok(hits) => {
+                let found = hits.first().map(|h| raul_modlist::watch::NexusRef {
+                    game: self.game.clone(),
+                    mod_id: h.mod_info.mod_id,
+                    file_id: h.file.file_id,
+                });
+                self.cache.borrow_mut().remember(md5, found.as_ref());
+                found
+            }
+            Err(raul_core::nexus::client::NexusError::NotFound) => {
+                self.cache.borrow_mut().remember(md5, None);
+                None
+            }
+            Err(_) => None,
+        }
     }
 }

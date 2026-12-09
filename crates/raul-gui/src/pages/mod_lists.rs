@@ -1347,6 +1347,33 @@ impl ModLists {
         match read(result, |_| Ok(())) {
             Ok(()) => {
                 self.one_failed.remove(&id);
+                // A Mod the collection's choices do not cover (or no longer match) waits for the person's own: its
+                // install options open at once, with what the collection recommends picked (ADR-0034).
+                let asks = result
+                    .as_ref()
+                    .ok()
+                    .and_then(|out| model::parse_install(&out.stdout).ok())
+                    .is_some_and(|install| {
+                        install
+                            .steps
+                            .iter()
+                            .any(|s| s.id == id && s.result == model::StepResult::Asks)
+                    });
+                if asks {
+                    let list = self.state.open.clone().unwrap_or_default();
+                    if self.state.overlay.list != list {
+                        self.state.overlay = RunOverlay {
+                            list,
+                            left: model::Overlay::default(),
+                        };
+                    }
+                    let left = &mut self.state.overlay.left;
+                    if !left.asking.contains(&id) {
+                        left.asking.push(id.clone());
+                    }
+                    self.rebuild();
+                    self.ask_choices(cx, Some(&id));
+                }
             }
             Err(why) => {
                 self.one_failed.insert(id, model::plain_reason(&why));
@@ -5610,6 +5637,52 @@ mod tests {
         assert!(
             run[0].contains("--only alpha") && run[0].contains("--no-sort"),
             "{calls}"
+        );
+    }
+
+    /// The answer of `raul modlist install --only alpha` when Alpha went in with `result`.
+    fn alpha_install(result: &str) -> Output {
+        ok(&format!(
+            r#"{{"list":"tiny","profile":"Default","dry_run":false,"present":0,"steps":[{{"id":"alpha","name":"Alpha","archive":"alpha.7z","result":"{result}","choices":"recommended"}}],"missing":[],"elsewhere":[]}}"#
+        ))
+    }
+
+    #[test]
+    fn a_covered_mod_installs_through_its_rows_install_without_a_prompt() {
+        let exec = Arc::new(Canned::new(alpha_install("installed")));
+        exec.found.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_by_label(ML_INSTALL_ROW).click();
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(
+            calls
+                .lines()
+                .any(|l| l.starts_with("modlist install") && l.contains("--only alpha")),
+            "{calls}"
+        );
+        assert!(
+            !calls.lines().any(|l| l.starts_with("install ")),
+            "no installer prompt reads the archive: {calls}"
+        );
+        assert!(
+            h.query_by_label(ML_ASKS_SUB).is_none(),
+            "the collection's choices covered the installer"
+        );
+    }
+
+    #[test]
+    fn a_rows_install_whose_installer_still_asks_marks_the_row_as_asking() {
+        let exec = Arc::new(Canned::new(alpha_install("needs-answers")));
+        exec.found.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_by_label(ML_INSTALL_ROW).click();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_ASKS_SUB).is_some(),
+            "the row says its installer waits for the person's choices"
         );
     }
 

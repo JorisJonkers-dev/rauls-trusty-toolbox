@@ -98,6 +98,11 @@ fn mod_problems(m: &ModEntry, groups: &BTreeSet<&str>, out: &mut Vec<String>) {
     if m.plugins.iter().any(|p| p.trim().is_empty()) {
         out.push(format!("Mod `{id}` lists a blank Plugin name"));
     }
+    if let Some(pattern) = m.source.file_pattern()
+        && let Some(why) = crate::pattern::problem(pattern)
+    {
+        out.push(format!("Mod `{id}`: the file pattern {why}"));
+    }
     match &m.source {
         Source::Nexus {
             game,

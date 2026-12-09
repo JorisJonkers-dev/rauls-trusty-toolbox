@@ -188,8 +188,12 @@ fn with_a_key_a_file_already_in_place_is_not_fetched() {
     std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
     let out = fill(&f, &["--no-install"], Some("0123456789abcdef"));
     let stdout = text(&out.stdout);
-    assert!(stdout.contains("1 to fetch, 1 to fill by hand"), "{stdout}");
-    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    // The one matcher finds the file before the queue: it is counted as there, not as to fetch.
+    assert!(stdout.contains("0 to fetch, 1 to fill by hand"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -200,7 +204,10 @@ fn a_fill_that_installs_runs_the_install_after_the_fetch() {
     std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
     let out = fill(&f, &[], Some("0123456789abcdef"));
     let stdout = text(&out.stdout);
-    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
     assert!(stdout.contains("Gamma"), "{stdout}");
 }
 
@@ -250,8 +257,11 @@ fn only_fetches_the_one_mod_it_names_and_leaves_the_rest() {
         Some("0123456789abcdef"),
     );
     let stdout = text(&out.stdout);
-    assert!(stdout.contains("1 to fetch, 0 to fill by hand"), "{stdout}");
-    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    assert!(stdout.contains("0 to fetch, 0 to fill by hand"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
     assert!(!stdout.contains("Gamma"), "{stdout}");
     // A by-hand mod named alone is not fetched: it is only said to be by hand.
     let out = fill(&f, &["--no-install", "--only", "gamma"], None);
