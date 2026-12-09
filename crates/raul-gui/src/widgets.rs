@@ -1455,6 +1455,7 @@ pub fn job_progress_at(
             elapsed,
             left,
             step: step.to_owned(),
+            counts: None,
         },
     )
 }
