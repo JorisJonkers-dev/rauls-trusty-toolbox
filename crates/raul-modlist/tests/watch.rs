@@ -20,6 +20,8 @@ fn w(id: &str, file: Option<&str>, size: Option<u64>, md5: Option<&str>) -> Want
         size,
         md5: md5.map(Into::into),
         nexus: None,
+        url: None,
+        sha256: None,
     }
 }
 
@@ -50,7 +52,8 @@ fn a_file_name_wins_and_ignores_case_and_browser_copies() {
         matched("a", By::Name)
     );
     assert_eq!(normalize("x (12).zip"), "x.zip");
-    assert_eq!(normalize("x (a).zip"), "x (a).zip");
+    assert_eq!(normalize("x (a).zip"), "x_(a).zip");
+    assert_eq!(normalize("A Mod_Name (1).7z"), "a_mod_name.7z");
 }
 
 #[test]
@@ -302,4 +305,117 @@ source = { type = "generated", tool = "lodwright-rs" }
         "md5 is carried over"
     );
     assert_eq!(got[0].nexus, Some(("newvegas".into(), 1, Some(2))));
+}
+
+#[test]
+fn another_version_of_a_file_the_list_names_without_size_or_md5_is_taken() {
+    use raul_modlist::watch::{is_direct, name_of_url, version_free};
+    let ws = [
+        w("ui", Some("Vanilla_UI_Plus_New_Vegas_8.95.7z"), None, None),
+        w("other", Some("Vanilla_Hud_1.2.7z"), None, None),
+    ];
+    // The file of the owner's Downloads: a newer version, and the " (1)" of a second copy.
+    for name in [
+        "Vanilla_UI_Plus_New_Vegas_948.1.7z",
+        "Vanilla_UI_Plus_New_Vegas_948.1(1).7z",
+        "Vanilla UI Plus New Vegas 948.1 (1).7z",
+    ] {
+        assert_eq!(
+            run(&cand(name, 760_435), &ws, None),
+            matched("ui", By::Version),
+            "{name}"
+        );
+    }
+    // A list entry that gives a size or md5 is not guessed at by name.
+    let sized = [w(
+        "ui",
+        Some("Vanilla_UI_Plus_New_Vegas_8.95.7z"),
+        Some(5),
+        None,
+    )];
+    assert_eq!(
+        run(&cand("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9), &sized, None),
+        Verdict::Unmatched
+    );
+    // Two entries of one stem are not told apart by it.
+    let twins = [
+        w("a", Some("Thing_1.0.7z"), None, None),
+        w("b", Some("Thing_2.0.7z"), None, None),
+    ];
+    assert_eq!(
+        run(&cand("Thing_3.0.7z", 9), &twins, None),
+        Verdict::Unmatched
+    );
+    assert_eq!(
+        version_free("Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z").as_deref(),
+        Some("stash_organizer")
+    );
+    assert_eq!(
+        version_free("Vanilla UI Plus NV v2.1.zip").as_deref(),
+        Some("vanilla_ui_plus_nv")
+    );
+    assert_eq!(
+        version_free("a1.7z"),
+        None,
+        "too little left to tell mods apart"
+    );
+    assert!(is_direct(
+        "https://github.com/o/r/releases/download/v1/x.7z"
+    ));
+    assert!(is_direct("https://cdn.example/files/x.zip?token=1"));
+    assert!(!is_direct("http://moddb.com/mods/x/downloads/y"));
+    assert!(!is_direct(
+        "https://www.nexusmods.com/newvegas/mods/1?tab=files"
+    ));
+    assert_eq!(
+        name_of_url("https://h/a/My%20Mod.7z?x=1").as_deref(),
+        Some("My Mod.7z")
+    );
+}
+
+/// The Living Desert (Nexus mod 64623): its two files have a space before `.ini`, ` - ` in the name and the upload time
+/// at the end. Browsers keep the names as they are, and a second copy gets " (1)".
+#[test]
+fn the_living_desert_files_are_told_apart_and_found_by_name_with_spaces_and_dots() {
+    let main = "The Living Desert - Main File 2.7.3-64623-2-7-3-1769374510.zip";
+    let ini = "The Living Desert .ini-64623-2-7-1742750097.zip";
+    let patch = "The Living Desert - TTW Patch-78465-3-5-1758995705(1).zip";
+    let ws = [
+        w("main", Some(main), None, None),
+        w("ini", Some(ini), None, None),
+        w("patch", Some(patch), None, None),
+    ];
+    assert_eq!(
+        run(&cand(main, 10_188_642), &ws, None),
+        matched("main", By::Name)
+    );
+    assert_eq!(run(&cand(ini, 1148), &ws, None), matched("ini", By::Name));
+    assert_eq!(
+        run(&cand(&ini.replace(".zip", " (1).zip"), 1148), &ws, None),
+        matched("ini", By::Name)
+    );
+    assert_eq!(
+        run(&cand(&main.replace(' ', "_"), 10_188_642), &ws, None),
+        matched("main", By::Name)
+    );
+    assert_eq!(
+        run(
+            &cand("The Living Desert - TTW Patch-78465-3-5-1758995705.zip", 3),
+            &ws,
+            None
+        ),
+        matched("patch", By::Name)
+    );
+    // A different upload of the same mod is still told from the other files of the mod.
+    assert_eq!(
+        run(
+            &cand(
+                "The Living Desert - Main File 2.7.4-64623-2-7-4-1780000000.zip",
+                3
+            ),
+            &ws,
+            None
+        ),
+        matched("main", By::Version)
+    );
 }

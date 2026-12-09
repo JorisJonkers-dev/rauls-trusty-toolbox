@@ -41,12 +41,29 @@ pub fn install_command(list: &str, instance: &str, profile: Option<&str>) -> Com
     super::setup::list_install_command(list, instance, profile)
 }
 
-/// `raul modlist watch <list> ... --once`: takes in the archives of the list that are in the download folders now.
-pub fn watch_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+/// `raul modlist watch <list> ... --once [--fetch]`: takes in the archives of the list that are in the download folders
+/// now and, with `fetch`, downloads the files whose entry gives a direct link.
+pub fn watch_command(list: &str, instance: &str, profile: Option<&str>, fetch: bool) -> Command {
     let mut words = vec!["modlist", "watch", list, "--instance", instance];
     words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
     words.push("--once");
+    if fetch {
+        words.push("--fetch");
+    }
     Command::read("modlist-watch", 2, &words)
+}
+
+/// Whether any Mod of the plan still has to be downloaded, so the download folders are worth a look now and then.
+pub fn has_files_to_get(rows: &[PlanRow]) -> bool {
+    rows.iter().any(|r| r.row == Row::ToDownload)
+}
+
+/// The site of an address, as a person reads it: `moddb.com` for `http://www.moddb.com/mods/x`.
+pub fn site_of(page: &str) -> Option<String> {
+    let rest = page.split_once("://")?.1;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    (!host.is_empty()).then(|| host.to_owned())
 }
 
 /// `raul modlist export --instance <dir> [--profile <name>] --name <text> --id <slug> -o <file>`: writes the Profile
@@ -319,8 +336,8 @@ pub struct ListMod {
     pub size: Option<u64>,
     /// The page to open: the Mod's Nexus page, its site, or the by-hand source.
     pub page: Option<String>,
-    /// A remark for the person.
-    pub note: Option<String>,
+    /// What the person does to get it, in words for them (the list's `how`); the maintainer's `note` is never read.
+    pub how: Option<String>,
 }
 
 /// A group of a list.
@@ -446,7 +463,7 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
         file,
         size,
         page,
-        note: text(m, "note"),
+        how: text(m, "how"),
     })
 }
 
@@ -913,7 +930,7 @@ pub fn next_pages<'a>(rows: &'a [PlanRow], waiting: &[String]) -> Vec<&'a PlanRo
     rows.iter()
         .filter(|r| {
             r.row == Row::ToDownload
-                && matches!(r.item.from, Where::Nexus | Where::Site)
+                && matches!(r.item.from, Where::Nexus | Where::Site | Where::ByHand)
                 && r.page.is_some()
                 && !waiting.contains(&r.item.id)
         })
@@ -966,7 +983,7 @@ mod tests {
       "mods":[
         {"id":"one","name":"One","group":"a","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":10,"file":20,"file_name":"one.7z","size":2000000}},
         {"id":"two","name":"Two","group":"a","enabled":false,"why_off":"Replaced","source":{"type":"url","url":"https://example.org/two","sha256":"00","file_name":"two.7z"}},
-        {"id":"three","name":"Three","group":"b","enabled":true,"note":"Ask the author.","source":{"type":"manual","url":"https://example.org/page","file_name":"three.7z"}},
+        {"id":"three","name":"Three","group":"b","enabled":true,"how":"Ask the author.","note":"maintainer only","source":{"type":"manual","url":"https://example.org/page","file_name":"three.7z"}},
         {"id":"four","name":"Four","group":"b","enabled":true,"source":{"type":"tool","tool":"ttw"}}
       ]}"#;
 
@@ -1083,7 +1100,7 @@ mod tests {
         assert_eq!(two.why_off.as_deref(), Some("Replaced"));
         assert_eq!(two.from, Where::Site);
         assert_eq!(d.mods[2].from, Where::ByHand);
-        assert_eq!(d.mods[2].note.as_deref(), Some("Ask the author."));
+        assert_eq!(d.mods[2].how.as_deref(), Some("Ask the author."));
         assert_eq!(d.mods[3].from, Where::Tool);
         assert!(d.mods[3].from.is_built() && d.mods[3].page.is_none());
         assert!(
@@ -1214,7 +1231,7 @@ mod tests {
                 page: Some(format!(
                     "https://www.nexusmods.com/newvegas/mods/{i}?tab=files"
                 )),
-                note: None,
+                how: None,
             });
         }
         let plan = Plan::default();
@@ -1283,9 +1300,18 @@ mod tests {
             "raul modlist plan beautiful --instance /i --profile Default"
         );
         assert_eq!(
-            watch_command("beautiful", "/i", None).shown(),
+            watch_command("beautiful", "/i", None, false).shown(),
             "raul modlist watch beautiful --instance /i --once"
         );
+        assert_eq!(
+            watch_command("beautiful", "/i", Some("P"), true).shown(),
+            "raul modlist watch beautiful --instance /i --profile P --once --fetch"
+        );
+        assert_eq!(
+            site_of("http://www.moddb.com/mods/x?a=1").as_deref(),
+            Some("moddb.com")
+        );
+        assert_eq!(site_of("not an address"), None);
         assert!(install_command("beautiful", "/i", None).writes);
         assert!(!preview_command("beautiful", "/i", None).writes);
     }

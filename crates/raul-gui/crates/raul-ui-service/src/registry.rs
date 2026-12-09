@@ -503,7 +503,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-watch",
         action: Action::Modlist,
         words: &["watch"],
-        flags: &["--instance", "--profile", "--once", "--json"],
+        flags: &["--instance", "--profile", "--once", "--fetch", "--json"],
         writes: false,
         awaits: None,
     },
