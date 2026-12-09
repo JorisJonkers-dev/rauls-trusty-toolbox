@@ -1308,10 +1308,35 @@ pub fn job_progress_timed(
     left_hint: Option<f64>,
 ) -> egui::Response {
     let id = ui.scope_id().with(("job-clock", key));
+    timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint)
+}
+
+/// [`job_progress_timed`] for a run that has an identity of its own (`run`, unique for each run): its clock belongs to
+/// the run, not to where the widget sits in the page, so it counts from the run's first frame to its end however the
+/// widgets around it come and go, and however long another page was open meanwhile.
+pub fn job_progress_of_run(
+    ui: &mut egui::Ui,
+    run: u64,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
+    let id = egui::Id::unique(("job-clock-run", run));
+    timed(ui, id, None, fraction, step, left_hint)
+}
+
+fn timed(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    gap: Option<f64>,
+    fraction: Option<f32>,
+    step: &str,
+    left_hint: Option<f64>,
+) -> egui::Response {
     let now = ui.input(|i| i.time);
     let mut clock = ui
         .data(|d| d.get_temp::<JobClock>(id))
-        .filter(|c| now - c.seen <= JOB_CLOCK_GAP)
+        .filter(|c| gap.is_none_or(|gap| now - c.seen <= gap))
         .unwrap_or(JobClock {
             start: now,
             seen: now,

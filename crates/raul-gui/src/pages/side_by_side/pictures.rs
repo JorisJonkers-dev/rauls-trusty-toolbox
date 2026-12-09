@@ -18,7 +18,7 @@ use super::{
 };
 use crate::icons::Icon;
 use crate::pages::PageCx;
-use crate::pages::mods_test::{CANCEL_RUN, REASON_UNKNOWN, refused_reason, run_panel, search};
+use crate::pages::mods_test::{CANCEL_RUN, REASON_UNKNOWN, refused_reason, run_panel_of, search};
 use crate::pages::settings::Visits;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Tone, segmented};
@@ -299,6 +299,8 @@ pub struct PicturesTab {
     loader: Loader,
     job: Option<JobId>,
     started: Option<Instant>,
+    /// Counts the runs this card has started: the clock of a run is its own, whatever the card shows around it.
+    run_serial: u64,
     stopping: bool,
     /// The profile the run under way takes pictures for, until it ends: the one the frame asked about, not the active one.
     taken_for: Option<String>,
@@ -569,6 +571,7 @@ impl PicturesTab {
             Ok(id) => {
                 self.job = Some(id);
                 self.started = Some(Instant::now());
+                self.run_serial += 1;
                 self.stopping = false;
                 self.taken_for = Some(profile.to_owned());
                 self.error = None;
@@ -682,12 +685,13 @@ impl PicturesTab {
                 Some((fraction, step)) => (step, Some(fraction)),
                 None => (PICS_RUNNING.to_owned(), None),
             };
-            run_panel(
+            run_panel_of(
                 ui,
                 t,
                 &stage,
                 &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
                 fraction,
+                Some(self.run_serial),
             );
             return;
         }
