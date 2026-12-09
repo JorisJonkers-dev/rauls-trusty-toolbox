@@ -2085,16 +2085,17 @@ PAGES.load = () => {
 /* ---------- LOD ---------- */
 PAGES.far = () => {
   const p = P(), st = farState(p), j = J['far:' + p.id], b = p.far.built;
-  const STX = { ok: ['ok', 'Up to date', lodSrc(p) ? `Reused from ${esc(lodSrc(p))}. No rebuild needed.` : `Matches your ${p.mods.filter(m => m.on).length} enabled mods.`], never: ['warn', 'Not built', 'Far away looks flat until you build it.'], 'stale-mods': ['warn', 'Out of date', 'Mods changed since the last build.'], 'stale-q': ['warn', 'Out of date', 'Quality changed since the last build.'], building: ['run', 'Building', ''] };
+  const STX = { ok: ['ok', 'Up to date', lodSrc(p) ? `Reused from ${esc(lodSrc(p))}. No rebuild needed.` : (p.mods.filter(m => m.on).length ? `Matches your ${p.mods.filter(m => m.on).length} enabled mods.` : 'Built for the base game.')], never: ['warn', 'Not built', 'Far away looks flat until you build it.'], 'stale-mods': ['warn', 'Out of date', 'Mods changed since the last build.'], 'stale-q': ['warn', 'Out of date', 'Quality changed since the last build.'], building: ['run', 'Building', ''] };
   const sx = STX[st];
   const stages = ['Reading your mods', 'Terrain', 'Objects', 'Trees', 'Packing'];
   const right = j ? `<div style="font-size:1.25rem;font-weight:700;margin-bottom:6px">${stt('run', `Building distant land`)}</div>${jbar(j, `Step ${Math.min(5, Math.floor(j.p * 5) + 1)} of 5 · ${stages[Math.min(4, Math.floor(j.p * 5))]}`)}`
     : `<div style="font-size:1.25rem;font-weight:700;margin-bottom:4px">${stt(sx[0], sx[1])}</div><div class="muted" style="margin-bottom:10px">${sx[2]}</div><div class="bar" style="margin:0">${b ? tag(`Built ${ago(b.t)}`, '', 'clock') + tag(`${b.size} GB`, '', 'box') + tag(QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : ''}</div>${b ? `<div style="margin-top:10px">${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}</div>` : ''}`;
   const q = p.far.q;
   const det = U.secs.details;
-  abar((j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild LOD', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' })));
+  const rbtn = (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' }));
+  const rightB = j ? right : right.replace(/<\/div>\s*$/, `<span style="margin-left:auto">${rbtn}</span></div>`);
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
-    `<div class="card farhero"><div>${farHero(p, st)}</div><div>${right}</div></div>
+    `<div class="card farhero"><div>${farHero(p, st)}</div><div>${rightB}</div></div>
     ${lodLeftOut(p).length ? `<div class="card" style="margin:8px 0"><div style="font-weight:600">${stt('warn', plural(lodLeftOut(p).length, 'plugin') + (lodLeftOut(p).length === 1 ? ' needs a master that isn\'t installed' : ' need masters that aren\'t installed'))}. The LOD is built without them.</div>${lodLeftOut(p).map(l => `<div class="muted">Left out of the LOD: ${esc(l[0])} (needs ${esc(l[1])}, which is not installed)</div>`).join('')}<div style="margin-top:8px">${btn('Load order', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'load' })} ${btn('Collections', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'colls' })}</div></div>` : ''}
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${b ? `Last build: ${b.size} GB · ` : ''}With these settings: about ${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min${b ? '' : ' · first estimate'}</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
     <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd>${b && b.key ? `<dt>Built from</dt><dd>${plural(b.np, 'plugin')}</dd><dt></dt><dd>${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'} quality</dd><dt></dt><dd>${b.fine ? 'Custom settings' : 'Default settings'}</dd><dt></dt><dd>lodwright ${esc(b.gen)}</dd>` : ''}</dl>` : ''}</div>`);
@@ -4689,7 +4690,6 @@ function choicesV2(L, p) {
 
 /* LOD: Build / Settings / Plugins / History. Every section is a tab; nothing lives in a menu. */
 function farTabs2(html) {
-  U.secs.lodAdv = true;
   const { ph, rest } = parts2(html), p = P(), build = rest.filter(k => !k.classList.contains('sec'));
   const f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
   const Q = Object.entries(QUAL), cap = x => x[0].toUpperCase() + x.slice(1);

@@ -223,7 +223,6 @@ function choicesV2(L, p) {
 
 /* LOD: Build / Settings / Plugins / History. Every section is a tab; nothing lives in a menu. */
 function farTabs2(html) {
-  U.secs.lodAdv = true;
   const { ph, rest } = parts2(html), p = P(), build = rest.filter(k => !k.classList.contains('sec'));
   const f = p.far.fine || { tex: { performance: 256, balanced: 512, high: 1024 }[p.far.q], dist: { performance: 2, balanced: 3, high: 5 }[p.far.q], trees: { performance: 'sparse', balanced: 'normal', high: 'dense' }[p.far.q], plants: p.far.q === 'high' };
   const Q = Object.entries(QUAL), cap = x => x[0].toUpperCase() + x.slice(1);
