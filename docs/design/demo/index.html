@@ -427,6 +427,91 @@ details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weigh
 /* rows: their actions show on hover or focus */
 .mrow[data-plugin] .end .btn,.tl .mrow .end .btn{opacity:0}
 .mrow[data-plugin]:hover .end .btn,.mrow[data-plugin]:focus-within .end .btn,.tl .mrow:hover .end .btn,.tl .mrow:focus-within .end .btn{opacity:1}
+/* ===== v2 visual language: dense, icon-first, one key thing per page. Spacing tokens, used and only these ===== */
+:root{--fs:13px;--pad:16px;--gap:12px;--cpad:14px;--rgap:4px;--h:32px;--hsm:28px}
+body{line-height:1.35}
+#app{grid-template-rows:52px 1fr 28px;grid-template-columns:184px 1fr}
+.tchip{height:30px;padding:0 9px}
+.srchbtn{height:32px;min-width:200px}
+.nav{height:32px;border-radius:8px;gap:9px;padding:0 10px}
+.navh{padding:10px 10px 4px;font-size:.7rem}
+.side{padding:8px 6px}
+.mscroll{padding:var(--pad) var(--pad) 72px;overflow-x:hidden;overflow-y:auto}
+.mscroll .pg{display:flex;flex-direction:column;gap:var(--gap)}
+.mscroll .pg>*:not(.phdr){margin-top:0!important;margin-bottom:0!important}
+.mscroll .pg>.phdr{height:52px;min-height:52px;top:calc(-1 * var(--pad));margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;padding:0 var(--pad);gap:10px;flex:none}
+.phdr .ico{width:30px;height:30px;border-radius:9px}
+.phdr .ico svg{width:18px;height:18px}
+.phdr h1{font-size:1.2rem}
+.btn{height:var(--h);padding:0 12px;border-radius:8px;gap:6px}
+.btn.sm{height:var(--hsm);padding:0 10px;font-size:.92rem}
+.btn.icon{width:var(--h);padding:0}
+.tag{height:20px;font-size:.84rem;padding:0 7px}
+.r{min-height:var(--h)!important;padding:4px 8px}
+.card{padding:var(--cpad);border-radius:10px;margin:0}
+.sech{min-height:var(--h);padding:0 6px;margin:0 0 var(--rgap)}
+.sec{margin:0}
+.rows{gap:var(--rgap)}
+.rows.calmrows{gap:0}
+.sub{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pg>p.muted{display:none}
+.stile{padding:10px 12px}
+.mscroll .pg.fit{height:auto;min-height:100%}
+.pics.fit{min-height:360px}
+.bar{margin:0;gap:8px}
+.srch{height:var(--h)}
+.mrow.calm .r{min-height:var(--h)!important}
+.mrow.calm .num{width:26px;font-size:.84rem}
+.mrow.calm .stc{flex:0 0 28px;justify-content:center}
+.mrow.calm .src{flex:0 0 84px;font-size:.84rem;text-align:right}
+.stc svg{width:16px;height:16px}
+.pg .segc[role=tablist]{background:none;border-radius:0;padding:0;gap:2px;border-bottom:1px solid var(--line);margin:0;display:flex}
+.pg .segc[role=tablist] button{height:var(--h);padding:0 12px;border-radius:0;background:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.pg .segc[role=tablist] button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent);background:none}
+.hero{display:flex;align-items:center;gap:24px;padding:var(--cpad) var(--pad);flex-wrap:wrap;background:var(--raise);border-radius:12px}
+.hero .big{font-size:3.4rem;font-weight:750;letter-spacing:-.03em;line-height:1}
+.hero .unit{font-size:1rem;color:var(--muted);margin-left:4px;font-weight:500}
+.hero .stats{display:flex;gap:20px;color:var(--muted)}
+.hero .stats b{display:block;color:var(--text);font-size:1.15rem;font-weight:650}
+.hero .stats span{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.spark{flex:1 1 220px;min-width:160px;height:56px}
+.spark polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.spark circle{fill:var(--accent)}
+.spark .area{fill:rgba(61,214,198,.12);stroke:none}
+.eng{display:flex;align-items:center;gap:8px;min-height:var(--h);padding:0 10px;color:var(--muted);border-radius:8px;border:1px dashed var(--line);cursor:pointer}
+.eng b{color:var(--text);font-weight:600}
+.engl{display:flex;flex-wrap:wrap;gap:var(--rgap);padding:var(--rgap) 2px}
+.engl .tag{opacity:.8}
+.hrow{display:grid;grid-template-columns:64px minmax(0,1fr) 64px 84px 64px;gap:12px;align-items:center;min-height:var(--h);padding:0 var(--cpad);border-bottom:1px solid var(--line)}
+.hrow:last-child{border-bottom:0}
+.hrow b,.hrow .n{text-align:right}
+.gset{display:grid;grid-template-columns:150px 1fr;gap:var(--pad);align-items:start}
+.gnav{display:flex;flex-direction:column;gap:2px;position:sticky;top:calc(52px - var(--pad) + var(--gap))}
+.gnav button{display:flex;align-items:center;gap:8px;height:var(--h);padding:0 10px;border-radius:8px;color:var(--muted);text-align:left}
+.gnav button.on{background:var(--raise2);color:var(--text)}
+.gnav button:hover{color:var(--text)}
+.grow{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 6px;border-bottom:1px solid var(--line)}
+.grow .gl{flex:1;min-width:0}
+.grow .gc{display:flex;align-items:center;gap:8px;justify-content:flex-end;min-width:240px}
+.gstep{display:inline-flex;align-items:center;gap:2px;background:var(--raise2);border-radius:8px;height:var(--hsm)}
+.gstep button{width:var(--hsm);height:var(--hsm);color:var(--muted);border-radius:8px}
+.gstep button:hover:not(:disabled){color:var(--text);background:var(--hover)}
+.gstep b{min-width:96px;text-align:center;font-weight:600}
+.gpre{display:flex;gap:6px;padding:0 0 var(--gap)}
+.gpre button{height:var(--hsm);padding:0 14px;border-radius:8px;background:var(--raise2);color:var(--muted)}
+.gpre button.on{background:var(--accent);color:var(--on-accent);font-weight:650}
+.sidep{position:absolute;right:0;top:52px;bottom:0;width:360px;background:var(--raise);border-left:1px solid var(--line);z-index:40;display:flex;flex-direction:column;box-shadow:-12px 0 30px rgba(0,0,0,.4)}
+.sidep .sph{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-bottom:1px solid var(--line);font-weight:650}
+.sidep .spb{flex:1;overflow:auto;padding:var(--gap);display:flex;flex-direction:column;gap:var(--gap)}
+.stile{margin:0}
+.stiles{gap:var(--gap);margin:0}
+.spark .dot{stroke-width:9;stroke:var(--accent);vector-effect:non-scaling-stroke}
+.spark .ln{vector-effect:non-scaling-stroke}
+.sec.grp.calm{background:none;padding:0;border-radius:0}
+.sec.grp.calm .gh{background:var(--bg)}
+.mrow.calm .hit{margin-left:0}
+.mrow.calm .src{flex:0 0 96px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow.calm .ra{flex:0 0 120px}
 </style>
 </head>
 <body>
@@ -486,6 +571,23 @@ const I = {
   undo:'<path d="M9 7L4.500 11.500 9 16M5 11.500h9.500a5 5 0 010 10H12"/>',
   star:'<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.800L12 16.800 6.800 19.600l1-5.800L3.500 9.700l5.900-.8z"/>'
 };
+/* v2 icons, added only when missing */
+Object.entries({
+  hand: '<path d="M8 12.5V6a1.500 1.500 0 013 0v5M11 11V4.500a1.500 1.500 0 013 0V11M14 11V6a1.500 1.500 0 013 0v7.500a6.500 6.500 0 01-6.500 6.500H11a6 6 0 01-4.800-2.400L3.500 14a1.500 1.500 0 012.400-1.700L8 14.500"/>',
+  chip: '<rect x="7" y="7" width="10" height="10" rx="1.800"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+  trash: '<path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  shield: '<path d="M12 3l7 2.500v6c0 4.500-3 8-7 9.500-4-1.500-7-5-7-9.500v-6z"/>',
+  archive: '<rect x="3.500" y="4" width="17" height="5" rx="1.400"/><path d="M5 9v9.500h14V9M10 13h4"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  user: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.800-5.500 7-5.500s6.200 1.900 7 5.500"/>',
+  display: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.500V20"/>',
+  audio: '<path d="M4 10v4h3.500l4.500 3.500v-11L7.500 10zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/>',
+  pad: '<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4M15.500 11h.01M17.500 13h.01"/>',
+  game: '<path d="M6 8h12l2 8a2 2 0 01-3.500 1.500L15 16H9l-1.500 1.500A2 2 0 014 16z"/>'
+}).forEach(([k, v]) => { if (!I[k]) I[k] = v; });
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== mock data: mods, plugins, parts, places. Names are public mod names; nothing here comes from anyone's own files. ===== */
@@ -1217,7 +1319,7 @@ function landmark(kind, r, rich) {
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== app shell and pages ===== */
-let ABAR = '';
+let ABAR = '', SIDE = '';
 const abar = h => { ABAR = h; };
 /** Plugins the LOD leaves out because a master they need is not installed: [plugin, master]. */
 const lodLeftOut = p => p.id === 'beaut' ? [['Tale of Bi Wastelands - TTW Reputations patch.esp', 'TTW Reputations.esm']] : [];
@@ -1247,10 +1349,10 @@ function headActions(bar) {
   return `<span class="pacts">${main}${more}</span>`;
 }
 function appHTML() {
-  ABAR = '';
+  ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
   if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
-  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
+  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
 function lcsMoves(o, n) { /* items that moved: [id, places up (+) or down (-)] */
@@ -1294,7 +1396,7 @@ function changesDlg(d, wrap) {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
-  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Discard', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Save changes', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
+  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Revert', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Apply', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   if (U.vbarGone === p.pending) return '';
   return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('View changes', { k: 'primary', act: 'vChanges', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'vbarX', arg: '', title: 'Dismiss' })}</div>`;
@@ -1494,7 +1596,7 @@ function modList(p) {
   const ghost = D && D.moved ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b>${esc(D.kind === 'mod' ? CAT[D.id].name : p.groups.find(g => g.id === D.id).name)}</b>${tag(D.kind === 'mod' ? 'Moving' : 'Moving group', 'acc')}</div>` : '';
   if (CALM()) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
-    const mo = !!U.secs.managed, mg = `<div class="sec grp calm"><div class="sech click gh" data-act="sec" data-arg="managed"><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="managed" data-k="grp:managed" aria-expanded="${mo}">Managed by the Toolbox</button><span class="r8">${BUILTIN.length + 1}${fold(mo, 'sec', 'managed', (mo ? 'Fold ' : 'Unfold ') + 'Managed by the Toolbox')}</span></div>${mo ? `<div class="rows calmrows">${builtin}${genRow(p, q, filt)}</div>` : ''}</div>`;
+    const mg = engLine() + genRow(p, q, filt);
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + none + ghost;
   }
   return bar + builtin + genRow(p, q, filt) + (p.mods.length || filtered ? '' : `<div class="banner info"><span class="bi">${ic('mods', 22)}</span><div><div class="bt">No mods in ${esc(p.name)} yet</div><div class="bs">Install one from an archive. The engine already has the script extenders built in.</div></div><div class="ba">${btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' })}</div></div>`) + ttw + groupsH + none + ghost;
@@ -2255,7 +2357,7 @@ const mlStatus = (L, p) => {
 };
 function mlChoose(p) {
   if (CALM()) {
-    const all = mlAll(), row = L => { const [k, t] = mlStatus(L, p); return `<div class="mrow calm"><div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:60px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="stc" style="flex:0 0 190px;justify-content:flex-end">${stt(k, t)}</span>${ic('chev', 16, 'muted')}</div></div>`; };
+    const all = mlAll(), SI = { run: ['refresh', 'accc'], ok: ['ok', 'okc'], off: ['off', 'muted'], warn: ['hand', 'warnc'], info: ['dl', 'infoc'] }, row = L => { const [k, t] = mlStatus(L, p), [si, sc] = SI[k] || SI.off; return `<div class="mrow calm"><div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:38px"><span class="accc" style="display:inline-flex">${ic('box', 16)}</span><div class="nm" style="flex:1;min-width:0" title="${esc(L.desc || '')}">${esc(L.name)}</div><span class="muted">${plural(L.mods.length, 'mod')}</span><span class="${sc}" style="display:inline-flex;align-items:center;gap:6px;flex:0 0 170px;justify-content:flex-end">${ic(si, 15, k === 'run' ? 'spin' : '')}${t}</span>${ic('chev', 14, 'muted')}</div></div>`; };
     abar(btn('Add a collection', { k: 'primary', icon: 'plus', act: 'mlCatalog', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
     return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="rows calmrows">${all.map(row).join('')}</div>` : '<p class="muted">No collections yet. Use Add a collection at the top of the page.</p>'));
   }
@@ -2290,10 +2392,11 @@ function mlRowHTML(L, m, st, p) {
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
   if (CALM()) {
     /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
-    const st1 = st === 'present' ? `<span class="okc">${ic('ok', 15)} Present</span>` : st === 'ready' ? '<span class="accc">Ready</span>' : st === 'failed' ? `<span class="errc">${ic('err', 15)} Failed</span>` : st === 'missing' ? (m.src === 'manual' ? '<span class="warnc">By hand</span>' : '<span>To download</span>') : st === 'asks' ? '<span class="infoc">Asks questions</span>' : st === 'built' ? '<span class="muted">Built</span>' : '<span class="muted">Disabled</span>';
+    const ST = { present: ['ok', 'okc', 'Present'], ready: ['check', 'accc', 'Ready to install'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'By hand'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
+    const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><span class="stc">${st1}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : ''}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted">${W ? W[0] : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -2349,14 +2452,15 @@ function mlPlanTabs(p, L, x) {
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: c.missing, rd: c.ready, in: c.present, hand: handN };
   const tabs = `<div class="segc" role="tablist" aria-label="Collection" style="margin:4px 0 14px;flex-wrap:wrap">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] != null ? ` ${n[k]}` : ''}</button>`).join('')}</div>`;
-  const grpHead = (title, acts) => `<div class="sech" style="margin-bottom:8px"><span class="t">${title}</span><span class="r8" style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
-  const sch = `<div class="bar">${srch('Search the collection', 'Search the collection', UM.q, 'mlq', 'in:mlq')}<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label></div>`;
+  const sch0 = srch('Search the collection', 'Search', UM.q, 'mlq', 'in:mlq') + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
+  const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
+  const sch = '';
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
-    body = x.tiles + `<div class="card"><div class="muted">Next step</div><div style="font-size:1.15rem;font-weight:650;margin-top:4px">${next}</div></div>` + x.top;
+    body = `<div class="bar" style="margin-top:4px">${x.canGo ? btn(next + '…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : ''}<span class="muted">${next}</span></div>` + x.top;
   } else if (tab === 'dl') {
-    body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + btn('Look in Downloads', { k: 'ghost', cls: 'sm', icon: 'dl', act: 'mlLook', arg: '' }) + x.nxb) + sch + x.secs + x.none;
+    body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
     body = grpHead(`Ready to install · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
   } else if (tab === 'in') {
@@ -2367,7 +2471,11 @@ function mlPlanTabs(p, L, x) {
     const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
-  return x.head + tabs + body;
+  const tot = Math.max(1, c.all - c.built), pc = Math.round(100 * c.present / tot);
+  const head2 = `<div class="bar" style="gap:8px;margin:0 0 4px">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<b style="font-size:1.1rem">${esc(L.name)}</b><span class="muted" title="${esc(L.desc || '')}">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}</span>${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</div>`;
+  const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
+  const hero = tab === 'ov' ? `<div class="hero"><div><span class="big">${pc}</span><span class="unit">% installed</span></div><div style="flex:1;min-width:200px">${pbar(c.present / tot)}</div><div class="stats" style="gap:14px">${stat('ok', 'okc', c.present, 'Present')}${stat('check', 'accc', c.ready, 'Ready to install')}${stat('dl', 'muted', c.missing, 'To download')}${stat('hand', 'warnc', handN, 'By hand')}</div></div>` : '';
+  return head2 + tabs + hero + body;
 }
 function mlPlan(p, L) {
   const x = mlPlanParts(p, L);
@@ -3945,6 +4053,68 @@ function changedDlg(wrap) {
 }
 A.changed = () => openDlg({ t: 'changed' });
 A.chgGo = a => { U.dlg = null; U.menu = null; CHANGED[+a][2](); render(); };
+
+/* v2 visual language: engine line, benchmarks hero, stability hero and side panel, game settings menu */
+
+/* Installed: engine plugins are one quiet, non-interactive line */
+const engLine = () => { const o = !!U.secs.engine; return `<div class="eng" data-act="sec" data-arg="engine" data-k="eng:" role="button" tabindex="0" aria-expanded="${o}" title="Built into the engine: always on, not changeable">${ic('chip', 16)}<b>Engine</b><span>${BUILTIN.length} plugins built in</span><span style="margin-left:auto">${ic('chev', 14, o ? 'up' : '')}</span></div>${o ? `<div class="engl">${BUILTIN.map(b => tag(esc(b[0] || b.name || String(b)), '', 'lock')).join('')}</div>` : ''}`; };
+
+/* Benchmarks: a hero number, a sparkline, small stats, and Run as an icon button */
+const sparkSvg = vals => {
+  if (vals.length < 2) return '';
+  const w = 240, h = 56, lo = Math.min(...vals) - 2, hi = Math.max(...vals) + 2, x = i => 4 + i * (w - 8) / (vals.length - 1), y = v => h - 6 - (v - lo) / (hi - lo) * (h - 12);
+  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Average fps of the last ${vals.length} runs"><polygon class="area" points="${x(0)},${h} ${pts} ${x(vals.length - 1)},${h}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/><polyline class="dot" points="${x(vals.length - 1)},${y(vals[vals.length - 1])} ${x(vals.length - 1)},${y(vals[vals.length - 1])}"/></svg>`;
+};
+function benchV2() {
+  const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
+  U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v }))];
+  const run = T.jb ? btn('', { k: 'ghost', cls: 'icon', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id, title: 'Cancel the run' }) : `<span class="pacts">${btn('', { k: 'primary', cls: 'icon', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: 'Run the benchmark' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
+  const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
+  const hero = T.jb ? T.benchRun : last ? `<div class="hero"><div><span class="big">${last.avg}</span><span class="unit">fps</span> ${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div>${sparkSvg(p.bench.slice(-12).map(r => r.avg))}<div class="stats"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>` : '<div class="hero muted">No run yet. Press play.</div>';
+  const hist = p.bench.slice(-8).reverse().map((r, i) => `<div class="hrow"><span class="muted">${fdate(r.t)}</span><span style="min-width:0">${short(benchNm(p, r), 34)}</span><b>${r.avg}</b><span class="n muted">${r.low} low</span><span>${i === 0 ? tag('Latest', 'acc') : ''}</span></div>`).join('');
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', `${p.bench.length}`, run) + hero + det('bench', 'Details', `<div class="card" style="padding:0">${hist}</div>${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:8px">${benchChart(p)}</div>`));
+}
+{ const ob = PAGES.bench; PAGES.bench = () => PROP() ? benchV2() : ob(); }
+
+/* Stability: a hero status, a Rapid/Extended run button, the log in a side panel */
+A.stabRun = a => { U.stabSuite = a; U.menu = null; A.stabGo('tab'); };
+A.logPanel = () => { U.logPanel = !U.logPanel; render(); };
+function stabV2() {
+  const p = P(), T = testParts(p), js = J['stab:' + p.id], last = p.stab[p.stab.length - 1], stn = stableNow(p), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, errs = log.filter(l => l.k === 'err').length;
+  U.pactItems = Object.entries(STAB_SUITES).map(([k, v]) => ({ label: `${v.name} · about ${v.mins} min`, icon: 'play', act: 'stabRun', arg: k }));
+  const run = js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : `<span class="pacts">${btn('Run', { k: 'primary', icon: 'play', act: 'stabRun', arg: U.stabSuite, title: `Run the ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'sr', key: 'pmenu:sr', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:sr'), title: 'Rapid or Extended' })}</span>`;
+  const logBtn = btn(errs || warns ? String(errs + warns) : '', { k: 'ghost', icon: 'term', act: 'logPanel', arg: '', title: 'Log of this run', key: 'logpanel' });
+  const hero = js ? `<div class="hero"><div><span class="big">${Math.round(js.p * 100)}</span><span class="unit">% tested</span></div><div style="flex:1;min-width:200px">${pbar(js.p)}</div></div>`
+    : `<div class="hero"><span class="${stn ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? 'Stable' : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}</div>` : ''}</div></div>`;
+  SIDE = U.logPanel ? `<aside class="sidep" aria-label="Log"><div class="sph">${ic('term', 16)}<span style="flex:1">Log</span>${warns ? tag(String(warns), 'warn', 'warn') : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'logPanel', arg: '', title: 'Close' })}</div><div class="spb"><div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase()))).map(l => logText(l)).join('')}</div></div></aside>` : '';
+  return pageWrap('stab', hdr('shield', 'Stability', '', `<span class="pacts">${logBtn}${run}</span>`) + hero);
+}
+{ const os = PAGES.stab; PAGES.stab = () => PROP() ? stabV2() : os(); }
+
+/* Game settings: a menu with categories on the left and dense rows on the right */
+const GCATS = [['Display', 'display'], ['Graphics', 'lod'], ['Audio', 'audio'], ['Controls', 'pad'], ['Gameplay', 'game'], ['Advanced', 'sliders']];
+const GPRESETS = { Low: { shadow: 1, aniso: 'Off', up: 'FSR' }, Medium: { shadow: 2, aniso: '4x', up: 'Off' }, High: { shadow: 3, aniso: '8x', up: 'Off' }, Ultra: { shadow: 5, aniso: '16x', up: 'Off' } };
+const gsPreset = p => Object.keys(GPRESETS).find(n => Object.entries(GPRESETS[n]).every(([k, v]) => String(gsVal(p, GS_FIELDS.find(f => f.id === k))) === String(v))) || 'Custom';
+A.gcat = a => { U.gcat = a; render(); };
+A.gsPreset = a => { if (!GPRESETS[a]) return; Object.assign(gsW(), GPRESETS[a]); gsDone(); };
+A.gsStep = a => { const [id, d] = a.split(':'), f = GS_FIELDS.find(x => x.id === id), opts = id === 'res' ? gsSizes() : f.opts, v = String(gsVal(P(), f)), i = Math.max(0, opts.indexOf(v)), n = Math.min(opts.length - 1, Math.max(0, i + +d)); gsW()[id] = opts[n]; gsDone(); };
+function gameV2() {
+  const p = P(), cat = U.gcat || 'Display', pre = gsPreset(p);
+  const row = f => {
+    const v = gsVal(p, f);
+    let ctl;
+    if (f.type === 'sw') ctl = sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
+    else if (f.type === 'range') ctl = gsCtl(p, f, false);
+    else { const opts = f.id === 'res' ? gsSizes() : f.opts, i = opts.indexOf(String(v)), lock = f.locked; ctl = `<span class="gstep"><button type="button" data-act="gsStep" data-arg="${f.id}:-1" data-k="gs-:${f.id}" aria-label="Previous ${f.label}" ${i <= 0 || lock ? 'disabled' : ''}>‹</button><b>${esc(String(v))}</b><button type="button" data-act="gsStep" data-arg="${f.id}:1" data-k="gs+:${f.id}" aria-label="Next ${f.label}" ${i >= opts.length - 1 || lock ? 'disabled' : ''}>›</button></span>`; }
+    return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}</span><span class="gc">${ctl}</span></div>`;
+  };
+  const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}</nav>`;
+  const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+  const pane = cat === 'Advanced' ? gsIni(p) : (cat === 'Graphics' ? preset : '') + GS_FIELDS.filter(f => f.card === cat).map(row).join('');
+  return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
+}
+{ const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
 
 </script>
 </body>

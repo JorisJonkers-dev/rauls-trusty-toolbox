@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== app shell and pages ===== */
-let ABAR = '';
+let ABAR = '', SIDE = '';
 const abar = h => { ABAR = h; };
 /** Plugins the LOD leaves out because a master they need is not installed: [plugin, master]. */
 const lodLeftOut = p => p.id === 'beaut' ? [['Tale of Bi Wastelands - TTW Reputations patch.esp', 'TTW Reputations.esm']] : [];
@@ -30,10 +30,10 @@ function headActions(bar) {
   return `<span class="pacts">${main}${more}</span>`;
 }
 function appHTML() {
-  ABAR = '';
+  ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
   if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
-  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
+  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
 function lcsMoves(o, n) { /* items that moved: [id, places up (+) or down (-)] */
@@ -77,7 +77,7 @@ function changesDlg(d, wrap) {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
-  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Discard', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Save changes', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
+  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Revert', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Apply', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   if (U.vbarGone === p.pending) return '';
   return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('View changes', { k: 'primary', act: 'vChanges', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'vbarX', arg: '', title: 'Dismiss' })}</div>`;
@@ -277,7 +277,7 @@ function modList(p) {
   const ghost = D && D.moved ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b>${esc(D.kind === 'mod' ? CAT[D.id].name : p.groups.find(g => g.id === D.id).name)}</b>${tag(D.kind === 'mod' ? 'Moving' : 'Moving group', 'acc')}</div>` : '';
   if (CALM()) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
-    const mo = !!U.secs.managed, mg = `<div class="sec grp calm"><div class="sech click gh" data-act="sec" data-arg="managed"><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="managed" data-k="grp:managed" aria-expanded="${mo}">Managed by the Toolbox</button><span class="r8">${BUILTIN.length + 1}${fold(mo, 'sec', 'managed', (mo ? 'Fold ' : 'Unfold ') + 'Managed by the Toolbox')}</span></div>${mo ? `<div class="rows calmrows">${builtin}${genRow(p, q, filt)}</div>` : ''}</div>`;
+    const mg = engLine() + genRow(p, q, filt);
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + none + ghost;
   }
   return bar + builtin + genRow(p, q, filt) + (p.mods.length || filtered ? '' : `<div class="banner info"><span class="bi">${ic('mods', 22)}</span><div><div class="bt">No mods in ${esc(p.name)} yet</div><div class="bs">Install one from an archive. The engine already has the script extenders built in.</div></div><div class="ba">${btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' })}</div></div>`) + ttw + groupsH + none + ghost;
