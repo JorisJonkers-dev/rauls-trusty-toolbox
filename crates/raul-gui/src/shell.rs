@@ -739,7 +739,10 @@ impl App {
                     .as_ref()
                     .is_some_and(crate::changes::Unsaved::dialog_open)
             {
-                self.shell.unsaved = crate::pages::profile_versions::bar_of(&listed);
+                self.shell.unsaved = Unsaved::keep_dismissal(
+                    crate::pages::profile_versions::bar_of(&listed),
+                    self.shell.unsaved.as_ref(),
+                );
             }
         }
         let wrote = self
@@ -1202,14 +1205,34 @@ impl App {
         }
     }
 
+    /// Whether the changes dialog is open.
+    #[cfg(test)]
+    pub fn shell_unsaved_dialog_open(&self) -> bool {
+        self.shell
+            .unsaved
+            .as_ref()
+            .is_some_and(Unsaved::dialog_open)
+    }
+
+    /// How many changes the Profile holds that are not saved.
+    #[cfg(test)]
+    pub fn unsaved_changes(&self) -> usize {
+        self.facts().unsaved_changes
+    }
+
     /// What the pages know for the sidebar badges and header pills, merged: the first page that has read a fact wins, and
     /// the page on show is first, so the pill of its header is what it shows and not what another page last read.
     fn facts(&self) -> NavFacts {
         let view = self.view;
         let (shown, others): (Vec<_>, Vec<_>) = self.pages.iter().partition(|p| p.view() == view);
+        let unsaved_changes = self.shell.unsaved.as_ref().map_or(0, Unsaved::pending);
         shown.into_iter().chain(others).map(|p| p.nav_facts()).fold(
-            NavFacts::default(),
+            NavFacts {
+                unsaved_changes,
+                ..NavFacts::default()
+            },
             |all, f| NavFacts {
+                unsaved_changes: all.unsaved_changes,
                 order_errors: all.order_errors.or(f.order_errors),
                 update_available: all.update_available || f.update_available,
                 enabled_mods: all.enabled_mods.or(f.enabled_mods),
@@ -2468,6 +2491,8 @@ pub fn nav_badge(
     match page {
         PageId::Home | PageId::Mods => None,
         PageId::Versions => facts.update_available.then_some(NavBadge::Update),
+        PageId::ProfileVersions => (facts.unsaved_changes > 0)
+            .then_some(NavBadge::Count(widgets::Tone::Warn, facts.unsaved_changes)),
         PageId::LoadOrder => count.or_else(|| {
             facts
                 .order_errors
@@ -3364,6 +3389,33 @@ mod tests {
             severity: Severity::Warning,
             count,
         }
+    }
+
+    #[test]
+    fn the_versions_badge_is_a_warning_with_the_number_of_unsaved_changes() {
+        let with = NavFacts {
+            unsaved_changes: 3,
+            ..NavFacts::default()
+        };
+        assert_eq!(
+            nav_badge(PageId::ProfileVersions, None, &with),
+            Some(NavBadge::Count(widgets::Tone::Warn, 3))
+        );
+        assert_eq!(
+            nav_badge(PageId::ProfileVersions, None, &NavFacts::default()),
+            None
+        );
+        assert_eq!(nav_badge(PageId::Stability, None, &with), None);
+    }
+
+    #[test]
+    fn the_shell_reads_the_unsaved_changes_into_the_facts() {
+        let mut app = App::new(Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]));
+        assert_eq!(app.facts().unsaved_changes, 0);
+        app.shell.unsaved = Some(crate::changes::sample());
+        assert!(app.facts().unsaved_changes > 0);
+        app.shell.unsaved.as_mut().expect("set").discard();
+        assert_eq!(app.facts().unsaved_changes, 0);
     }
 
     #[test]
