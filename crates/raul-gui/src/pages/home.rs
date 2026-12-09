@@ -118,6 +118,8 @@ crate::texts!(TEXTS {
     SHOW_TEST = "Show test";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
+    BUILD_LOD = "Build LOD";
+    REBUILD_LOD = "Rebuild LOD";
     REVERT_STABLE = "Revert to last stable";
     REVERT_TITLE = "Go back to the last stable setup?";
     REVERT_COST = "Your mods go back to how they were when the last stability test passed. Every change made since then is undone, newest first.";
@@ -782,6 +784,9 @@ impl Page for Home {
     fn nav_facts(&self) -> super::NavFacts {
         super::NavFacts {
             order_errors: self.state.order_errors.ready().copied(),
+            // The same fact the Mod setup row of the check reads, so the Stability tests badge never disagrees.
+            enabled_mods: self.stable_tag().map(|_| 1),
+            known_stable: self.stable_tag(),
             ..super::NavFacts::default()
         }
     }
@@ -862,6 +867,9 @@ enum PlayCheck {
     /// The game can start, but something is worth a look first.
     Warned,
 }
+
+/// A warned row of the check card: title, tag, the view that fixes it and the label of a build button, if it has one.
+type WarnedRow = (&'static str, String, View, Option<&'static str>);
 
 /// What a press on a button of the check card asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1145,13 +1153,23 @@ impl Home {
         };
         let t = *cx.tokens;
         let revert = revert_offered(cx.shell.can_revert_stable, self.pending_revert());
-        let warned_rows: Vec<(&'static str, String)> = match &check {
+        // Each warned row: its title, its tag, the view that fixes it and, for LOD, the label of its button.
+        let warned_rows: Vec<WarnedRow> = match &check {
             PlayCheck::Warned => {
-                let mut rows: Vec<(&'static str, String)> = self
+                let mut rows: Vec<WarnedRow> = self
                     .state
                     .attention()
                     .iter()
-                    .map(|r| (row_title(r.id), mark_word(r).to_owned()))
+                    .map(|r| {
+                        let build = (r.id == RowId::Lod).then(|| {
+                            if r.why == Why::LodStale {
+                                REBUILD_LOD
+                            } else {
+                                BUILD_LOD
+                            }
+                        });
+                        (row_title(r.id), mark_word(r).to_owned(), r.id.home(), build)
+                    })
                     .collect();
                 if self.stable_tag() == Some(false) {
                     let tag = if cx.shell.stability_running.is_some() {
@@ -1159,7 +1177,12 @@ impl Home {
                     } else {
                         TAG_UNTESTED
                     };
-                    rows.push((ROW_MOD_SETUP, tag.to_owned()));
+                    rows.push((
+                        ROW_MOD_SETUP,
+                        tag.to_owned(),
+                        View::Page(PageId::Stability),
+                        None,
+                    ));
                 }
                 rows
             }
@@ -1200,7 +1223,7 @@ impl Home {
             match &check {
                 PlayCheck::Stopped { rows } => {
                     for (name, why, fix) in rows {
-                        widgets::Row {
+                        let row = widgets::Row {
                             title: name,
                             sub: None,
                             selected: false,
@@ -1212,17 +1235,26 @@ impl Home {
                             }
                             widgets::tag_icon(ui, widgets::Tone::Err, Some(Icon::Err), why);
                         });
+                        if row.clicked() && action.is_none() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
                         ui.add_space(layout::ROWS_GAP);
                     }
                 }
                 PlayCheck::Warned => {
-                    for (name, why) in &warned_rows {
-                        widgets::Row {
+                    for (name, why, fix, build) in &warned_rows {
+                        let row = widgets::Row {
                             title: name,
                             sub: None,
                             selected: false,
                         }
                         .show(ui, |ui| {
+                            if let Some(label) = build
+                                && widgets::small_button(ui, widgets::ButtonKind::Ghost, label)
+                                    .clicked()
+                            {
+                                action = Some(CheckAction::Fix(*fix));
+                            }
                             if *name == ROW_MOD_SETUP {
                                 if widgets::small_button(
                                     ui,
@@ -1247,6 +1279,10 @@ impl Home {
                             }
                             widgets::tag_icon(ui, widgets::Tone::Warn, Some(Icon::Warn), why);
                         });
+                        // The whole row goes to its page; a button inside it keeps its own action.
+                        if row.clicked() && action.is_none() {
+                            action = Some(CheckAction::Fix(*fix));
+                        }
                         ui.add_space(layout::ROWS_GAP);
                     }
                 }
@@ -2081,6 +2117,20 @@ pub fn fixtures() -> Vec<Fixture> {
 /// Setup done and mods enabled but never tested: the warning status card, the Profile and Not tested yet tags and
 /// the untested-setup banner, as in the design demo.
 fn untested_fixture(config: &Config) -> Fixture {
+    let home = untested_home(config);
+    Fixture {
+        name: "untested",
+        page: Box::new(home),
+        shell: ShellState {
+            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+            active_profile: "Hardcore".to_owned(),
+            ..ShellState::default()
+        },
+    }
+}
+
+/// The Home of [`untested_fixture`].
+fn untested_home(config: &Config) -> Home {
     let mut home = Home::with(State {
         offered_setup: true,
         ..State::ready(config.clone())
@@ -2106,15 +2156,7 @@ fn untested_fixture(config: &Config) -> Fixture {
         .map(|(n, on)| ((*n).to_owned(), *on))
         .collect(),
     );
-    Fixture {
-        name: "untested",
-        page: Box::new(home),
-        shell: ShellState {
-            new_vegas: config.get(Key::NewVegas).map(str::to_owned),
-            active_profile: "Hardcore".to_owned(),
-            ..ShellState::default()
-        },
-    }
+    home
 }
 
 #[cfg(test)]
@@ -2329,6 +2371,101 @@ mod tests {
             "the storage row, on the check card and on the Setup card"
         );
         assert_eq!(runs(&exec), 0, "the game was not started");
+    }
+
+    /// A Home with a stale LOD and an untested setup, ready for the warned check card.
+    fn stale_lod_home() -> Home {
+        let config = Config::with(
+            "/c.toml",
+            &[
+                (Key::NewVegas, "/g"),
+                (Key::StorageRoot, "/s"),
+                (Key::Instance, "/s/instance"),
+            ],
+        );
+        let mut home = untested_home(&config);
+        home.state.lod_generated = Some(true);
+        home.visits.loaded = true;
+        home.check = Some(PlayCheck::Warned);
+        home
+    }
+
+    fn warned_card(exec: &Arc<Recording>) -> Harness<'static, App> {
+        // The LOD page keeps the shared freshness while it has no plan, so the Stale answer stays.
+        let fixture = Fixture {
+            name: "stale-lod",
+            page: Box::new(stale_lod_home()),
+            shell: ShellState {
+                instance: Some("/s/instance".to_owned()),
+                lod_freshness: Some(raul_ui_model::pages::lod::Freshness::Stale),
+                ..ShellState::default()
+            },
+        };
+        let app = App::fixture(fixture, Jobs::new(exec.clone()));
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label("Before you play: 2 warnings").is_some());
+        h
+    }
+
+    #[test]
+    fn clicking_the_lod_row_of_the_warned_card_opens_the_lod_page() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_all_by_label(ROW_LOD).next().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Lod));
+    }
+
+    #[test]
+    fn rebuild_lod_on_the_warned_card_opens_the_lod_page() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_by_label(REBUILD_LOD).click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Lod));
+    }
+
+    #[test]
+    fn clicking_the_mod_setup_row_of_the_warned_card_opens_the_stability_tests() {
+        let exec = Arc::new(Recording::default());
+        let mut h = warned_card(&exec);
+        h.get_all_by_label(ROW_MOD_SETUP).next().unwrap().click();
+        h.run_steps(4);
+        assert_eq!(h.state().view(), View::Page(PageId::Stability));
+    }
+
+    #[test]
+    fn warned_rows_are_click_targets_that_take_a_pointing_hand_on_hover() {
+        // `Row` answers a hover with the pointing hand (tested in the widgets); here each warned row is that row.
+        let exec = Arc::new(Recording::default());
+        let h = warned_card(&exec);
+        for name in [ROW_LOD, ROW_MOD_SETUP] {
+            let node = h.get_all_by_label(name).next().unwrap();
+            assert_eq!(node.accesskit_node().role(), egui::accesskit::Role::Button);
+        }
+    }
+
+    #[test]
+    fn the_stability_nav_badge_follows_the_same_fact_as_the_mod_setup_row() {
+        use crate::pages::Page;
+        use crate::shell::{NavBadge, nav_badge};
+        let mut home = stale_lod_home();
+        let facts = home.nav_facts();
+        assert_eq!(
+            nav_badge(PageId::Stability, None, &facts),
+            Some(NavBadge::Count(widgets::Tone::Warn, 1)),
+            "an untested setup"
+        );
+        let setup = home.setup().unwrap();
+        home.stability
+            .record_pass(signature(&setup), "run".into(), 1);
+        assert_eq!(nav_badge(PageId::Stability, None, &home.nav_facts()), None);
     }
 
     #[test]

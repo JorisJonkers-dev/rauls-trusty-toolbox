@@ -2441,6 +2441,12 @@ pub fn nav_badge(
                 .filter(|n| *n > 0)
                 .map(|n| NavBadge::Count(widgets::Tone::Warn, n))
         }),
+        PageId::Stability => count.or_else(|| {
+            // An untested setup (a failed run records no pass, so it stays untested) wears a warning until a
+            // passing run matches the setup.
+            (facts.enabled_mods.is_some_and(|n| n > 0) && facts.known_stable == Some(false))
+                .then_some(NavBadge::Count(widgets::Tone::Warn, 1))
+        }),
         _ => count,
     }
 }
@@ -2763,10 +2769,10 @@ fn nav_entry(
             egui::pos2(rect.right() - 10.0 - shift - 8.0, rect.center().y),
             egui::vec2(16.0, 16.0),
         );
-        ui.put(
-            spot,
-            egui::Spinner::new().size(16.0).color(t.accent.color()),
-        );
+        // A child ui of its own: `Ui::put` would move the column's cursor up to the spinner's bottom, and the next
+        // item would start inside this row.
+        let mut at = ui.new_child(egui::UiBuilder::new().max_rect(spot));
+        at.add(egui::Spinner::new().size(16.0).color(t.accent.color()));
     }
     if let Some(badge) = badge {
         let mut at = ui.new_child(
@@ -3124,6 +3130,51 @@ mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
     use widgets::Tone;
+
+    #[test]
+    fn nav_rows_stay_in_their_own_height_whatever_their_state_or_badge() {
+        // Selected, hovered and focused rows, one with the spinner and a warning badge: no row reaches into the next.
+        let rects = std::cell::RefCell::new(Vec::new());
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            crate::set_up(ui.ctx());
+            let t = theme::display(ui.ctx()).tokens();
+            ui.set_width(250.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mut all = rects.borrow_mut();
+            all.clear();
+            let states = [
+                (PageId::Home, false, None, false),
+                (
+                    PageId::Stability,
+                    true,
+                    Some(NavBadge::Count(Tone::Warn, 1)),
+                    true,
+                ),
+                (PageId::Versions, false, Some(NavBadge::Update), true),
+                (PageId::Mods, false, None, false),
+            ];
+            for (page, current, badge, working) in states {
+                let r = nav_entry(ui, &t, "Item", page, current, (badge, working), true);
+                all.push(r.rect);
+            }
+        });
+        h.run_steps(3);
+        for state in 0..3 {
+            if state == 1 {
+                h.get_all_by_label("Item").nth(2).unwrap().hover();
+            } else if state == 2 {
+                h.get_all_by_label("Item").nth(1).unwrap().focus();
+            }
+            h.run_steps(3);
+            let rects = rects.borrow();
+            for pair in rects.windows(2) {
+                assert!(pair[0].bottom() <= pair[1].top() + 0.5, "{pair:?}");
+            }
+            for r in rects.iter() {
+                assert!((r.height() - NAV_HEIGHT).abs() < 0.5, "{r:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_fixture_keeps_its_untested_setup_and_its_active_profile() {
