@@ -2698,7 +2698,9 @@ id = "gear-checklist"
 name = "Gear Checklist"
 group = "quality-of-life"
 plugins = ["Gear Checklist.esp"]
-source = { type = "manual", file_name = "Gear Checklist 1.4.2 [eddoursul.win].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/29-gear-checklist", file_name = "Gear Checklist 1.4.2 [eddoursul.win].7z" }
+how = "Download the file Gear Checklist from mod.pub. It is picked up from Downloads. After installing, open its MCM panel in the game once to import your inventory."
+note = "Requires xNVSE, JIP LN NVSE, MCM and MCM BugFix 2 (from its mod.pub page)."
 
 [[mods]]
 id = "unfound-loot"
