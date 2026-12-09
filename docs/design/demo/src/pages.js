@@ -99,6 +99,7 @@ function footHTML() {
 function recCard(p, where) {
   if (stableNow(p) || p.dismissed.includes(sig(p))) return '';
   const running = J['stab:' + p.id];
+  if (running) return ''; /* a running test is the job's own snackbar (overlays.js), never a second one */
   const acts = running ? btn('Show test', { k: 'sec', cls: 'sm', act: 'stabShow', arg: '' })
     : btn('Not now', { k: 'ghost', cls: 'sm', act: 'recDismiss', arg: where }) + (lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : '') + btn('Run stability test', { k: 'primary', cls: 'sm', icon: 'play', act: 'stabGo', arg: where, title: 'A 20-minute test checks these mods in this order.' });
   const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';

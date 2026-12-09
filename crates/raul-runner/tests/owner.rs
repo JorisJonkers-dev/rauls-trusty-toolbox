@@ -45,10 +45,7 @@ fn a_child_ends_when_its_owner_is_killed() {
         if let Some(status) = child.try_wait().expect("poll") {
             break status;
         }
-        assert!(
-            Instant::now() < deadline,
-            "the child outlived its owner"
-        );
+        assert!(Instant::now() < deadline, "the child outlived its owner");
         std::thread::sleep(Duration::from_millis(100));
     };
     assert!(!status.success(), "it was ended, not finished: {status:?}");
