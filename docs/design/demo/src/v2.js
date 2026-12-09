@@ -68,9 +68,9 @@ document.addEventListener('keydown', ev => {
 function gsRowV2(p, f) {
   const v = gsVal(p, f);
   let ctl;
-  if (f.type === 'sw') ctl = sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
+  if (f.type === 'sw') ctl = `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
   else if (f.type === 'range') ctl = gsCtl(p, f, false);
-  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
+  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = f.locked ? `<span class="ro">${esc(String(v))}</span>` : hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
   return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' <span class="tag" title="The engine cannot apply this yet">needs engine support</span>' : ''}</span><span class="gc">${ctl}</span></div>`;
 }
 A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); };

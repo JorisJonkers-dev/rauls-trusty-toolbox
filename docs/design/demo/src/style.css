@@ -722,3 +722,17 @@ body{line-height:1.35}
 .hnext .hm{display:flex;flex-direction:column;gap:2px}
 .hnext .hm .nm,.hnext .hm .sub{display:block}
 .loc .ls{padding-right:8px}
+/* Home, review pass: one surface level, hairline rows with a fixed column grid */
+.hhero{background:none;border-radius:0;border-bottom:1px solid var(--line);padding:8px 8px 16px;margin-bottom:12px}
+.hmark{background:none;width:48px;height:48px}
+.hrows{display:block}
+.hrow2{display:grid;grid-template-columns:minmax(0,1fr) 200px 96px;gap:12px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.hrow2 .hn{font-weight:400}.hrow2 .ha{display:flex;justify-content:flex-end}
+.hact{border-top:0;padding:12px 8px}
+/* Game settings, review pass: normal-weight values, plain read-only text, state text on toggles, a bounded pane */
+.gset>div:last-child{max-width:760px}
+.gset .hsel b{font-weight:400}
+.gset .hsel{min-width:160px}
+.grow .swt{color:var(--muted);font-size:.86rem;margin-right:8px;min-width:24px;text-align:right}
+.grow .gc>.mono.muted,.grow .gc>span.muted{font-weight:400}
+.grow .ro{color:var(--muted);padding-right:8px}

@@ -729,6 +729,20 @@ body{line-height:1.35}
 .hnext .hm{display:flex;flex-direction:column;gap:2px}
 .hnext .hm .nm,.hnext .hm .sub{display:block}
 .loc .ls{padding-right:8px}
+/* Home, review pass: one surface level, hairline rows with a fixed column grid */
+.hhero{background:none;border-radius:0;border-bottom:1px solid var(--line);padding:8px 8px 16px;margin-bottom:12px}
+.hmark{background:none;width:48px;height:48px}
+.hrows{display:block}
+.hrow2{display:grid;grid-template-columns:minmax(0,1fr) 200px 96px;gap:12px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.hrow2 .hn{font-weight:400}.hrow2 .ha{display:flex;justify-content:flex-end}
+.hact{border-top:0;padding:12px 8px}
+/* Game settings, review pass: normal-weight values, plain read-only text, state text on toggles, a bounded pane */
+.gset>div:last-child{max-width:760px}
+.gset .hsel b{font-weight:400}
+.gset .hsel{min-width:160px}
+.grow .swt{color:var(--muted);font-size:.86rem;margin-right:8px;min-width:24px;text-align:right}
+.grow .gc>.mono.muted,.grow .gc>span.muted{font-weight:400}
+.grow .ro{color:var(--muted);padding-right:8px}
 </style>
 </head>
 <body>
@@ -1703,11 +1717,17 @@ PAGES.home = () => {
   /* the next thing to do: a failed or warned check first, then an update, then an unbuilt LOD */
   const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: ROWNAV[bad.id], b: 'Fix' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
   const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div><div class="hplay">${busy ? '' : btn('Play', { k: 'primary', cls: 'big', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' })}</div></div>`;
-  const next = `<div class="hnext ${nxt ? '' : 'none'}">${nxt ? `<span class="hi">${ic(nxt.ic, 20)}</span><div class="hm"><div class="nm">${esc(nxt.t)}</div><div class="sub">${esc(nxt.s)}</div></div>${btn(nxt.b, { k: 'sec', act: 'nav', arg: nxt.go })}` : `<span class="hi">${ic('ok', 20)}</span><div class="hm"><div class="nm">Nothing to do</div></div>`}</div>`;
-  const chips = rows.map(c => `<button type="button" class="hchip ${c.st}" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}" title="${esc(c.n)}: ${esc(c.t)}">${ic(c.st === 'ok' ? 'check' : c.st === 'fail' ? 'err' : c.st === 'warn' ? 'warn' : c.st === 'run' ? 'refresh' : 'info', 14)}${esc(c.n)}</button>`).join('');
+  /* one list: every check with its status pill; a failed or warned one has its fix button, a pending update and an unbuilt LOD are rows too */
+  const ord = { fail: 0, warn: 1 };
+  const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: ROWNAV[c.id] }) : '';
+  const crow = c => `<div class="hrow2 ${c.st}" data-k="hrow:${c.id}"><span class="hn">${esc(c.n)}</span><span class="hs2">${stt(c.st, c.st === 'ok' ? 'OK' : c.t)}</span><span class="ha">${fixB(c)}</span></div>`;
+  const list = rows.slice().sort((a, b) => (ord[a.st] ?? 2) - (ord[b.st] ?? 2));
+  const upd = updAvail() ? `<div class="hrow2 warn" data-k="hrow:upd"><span class="hn">Raul's Toolbox</span><span class="hs2">${stt('warn', `${TB().nw} available`)}</span><span class="ha">${btn('Update', { k: 'sec', cls: 'sm', act: 'nav', arg: 'system' })}</span></div>` : '';
+  const chips = `<div class="sec">${sech('Checks')}<div class="hrows">${list.map(crow).join('')}${upd}</div></div>`;
+  const next = '';
   const rec = S.g.sessions.slice(-4).reverse();
-  const act = `<div class="hact">${ic('clock', 16)}${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
-  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') + hero + next + `<div class="hchips" role="group" aria-label="Checks">${chips}</div>` + act);
+  const act = `<div class="hact">${ic('clock', 16)}${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet. Press Play to start one.</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
+  return pageWrap('home', hdr('home', 'Home', status) + card + recCard(p, 'home') + hero + next + chips + act);
 };
 
 /* ---------- Collections ---------- */
@@ -3623,7 +3643,7 @@ const gsCtl = (p, f, off) => {
   if (f.id === 'cap') { const custom = !f.opts.includes(String(v)) || U.capEdit; return `<select class="inp" data-in="gfx" data-id="cap" data-val="${custom ? 'Custom…' : esc(v)}" data-k="gfx:cap" aria-label="${f.label}"${dis}>${[...f.opts, 'Custom…'].map(o => `<option>${o}</option>`).join('')}</select>${custom ? `<input type="number" class="inp" style="width:84px" min="20" max="500" step="1" value="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-val="${esc(U.capEdit ? (U.capDraft ?? v) : v)}" data-in="gsCap" data-k="gsCap" aria-label="Frame rate limit in fps"${dis}><span class="${U.capErr ? 'errc' : 'muted'}">${U.capErr || 'fps'}</span>` : ''}`; }
   if (f.type === 'select') return `<select class="inp" data-in="gfx" data-id="${f.id}" data-val="${esc(v)}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis || (f.locked ? ' disabled' : '')}>${(f.id === 'res' ? gsSizes() : f.opts).map(o => `<option>${o}</option>`).join('')}</select>`;
   if (f.type === 'seg') { const s = seg(f.opts.map(o => [o, o]), v, 'gfxSeg', f.label); return (f.opts.reduce((a, o) => a.split(`data-arg="${o}"`).join(`data-arg="${f.id}:${o}"`).split(`data-k="gfxSeg:${o}"`).join(`data-k="gfxSeg:${f.id}:${o}"`), s)).replace(/<button/g, off ? '<button disabled' : '<button').replace(/<button(?![^>]*disabled)([^>]*data-arg="[^"]*:(?:[^"]*))"/g, (m, rest) => (f.lockOpts || []).some(o => rest.endsWith(`${f.id}:${o}`)) ? `<button disabled${rest}"` : m); }
-  if (f.type === 'sw') return sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
+  if (f.type === 'sw') return `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label, off);
   return `<input type="range" class="rng" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v}" data-val="${v}" data-in="gfx" data-id="${f.id}" data-k="gfx:${f.id}" aria-label="${f.label}"${dis}><span class="muted" style="min-width:64px;text-align:right">${f.names ? f.names[v] : v + (f.unit || '')}</span>`;
 };
 PAGES.game = () => {
@@ -4396,9 +4416,9 @@ document.addEventListener('keydown', ev => {
 function gsRowV2(p, f) {
   const v = gsVal(p, f);
   let ctl;
-  if (f.type === 'sw') ctl = sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
+  if (f.type === 'sw') ctl = `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
   else if (f.type === 'range') ctl = gsCtl(p, f, false);
-  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
+  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = f.locked ? `<span class="ro">${esc(String(v))}</span>` : hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
   return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' <span class="tag" title="The engine cannot apply this yet">needs engine support</span>' : ''}</span><span class="gc">${ctl}</span></div>`;
 }
 A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); };
