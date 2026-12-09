@@ -497,11 +497,8 @@ fn drop_downloaded(missing: &mut Missing, list: &ModList, dir: &Path, root: &Pat
         .map(|(n, _)| n.as_str())
         .chain(missing.ask.iter().map(|(n, _)| n.as_str()))
         .collect();
-    let wants: Vec<raul_modlist::watch::Wanted> = who
-        .iter()
-        .filter_map(|n| list.mods.iter().find(|m| m.name == *n))
-        .filter_map(want_of)
-        .collect();
+    // Every entry takes part, the ones in place too: a file an entry names is its own and goes to no other entry.
+    let wants: Vec<raul_modlist::watch::Wanted> = list.mods.iter().filter_map(want_of).collect();
     let mut cache = HashCache::load(&cache_path(root));
     let outcome = assign(
         &wants,
@@ -515,6 +512,7 @@ fn drop_downloaded(missing: &mut Missing, list: &ModList, dir: &Path, root: &Pat
         .iter()
         .filter_map(|m| wants.iter().find(|w| w.id == m.id))
         .map(|w| w.name.as_str())
+        .filter(|n| who.contains(n))
         .collect();
     let left_out: Vec<String> = here.iter().map(|s| (*s).to_owned()).collect();
     missing

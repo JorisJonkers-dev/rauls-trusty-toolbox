@@ -95,16 +95,11 @@ pub struct Chosen {
     pub by: By,
 }
 
-/// The Mods of `list` that the Instance lacks and that a file can be looked for: the files they want, for the
-/// matcher. A Mod is lacking when the Instance does not have it by its name (compared without regard to case).
+/// Every entry of `list` that a file can be looked for, for the matcher. Entries the Instance has already are in it
+/// too: a file one of them names (by name or md5) is theirs and is never given to another entry, installed or not.
 #[must_use]
-pub fn wants_of_missing(list: &ModList, present: &[String]) -> Vec<Wanted> {
-    let have: BTreeSet<String> = present.iter().map(|n| n.to_lowercase()).collect();
-    list.mods
-        .iter()
-        .filter(|m| !have.contains(&m.name.to_lowercase()))
-        .filter_map(want_of)
-        .collect()
+pub fn wants_of(list: &ModList) -> Vec<Wanted> {
+    list.mods.iter().filter_map(want_of).collect()
 }
 
 /// The steps to install `list` into an Instance that has the Mods `present` and the archives `archives` (file names
@@ -119,7 +114,7 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
             size: 0,
         })
         .collect();
-    let wants = wants_of_missing(list, present);
+    let wants = wants_of(list);
     let outcome = assign(&wants, &files, &mut |_| None, &NoLookup);
     let chosen = outcome
         .matches
@@ -138,7 +133,7 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
 }
 
 /// The steps to install `list` into an Instance that has the Mods `present`, with the archive `chosen` for each Mod id
-/// (the answer of the matcher, [`wants_of_missing`] being the entries it was asked about).
+/// (the answer of the matcher, [`wants_of`] being the entries it was asked about).
 #[must_use]
 pub fn plan_install_with(
     list: &ModList,
