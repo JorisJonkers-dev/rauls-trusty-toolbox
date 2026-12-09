@@ -150,6 +150,8 @@ pub struct JobView {
     pub landed: Vec<String>,
     /// The files that failed to come, with the words the command gave (`failed: <file>: <why>` lines), none cut short.
     pub failures: Vec<(String, String)>,
+    /// The files the job skipped (`skipped: <file>` lines), none cut short.
+    pub skipped: Vec<String>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -162,6 +164,19 @@ impl JobView {
         let total = self.total.filter(|t| *t > 0)?;
         #[allow(clippy::cast_precision_loss)]
         Some(self.done.min(total) as f32 / total as f32)
+    }
+
+    /// The counts of a job that reports files one by one, for the segmented bar: the files finished, skipped and
+    /// failed over the files in all. `None` while the total is unknown.
+    #[must_use]
+    pub fn counts(&self) -> Option<crate::progress::Counts> {
+        let total = self.total.filter(|t| *t > 0)?;
+        Some(crate::progress::Counts {
+            done: self.done,
+            skipped: self.skipped.len() as u64,
+            failed: self.failures.len() as u64,
+            total,
+        })
     }
 
     /// "12 of 63", or "no estimate yet": the text form of the progress.
@@ -271,6 +286,7 @@ impl JobTable {
                     log_tail: Vec::new(),
                     landed: Vec::new(),
                     failures: Vec::new(),
+                    skipped: Vec::new(),
                     exit: None,
                     last_seq: 0,
                 });
@@ -368,6 +384,9 @@ fn push_log(job: &mut JobView, line: String) {
         .and_then(|r| r.split_once(": "))
     {
         job.failures.push((file.to_owned(), why.to_owned()));
+    }
+    if let Some(file) = line.strip_prefix("skipped: ") {
+        job.skipped.push(file.to_owned());
     }
     if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
         job.landed.push(name.to_owned());

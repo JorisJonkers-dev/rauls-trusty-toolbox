@@ -2840,9 +2840,9 @@ impl ModLists {
         }
         let top = ui.cursor().top();
         if let Fetch::Running { job, stopping, .. } = self.download {
-            let (phase, fraction) = cx.jobs.table().get(job).map_or_else(
-                || (String::new(), None),
-                |j| (j.phase.clone(), j.progress_fraction()),
+            let (phase, fraction, counts) = cx.jobs.table().get(job).map_or_else(
+                || (String::new(), None, None),
+                |j| (j.phase.clone(), j.progress_fraction(), j.counts()),
             );
             let step = if phase.is_empty() {
                 FILL_STARTING.to_owned()
@@ -2852,7 +2852,14 @@ impl ModLists {
                 phase
             };
             widgets::card(ui, |ui| {
-                widgets::job_progress_timed(ui, ("fill", job), fraction, &step, None);
+                widgets::job_progress_timed_counted(
+                    ui,
+                    ("fill", job),
+                    fraction,
+                    &step,
+                    None,
+                    counts,
+                );
             });
         }
         let _ = (running, t);
