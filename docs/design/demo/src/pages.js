@@ -112,8 +112,8 @@ function sideHTML() {
 }
 function docSummary() { if (!S.g.docRun) return null; const it = docItems(P()), V = DOC.flatMap(g => g[1]).map(k => it[k]); const f = V.filter(c => c.st === 'fail').length, w = V.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
-  /* the job the open page shows comes first, so the footer and the page bar read the same number */
-  const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').sort((a, b) => (b[1].nav === U.page) - (a[1].nav === U.page));
+  /* a job the open page already shows in its own bar is not repeated in the footer */
+  const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').filter(([, j]) => j.nav !== U.page);
   let txt = 'Ready', dot = '';
   if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`; dot = 'busy'; }
   else if (busy.length) { const [k, j] = busy[0]; txt = `${j.label || 'Working'} · ${Math.round(j.p * 100)} %${busy.length > 1 ? ` · ${busy.length - 1} more` : ''}`; dot = 'busy'; }
