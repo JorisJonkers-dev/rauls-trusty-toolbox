@@ -236,6 +236,9 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         !flags.no_sort && list.plugins == PluginOrder::Loot,
         || sort_plugins(&root, &profile, flags.masterlist.as_deref()),
     );
+    let group_note = (installed > 0 && !cancelled)
+        .then(|| group_installed(&root, &profile, &list, &results, err))
+        .flatten();
     if installed > 0
         && let Err(why) = write_state(&root, &list, &profile, &results)
     {
@@ -251,13 +254,20 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             &results,
             flags.dry_run,
             sort_note.as_deref(),
+            group_note.as_deref(),
         );
         format!(
             "{}\n",
             serde_json::to_string_pretty(&doc).unwrap_or_default()
         )
     } else {
-        text_of(&list, &plan, &results, flags.dry_run, sort_note.as_deref())
+        text_of(
+            &list,
+            &plan,
+            &results,
+            flags.dry_run,
+            (sort_note.as_deref(), group_note.as_deref()),
+        )
     };
     let code = crate::write_or_fail(out, err, &text);
     if code != crate::OK {
@@ -414,6 +424,28 @@ fn install_step(root: &Path, profile: &str, downloads: Option<&Path>, step: &Ste
     Result_::Installed
 }
 
+/// Puts the Mods the run installed, and the list's Mods in no group, into the list's groups; says why it could not.
+fn group_installed(
+    root: &Path,
+    profile: &str,
+    list: &ModList,
+    results: &[(&Step, Result_)],
+    err: &mut dyn Write,
+) -> Option<String> {
+    let fresh: Vec<String> = results
+        .iter()
+        .filter(|(_, r)| matches!(r, Result_::Installed))
+        .map(|(s, _)| s.name.clone())
+        .collect();
+    match crate::modlist_groups::place(root, profile, list, &fresh) {
+        Ok(grouped) => grouped.note(),
+        Err(why) => {
+            let _ = writeln!(err, "raul modlist install: could not group the mods: {why}");
+            None
+        }
+    }
+}
+
 fn sort_plugins(root: &Path, profile: &str, given: Option<&Path>) -> SortEnd {
     let file = match given {
         Some(f) => f.to_path_buf(),
@@ -518,6 +550,7 @@ fn document(
     results: &[(&Step, Result_)],
     dry_run: bool,
     sort: Option<&str>,
+    groups: Option<&str>,
 ) -> Value {
     let steps: Vec<Value> = results
         .iter()
@@ -528,7 +561,8 @@ fn document(
         })
         .collect();
     json!({ "list": plan.list, "profile": profile, "dry_run": dry_run, "present": plan.present,
-        "steps": steps, "missing": plan.missing, "elsewhere": plan.elsewhere, "sort": sort })
+        "steps": steps, "missing": plan.missing, "elsewhere": plan.elsewhere, "sort": sort,
+        "groups": groups })
 }
 
 fn text_of(
@@ -536,7 +570,7 @@ fn text_of(
     plan: &InstallPlan,
     results: &[(&Step, Result_)],
     dry_run: bool,
-    sort: Option<&str>,
+    (sort, groups): (Option<&str>, Option<&str>),
 ) -> String {
     let mut s = format!(
         "{}: {} present, {} to install, {} without an archive{}\n",
@@ -592,6 +626,9 @@ fn text_of(
     } else if dry_run && list.plugins == PluginOrder::Loot && !plan.steps.is_empty() {
         s.push_str("\nPlugins: would be sorted with loot-rs\n");
     }
+    if let Some(note) = groups {
+        let _ = writeln!(s, "Groups: {note}");
+    }
     s
 }
 
@@ -624,7 +661,7 @@ mod tests {
         assert_eq!(installed, ["Alpha"], "the second Mod is not started");
         assert!(matches!(results[0].1, Result_::Installed));
         assert!(matches!(results[1].1, Result_::Cancelled));
-        let doc = document(&plan_of(&steps), "Default", &results, false, None);
+        let doc = document(&plan_of(&steps), "Default", &results, false, None, None);
         assert_eq!(doc["steps"][0]["result"], "installed");
         assert_eq!(doc["steps"][1]["result"], "cancelled");
     }

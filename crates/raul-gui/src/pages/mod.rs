@@ -8,6 +8,7 @@
 
 pub mod benchmarks;
 pub mod bug_report;
+pub mod collection_choices;
 pub mod doctor;
 pub mod game_settings;
 pub mod home;
@@ -28,6 +29,15 @@ pub mod ttw;
 pub mod versions;
 
 use crate::catalogue::ErrorText;
+
+/// A long job a page runs, as the shell lists it: what the sidebar and the snackbar show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunningJob {
+    /// The job in the job table.
+    pub id: raul_ui_model::job::JobId,
+    /// What it does, in the words of the snackbar.
+    pub label: &'static str,
+}
 use crate::dialog::Dialogs;
 use crate::jobs::Jobs;
 use crate::theme::Tokens;
@@ -104,6 +114,9 @@ pub struct ShellState {
     /// [`Page::background`], whichever page is open; every page only reads it. It decides whether the untested-setup
     /// banner offers "Revert to last stable".
     pub can_revert_stable: bool,
+    /// The game settings as saved, once the Game settings page has them; `None` before. The Game settings page sets it, so
+    /// the Benchmarks page can say what a "Same as the game settings" run used.
+    pub game_settings: Option<raul_core::game_settings::Values>,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,
@@ -116,6 +129,15 @@ pub struct ShellState {
     pub stop_requested: bool,
     /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.
     pub lod_job: Option<raul_ui_model::job::JobId>,
+    /// How up to date the generated LOD is, as the LOD page last checked it; `None` until it did. The LOD page checks in
+    /// the background whenever the mods or the load order change, and replaces this only when the new answer is in, so
+    /// every page that shows the LOD's status (Home's row, the sidebar) reads it and never sees a gap.
+    pub lod_freshness: Option<raul_ui_model::pages::lod::Freshness>,
+    /// Whether that check runs now; the LOD page shows a small hint for it, and the last answer stays shown meanwhile.
+    pub lod_checking: bool,
+    /// How many plugins the LOD leaves out because a master they need is not installed, as the LOD page last read;
+    /// Home says so on its LOD row.
+    pub lod_left_out: usize,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,
@@ -215,6 +237,8 @@ pub struct NavFacts {
     pub enabled_mods: Option<usize>,
     /// Whether the setup now in the Profile passed a stability test; `None` until the mod list was read.
     pub known_stable: Option<bool>,
+    /// How many changes the Profile holds that are not saved as a version; the shell fills it in.
+    pub unsaved_changes: usize,
 }
 
 /// What a page gets while it draws.
@@ -331,6 +355,21 @@ pub trait Page {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let _ = cx;
     }
+
+    /// The long jobs this page runs now, for the sidebar's spinner and the floating snackbar (every page shows the
+    /// same). A job whose Cancel was pressed is no longer listed. Nothing by default.
+    fn running_jobs(&self) -> Vec<RunningJob> {
+        Vec::new()
+    }
+
+    /// Cancel was pressed on the snackbar of the job `id`: stops it as the page's own Cancel would.
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        let _ = (id, cx);
+    }
+
+    /// The window is quitting and stops the page's jobs: what the page then records about them says they were interrupted
+    /// by the quit, not cancelled by the person. Nothing by default.
+    fn quitting(&mut self) {}
 
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot
     /// right now (nothing to sort, no Instance) does nothing.

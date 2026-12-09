@@ -234,6 +234,10 @@ pub struct Panel {
     finished: Option<Installed>,
     /// What the failure on show is about, when it is not the install itself.
     failed_at: Option<FailedAt>,
+    /// The Mod's folder name when a caller names it (a collection's Mod), else the archive's name is used.
+    named: Option<String>,
+    /// A line above the title, for a caller that opens the dialog for one Mod of several.
+    note: Option<String>,
 }
 
 /// What the dialog hands the page after a frame.
@@ -299,6 +303,26 @@ impl Panel {
         self.look_for_archives(instance, home);
     }
 
+    /// Opens the dialog for `archive`, skipping the choice of archive: its install options show at once, and the Mod is
+    /// installed as `name` into the profile on screen. `note` is a line above the title (where in a queue this is).
+    pub fn open_archive(
+        &mut self,
+        instance: &str,
+        archive: &str,
+        name: &str,
+        note: Option<String>,
+    ) {
+        self.state.open(Vec::new());
+        self.state.pick(archive);
+        self.instance = Some(instance.to_owned());
+        self.typing = false;
+        self.group = None;
+        self.failed_at = None;
+        self.named = Some(name.to_owned());
+        self.note = note;
+        self.open_session(instance);
+    }
+
     fn look_for_archives(&mut self, instance: &str, home: Option<&Path>) {
         let instance = PathBuf::from(instance);
         let folders = self
@@ -319,6 +343,8 @@ impl Panel {
 
     fn close(&mut self) {
         self.worker = None;
+        self.named = None;
+        self.note = None;
         self.state.close();
         self.scanning = None;
         self.reading_pictures = None;
@@ -340,16 +366,17 @@ impl Panel {
         let command = if step == Step::Rollback {
             undo_command(instance)
         } else {
-            in_profile(
-                install_command(
-                    instance,
-                    self.state.archive_path(),
-                    answers.as_deref(),
-                    &self.groups.install_in(self.group.as_deref()),
-                    step == Step::Plan,
-                ),
-                self.profile.as_deref(),
-            )
+            let mut command = install_command(
+                instance,
+                self.state.archive_path(),
+                answers.as_deref(),
+                &self.groups.install_in(self.group.as_deref()),
+                step == Step::Plan,
+            );
+            if let Some(name) = &self.named {
+                command.words.extend(["--name".to_owned(), name.clone()]);
+            }
+            in_profile(command, self.profile.as_deref())
         };
         match step {
             Step::Plan => self.state.planning(),
@@ -781,6 +808,9 @@ impl Panel {
     }
 
     fn content(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+        if let Some(note) = self.note.clone() {
+            Self::muted(ui, t, &note);
+        }
         match self.state.phase {
             Phase::Closed => {}
             Phase::Choosing => self.choosing(ui, cx, t, instance),
@@ -851,7 +881,7 @@ impl Panel {
         let mut go = false;
         let mut close = false;
         let mut browse = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             go = ui
                 .add_enabled_ui(self.state.can_start(), |ui| {
                     widgets::button(ui, ButtonKind::Primary, NEXT)
@@ -905,7 +935,7 @@ impl Panel {
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             cancel = ui
                 .add_enabled_ui(!stopping, |ui| {
                     widgets::button(ui, ButtonKind::Quiet, CANCEL)
@@ -920,6 +950,9 @@ impl Panel {
 
     /// What the dialog calls the Mod: the archive's file name without its extension.
     fn mod_name(&self) -> String {
+        if let Some(name) = &self.named {
+            return name.clone();
+        }
         let name = std::path::Path::new(self.state.archive_path())
             .file_stem()
             .and_then(|n| n.to_str())
@@ -988,7 +1021,7 @@ impl Panel {
         }
         ui.add_space(12.0);
         let (mut next, mut back) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             next = widgets::button(ui, ButtonKind::Primary, NEXT).clicked();
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
         });
@@ -1093,6 +1126,7 @@ impl Panel {
                         .alt_text(format!("Picture of {}", key.1))
                         .sense(egui::Sense::click()),
                 );
+                let response = widgets::hand(response);
                 open |= response.clicked();
                 ui.horizontal(|ui| {
                     ui.add_space(widgets::sizes::ROW_PADDING_X);
@@ -1103,6 +1137,7 @@ impl Panel {
                             egui::Label::new(RichText::new(FULL_SIZE).color(t.muted.color()))
                                 .sense(egui::Sense::click()),
                         );
+                        let link = widgets::hand(link);
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                         crate::icons::paint(ui.painter(), rect, Icon::Ext, t.muted.color());
@@ -1226,7 +1261,7 @@ impl Panel {
         Self::muted(ui, t, LOAD_ORDER_NOTE);
         ui.add_space(12.0);
         let (mut install, mut back) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             install = widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), INSTALL_ACTION)
                 .clicked();
             back = widgets::button(ui, ButtonKind::Quiet, BACK).clicked();
@@ -1295,7 +1330,7 @@ impl Panel {
         }
         ui.add_space(12.0);
         let (mut again, mut close) = (false, false);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::dialog_footer(ui, |ui| {
             close = widgets::button(ui, ButtonKind::Primary, CLOSE).clicked();
             again = widgets::button(ui, ButtonKind::Quiet, PICK_ANOTHER).clicked();
         });
@@ -1327,6 +1362,7 @@ fn archive_row(
             egui::Sense::click()
         },
     );
+    let response = widgets::hand(response);
     let label = if archive.installed {
         format!("{}, {sub}, {INSTALLED_TAG}", archive.name)
     } else {
@@ -1446,6 +1482,7 @@ fn option_card(
             egui::Sense::hover()
         },
     );
+    let response = widgets::hand(response);
     let role = if radio {
         egui::Role::RadioButton
     } else {

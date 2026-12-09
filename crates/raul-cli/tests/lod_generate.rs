@@ -71,6 +71,16 @@ impl Fixture {
     /// The same Instance with the world named `world` and, when given, one more plugin (empty, on the game master)
     /// of that name in the game's Data folder, active at the end of the Default Profile's Load order.
     fn with_world_and_plugin(label: &str, world: &str, plugin: Option<&str>) -> Fixture {
+        Fixture::build(label, world, plugin, None)
+    }
+
+    /// As [`Fixture::with_world_and_plugin`], and the plugin also names the master `extra_master`, which is not there.
+    fn build(
+        label: &str,
+        world: &str,
+        plugin: Option<&str>,
+        extra_master: Option<&str>,
+    ) -> Fixture {
         let f = Fixture {
             root: TempDir::new(label),
         };
@@ -88,9 +98,12 @@ impl Fixture {
         )
         .unwrap();
         if let Some(name) = plugin {
-            let bytes = lodwright_testkit::plugin::PluginBuilder::new()
-                .master("FalloutNV.esm")
-                .build();
+            let mut builder =
+                lodwright_testkit::plugin::PluginBuilder::new().master("FalloutNV.esm");
+            if let Some(master) = extra_master {
+                builder = builder.master(master);
+            }
+            let bytes = builder.build();
             std::fs::write(f.path("FalloutNV/Data").join(name), bytes).unwrap();
         }
         let (base, inst) = (f.path("FalloutNV"), f.instance());
@@ -626,6 +639,74 @@ fn a_run_records_what_it_was_built_from_and_a_settings_change_marks_the_lod_out_
     f.settings("");
     assert_eq!(stale_of(&f).0, "must");
     assert_eq!(f.generate(&[]).0, Some(0));
+    assert_eq!(stale_of(&f).0, "current");
+}
+
+/// A plugin that needs a master which is not installed (the TTW patch whose TTW Reputations is still to download) is
+/// left out of the LOD and named, with the master, in the run's warning; the LOD builds from the rest.
+#[test]
+fn a_plugin_with_a_missing_master_is_left_out_by_name_and_the_lod_builds_from_the_rest() {
+    let patch = "Tale of Bi Wastelands - TTW Reputations patch.esp";
+    let f = Fixture::build(
+        "raul-lodgen-masters",
+        "Island",
+        Some(patch),
+        Some("TTW Reputations.esm"),
+    );
+    let inst = f.instance();
+    let words =
+        format!("Left out of the LOD: {patch} (needs TTW Reputations.esm, which is not installed)");
+    let masters = f.raul(&["lod", "masters", "--json", "--instance", s(&inst)]);
+    assert!(masters.status.success(), "{masters:?}");
+    let doc: Value = serde_json::from_slice(&masters.stdout).unwrap();
+    assert_eq!(doc["left_out"][0]["plugin"], patch, "{doc}");
+    assert_eq!(
+        doc["left_out"][0]["needs"][0]["master"],
+        "TTW Reputations.esm"
+    );
+    let text = f.raul(&["lod", "masters", "--instance", s(&inst)]);
+    assert!(
+        String::from_utf8_lossy(&text.stdout).contains(&words),
+        "{text:?}"
+    );
+    let out = f.raul(&["lod", "generate", "--json", "--instance", s(&inst)]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains(&words),
+        "the run says which plugin it left out and why: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        f.lod_mod().is_dir(),
+        "the LOD was built from the other plugins"
+    );
+    // The plan builds from the rest too.
+    let plan = f.raul(&["lod", "plan", "--json", "--instance", s(&inst)]);
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    assert!(!plan["plugins"].to_string().contains("patch.esp"), "{plan}");
+}
+
+/// The status shown before a build and the builder's own answer are one: a build over what the status calls current
+/// does nothing and says so, and a build over what it calls out of date builds (#1024).
+#[test]
+fn the_status_and_the_builder_agree_on_whether_the_lod_is_current() {
+    let f = Fixture::new("raul-lodgen-agree");
+    assert_eq!(f.generate(&[]).0, Some(0));
+    for _ in 0..2 {
+        assert_eq!(stale_of(&f).0, "current");
+        let (code, result, _) = f.generate(&[]);
+        assert_eq!(code, Some(0));
+        assert_eq!(result["up_to_date"], true, "{result}");
+        assert_eq!(
+            stale_of(&f).0,
+            "current",
+            "the run leaves the status as it was"
+        );
+    }
+    f.settings("[output]\nwater = false\n");
+    assert_ne!(stale_of(&f).0, "current");
+    let (_, result, _) = f.generate(&[]);
+    assert_eq!(result["up_to_date"], false, "{result}");
     assert_eq!(stale_of(&f).0, "current");
 }
 
@@ -1368,21 +1449,55 @@ fn include_rules_are_requested_only_for_a_load_order_with_their_plugin() {
 }
 
 #[test]
-fn lod_estimate_says_the_size_and_time_of_the_terrain_plan_and_is_refused_without_terrain() {
+fn lod_estimate_is_a_first_estimate_until_a_build_is_recorded_then_follows_it_and_is_refused_without_terrain()
+ {
     let f = Fixture::new("raul-lodgen-estimate");
     let inst = f.instance();
     let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
     assert!(out.status.success(), "{out:?}");
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["worlds"], serde_json::json!(["Island"]));
-    assert_eq!(doc["covers"], serde_json::json!(["terrain"]));
+    assert_eq!(doc["covers"], serde_json::json!(["all"]));
+    assert_eq!(doc["basis"], "first_estimate", "{doc}");
     assert!(doc["output_bytes"].as_u64().unwrap() > 0, "{doc}");
     assert!(doc["expected_seconds"].as_u64().unwrap() > 0, "{doc}");
     let text = f.raul(&["lod", "estimate", "--instance", s(&inst)]);
+    let words = String::from_utf8_lossy(&text.stdout).into_owned();
     assert!(
-        String::from_utf8_lossy(&text.stdout).contains("Island"),
-        "{text:?}"
+        words.contains("Island") && words.contains("first estimate"),
+        "{words}"
     );
+    // A build records its settings, the time of its steps and its size; the next estimate follows the record.
+    let (code, _, _) = f.generate(&[]);
+    assert_eq!(code, Some(0));
+    let runs = lod::history::load(&inst, "Default");
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let run = &runs[0];
+    assert!(run.seconds > 0.0 && run.output_bytes > 0, "{run:?}");
+    assert!(run.model_seconds > 0 && run.model_bytes > 0, "{run:?}");
+    assert!(run.steps.iter().any(|st| st.step == "pack"), "{run:?}");
+    assert!(run.steps.iter().any(|st| st.step == "add_mod"), "{run:?}");
+    let counts = run.counts.expect("the build records what it was made from");
+    assert!(counts.plugins > 0 && counts.worlds == 1, "{counts:?}");
+    assert!(
+        inst.join(".raul/lod-runs/Default.content.json").is_file(),
+        "the counts are kept under a hash of the content"
+    );
+    let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["basis"], "measured", "{doc}");
+    assert_eq!(doc["runs"], 1);
+    let bytes = doc["output_bytes"].as_u64().unwrap();
+    assert!(
+        bytes.abs_diff(run.output_bytes) <= 1,
+        "{bytes} against {}",
+        run.output_bytes
+    );
+    assert!(!doc["steps"].as_array().unwrap().is_empty(), "{doc}");
+    // A second run over an unchanged Load order is up to date, builds nothing and is not recorded.
+    let (code, _, _) = f.generate(&[]);
+    assert_eq!(code, Some(0));
+    assert_eq!(lod::history::load(&inst, "Default").len(), 1);
     let world = f.raul(&[
         "lod",
         "estimate",

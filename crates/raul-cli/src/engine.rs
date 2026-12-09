@@ -6,6 +6,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use raul_core::build_info;
 use raul_core::context::Context;
 use raul_core::data;
 use raul_core::engine::{self, Channel, Curl, Net, Probe, Program};
@@ -34,6 +35,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         &Program,
         engine::system_marker(),
         engine::TESTED,
+        build_info::development(),
         instance.as_deref(),
         args,
         out,
@@ -41,9 +43,10 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     )
 }
 
-/// [`run`] with the store folder, the network, the program, the list of tested engines and the configured Instance
-/// given: how the tests run it without the network and without a program. `--instance <dir>` overrides the configured
-/// Instance.
+/// [`run`] with the store folder, the network, the program, the list of tested engines, whether this is a development
+/// build and the configured Instance given: how the tests run it without the network and without a program.
+/// `--instance <dir>` overrides the configured Instance. A development build is built with its own engine from
+/// source: it offers no engine update and installs none (ADR-0026, decision 6).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_with(
     root: &Path,
@@ -51,6 +54,7 @@ pub(crate) fn run_with(
     probe: &dyn Probe,
     system: &str,
     tested: &[&str],
+    development: bool,
     configured: Option<&Path>,
     args: &[String],
     out: &mut dyn Write,
@@ -72,13 +76,17 @@ pub(crate) fn run_with(
     }
     let instance = instance.as_deref();
     let result = match words.as_slice() {
-        ["status"] => {
-            engine::status(root).map(|s| (json!(s), format!("engine: {}", describe_status(&s))))
-        }
-        ["status", "--check"] => status_checked(root, net, system, tested).map(|(doc, s)| {
-            let text = describe_status(&s);
-            (doc, format!("engine: {text}"))
+        ["status"] => engine::status(root).map(|s| {
+            let mut doc = json!(s);
+            doc["development"] = json!(development);
+            (doc, format!("engine: {}", describe_status(&s, development)))
         }),
+        ["status", "--check"] => {
+            status_checked(root, net, system, tested, development).map(|(doc, s)| {
+                let text = describe_status(&s, development);
+                (doc, format!("engine: {text}"))
+            })
+        }
         ["remove", version] => locked(instance, || engine::remove(root, version))
             .map(|s| (json!(s), format!("engine {version} is removed"))),
         ["channel", word] => match Channel::parse(word) {
@@ -90,8 +98,15 @@ pub(crate) fn run_with(
             }),
             None => return crate::usage(err, &format!("{word} is not a channel\n{USAGE_LINE}")),
         },
-        ["rollback"] => locked(instance, || engine::rollback(root))
-            .map(|s| (json!(s), format!("engine: {}", describe_status(&s)))),
+        ["rollback"] => locked(instance, || engine::rollback(root)).map(|s| {
+            (
+                json!(s),
+                format!("engine: {}", describe_status(&s, development)),
+            )
+        }),
+        ["update", ..] if development => {
+            return refuse_update(json, out, err);
+        }
         ["update"] => {
             return update(
                 root, net, probe, system, tested, instance, None, json, out, err,
@@ -114,6 +129,17 @@ pub(crate) fn run_with(
         _ => return crate::usage(err, USAGE_LINE),
     };
     finish(json, result, out, err)
+}
+
+/// What `raul engine update` says in a development build, which has its engine built from source.
+fn refuse_update(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let why = build_info::NO_ENGINE_UPDATES;
+    if json {
+        let _ = writeln!(out, "{}", json!({ "ok": false, "error": why }));
+    } else {
+        let _ = writeln!(err, "raul: {why}");
+    }
+    crate::REFUSED
 }
 
 /// Runs `change` while the Instance is locked. A game that runs holds the Instance lock (ADR-0016), so the engine
@@ -236,8 +262,16 @@ fn status_checked(
     net: &dyn Net,
     system: &str,
     tested: &[&str],
+    development: bool,
 ) -> Result<(Value, engine::Status), String> {
     let s = engine::status(root)?;
+    // A development build offers no engine, so the release list is not even fetched.
+    if development {
+        let mut doc = json!(s);
+        doc["offered"] = Value::Null;
+        doc["development"] = json!(true);
+        return Ok((doc, s));
+    }
     let list = net.text(engine::RELEASES_URL)?;
     let all = engine::candidates(&list, system)?;
     let offered = engine::offered(&all, s.channel, tested).map(|c| {
@@ -252,12 +286,18 @@ fn status_checked(
     });
     let mut doc = json!(s);
     doc["offered"] = offered.unwrap_or(Value::Null);
+    doc["development"] = json!(false);
     Ok((doc, s))
 }
 
-fn describe_status(s: &engine::Status) -> String {
+fn describe_status(s: &engine::Status, development: bool) -> String {
     match &s.active {
         Some(v) => format!("engine {v} runs ({} channel)", s.channel.name()),
+        None if development => format!(
+            "the engine built from source runs, {} ({} channel)",
+            s.built_in,
+            s.channel.name()
+        ),
         None => format!(
             "the built-in engine {} runs ({} channel)",
             s.built_in,
@@ -294,6 +334,10 @@ mod tests {
     }
 
     fn call(root: &Path, args: &[&str]) -> (u8, String, String) {
+        call_as(root, false, args)
+    }
+
+    fn call_as(root: &Path, development: bool, args: &[&str]) -> (u8, String, String) {
         let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run_with(
@@ -302,6 +346,7 @@ mod tests {
             &NoProgram,
             "linux",
             &[],
+            development,
             None,
             &args,
             &mut out,
@@ -325,6 +370,48 @@ mod tests {
                 "engine: the built-in engine {} runs (stable channel)\n",
                 engine::BUILT_IN_VERSION
             )
+        );
+    }
+
+    #[test]
+    fn a_development_build_says_its_engine_is_built_from_source() {
+        let dir = TempDir::new("engine-cli");
+        let (code, out, _) = call_as(dir.path(), true, &["status"]);
+        assert_eq!(code, 0);
+        assert!(out.contains("built from source"), "{out}");
+        let (_, out, _) = call_as(dir.path(), true, &["status", "--json"]);
+        let doc: Value = serde_json::from_str(out.trim()).unwrap();
+        assert_eq!(doc["result"]["development"], true);
+    }
+
+    #[test]
+    fn a_development_build_offers_no_engine_and_never_asks_the_network() {
+        let dir = TempDir::new("engine-cli");
+        // NoNet fails every fetch: a release build reading the list would fail, a development build does not read it.
+        let (code, out, _) = call_as(dir.path(), true, &["status", "--check", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        let doc: Value = serde_json::from_str(out.trim()).unwrap();
+        assert!(doc["result"]["offered"].is_null());
+        assert_eq!(doc["result"]["development"], true);
+        let (code, _, _) = call_as(dir.path(), false, &["status", "--check", "--json"]);
+        assert_eq!(code, crate::FAILED, "a release build does read the list");
+    }
+
+    #[test]
+    fn a_development_build_installs_no_engine() {
+        let dir = TempDir::new("engine-cli");
+        for words in [&["update"][..], &["update", "--to", "0.30.0"][..]] {
+            let (code, _, err) = call_as(dir.path(), true, words);
+            assert_eq!(code, crate::REFUSED, "{words:?}");
+            assert!(err.contains("local development build"), "{err}");
+        }
+        let (code, out, _) = call_as(dir.path(), true, &["update", "--json"]);
+        assert_eq!(code, crate::REFUSED);
+        assert!(out.contains("\"ok\":false"), "{out}");
+        let (_, _, err) = call_as(dir.path(), false, &["update"]);
+        assert!(
+            !err.contains("local development build"),
+            "a release build tries: {err}"
         );
     }
 
@@ -415,6 +502,7 @@ mod tests {
             &NoProgram,
             "linux",
             &[],
+            false,
             Some(&instance),
             &args,
             &mut out,
@@ -454,6 +542,7 @@ mod tests {
             &NoProgram,
             "linux",
             &[],
+            false,
             None,
             &args,
             &mut Broken,

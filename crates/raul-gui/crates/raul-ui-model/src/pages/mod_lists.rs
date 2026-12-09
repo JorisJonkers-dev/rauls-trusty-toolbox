@@ -10,10 +10,6 @@
 use super::settings::Command;
 use serde_json::Value;
 
-/// The most rows one group shows before "Show N more".
-pub const GROUP_CAP: usize = 40;
-/// The most rows all groups show together while a search or a filter is on.
-pub const FILTER_CAP: usize = 120;
 /// The pages "Open next N pages" opens at once.
 pub const OPEN_AT_ONCE: usize = 10;
 
@@ -45,12 +41,29 @@ pub fn install_command(list: &str, instance: &str, profile: Option<&str>) -> Com
     super::setup::list_install_command(list, instance, profile)
 }
 
-/// `raul modlist watch <list> ... --once`: takes in the archives of the list that are in the download folders now.
-pub fn watch_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
+/// `raul modlist watch <list> ... --once [--fetch]`: takes in the archives of the list that are in the download folders
+/// now and, with `fetch`, downloads the files whose entry gives a direct link.
+pub fn watch_command(list: &str, instance: &str, profile: Option<&str>, fetch: bool) -> Command {
     let mut words = vec!["modlist", "watch", list, "--instance", instance];
     words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
     words.push("--once");
+    if fetch {
+        words.push("--fetch");
+    }
     Command::read("modlist-watch", 2, &words)
+}
+
+/// Whether any Mod of the plan still has to be downloaded, so the download folders are worth a look now and then.
+pub fn has_files_to_get(rows: &[PlanRow]) -> bool {
+    rows.iter().any(|r| r.row == Row::ToDownload)
+}
+
+/// The site of an address, as a person reads it: `moddb.com` for `http://www.moddb.com/mods/x`.
+pub fn site_of(page: &str) -> Option<String> {
+    let rest = page.split_once("://")?.1;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    (!host.is_empty()).then(|| host.to_owned())
 }
 
 /// `raul modlist export --instance <dir> [--profile <name>] --name <text> --id <slug> -o <file>`: writes the Profile
@@ -68,6 +81,18 @@ pub fn export_command(
     let target = if ttw { "ttw" } else { "vanilla" };
     words.extend(["--name", name, "--id", id, "--target", target, "-o", file]);
     Command::read("modlist-export", 2, &words)
+}
+
+/// `raul modlist enable <list> [--off] --instance <dir> [--profile <name>]`: switches the Mods of the list that the
+/// Profile has on (or off) as one change, and puts the ones in no group into the list's own groups on the Installed
+/// page. The groups stay when the Mods are switched off.
+pub fn enable_command(list: &str, instance: &str, profile: Option<&str>, on: bool) -> Command {
+    let mut words = vec!["modlist", "enable", list, "--instance", instance];
+    words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
+    if !on {
+        words.push("--off");
+    }
+    Command::write("modlist-enable", 2, &words)
 }
 
 /// `raul profile create --name <name> --instance <dir>`: a new Profile, for a collection added as everything on.
@@ -116,6 +141,79 @@ pub fn install_text(stdout: &str) -> String {
         Some(install) => install.to_string(),
         None => stdout.to_owned(),
     }
+}
+
+/// How a download run (`raul modlist fill --json`) ended, read from its `start` and `done` lines.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FillOutcome {
+    /// How many files the run set out to fetch.
+    pub to_fetch: usize,
+    /// How many files are in place now (fetched, or there already and intact).
+    pub in_place: usize,
+    /// The files that failed, each with the reason.
+    pub failed: Vec<(String, String)>,
+    /// The mods left for a hand download, each with why.
+    pub by_hand: Vec<(String, String)>,
+    /// Why the run ended before the end of its list, when it did.
+    pub stopped: Option<String>,
+}
+
+/// The outcome of a download run in what it printed, or `None` when it printed no `done` line.
+#[must_use]
+pub fn parse_fill(stdout: &str) -> Option<FillOutcome> {
+    let mut out = FillOutcome::default();
+    let mut done = false;
+    for line in stdout.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("stream").and_then(Value::as_str) != Some(crate::events::FILL_STREAM) {
+            continue;
+        }
+        let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+        match v.get("event").and_then(Value::as_str) {
+            Some("start") => {
+                out.to_fetch = v
+                    .get("to_fetch")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0);
+            }
+            Some("done") => {
+                done = true;
+                let list = |key: &str| {
+                    v.get(key)
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                out.in_place = list("in_place").len();
+                out.failed = list("failed")
+                    .iter()
+                    .map(|f| {
+                        (
+                            text(f, "name").unwrap_or_default(),
+                            text(f, "reason").unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.by_hand = list("by_hand")
+                    .iter()
+                    .map(|h| {
+                        (
+                            text(h, "name").unwrap_or_default(),
+                            text(h, "why")
+                                .or_else(|| text(h, "page"))
+                                .unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                out.stopped = text(&v, "stopped");
+            }
+            _ => {}
+        }
+    }
+    done.then_some(out)
 }
 
 /// What `raul modlist nexus --json` says about a collection before it is added.
@@ -250,8 +348,11 @@ pub struct ListMod {
     pub size: Option<u64>,
     /// The page to open: the Mod's Nexus page, its site, or the by-hand source.
     pub page: Option<String>,
-    /// A remark for the person.
-    pub note: Option<String>,
+    /// What the person does to get it, in words for them (the list's `how`); the maintainer's `note` is never read.
+    pub how: Option<String>,
+    /// The names of the Mods whose files this one's plugins need first (their masters). Such a Mod is not switched
+    /// on while one of them is not in the Profile.
+    pub needs: Vec<String>,
 }
 
 /// A group of a list.
@@ -377,7 +478,15 @@ fn list_mod(m: &Value) -> Result<ListMod, String> {
         file,
         size,
         page,
-        note: text(m, "note"),
+        how: text(m, "how"),
+        needs: m
+            .get("needs")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |a| {
+                a.iter()
+                    .filter_map(|r| r.as_str().map(str::to_owned))
+                    .collect()
+            }),
     })
 }
 
@@ -624,6 +733,67 @@ pub enum Row {
     Asks,
 }
 
+/// The first of the Mods that the row at `at` needs which is not in the Profile yet: a Mod whose master has not
+/// arrived is not switched on, and says what it waits for.
+pub fn waiting_for(rows: &[PlanRow], at: usize) -> Option<String> {
+    rows[at].item.needs.iter().find_map(|need| {
+        let master = rows
+            .iter()
+            .find(|r| r.item.name == *need || r.item.id == *need)?;
+        (master.row != Row::Present && master.row != Row::Off).then(|| master.item.name.clone())
+    })
+}
+
+/// The Mods that can be switched on now: in the Profile, off, with every master in the Profile too. The Mods
+/// `profile_on` says nothing about (not in the Profile) are left.
+pub fn enable_targets(
+    rows: &[PlanRow],
+    profile_on: &dyn Fn(&PlanRow) -> Option<bool>,
+) -> Vec<String> {
+    rows.iter()
+        .enumerate()
+        .filter(|(i, r)| profile_on(r) == Some(false) && waiting_for(rows, *i).is_none())
+        .map(|(_, r)| r.item.name.clone())
+        .collect()
+}
+
+/// A failed download in plain words, from what the command said. The raw words stay what the person copies.
+pub fn plain_reason(raw: &str) -> String {
+    let l = raw.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    if has(&["429", "rate limit", "slow down"]) {
+        "Nexus asked to slow down: the hourly limit is used up. Try again later.".to_owned()
+    } else if has(&["401", "403", "premium", "api key", "unauthor"]) {
+        "Nexus refused the key or the account: automatic downloads need a valid key and Premium."
+            .to_owned()
+    } else if has(&[
+        "checksum",
+        "md5",
+        "damaged",
+        "ends too early",
+        "size mismatch",
+        "wrong size",
+    ]) {
+        "The file that came does not match what Nexus lists (damaged or the wrong size).".to_owned()
+    } else if has(&["no space", "disk full", "enospc", "disk"]) {
+        "The disk is full or cannot be written.".to_owned()
+    } else if let Some(code) = l.split("curl").nth(1).and_then(|t| {
+        t.split(|c: char| !c.is_ascii_digit())
+            .find(|x| !x.is_empty())
+            .map(str::to_owned)
+    }) {
+        format!("The download tool (curl) stopped with exit code {code}.")
+    } else if let Some(code) = l.split("http").nth(1).and_then(|t| {
+        t.split(|c: char| !c.is_ascii_digit())
+            .find(|x| x.len() == 3)
+            .map(str::to_owned)
+    }) {
+        format!("Nexus answered with HTTP {code}.")
+    } else {
+        raw.to_owned()
+    }
+}
+
 /// One row of the plan view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanRow {
@@ -838,25 +1008,13 @@ pub fn matches(row: &PlanRow, query: &str, filter: Filter) -> bool {
         && (query.is_empty() || row.item.name.to_lowercase().contains(&query.to_lowercase()))
 }
 
-/// How many rows of a group show: all when "Show more" was pressed; else what is left of the filtered cap while a
-/// search or a filter is on, and the group's cap otherwise.
-pub fn shown(visible: usize, filtered: bool, more: bool, so_far: usize) -> usize {
-    if more {
-        visible
-    } else if filtered {
-        visible.min(FILTER_CAP.saturating_sub(so_far))
-    } else {
-        visible.min(GROUP_CAP)
-    }
-}
-
 /// The pages "Open next 10 pages" opens: the Mods still to download that have a page and are not waited for, in
 /// the list's order.
 pub fn next_pages<'a>(rows: &'a [PlanRow], waiting: &[String]) -> Vec<&'a PlanRow> {
     rows.iter()
         .filter(|r| {
             r.row == Row::ToDownload
-                && matches!(r.item.from, Where::Nexus | Where::Site)
+                && matches!(r.item.from, Where::Nexus | Where::Site | Where::ByHand)
                 && r.page.is_some()
                 && !waiting.contains(&r.item.id)
         })
@@ -900,6 +1058,73 @@ fn count(v: &Value, key: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
+
+    fn row(name: &str, row: Row, needs: &[&str]) -> PlanRow {
+        PlanRow {
+            item: ListMod {
+                id: name.to_lowercase(),
+                name: name.to_owned(),
+                group: None,
+                enabled: true,
+                why_off: None,
+                from: Where::Nexus,
+                file: Some(format!("{name}.7z")),
+                size: None,
+                page: None,
+                how: None,
+                needs: needs.iter().map(|n| (*n).to_owned()).collect(),
+            },
+            position: 1,
+            row,
+            page: None,
+        }
+    }
+
+    #[test]
+    fn a_partial_enable_takes_exactly_the_present_mods_and_a_later_arrival_is_taken_next() {
+        let mut rows = vec![
+            row("A", Row::Present, &[]),
+            row("B", Row::Present, &[]),
+            row("C", Row::Present, &[]),
+            row("D", Row::ToDownload, &[]),
+            row("E", Row::Ready, &[]),
+        ];
+        let on_when_present = |r: &PlanRow| (r.row == Row::Present).then_some(false);
+        assert_eq!(enable_targets(&rows, &on_when_present), ["A", "B", "C"]);
+        // D arrives and goes in: it is the next one to switch on.
+        rows[3].row = Row::Present;
+        let after = |r: &PlanRow| {
+            (r.row == Row::Present).then_some(["A", "B", "C"].contains(&r.item.name.as_str()))
+        };
+        assert_eq!(enable_targets(&rows, &after), ["D"]);
+    }
+
+    #[test]
+    fn a_plugin_whose_master_is_missing_waits_and_is_not_switched_on_until_it_arrives() {
+        let mut rows = vec![
+            row("TTW Reputations", Row::ToDownload, &[]),
+            row("Reputations patch", Row::Present, &["TTW Reputations"]),
+        ];
+        let off = |r: &PlanRow| (r.row == Row::Present).then_some(false);
+        assert_eq!(waiting_for(&rows, 1).as_deref(), Some("TTW Reputations"));
+        assert!(enable_targets(&rows, &off).is_empty());
+        rows[0].row = Row::Present;
+        assert_eq!(waiting_for(&rows, 1), None);
+        assert_eq!(
+            enable_targets(&rows, &off),
+            ["TTW Reputations", "Reputations patch"]
+        );
+    }
+
+    #[test]
+    fn a_failure_is_said_in_plain_words() {
+        assert!(plain_reason("HTTP 429 too many requests").contains("slow down"));
+        assert!(plain_reason("curl: exit 28 timed out").contains("exit code 28"));
+        assert!(plain_reason("HTTP 503").contains("HTTP 503"));
+        assert!(plain_reason("checksum mismatch").contains("does not match"));
+        assert!(plain_reason("No space left on device").contains("disk"));
+        assert_eq!(plain_reason("something odd"), "something odd");
+    }
     use super::*;
 
     const LIST: &str = r#"{
@@ -909,7 +1134,7 @@ mod tests {
       "mods":[
         {"id":"one","name":"One","group":"a","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":10,"file":20,"file_name":"one.7z","size":2000000}},
         {"id":"two","name":"Two","group":"a","enabled":false,"why_off":"Replaced","source":{"type":"url","url":"https://example.org/two","sha256":"00","file_name":"two.7z"}},
-        {"id":"three","name":"Three","group":"b","enabled":true,"note":"Ask the author.","source":{"type":"manual","url":"https://example.org/page","file_name":"three.7z"}},
+        {"id":"three","name":"Three","group":"b","enabled":true,"how":"Ask the author.","note":"maintainer only","source":{"type":"manual","url":"https://example.org/page","file_name":"three.7z"}},
         {"id":"four","name":"Four","group":"b","enabled":true,"source":{"type":"tool","tool":"ttw"}}
       ]}"#;
 
@@ -961,6 +1186,34 @@ mod tests {
     }
 
     #[test]
+    fn the_outcome_of_a_fill_is_read_from_its_start_and_done_lines() {
+        let fill = concat!(
+            "{\"stream\":\"modlist-fill\",\"seq\":1,\"event\":\"start\",\"to_fetch\":4}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":2,\"event\":\"progress\"}\n",
+            "{\"stream\":\"modlist-fill\",\"seq\":9,\"event\":\"done\",\"in_place\":[\"a\",\"b\"],",
+            "\"by_hand\":[{\"name\":\"M\",\"page\":\"p\",\"why\":\"no Nexus file is named for it\"},{\"name\":\"N\",\"page\":\"q\"}],",
+            "\"failed\":[{\"name\":\"c\",\"reason\":\"damaged\"}],\"stopped\":\"Nexus asked to slow down\"}\n"
+        );
+        let out = parse_fill(fill).unwrap();
+        assert_eq!((out.to_fetch, out.in_place), (4, 2));
+        assert_eq!(out.failed, vec![("c".to_owned(), "damaged".to_owned())]);
+        assert_eq!(
+            out.by_hand[0],
+            ("M".to_owned(), "no Nexus file is named for it".to_owned())
+        );
+        assert_eq!(
+            out.by_hand[1].1, "q",
+            "the page stands in for a missing reason"
+        );
+        assert_eq!(out.stopped.as_deref(), Some("Nexus asked to slow down"));
+        assert_eq!(
+            parse_fill("{\"stream\":\"modlist-fill\",\"event\":\"start\"}"),
+            None
+        );
+        assert_eq!(parse_fill("nothing"), None);
+    }
+
+    #[test]
     fn the_lists_the_toolbox_carries_are_read_from_modlist_list() {
         let lists =
             parse_lists(r#"{"lists":[{"id":"beautiful","name":"Beautiful","mods":332}]}"#).unwrap();
@@ -975,6 +1228,28 @@ mod tests {
         );
         assert!(parse_lists("nothing").is_err());
         assert!(parse_lists(r#"{"other":1}"#).is_err());
+    }
+
+    #[test]
+    fn enable_names_the_list_the_profile_and_only_off_when_switching_off() {
+        let on = enable_command("tiny", "/inst", Some("Default"), true);
+        assert_eq!(on.id, "modlist-enable");
+        assert!(on.writes);
+        assert_eq!(
+            on.words,
+            [
+                "modlist",
+                "enable",
+                "tiny",
+                "--instance",
+                "/inst",
+                "--profile",
+                "Default"
+            ]
+        );
+        let off = enable_command("tiny", "/inst", None, false);
+        assert_eq!(off.words.last().map(String::as_str), Some("--off"));
+        assert!(!off.words.iter().any(|w| w == "--profile"));
     }
 
     #[test]
@@ -998,7 +1273,7 @@ mod tests {
         assert_eq!(two.why_off.as_deref(), Some("Replaced"));
         assert_eq!(two.from, Where::Site);
         assert_eq!(d.mods[2].from, Where::ByHand);
-        assert_eq!(d.mods[2].note.as_deref(), Some("Ask the author."));
+        assert_eq!(d.mods[2].how.as_deref(), Some("Ask the author."));
         assert_eq!(d.mods[3].from, Where::Tool);
         assert!(d.mods[3].from.is_built() && d.mods[3].page.is_none());
         assert!(
@@ -1086,14 +1361,7 @@ mod tests {
     }
 
     #[test]
-    fn show_more_raises_the_cap_of_a_searched_or_filtered_group_too() {
-        assert_eq!(shown(130, true, false, 0), FILTER_CAP);
-        assert_eq!(shown(130, true, true, 0), 130);
-        assert_eq!(shown(30, true, true, FILTER_CAP), 30);
-    }
-
-    #[test]
-    fn search_and_filters_narrow_the_rows_and_the_caps_hold() {
+    fn search_and_filters_narrow_the_rows() {
         let d = doc();
         let r = rows(
             &d,
@@ -1117,10 +1385,6 @@ mod tests {
         let c = Counts::of(&r);
         assert_eq!(Filter::ToDownload.count(&c), 0);
         assert_eq!(Filter::ALL.map(Filter::label)[2], "To download");
-        assert_eq!(shown(90, false, false, 0), GROUP_CAP);
-        assert_eq!(shown(90, false, true, 0), 90);
-        assert_eq!(shown(90, true, false, 100), FILTER_CAP - 100);
-        assert_eq!(shown(5, true, false, FILTER_CAP + 5), 0);
     }
 
     #[test]
@@ -1140,7 +1404,8 @@ mod tests {
                 page: Some(format!(
                     "https://www.nexusmods.com/newvegas/mods/{i}?tab=files"
                 )),
-                note: None,
+                how: None,
+                needs: Vec::new(),
             });
         }
         let plan = Plan::default();
@@ -1148,10 +1413,7 @@ mod tests {
         let waiting = vec!["n0".to_owned()];
         let next = next_pages(&r, &waiting);
         assert_eq!(next.len(), OPEN_AT_ONCE);
-        assert!(
-            next.iter()
-                .all(|p| p.item.id != "n0" && p.item.from != Where::ByHand)
-        );
+        assert!(next.iter().all(|p| p.item.id != "n0"));
         assert!(openable("https://example.org") && !openable("file:///etc/passwd"));
     }
 
@@ -1209,9 +1471,18 @@ mod tests {
             "raul modlist plan beautiful --instance /i --profile Default"
         );
         assert_eq!(
-            watch_command("beautiful", "/i", None).shown(),
+            watch_command("beautiful", "/i", None, false).shown(),
             "raul modlist watch beautiful --instance /i --once"
         );
+        assert_eq!(
+            watch_command("beautiful", "/i", Some("P"), true).shown(),
+            "raul modlist watch beautiful --instance /i --profile P --once --fetch"
+        );
+        assert_eq!(
+            site_of("http://www.moddb.com/mods/x?a=1").as_deref(),
+            Some("moddb.com")
+        );
+        assert_eq!(site_of("not an address"), None);
         assert!(install_command("beautiful", "/i", None).writes);
         assert!(!preview_command("beautiful", "/i", None).writes);
     }
