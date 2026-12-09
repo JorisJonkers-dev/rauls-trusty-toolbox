@@ -77,7 +77,11 @@ fn case() -> (Instance, String) {
     std::fs::write(&config, serde_json::to_string_pretty(&json).unwrap()).unwrap();
     // The base copy's FalloutNV.esm is a bare stand-in without the master flag: the Mod gives a real master.
     for name in &ORDER {
-        let plugin = if name.ends_with(".esm") || name.starts_with("Flagged") {
+        let plugin = if std::path::Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("esm"))
+            || name.starts_with("Flagged")
+        {
             PluginBuilder::master()
         } else {
             PluginBuilder::new()
@@ -90,7 +94,11 @@ fn case() -> (Instance, String) {
         "profiles/Default/modlist.txt",
         format!("{header}+Case\r\n").as_bytes(),
     );
-    let listed: String = ORDER.iter().map(|n| format!("{n}\r\n")).collect();
+    let listed: String = ORDER.iter().fold(String::new(), |mut out, n| {
+        out.push_str(n);
+        out.push_str("\r\n");
+        out
+    });
     for list in ["plugins.txt", "loadorder.txt"] {
         write_file(
             &root,
