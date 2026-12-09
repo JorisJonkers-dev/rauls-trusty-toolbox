@@ -169,6 +169,8 @@ fn a_list_that_does_not_load_is_refused() {
 fn without_a_key_each_missing_file_is_named_with_its_page() {
     let f = Fixture::new("fill-no-key");
     let out = fill(&f, &["--no-install"], Some("bad\"key"));
+    // Files left for a hand download are no failure: a caller that reads only the exit code (the window) must see success.
+    assert!(out.status.success(), "{out:?}");
     let stdout = text(&out.stdout);
     assert!(stdout.contains("0 to fetch, 2 to fill by hand"), "{stdout}");
     assert!(
@@ -186,8 +188,12 @@ fn with_a_key_a_file_already_in_place_is_not_fetched() {
     std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
     let out = fill(&f, &["--no-install"], Some("0123456789abcdef"));
     let stdout = text(&out.stdout);
-    assert!(stdout.contains("1 to fetch, 1 to fill by hand"), "{stdout}");
-    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    // The one matcher finds the file before the queue: it is counted as there, not as to fetch.
+    assert!(stdout.contains("0 to fetch, 1 to fill by hand"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -198,7 +204,10 @@ fn a_fill_that_installs_runs_the_install_after_the_fetch() {
     std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
     let out = fill(&f, &[], Some("0123456789abcdef"));
     let stdout = text(&out.stdout);
-    assert!(stdout.contains("in place: Beta.7z"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
     assert!(stdout.contains("Gamma"), "{stdout}");
 }
 
@@ -233,5 +242,41 @@ fn a_dry_run_fetches_nothing_and_says_so() {
     assert!(
         stdout.contains("1 to fill by hand") || stdout.contains("2 to fill by hand"),
         "{stdout}"
+    );
+}
+
+#[test]
+fn only_fetches_the_one_mod_it_names_and_leaves_the_rest() {
+    let f = Fixture::new("fill-only");
+    let dl = f.path("Downloads");
+    std::fs::create_dir_all(&dl).unwrap();
+    std::fs::write(dl.join("Beta.7z"), "abc").unwrap();
+    let out = fill(
+        &f,
+        &["--no-install", "--only", "beta"],
+        Some("0123456789abcdef"),
+    );
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("0 to fetch, 0 to fill by hand"), "{stdout}");
+    assert!(
+        stdout.contains("already and are not fetched again"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("Gamma"), "{stdout}");
+    // A by-hand mod named alone is not fetched: it is only said to be by hand.
+    let out = fill(&f, &["--no-install", "--only", "gamma"], None);
+    let stdout = text(&out.stdout);
+    assert!(stdout.contains("0 to fetch, 1 to fill by hand"), "{stdout}");
+    assert!(!stdout.contains("Beta"), "{stdout}");
+}
+
+#[test]
+fn only_a_mod_the_list_does_not_have_is_refused() {
+    let f = Fixture::new("fill-only-unknown");
+    let out = fill(&f, &["--only", "nope"], None);
+    assert!(!out.status.success());
+    assert!(
+        text(&out.stderr).contains("`nope` is not a Mod of the list"),
+        "{out:?}"
     );
 }

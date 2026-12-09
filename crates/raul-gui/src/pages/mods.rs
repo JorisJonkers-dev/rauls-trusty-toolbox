@@ -49,7 +49,7 @@ use std::sync::mpsc::{Receiver, channel};
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_LOADING = "Reading the mod list";
-    STATE_EMPTY = "No Mods";
+    STATE_EMPTY = "No mods of your own";
     STATE_CHANGING = "Changing the mod list";
     NO_INSTANCE = "Mods belong to the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     OPEN_SETTINGS = "Settings";
@@ -108,7 +108,7 @@ crate::texts!(TEXTS {
     DETAIL_SIZE = "Size";
     DETAIL_INSTALLED = "Installed";
     DETAIL_OFF = "Disabled";
-    EMPTY_TITLE = "No mods in {profile} yet";
+    EMPTY_TITLE = "No mods in {profile} yet. Install the first one from the top of the page.";
     EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
@@ -302,6 +302,8 @@ pub struct Mods {
     open_after: Option<String>,
     /// Which groups are folded. The groups themselves are the separators of `modlist.txt`; only this is the page's.
     folds: BTreeMap<String, bool>,
+    /// The page and profile the folds belong to: they are kept per profile in the window and the state file.
+    folds_scope: String,
     /// The change in flight: read again, planned, asked about, or running.
     stage: Stage,
     /// The installed Mods this profile does not list.
@@ -322,7 +324,16 @@ pub struct Mods {
     queue: VecDeque<(String, bool)>,
     /// The Known stable setups of the active profile, as the shell shares them: the chip of the list reads them.
     pub(super) stability: raul_core::stability::Stability,
+    /// The change events this list follows (ADR-0032): mods and plugins changed by another page, a job or outside.
+    live: crate::live::Live,
 }
+
+/// What the Mods page shows: the Mods, the Plugins their needs come from, and the generated LOD.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Mods,
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Lod,
+];
 
 /// What a change of the list is doing. One at a time: a second one is refused with a line, not started.
 #[derive(Debug, Default)]
@@ -484,6 +495,7 @@ impl Mods {
 
     /// Reads the list and which of its Mods are generated LOD.
     fn read(&mut self, cx: &mut PageCx<'_>) {
+        self.live.catch_up(cx.jobs.bus());
         self.run(cx, Job::List);
         self.run(cx, Job::Generated);
         self.run(cx, Job::Addons);
@@ -643,6 +655,27 @@ impl Mods {
         self.run(cx, Job::Refresh);
     }
 
+    /// Reads the list again in place when another page, a job or a change outside the app changed the Mods or the
+    /// Plugins (ADR-0032): the rows stay until the new list is in, and the selection, the folds, the search and the
+    /// scroll stay. Only while nothing of the page's own runs: its own changes read the list again themselves.
+    fn follow_changes(&mut self, cx: &mut PageCx<'_>) {
+        let ready = self.state.phase == Phase::Listed
+            && matches!(self.stage, Stage::Idle)
+            && self.pending.is_empty()
+            && self.queue.is_empty();
+        if self.live.poll(cx, LIVE, ready).is_some() {
+            for job in [
+                Job::Refresh,
+                Job::Generated,
+                Job::Addons,
+                Job::Plugins,
+                Job::Unlisted,
+            ] {
+                self.run(cx, job);
+            }
+        }
+    }
+
     /// Reads what each Mod's folder says, and the engine's built-in extenders, off the window's thread.
     fn read_facts(&mut self) {
         let (Some(instance), Some(profile)) =
@@ -799,7 +832,14 @@ impl Mods {
                         answer(&result).and_then(|out| parse_list(&out.stdout))
                         && self.state.phase == Phase::Listed
                     {
+                        let names = |m: &[ModEntry]| {
+                            m.iter().map(|m| m.name.clone()).collect::<HashSet<_>>()
+                        };
+                        let new = names(&mods) != names(&self.state.mods);
                         self.state.listed(profile, mods);
+                        if new {
+                            self.read_facts();
+                        }
                     }
                 }
                 Job::Recheck => self.rechecked(cx, &result, command.as_deref()),
@@ -1101,6 +1141,22 @@ impl Mods {
         Groups::from_entries(&self.state.mods)
     }
 
+    /// Keeps the folds per profile: a profile that is shown now takes the folds saved for it, and the folds of the
+    /// profile that stays are saved.
+    fn keep_folds(&mut self, ctx: &egui::Context, profile: &str) {
+        let scope = format!("installed\u{1f}{profile}");
+        if self.folds_scope == scope {
+            for (group, open) in &self.folds {
+                if super::settings::group_fold(ctx, &scope, group) != Some(*open) {
+                    super::settings::set_group_fold(ctx, &scope, group, *open);
+                }
+            }
+        } else {
+            self.folds = super::settings::group_folds(ctx, &scope);
+            self.folds_scope = scope;
+        }
+    }
+
     /// Whether a group is unfolded: all are until folded.
     fn is_open(&self, name: &str) -> bool {
         self.folds.get(name).copied().unwrap_or(true)
@@ -1269,7 +1325,7 @@ impl Mods {
             cancel |= small_button(ui, ButtonKind::Ghost, GROUP_CANCEL).clicked();
         });
         if let Some(error) = edit.error {
-            ui.label(RichText::new(error).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(error).color(t.err.color()));
         }
         self.edit_done = confirm;
         if cancel {
@@ -1619,6 +1675,7 @@ impl Mods {
     }
 
     /// The inside of one group's card.
+    #[allow(clippy::too_many_lines)]
     fn group_card(
         &mut self,
         ui: &mut egui::Ui,
@@ -1661,42 +1718,63 @@ impl Mods {
         let mut toggled = None;
         let mut clicked = None;
         let mut moved: Option<(String, usize)> = None;
-        for row in &s.rows {
-            let Some(m) = self.state.mods.iter().find(|m| m.name == row.name).cloned() else {
-                continue;
-            };
-            let open = self.state.selected.as_deref() == Some(m.name.as_str());
-            let facts = self.facts.get(&m.name).cloned();
-            let needs = self.needs.get(&m.name).cloned();
-            let shown = Shown {
-                facts: facts.as_ref(),
-                needs: needs.as_ref(),
-            };
-            // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press and
-            // a release does not lose the click, the drag or the focus.
-            let response = stable(ui, ("mods-row", &m.name), |ui| {
-                widgets::fold_row(
-                    ui,
-                    &m.name,
-                    open,
-                    |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
-                    |ui| self.detail(ui, cx, t, instance, &m),
-                )
-            })
-            .inner;
-            if response.clicked() {
-                clicked = Some(m.name.clone());
-            }
-            if self.focus_due(ui, &m.name) {
-                response.request_focus();
-            }
-            if let Some(drop) = self.row_drop(&response, &m) {
-                moved = Some(drop);
-            }
-            if let Some(to) = self.row_key_move(ui, &response, &m) {
-                moved = Some((m.name.clone(), to));
-            }
-        }
+        let selected = self.state.selected.clone();
+        let focusing = self.focus_next.as_ref().map(|(n, _)| n.clone());
+        let names: Vec<String> = {
+            let known: HashSet<&str> = self.state.mods.iter().map(|m| m.name.as_str()).collect();
+            s.rows
+                .iter()
+                .filter(|r| known.contains(r.name.as_str()))
+                .map(|r| r.name.clone())
+                .collect()
+        };
+        widgets::windowed(
+            ui,
+            ("mods-rows", &s.title),
+            &names,
+            String::clone,
+            |name| {
+                selected.as_deref() == Some(name.as_str())
+                    || focusing.as_deref() == Some(name.as_str())
+            },
+            |ui, _, name| {
+                let Some(m) = self.state.mods.iter().find(|m| &m.name == name).cloned() else {
+                    return;
+                };
+                let open = self.state.selected.as_deref() == Some(m.name.as_str());
+                let facts = self.facts.get(&m.name).cloned();
+                let needs = self.needs.get(&m.name).cloned();
+                let shown = Shown {
+                    facts: facts.as_ref(),
+                    needs: needs.as_ref(),
+                };
+                // The row keeps its identity by the Mod, so a banner or a row that appears above it between a press
+                // and a release does not lose the click, the drag or the focus.
+                let response = stable(ui, ("mods-row", &m.name), |ui| {
+                    widgets::fold_row(
+                        ui,
+                        &m.name,
+                        open,
+                        |ui| mod_header(ui, t, &m, &shown, open, busy, &mut toggled),
+                        |ui| self.detail(ui, cx, t, instance, &m),
+                    )
+                })
+                .inner;
+                if response.clicked() {
+                    clicked = Some(m.name.clone());
+                }
+                if self.focus_due(ui, &m.name) {
+                    response.request_focus();
+                }
+                if let Some(drop) = self.row_drop(&response, &m) {
+                    moved = Some(drop);
+                }
+                if let Some(to) = self.row_key_move(ui, &response, &m) {
+                    moved = Some((m.name.clone(), to));
+                }
+            },
+            |_, _, _| {},
+        );
         if let Some(name) = clicked {
             if self.state.selected.as_deref() == Some(name.as_str()) {
                 self.state.selected = None;
@@ -1850,7 +1928,10 @@ impl Mods {
                             if r.changed() && on {
                                 adopt = Some(m.name.clone());
                             }
-                            ui.label(RichText::new(&m.name).color(t.muted.color()));
+                            crate::widgets::copyable(
+                                ui,
+                                RichText::new(&m.name).color(t.muted.color()),
+                            );
                             if !m.plugins.is_empty() {
                                 tag(ui, Tone::Warn, UNLISTED_PLUGINS)
                                     .on_hover_text(UNLISTED_PLUGINS_HOVER);
@@ -1877,20 +1958,9 @@ impl Mods {
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
     fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).strong());
-            if self.install.can_open()
-                && widgets::button_icon(
-                    ui,
-                    ButtonKind::Primary,
-                    Some(Icon::Plus),
-                    install_panel::INSTALL,
-                )
-                .clicked()
-            {
-                self.install.open(instance, cx.shell.home.as_deref());
-            }
-        });
+        // One line of text, above the groups: the page's one Install action is the header's.
+        ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()));
+        ui.add_space(8.0);
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t);
@@ -2106,9 +2176,9 @@ impl Mods {
                     ui.vertical(|ui| {
                         for line in lines {
                             if label == DETAIL_PLUGINS {
-                                ui.label(RichText::new(line).monospace());
+                                crate::widgets::copyable(ui, RichText::new(line).monospace());
                             } else {
-                                ui.add(egui::Label::new(line).wrap());
+                                ui.add(egui::Label::new(line).wrap().selectable(true));
                             }
                         }
                     });
@@ -2387,7 +2457,10 @@ fn ttw_row(
                     ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                 chevron(ui, rect.center(), open_row, t);
                 if let Some(v) = facts.and_then(|f| f.version.as_deref()) {
-                    ui.label(RichText::new(v).monospace().color(t.muted.color()));
+                    crate::widgets::copyable(
+                        ui,
+                        RichText::new(v).monospace().color(t.muted.color()),
+                    );
                 }
                 if !m.installed {
                     tag(ui, Tone::Warn, TAG_MISSING);
@@ -2450,7 +2523,10 @@ fn dlc_row(
             }
             row_text(ui, name, colour.color(), name_font(ui));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(file).monospace().color(t.muted.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(file).monospace().color(t.muted.color()),
+                );
                 if locked {
                     widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Lock), tag_text);
                 } else {
@@ -2546,7 +2622,7 @@ fn generated_facts(ui: &mut egui::Ui, t: &Tokens, m: &ModEntry, g: &Generated) {
         .show(ui, |ui| {
             for (label, text) in rows {
                 ui.label(RichText::new(label).color(t.muted.color()));
-                ui.add(egui::Label::new(text).wrap());
+                ui.add(egui::Label::new(text).wrap().selectable(true));
                 ui.end_row();
             }
         });
@@ -2570,6 +2646,7 @@ fn remove_button(ui: &mut egui::Ui, t: &Tokens, label: &str) -> egui::Response {
         widgets::sizes::SMALL_BUTTON_HEIGHT,
     );
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = widgets::hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), false, label)
     });
@@ -2619,11 +2696,11 @@ fn ttw_facts(ui: &mut egui::Ui, t: &Tokens, facts: Option<&ModFacts>) {
                     ui.end_row();
                 }
                 label(ui, DETAIL_SIZE);
-                ui.label(raul_ui_model::pages::mods::size_text(f.size));
+                crate::widgets::copyable(ui, raul_ui_model::pages::mods::size_text(f.size));
                 ui.end_row();
                 if let Some(ms) = f.installed_ms {
                     label(ui, DETAIL_INSTALLED);
-                    ui.label(raul_ui_model::pages::mods::date_text(ms));
+                    crate::widgets::copyable(ui, raul_ui_model::pages::mods::date_text(ms));
                     ui.end_row();
                 }
             }
@@ -2672,7 +2749,7 @@ fn mod_header(
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
         chevron(ui, rect.center(), open, t);
         if let Some(v) = shown.facts.and_then(|f| f.version.as_deref()) {
-            ui.label(RichText::new(v).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(v).monospace().color(t.muted.color()));
         }
         mod_tag(ui, m, shown);
         painted_name(
@@ -2718,7 +2795,7 @@ fn drag_label(ui: &egui::Ui, name: &str, t: &Tokens) {
                 .corner_radius(widgets::sizes::ROW_RADIUS)
                 .inner_margin(egui::Margin::symmetric(12, 6))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(name).color(t.text.color()));
+                    crate::widgets::copyable(ui, RichText::new(name).color(t.text.color()));
                 });
         });
 }
@@ -2750,7 +2827,7 @@ fn drag_id(name: &str) -> egui::Id {
 /// the pointer.
 fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     if ui.ctx().is_being_dragged(drag_id(name)) {
-        ui.label(RichText::new(name).color(t.text.color()));
+        crate::widgets::copyable(ui, RichText::new(name).color(t.text.color()));
         return;
     }
     let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::hover());
@@ -3012,6 +3089,7 @@ impl Page for Mods {
     #[allow(clippy::too_many_lines)] // one page: the tabs, the dialogs' answers and the list
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        self.keep_folds(ui.ctx(), &cx.shell.active_profile);
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && self.state.phase == Phase::Listed {
@@ -3112,6 +3190,7 @@ impl Page for Mods {
             (None, ModRead::Unread)
         };
         self.take_answers(cx);
+        self.follow_changes(cx);
         self.take_facts(cx);
         self.install.follow_profile(self.wanted.clone());
         let done = self.install.background(cx);
@@ -3736,6 +3815,98 @@ mod tests {
     }
 
     #[test]
+    fn the_rows_of_an_installed_group_share_the_header_insets_and_have_a_gap_between_them() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        let fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        let gap = crate::layout::ROWS_GAP;
+        let header = h.get_by_label("Fixes").rect();
+        let rows: Vec<_> = [
+            "Sample Bug Fixes",
+            "Sample Stutter Fix",
+            "Sample Crash Patch",
+        ]
+        .iter()
+        .map(|name| h.get_by_label(name).rect())
+        .collect();
+        for row in &rows {
+            assert!(
+                (row.left() - header.left()).abs() < 0.5,
+                "{row:?} {header:?}"
+            );
+            assert!(
+                (row.right() - header.right()).abs() < 0.5,
+                "{row:?} {header:?}"
+            );
+        }
+        assert!(
+            rows[0].top() - header.bottom() >= gap - 0.5,
+            "{header:?} {:?}",
+            rows[0]
+        );
+        for pair in rows.windows(2) {
+            assert!(
+                pair[1].top() - pair[0].bottom() >= gap - 0.5,
+                "rows touch: {pair:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_group_of_the_installed_page_folds_on_a_click_and_stays_folded_through_change_events() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        use raul_ui_service::bus::{Change, Topic};
+        let fixture = fixtures().into_iter().find(|f| f.name == "listed").unwrap();
+        let app = crate::shell::App::fixture(
+            fixture,
+            crate::jobs::Jobs::new(std::sync::Arc::new(Silent)).scripted(&[]),
+        );
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1200.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label("Sample Bug Fixes").is_some());
+        h.get_by_label("Fixes").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Sample Bug Fixes").is_none(),
+            "the click did not fold"
+        );
+        for _ in 0..3 {
+            h.state_mut()
+                .jobs_mut()
+                .bus()
+                .publish(Change::new(Topic::Mods, None));
+            h.run_steps(4);
+            assert!(
+                h.query_by_label("Sample Bug Fixes").is_none(),
+                "a change event unfolded the group"
+            );
+        }
+        h.get_by_label("Fixes").click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Sample Bug Fixes").is_some(),
+            "the click did not unfold"
+        );
+    }
+
+    #[test]
     fn the_installed_page_shows_the_untested_banner_until_not_now_hides_it() {
         use egui_kittest::Harness;
         use egui_kittest::kittest::Queryable;
@@ -3752,10 +3923,10 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label_contains("hasn't been tested yet");
+        h.get_by_label("Not now");
         h.get_by_label("Not now").click();
         h.run_steps(4);
-        assert!(h.query_by_label_contains("hasn't been tested").is_none());
+        assert!(h.query_by_label("Not now").is_none());
     }
 
     #[test]

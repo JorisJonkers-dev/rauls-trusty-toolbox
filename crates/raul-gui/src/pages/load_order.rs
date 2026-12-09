@@ -157,6 +157,8 @@ pub struct LoadOrder {
     base_open: bool,
     /// The Tale of Two Wastelands section is unfolded.
     ttw_open: bool,
+    /// The profile the two folds belong to: they are kept per profile in the window and the state file.
+    folds_scope: String,
     /// The plugin and the place a move is about, while its command runs.
     moving: Option<Wanted>,
     /// The plugin whose grip is being dragged.
@@ -169,11 +171,21 @@ pub struct LoadOrder {
     profile: Option<String>,
     /// The header's sub line as parts with their tones, as the page last drew it.
     header_parts: Vec<(String, Option<Tone>)>,
+    /// The change events the list follows (ADR-0032): plugins and mods changed by another page, a job or outside.
+    live: crate::live::Live,
 }
+
+/// What the Load order page shows: the plugins, which the Mods that carry them decide.
+const LIVE: &[raul_ui_service::Topic] = &[
+    raul_ui_service::Topic::Plugins,
+    raul_ui_service::Topic::Mods,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     List,
+    /// The list read again in place after a change made elsewhere (ADR-0032).
+    Refresh,
     Preview,
     Apply,
     Undo,
@@ -251,7 +263,7 @@ impl LoadOrder {
     fn command(&self, job: Job) -> Option<Command> {
         let i = self.state.instance.as_deref()?;
         Some(match job {
-            Job::List => list_command(i),
+            Job::List | Job::Refresh => list_command(i),
             Job::Preview => preview_command(i),
             Job::Apply => apply_command(i),
             Job::Undo => undo_command(i),
@@ -271,23 +283,45 @@ impl LoadOrder {
             return;
         };
         match job {
-            Job::List => self.state.loading(),
+            Job::List => {
+                self.live.catch_up(cx.jobs.bus());
+                self.state.loading();
+            }
             Job::Preview => self.state.sorting(),
             Job::Apply => self.state.applying(),
             Job::Undo => self.state.undoing(),
             Job::Enable | Job::Disable | Job::Move => self.state.changing(),
             // Read in the background: it changes nothing the person sees until it answers.
-            Job::Doctor => {}
+            Job::Doctor | Job::Refresh => {}
         }
         match start(cx, &command) {
             Ok(id) => self.pending.add(job, id),
-            Err(_) if job == Job::Doctor => {}
+            Err(_) if matches!(job, Job::Doctor | Job::Refresh) => {}
             Err(e) => self.state.failed(Problem {
                 id: e.id,
                 cause: e.what.to_owned(),
                 command: Some(command.shown()),
             }),
         }
+    }
+
+    /// Keeps the two sections' folds per profile: a profile that is shown now takes the folds saved for it, and the
+    /// folds of the profile that stays are saved.
+    fn keep_folds(&mut self, ctx: &egui::Context, profile: &str) {
+        let scope = format!("load-order\u{1f}{profile}");
+        let mine = [("base", &mut self.base_open), ("ttw", &mut self.ttw_open)];
+        let same = self.folds_scope == scope;
+        for (name, open) in mine {
+            let saved = super::settings::group_fold(ctx, &scope, name);
+            if same {
+                if saved != Some(*open) {
+                    super::settings::set_group_fold(ctx, &scope, name, *open);
+                }
+            } else if let Some(saved) = saved {
+                *open = saved;
+            }
+        }
+        self.folds_scope = scope;
     }
 
     /// Follows the Instance and the active Profile the shell knows: a new one is read, none clears the page, and a
@@ -313,6 +347,17 @@ impl LoadOrder {
         self.run(cx, Job::List);
     }
 
+    /// The list read again after a change made elsewhere: only a list at rest takes the new rows, so a preview or a
+    /// change on its way keeps what it shows. A read that failed changes nothing.
+    fn refreshed(&mut self, result: &Result<Output, String>) {
+        if let Ok(r) = parse(result, serde_json::from_value::<PluginsReport>)
+            && matches!(self.state.phase, Phase::Listed | Phase::Applied)
+        {
+            self.state
+                .listed(r.profile, r.plugins.iter().map(plugin).collect());
+        }
+    }
+
     fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             let command = self.command(job).map(|c| c.shown());
@@ -331,6 +376,7 @@ impl LoadOrder {
                     }
                     Err(why) => self.state.failed(problem(&LIST_FAILED, why)),
                 },
+                Job::Refresh => self.refreshed(&result),
                 // A Doctor that cannot be read leaves the list without a warning: the sort still tells the truth.
                 Job::Doctor => {
                     self.state.order_errors = result
@@ -554,75 +600,91 @@ impl LoadOrder {
                 ui.label(RichText::new(NO_MATCH).color(t.muted.color()));
             }
             let names: Vec<&str> = shown.iter().map(|(_, p)| p.name.as_str()).collect();
-            for (at, (i, p)) in shown.iter().copied().enumerate() {
-                let moved = pending.iter().find(|m| m.name == p.name);
-                let lifted = self.drag.as_deref() == Some(p.name.as_str());
-                let misordered = !preview && out_of_order.contains(&p.name);
-                // While the sorted order is being written the rows rest: only a preview marks the moved ones.
-                let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
-                let row = widgets::row_frame(ui, marked, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        if let Some(m) = moved {
-                            let n = m.from.abs_diff(m.to).to_string();
-                            let text = if m.up() { TAG_UP } else { TAG_DOWN };
-                            let arrow = if m.up() { Icon::Up } else { Icon::Down };
-                            widgets::tag_icon(
-                                ui,
-                                Tone::Accent,
-                                Some(arrow),
-                                &text.replace("{n}", &n),
-                            );
-                        } else if misordered {
-                            widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
-                        }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                            ui.spacing_mut().item_spacing.x = 12.0;
-                            let grip = grip(ui, t, &p.name, can_switch);
-                            if can_switch && self.refocus.as_deref() == Some(p.name.as_str()) {
-                                self.refocus = None;
-                                grip.request_focus();
+            let drawn = std::cell::RefCell::new(Vec::new());
+            let dragged = self.drag.clone();
+            let refocus = self.refocus.clone();
+            widgets::windowed(
+                ui,
+                "plugins",
+                &shown,
+                |(_, p)| p.name.clone(),
+                |(_, p)| {
+                    dragged.as_deref() == Some(p.name.as_str())
+                        || refocus.as_deref() == Some(p.name.as_str())
+                },
+                |ui, at, &(i, p)| {
+                    let moved = pending.iter().find(|m| m.name == p.name);
+                    let lifted = self.drag.as_deref() == Some(p.name.as_str());
+                    let misordered = !preview && out_of_order.contains(&p.name);
+                    // While the sorted order is being written the rows rest: only a preview marks the moved ones.
+                    let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
+                    let row = widgets::row_frame(ui, marked, |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            if let Some(m) = moved {
+                                let n = m.from.abs_diff(m.to).to_string();
+                                let text = if m.up() { TAG_UP } else { TAG_DOWN };
+                                let arrow = if m.up() { Icon::Up } else { Icon::Down };
+                                widgets::tag_icon(
+                                    ui,
+                                    Tone::Accent,
+                                    Some(arrow),
+                                    &text.replace("{n}", &n),
+                                );
+                            } else if misordered {
+                                widgets::tag(ui, Tone::Warn, TAG_OUT_OF_ORDER);
                             }
-                            if grip.drag_started() {
-                                self.drag = Some(p.name.clone());
-                            }
-                            if grip.has_focus() && can_switch {
-                                let up = ui.input_mut(|i| {
-                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
-                                });
-                                let down = ui.input_mut(|i| {
-                                    i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
-                                });
-                                if up && at > 0 {
-                                    wanted = Some((
-                                        p.name.clone(),
-                                        Place::Before(names[at - 1].to_owned()),
-                                    ));
-                                } else if down && at + 1 < names.len() {
-                                    wanted = Some((
-                                        p.name.clone(),
-                                        Place::After(names[at + 1].to_owned()),
-                                    ));
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                                ui.spacing_mut().item_spacing.x = 12.0;
+                                let grip = grip(ui, t, &p.name, can_switch);
+                                if can_switch && self.refocus.as_deref() == Some(p.name.as_str()) {
+                                    self.refocus = None;
+                                    grip.request_focus();
                                 }
-                            }
-                            let number = RichText::new((i + 1).to_string()).color(t.muted.color());
-                            ui.add_sized([28.0, 24.0], egui::Label::new(number));
-                            let mut on = p.active;
-                            let hover = SWITCH_HOVER.replace("{name}", &p.name);
-                            let switch = ui
-                                .add_enabled_ui(can_switch, |ui| {
-                                    widgets::checkbox(ui, &mut on, &hover)
-                                })
-                                .inner
-                                .on_hover_text(&hover);
-                            if switch.changed() {
-                                toggled = Some((p.name.clone(), on));
-                            }
-                            ui.vertical(|ui| plugin_lines(ui, t, p, moved.is_some()));
+                                if grip.drag_started() {
+                                    self.drag = Some(p.name.clone());
+                                }
+                                if grip.has_focus() && can_switch {
+                                    let up = ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp)
+                                    });
+                                    let down = ui.input_mut(|i| {
+                                        i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
+                                    });
+                                    if up && at > 0 {
+                                        wanted = Some((
+                                            p.name.clone(),
+                                            Place::Before(names[at - 1].to_owned()),
+                                        ));
+                                    } else if down && at + 1 < names.len() {
+                                        wanted = Some((
+                                            p.name.clone(),
+                                            Place::After(names[at + 1].to_owned()),
+                                        ));
+                                    }
+                                }
+                                let number =
+                                    RichText::new((i + 1).to_string()).color(t.muted.color());
+                                ui.add_sized([28.0, 24.0], egui::Label::new(number));
+                                let mut on = p.active;
+                                let hover = SWITCH_HOVER.replace("{name}", &p.name);
+                                let switch = ui
+                                    .add_enabled_ui(can_switch, |ui| {
+                                        widgets::checkbox(ui, &mut on, &hover)
+                                    })
+                                    .inner
+                                    .on_hover_text(&hover);
+                                if switch.changed() {
+                                    toggled = Some((p.name.clone(), on));
+                                }
+                                ui.vertical(|ui| plugin_lines(ui, t, p, moved.is_some()));
+                            });
                         });
                     });
-                });
-                rects.push((p.name.clone(), row.response.rect));
-            }
+                    drawn.borrow_mut().push((p.name.clone(), row.response.rect));
+                },
+                |_, &(_, p), rect| drawn.borrow_mut().push((p.name.clone(), rect)),
+            );
+            rects = drawn.into_inner();
         });
         if let Some(to) = self.dragging(ui, t, &rects) {
             wanted = Some(to);
@@ -919,12 +981,18 @@ impl Page for LoadOrder {
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
+        self.keep_folds(ui.ctx(), &cx.shell.active_profile);
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         if back && matches!(self.state.phase, Phase::Listed | Phase::Applied) {
             self.run(cx, Job::List);
         }
         self.take_answers(cx);
+        let ready =
+            matches!(self.state.phase, Phase::Listed | Phase::Applied) && self.pending.is_empty();
+        if self.live.poll(cx, LIVE, ready).is_some() {
+            self.run(cx, Job::Refresh);
+        }
         self.untested = cx.shell.untested == Untested::Shown;
         self.header_parts = self.parts();
         // The answer counts only while the list rests as it was read, and for the plugin the dialog named.
@@ -1397,6 +1465,7 @@ fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
 /// A note under the header: a mark, a line and an optional plain detail.
 fn note(ui: &mut egui::Ui, t: &Tokens, m: Mark, line: &str, detail: Option<&str>) {
     ui.horizontal_top(|ui| {
+        ui.add_space(widgets::sizes::ROW_PADDING_X);
         icon(ui, t, m);
         ui.vertical(|ui| {
             ui.label(RichText::new(line).color(t.text.color()));
@@ -1813,10 +1882,10 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label_contains("This version hasn't been tested yet");
+        h.get_by_label("Not now");
         assert!(h.query_by_label("About the list").is_none());
         let moves = h.get_by_label_contains("The 3 moves").rect().top();
-        let banner = h.get_by_label_contains("hasn't been tested").rect().top();
+        let banner = h.get_by_label("Not now").rect().top();
         assert!(moves < banner, "the banner follows the moves");
         assert_eq!(SORT, "Sort…");
     }
@@ -2000,9 +2069,12 @@ mod tests {
             (SECTION_TTW, ALWAYS_ON.replace("{n}", "2"), true),
             (SECTION_PLUGINS, "3".to_owned(), false),
         ] {
-            let header = h
-                .get_by_role_and_label(egui::accesskit::Role::Button, title)
-                .rect();
+            let role = if fold {
+                egui::accesskit::Role::Button
+            } else {
+                egui::accesskit::Role::Heading
+            };
+            let header = h.get_by_role_and_label(role, title).rect();
             let words = h
                 .query_all_by_label(&count)
                 .map(|n| n.rect())

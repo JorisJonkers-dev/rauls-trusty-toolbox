@@ -8,11 +8,13 @@
 //! and below every later Mod of the list that is already there: [`Place::After`] the nearest later Mod the Instance
 //! has, or [`Place::Top`] when it has none.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
+use crate::matcher::{By, NoLookup, assign};
 use crate::model::{ModList, Source};
+use crate::watch::{Candidate, Wanted, want_of};
 
 /// Where a Mod goes in `modlist.txt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -39,6 +41,8 @@ pub struct Step {
     pub place: Place,
     /// Whether it is switched on afterwards (the list's `enabled`).
     pub enabled: bool,
+    /// How the archive was recognised as this Mod's.
+    pub by: By,
 }
 
 /// A Mod the list wants that has no archive to install.
@@ -82,19 +86,60 @@ pub struct InstallPlan {
     pub skipped: usize,
 }
 
-fn archive_name(source: &Source) -> Option<&str> {
-    match source {
-        Source::Nexus { file_name, .. }
-        | Source::Url { file_name, .. }
-        | Source::Manual { file_name, .. } => file_name.as_deref(),
-        Source::Tool { .. } | Source::Generated { .. } | Source::Addon { .. } => None,
-    }
+/// The archive the matcher chose for a Mod.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    /// The archive's file name in the downloads folder.
+    pub archive: String,
+    /// How it was recognised.
+    pub by: By,
+}
+
+/// Every entry of `list` that a file can be looked for, for the matcher. Entries the Instance has already are in it
+/// too: a file one of them names (by name or md5) is theirs and is never given to another entry, installed or not.
+#[must_use]
+pub fn wants_of(list: &ModList) -> Vec<Wanted> {
+    list.mods.iter().filter_map(want_of).collect()
 }
 
 /// The steps to install `list` into an Instance that has the Mods `present` and the archives `archives` (file names
-/// in the downloads folder). Names are compared without regard to case.
+/// in the downloads folder), recognised by name, pattern and Nexus mod id alone (no size, md5 or lookup: use
+/// [`plan_install_with`] with the matcher's answer for those). Names are compared without regard to case.
 #[must_use]
 pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> InstallPlan {
+    let files: Vec<Candidate> = archives
+        .iter()
+        .map(|name| Candidate {
+            name: name.clone(),
+            size: 0,
+        })
+        .collect();
+    let wants = wants_of(list);
+    let outcome = assign(&wants, &files, &mut |_| None, &NoLookup);
+    let chosen = outcome
+        .matches
+        .iter()
+        .map(|m| {
+            (
+                m.id.clone(),
+                Chosen {
+                    archive: files[m.file].name.clone(),
+                    by: m.by,
+                },
+            )
+        })
+        .collect();
+    plan_install_with(list, present, &chosen)
+}
+
+/// The steps to install `list` into an Instance that has the Mods `present`, with the archive `chosen` for each Mod id
+/// (the answer of the matcher, [`wants_of`] being the entries it was asked about).
+#[must_use]
+pub fn plan_install_with(
+    list: &ModList,
+    present: &[String],
+    chosen: &BTreeMap<String, Chosen>,
+) -> InstallPlan {
     let have: BTreeSet<String> = present.iter().map(|n| n.to_lowercase()).collect();
     let mut plan = InstallPlan {
         list: list.id.clone(),
@@ -110,9 +155,8 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
             plan.present += 1;
             continue;
         }
-        let wanted = archive_name(&m.source);
-        let found = wanted.and_then(|w| archives.iter().find(|a| a.eq_ignore_ascii_case(w)));
-        if let Some(archive) = found {
+        let wanted = m.source.file_name();
+        if let Some(found) = chosen.get(&m.id) {
             let place = list.mods[i + 1..]
                 .iter()
                 .find(|later| have.contains(&later.name.to_lowercase()))
@@ -121,9 +165,10 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
                 position,
                 id: m.id.clone(),
                 name: m.name.clone(),
-                archive: archive.clone(),
+                archive: found.archive.clone(),
                 place,
                 enabled: m.enabled,
+                by: found.by,
             });
         } else if !m.enabled {
             plan.skipped += 1;
@@ -143,7 +188,9 @@ pub fn plan_install(list: &ModList, present: &[String], archives: &[String]) -> 
                 position,
                 id: m.id.clone(),
                 name: m.name.clone(),
-                archive: wanted.map(str::to_owned),
+                archive: wanted
+                    .map(str::to_owned)
+                    .or_else(|| m.source.file_pattern().map(str::to_owned)),
             });
         }
     }

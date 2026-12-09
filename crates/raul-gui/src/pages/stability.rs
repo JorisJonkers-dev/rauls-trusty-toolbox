@@ -12,24 +12,26 @@
 
 use super::home::Mark;
 use super::mods_test::{
-    BUSY_REASON, CANCEL_RUN, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
-    FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
-    NO_INSTANCE_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
-    STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
-    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, run_panel,
+    BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
+    INTERRUPTED, INTERRUPTED_WHY, NO_INSTANCE_HOVER, PASSED, REASON_UNKNOWN, RUN_STABILITY,
+    SHOW_IN_LOG, STABILITY_HOVER, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS, count, now_secs,
+    refused_reason, running_section,
 };
-use super::{Page, PageCx, StabilityPass, Task, Untested};
+use super::mods_test::{EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG_TITLE};
+use super::{Page, PageCx, StabilityPass, Task};
 use crate::icons::Icon;
+use crate::local_time::clock;
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Row, Tone, tag};
+use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
+use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::{
-    Chip, Level, LogLine, State, clock, place_count, short_date,
-};
+use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, Suite, place_count};
 use raul_ui_model::pages::{PageId, View};
-use raul_ui_service::stability::{StabilityRequest, StabilityResult, parse_result};
+use raul_ui_service::stability::{
+    PlaceEntry, StabilityRequest, StabilityResult, parse_result, parse_stream,
+};
 use std::time::{Duration, Instant};
 
 /// The Stability tests page: the run, the known stable setups and the log.
@@ -44,22 +46,76 @@ pub struct StabilityPage {
     job: Option<JobId>,
     /// When the run started.
     started: Option<Instant>,
+    /// The time left, estimated from how fast the places load (the estimate every progress bar uses).
+    eta: Eta,
     /// The setup the run tests: the one at its start, whatever the lists become while it runs.
     run_setup: Option<Setup>,
     /// The Profile the run tests, as the window showed it at the start; `None`: the Instance's own.
     run_profile: Option<String>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
+    /// The window is quitting: the run's end is logged as interrupted, not as cancelled.
+    quitting: bool,
     /// The palette or the Home banner asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
-    /// Whether the list of known stable setups is open.
-    pub stable_open: bool,
-    /// The setups the person forgot as known stable, handed to the owner of the record at the end of the frame.
-    forgotten: Vec<String>,
     /// The lines of the full log that show.
     shown: super::mods_test::log::Shown,
+    /// The number of the last line of the engine's live log the page has taken, so each line is taken once.
+    streamed: u64,
+    /// The run's own estimate of its time, read from the job: the page shows what the service reckoned.
+    estimate: Option<raul_ui_service::stability::Estimate>,
+    /// Whether the setup the page last drew is known stable (`None`: no mod is on); the header pill follows it.
+    shown_stable: Option<bool>,
     /// Why the last start did not run, shown above the card until a run starts or the test ends.
     refused: Option<&'static str>,
+}
+
+/// Milliseconds a load cell took in the profile's past runs, for the run's own estimate; 0 when none was measured.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn pace_ms(state: &State) -> u32 {
+    if state
+        .runs
+        .iter()
+        .map(|r| &r.meta)
+        .chain(state.run.iter())
+        .any(|m| {
+            m.places > 0
+                && m.secs > 0
+                && m.result == Some(raul_ui_model::pages::mods_test::RunResult::Passed)
+        })
+    {
+        (state.secs_per_cell() * 1000.0).round() as u32
+    } else {
+        0
+    }
+}
+/// What the log says of a passed Rapid test.
+const RAPID_NOT_TESTED: &str =
+    "it looks at ten places only, so the setup still needs an Extended test to count as tested";
+
+/// What the dialog of Export log is asked for, to take its answer.
+const EXPORT_TAG: &str = "stability.export-log";
+
+/// The line the log keeps for a place: its name, load time, hitches and result, "Freeside · loaded in 2.4 s · 0 hitches · ok".
+/// A place with hitches is a warning, one the engine did not get through an error. What the engine does not say is left out.
+#[allow(clippy::cast_precision_loss)]
+fn place_line(p: &PlaceEntry) -> LogLine {
+    let mut parts = vec![p.name.clone()];
+    if let Some(ms) = p.load_ms {
+        parts.push(format!("loaded in {:.1} s", ms as f64 / 1000.0));
+    }
+    if let Some(n) = p.hitches {
+        parts.push(format!("{n} {}", if n == 1 { "hitch" } else { "hitches" }));
+    }
+    parts.push(if p.passed { "ok" } else { "failed" }.to_owned());
+    let level = if !p.passed {
+        Level::Error
+    } else if p.hitches.is_some_and(|n| n > 0) {
+        Level::Warning
+    } else {
+        Level::Info
+    };
+    LogLine::new(level, &clock(p.at_secs), &parts.join(" · "), "")
 }
 
 impl StabilityPage {
@@ -76,12 +132,16 @@ impl StabilityPage {
         self.job.is_some()
     }
 
-    /// Ends the running test as passed: records the pass for `setup` at `now`. Returns whether one was running.
+    /// Ends the running test as passed: records the pass for `setup` at `now`, when the test was an Extended one (a Rapid
+    /// pass is shown as its own result and never makes a setup tested). Returns whether one was running.
     pub fn record_passed(&mut self, setup: &Setup, now: u64, minutes: u32, hitches: u32) -> bool {
+        let counts = self.state.run_suite().counts_as_tested();
         let Some(label) = self.state.finish_passed(now, minutes, hitches) else {
             return false;
         };
-        self.stability.record_pass(signature(setup), label, now);
+        if counts {
+            self.stability.record_pass(signature(setup), label, now);
+        }
         true
     }
 
@@ -99,9 +159,9 @@ impl StabilityPage {
         ui.ctx().request_repaint();
     }
 
-    /// Whether a run that needs the game can start: none of this page's and no other job runs.
-    fn idle(cx: &PageCx<'_>) -> bool {
-        cx.jobs.in_flight() == 0
+    /// Why a run that needs the game cannot start: another run of the game is going. Other jobs do not matter.
+    fn busy(cx: &PageCx<'_>) -> Option<&'static str> {
+        super::mods_test::game_busy(cx.jobs, cx.shell)
     }
 
     /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
@@ -110,34 +170,14 @@ impl StabilityPage {
         setup: Option<&Setup>,
         read: super::ModRead,
         has_instance: bool,
-        idle: bool,
+        busy: Option<&'static str>,
     ) -> Option<&'static str> {
         if !has_instance {
             Some(NO_INSTANCE_HOVER)
         } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
             Some(why)
-        } else if !idle {
-            Some(BUSY_REASON)
         } else {
-            None
-        }
-    }
-
-    /// The untested-setup banner, the same as on Home and Load order: "Run stability test" starts the run here.
-    fn banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if cx.shell.untested != Untested::Shown {
-            return;
-        }
-        let running = cx.shell.stability_running;
-        match super::home::untested_banner(ui, cx.tokens, cx.shell.can_revert_stable, running) {
-            Some(super::home::BannerAction::Run) => self.autostart = true,
-            Some(super::home::BannerAction::Revert) => super::home::revert_to_stable(cx),
-            Some(super::home::BannerAction::NotNow) => {
-                cx.shell.untested = Untested::Dismissed;
-                cx.shell.toast(super::home::BANNER_HIDDEN_TOAST);
-            }
-            // The run is on this page already: the card below shows it.
-            Some(super::home::BannerAction::Show) | None => {}
+            busy
         }
     }
 
@@ -149,33 +189,46 @@ impl StabilityPage {
         setup: &Setup,
         request: StabilityRequest,
     ) {
-        if !Self::idle(cx) || !self.state.start(place_count(request.ttw)) {
+        if let Some(why) = Self::busy(cx) {
+            self.refuse(ui, why);
+            return;
+        }
+        self.state.suite = request.suite;
+        if !self.state.start(request.suite.places(request.ttw)) {
             self.refuse(ui, BUSY_REASON);
             return;
         }
+        self.state.begin_run(now_secs());
+        self.state.set_run_places(place_count(request.ttw));
         let profile = request.profile.clone();
+        let (suite, places) = (request.suite, request.suite.places(request.ttw));
         match cx.jobs.start_stability(request) {
             Ok(id) => {
                 self.job = Some(id);
                 self.refused = None;
                 self.started = Some(Instant::now());
+                self.eta = Eta::new();
                 self.run_setup = Some(setup.clone());
                 self.run_profile = profile;
                 self.stopping = false;
+                self.streamed = 0;
+                self.estimate = None;
+                // The start says which test it is, so the log of every run shows the suite it used.
                 self.state.push_log(LogLine::new(
                     Level::Info,
-                    "00:00",
+                    &clock(now_secs()),
                     STARTED,
-                    &format!("{} mods", setup.mods.iter().filter(|(_, on)| *on).count()),
+                    &format!("{} test, {places} places", suite.label()),
                 ));
                 ui.ctx().request_repaint();
             }
             Err(e) => {
                 self.refuse(ui, COULD_NOT_RUN);
                 self.state.cancel();
+                self.state.end_run(now_secs(), RunResult::CouldNotRun);
                 self.state.push_log(LogLine::new(
                     Level::Error,
-                    "00:00",
+                    &clock(now_secs()),
                     COULD_NOT_RUN,
                     refused_reason(&e),
                 ));
@@ -198,6 +251,7 @@ impl StabilityPage {
         let Some(id) = self.job else {
             return;
         };
+        let elapsed_f = self.started.map_or(0.0, |at| at.elapsed().as_secs_f64());
         let elapsed = self.started.map_or(0, |at| at.elapsed().as_secs());
         let minutes = u32::try_from(elapsed / 60).unwrap_or(u32::MAX);
         if let Some(job) = cx.jobs.table().get(id) {
@@ -207,6 +261,25 @@ impl StabilityPage {
             // The job reports the place and the time, never the hitches: what the run counted stays, and a run that
             // counted none does not have "hitches 0" put in its mouth.
             self.state.advance_place(place, minutes);
+            self.estimate = raul_ui_service::stability::parse_estimate(&job.log_tail);
+            // The engine's log as it is written: the curated lines the job carries, each taken once.
+            for message in &job.log_tail {
+                if let Some((n, at, level, text)) = parse_stream(message)
+                    && n > self.streamed
+                {
+                    self.streamed = n;
+                    let level = match level {
+                        raul_cli::scene::StreamLevel::Info => Level::Info,
+                        raul_cli::scene::StreamLevel::Warn => Level::Warning,
+                        raul_cli::scene::StreamLevel::Error => Level::Error,
+                    };
+                    self.state
+                        .push_log(LogLine::new(level, &clock(at), &text, ""));
+                }
+            }
+            if let Some(p) = self.state.running {
+                self.eta.sample(elapsed_f, p.fraction());
+            }
         }
         if !cx.jobs.is_over(id) {
             if let Some(ctx) = ctx {
@@ -219,9 +292,21 @@ impl StabilityPage {
         self.refused = None;
         let setup = self.run_setup.take();
         if std::mem::take(&mut self.stopping) {
-            // The run was cancelled: the log says it ended, so no start stands without an end.
-            self.state
-                .push_log(LogLine::new(Level::Info, &clock(elapsed), CANCELLED, ""));
+            // The run was cancelled: the log says it ended, so no start stands without an end. A quit says it was
+            // interrupted, so the next start does not read it as a crash or a pass (#943, #989).
+            if self.quitting {
+                self.state.push_log(LogLine::new(
+                    Level::Info,
+                    &clock(now_secs()),
+                    INTERRUPTED,
+                    INTERRUPTED_WHY,
+                ));
+                self.state.end_run(now_secs(), RunResult::Interrupted);
+            } else {
+                self.state
+                    .push_log(LogLine::new(Level::Info, &clock(now_secs()), CANCELLED, ""));
+                self.state.end_run(now_secs(), RunResult::Cancelled);
+            }
             return;
         }
         let at = now_secs();
@@ -234,10 +319,12 @@ impl StabilityPage {
             (Some(r), Some(setup)) if r.passed => {
                 self.log_engine(&r);
                 self.passed(cx, &setup, &r, at);
+                self.state.end_run(at, RunResult::Passed);
             }
             (Some(r), _) => {
                 self.log_engine(&r);
-                self.crashed(&r, at, &clock(elapsed));
+                self.crashed(&r, at, &clock(at));
+                self.state.end_run(at, RunResult::Crashed);
             }
             (None, _) => {
                 let why = cx.jobs.output(id).map_or_else(
@@ -249,43 +336,79 @@ impl StabilityPage {
                     super::settings::failure_of,
                 );
                 self.state.cancel();
-                self.state.push_log(LogLine::new(
-                    Level::Error,
-                    &clock(elapsed),
-                    COULD_NOT_RUN,
-                    &why,
-                ));
+                self.state
+                    .push_log(LogLine::new(Level::Error, &clock(at), COULD_NOT_RUN, &why));
+                self.state.end_run(at, RunResult::CouldNotRun);
             }
         }
     }
 
-    /// The warnings and errors the engine logged during the run go to the log with the time they were logged at.
+    /// The log of the run: a line for each place (its name, load time, hitches and result) and the warnings and errors the
+    /// engine logged, each with the place it came at, all in the order they happened.
     fn log_engine(&mut self, r: &StabilityResult) {
+        if let Some(run) = &mut self.state.run {
+            run.out_dirs.clone_from(&r.out_dirs);
+        }
+        // A run whose log was streamed has these lines already; the result only has them for a run that was not.
+        if self.streamed > 0 {
+            return;
+        }
+        let mut lines: Vec<(u64, LogLine)> = Vec::new();
+        for place in r.places_log.iter().filter(|p| p.at_secs > 0) {
+            // A place the engine never reached has no time, and no line: its failure is told with the others'.
+            lines.push((place.at_secs, place_line(place)));
+        }
         for entry in &r.engine_log {
-            self.state.push_log(LogLine::new(
-                if entry.error {
-                    Level::Error
-                } else {
-                    Level::Warning
-                },
-                &clock(entry.at_secs),
-                &entry.text,
-                "",
+            let text = if entry.place.is_empty() {
+                entry.text.clone()
+            } else {
+                format!("{}: {}", entry.place, entry.text)
+            };
+            lines.push((
+                entry.at_secs,
+                LogLine::new(
+                    if entry.error {
+                        Level::Error
+                    } else {
+                        Level::Warning
+                    },
+                    &clock(entry.at_secs),
+                    &text,
+                    "",
+                ),
             ));
+        }
+        // Stable: a place's line stays before what the engine said in it, which was logged after the player was sent.
+        lines.sort_by_key(|l| l.0);
+        for (_, line) in lines {
+            self.state.push_log(line);
         }
     }
 
     /// The run passed: the card says so and the pass goes to the owner of the Known stable record.
     fn passed(&mut self, cx: &mut PageCx<'_>, setup: &Setup, r: &StabilityResult, at: u64) {
+        let suite = self.state.run_suite();
         let Some(label) = self.state.finish_passed(at, r.minutes, r.hitches) else {
             return;
         };
         self.state.push_log(LogLine::new(
             Level::Info,
-            &clock(u64::from(r.minutes) * 60),
+            &clock(at),
             FINISHED,
-            FINISHED_PASSED,
+            &if suite.counts_as_tested() {
+                FINISHED_PASSED.to_owned()
+            } else {
+                format!(
+                    "{FINISHED_PASSED} ({} test): {RAPID_NOT_TESTED}",
+                    suite.label()
+                )
+            },
         ));
+        if !suite.counts_as_tested() {
+            // A Rapid pass is its own result: the setup stays "Not tested yet" until an Extended test passes, so nothing
+            // goes to the Known stable record or to the point "Revert to last stable" goes back to.
+            return;
+        }
         cx.shell.stability_passes.push(StabilityPass {
             signature: signature(setup),
             label,
@@ -300,6 +423,27 @@ impl StabilityPage {
                 let _ = raul_core::stable_point::record(root, &profile, at);
             }
         }
+    }
+
+    /// Writes the log where the dialog of Export log said (where a dialog cannot open: the Downloads folder) and says so.
+    fn take_export(&mut self, cx: &mut PageCx<'_>) {
+        let path = match cx.shell.picker.take(EXPORT_TAG) {
+            Some(crate::picker::Reply::Chosen(path)) => path,
+            Some(crate::picker::Reply::Unavailable) => {
+                raul_ui_model::pages::ttw::default_downloads(cx.shell.home.as_deref())
+                    .join(EXPORT_FILE)
+            }
+            Some(crate::picker::Reply::Cancelled) | None => return,
+        };
+        let dirs: Vec<std::path::PathBuf> = self.state.shown_run().map_or_else(Vec::new, |r| {
+            r.out_dirs.iter().map(std::path::PathBuf::from).collect()
+        });
+        let text = raul_ui_service::log_export::export_text(self.state.lines(), &dirs);
+        let said = match std::fs::write(&path, text) {
+            Ok(()) => format!("{EXPORT_DONE}: {}", path.display()),
+            Err(e) => format!("{EXPORT_FAILED}: {e}"),
+        };
+        cx.shell.toast(said);
     }
 
     /// The game stopped in a place: the card says where, the log has what the engine said.
@@ -319,145 +463,88 @@ impl StabilityPage {
     fn stability_card(
         &mut self,
         ui: &mut egui::Ui,
-        cx: &PageCx<'_>,
         t: &Tokens,
         setup: &Setup,
         refuse: Option<&'static str>,
     ) -> Click {
         let chip = self.chip(setup);
-        let testing = cx.shell.stability_running.is_some();
         let mut show_in_log = false;
         let mut click = Click::None;
         widgets::card(ui, |ui| {
-            card_header(ui, STABILITY, Some(Icon::Shield), |ui| {
-                match chip {
-                    Some(Chip::TestedStable) => tag(ui, Tone::Ok, Chip::TestedStable.label()),
-                    Some(Chip::NotTested) if testing => tag(ui, Tone::Warn, TESTING_NOW),
-                    Some(Chip::NotTested) => tag(ui, Tone::Warn, Chip::NotTested.label()),
-                    None => return,
-                };
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
+            // The page header above carries the title and the "Not tested yet" chip: the card repeats neither.
             if let Some(p) = self.state.running {
-                run_panel(ui, t, &p.stage_line(), &p.facts_line(), Some(p.fraction()));
-            } else {
-                let line = if chip == Some(Chip::TestedStable) {
-                    STABLE_NOW
-                } else {
-                    NOT_STABLE
-                };
-                Row {
-                    title: line,
-                    sub: None,
-                    selected: false,
+                // The run is one progress section with Cancel at the bar; the plan note and Run come back with the result.
+                if running_section(ui, &p.step_line(), p.fraction(), self.estimate) {
+                    click = Click::Cancel;
                 }
-                .show(ui, |_| {});
-                if let Some(last) = &self.state.last {
-                    let passed = last.passed();
-                    let line = last.line();
-                    widgets::row_frame(ui, false, |ui| {
-                        ui.horizontal(|ui| {
-                            let (tone, word) = if passed {
-                                (Tone::Ok, PASSED)
-                            } else {
-                                (Tone::Err, CRASHED)
-                            };
-                            widgets::status_text(ui, tone, word);
-                            ui.label(RichText::new(&line).color(t.muted.color()));
-                            if !passed {
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
-                                            .clicked()
-                                        {
-                                            show_in_log = true;
-                                        }
-                                    },
-                                );
-                            }
-                        });
-                    });
-                }
+                return;
             }
-            self.known_stable(ui, t, setup);
+            let labels: Vec<String> = Suite::ALL
+                .iter()
+                .map(|s| s.choice_label(setup.ttw))
+                .collect();
+            let picked = Suite::ALL.iter().position(|s| *s == self.state.suite);
+            ui.vertical_centered(|ui| {
+                if let Some(i) = widgets::segmented(ui, &labels, picked.unwrap_or(0)) {
+                    self.state.suite = Suite::ALL[i];
+                }
+            });
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(setup.ttw)).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.state.running.is_some() {
-                        if widgets::button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
-                            click = Click::Cancel;
-                        }
+                    let kind = if chip == Some(Chip::TestedStable) {
+                        ButtonKind::Ghost
                     } else {
-                        let kind = if chip == Some(Chip::TestedStable) {
-                            ButtonKind::Ghost
-                        } else {
-                            ButtonKind::Primary
-                        };
-                        let hover = match refuse {
-                            Some(BUSY_REASON) => STABILITY_BUSY_HOVER,
-                            Some(why) => why,
-                            None => STABILITY_HOVER,
-                        };
-                        let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
-                            widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
-                        });
-                        let clicked = button.inner.clicked();
-                        button.response.on_disabled_hover_text(hover);
-                        if refuse.is_none() && clicked {
-                            click = Click::Run;
-                        }
+                        ButtonKind::Primary
+                    };
+                    let hover = match refuse {
+                        Some(why) => why,
+                        None => STABILITY_HOVER,
+                    };
+                    let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
+                        widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
+                    });
+                    let clicked = button.inner.clicked();
+                    button.response.on_disabled_hover_text(hover);
+                    if refuse.is_none() && clicked {
+                        click = Click::Run;
                     }
                 });
             });
+            ui.add_space(crate::layout::SECTION_HEADER_GAP);
+            if let Some(last) = &self.state.last {
+                let passed = last.passed();
+                let line = last.line();
+                widgets::row_frame(ui, false, |ui| {
+                    ui.horizontal(|ui| {
+                        let (tone, word) = if passed {
+                            (Tone::Ok, PASSED)
+                        } else {
+                            (Tone::Err, CRASHED)
+                        };
+                        widgets::status_text(ui, tone, word);
+                        ui.label(RichText::new(&line).color(t.muted.color()));
+                        if !passed {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
+                                        .clicked()
+                                    {
+                                        show_in_log = true;
+                                    }
+                                },
+                            );
+                        }
+                    });
+                });
+            }
         });
         if show_in_log {
             self.state.show_crash_in_log();
         }
         click
-    }
-
-    /// "Known stable setups · N": the setups that passed a test, newest first, the one that is the setup now marked.
-    fn known_stable(&mut self, ui: &mut egui::Ui, t: &Tokens, setup: &Setup) {
-        let now = signature(setup);
-        let mut known: Vec<_> = self.stability.known().to_vec();
-        known.sort_by_key(|k| std::cmp::Reverse(k.at_secs));
-        let title = format!("{KNOWN_STABLE} · {}", known.len());
-        let open = self.stable_open;
-        let mut forget = None;
-        let response = widgets::fold_row(
-            ui,
-            &title,
-            open,
-            |ui| fold_title(ui, t, &title, open),
-            |ui| {
-                if known.is_empty() {
-                    ui.label(RichText::new(KNOWN_NONE).color(t.muted.color()));
-                }
-                for k in &known {
-                    let sub = KNOWN_PASSED.replace("{date}", &short_date(k.at_secs));
-                    Row {
-                        title: &k.label,
-                        sub: Some(&sub),
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        if k.signature == now {
-                            tag(ui, Tone::Ok, MATCHES_NOW);
-                        }
-                        if widgets::small_button(ui, ButtonKind::Ghost, FORGET).clicked() {
-                            forget = Some(k.signature.clone());
-                        }
-                    });
-                    ui.add_space(widgets::sizes::ROWS_GAP);
-                }
-            },
-        );
-        if response.clicked() {
-            self.stable_open = !open;
-        }
-        self.forgotten.extend(forget);
     }
 }
 
@@ -468,6 +555,13 @@ impl Page for StabilityPage {
 
     fn title(&self) -> &'static str {
         crate::catalogue::PAGE_STABILITY
+    }
+
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            known_stable: self.shown_stable,
+            ..super::NavFacts::default()
+        }
     }
 
     fn state_line(&self) -> String {
@@ -489,7 +583,6 @@ impl Page for StabilityPage {
         if let Some(known) = &cx.shell.stability {
             self.stability.clone_from(known);
         }
-        self.banner(ui, cx);
         if let Some(why) = self.refused {
             crate::blocks::notice_card(ui, &t, Mark::Warning, CANNOT_START, why, |_| {});
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
@@ -501,15 +594,26 @@ impl Page for StabilityPage {
             plugins: Vec::new(),
             ttw: false,
         });
+        if self.autostart {
+            // The Home banner and the palette ask for the test that counts.
+            self.state.suite = Suite::Extended;
+        }
+        let suite = self.state.suite;
         let request = cx.shell.instance.as_deref().map(|i| StabilityRequest {
             instance: Some(i.into()),
             profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
             ttw: shown.ttw,
+            ms_per_cell: pace_ms(&self.state),
+            suite,
         });
-        let idle = Self::idle(cx);
-        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
-        let mut run = self.stability_card(ui, cx, &t, &shown, refuse);
-        cx.shell.stability_forgets.append(&mut self.forgotten);
+        self.shown_stable = match self.chip(&shown) {
+            Some(Chip::TestedStable) => Some(true),
+            Some(Chip::NotTested) => Some(false),
+            None => None,
+        };
+        let busy = Self::busy(cx);
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
+        let mut run = self.stability_card(ui, &t, &shown, refuse);
         if std::mem::take(&mut self.autostart) {
             run = Click::Run;
         }
@@ -525,22 +629,58 @@ impl Page for StabilityPage {
             Click::Cancel => self.stop_run(cx),
             Click::None => {}
         }
-        super::mods_test::log::card(ui, &t, &mut self.state, &mut self.shown);
+        let asked = super::mods_test::log::card(ui, &t, &mut self.state, &mut self.shown);
+        if asked.export {
+            let start = Some(raul_ui_model::pages::ttw::default_downloads(
+                cx.shell.home.as_deref(),
+            ));
+            let ask = crate::picker::Ask::save(EXPORT_LOG_TITLE, EXPORT_FILE, &["txt"], start);
+            cx.shell.picker.ask(EXPORT_TAG, ask, Some(ui.ctx().clone()));
+        }
+        self.take_export(cx);
     }
 
     fn restore(&mut self, saved: &crate::store::AppState) {
         self.stability = saved.stability();
         self.state.log = saved.test_log();
+        close_open_runs(&mut self.state.log);
+        (self.state.runs, self.state.run) = saved.test_runs();
+        self.state.viewing = None;
+        self.state.close_unfinished_run();
+        self.shown.height = saved.shared.stability_log_height;
         self.state.revision += 1;
         self.state.opened = None;
     }
 
     fn capture(&self, saved: &mut crate::store::AppState) {
         saved.set_test_log(self.state.log.clone());
+        saved.set_test_runs(self.state.runs.clone(), self.state.run.clone());
+        saved.shared.stability_log_height = self.shown.height;
     }
 
     fn holds_profile(&self) -> bool {
         self.running()
+    }
+
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.job
+            .filter(|_| !self.stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: super::mods_test::STABILITY,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        if self.job == Some(id) {
+            self.stop_run(cx);
+        }
+    }
+
+    fn quitting(&mut self) {
+        self.quitting = true;
     }
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
@@ -559,6 +699,42 @@ impl Page for StabilityPage {
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
         TEXTS
+    }
+}
+
+/// Whether `line` ends a run: the log keeps no start without an end.
+fn ends_a_run(line: &LogLine) -> bool {
+    let stopped = STOPPED_IN.strip_suffix("{place}").unwrap_or(STOPPED_IN);
+    line.text == FINISHED
+        || line.text == COULD_NOT_RUN
+        || line.text == CANCELLED
+        || line.text == INTERRUPTED
+        || line.text.starts_with(stopped)
+}
+
+/// Gives every run of the saved `log` that has a start and no end an end: a run that was cut off by closing the Toolbox
+/// leaves its start behind, and the next runs would then stack "Stability test started" lines with nothing between them.
+fn close_open_runs(log: &mut Vec<LogLine>) {
+    let mut at = 0;
+    while at < log.len() {
+        if log[at].text != STARTED {
+            at += 1;
+            continue;
+        }
+        let next = log[at + 1..]
+            .iter()
+            .position(|l| l.text == STARTED)
+            .map_or(log.len(), |p| at + 1 + p);
+        if log[at + 1..next].iter().any(ends_a_run) {
+            at = next;
+        } else {
+            let time = log[next - 1].time.clone();
+            log.insert(
+                next,
+                LogLine::new(Level::Info, &time, INTERRUPTED, INTERRUPTED_WHY),
+            );
+            at = next + 1;
+        }
     }
 }
 
@@ -612,6 +788,11 @@ pub fn fixtures() -> Vec<super::Fixture> {
     let mut running = StabilityPage::with(open());
     running.state.start(place_count(false));
     running.state.advance(23, 12, 1);
+    // Two samples a minute apart give the estimate the card shows.
+    running.eta.sample(0.0, 0.0);
+    running
+        .eta
+        .sample(60.0, running.state.running.map_or(0.0, |p| p.fraction()));
 
     let mut passed = StabilityPage::with(open());
     passed.state.start(place_count(false));
@@ -648,4 +829,83 @@ pub fn fixtures() -> Vec<super::Fixture> {
         with_setup("crashed", crashed),
         with_setup("log", full_log),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The height the log box was dragged to is kept with the other saved state, and the next page takes it.
+    #[test]
+    fn the_dragged_log_height_survives_closing_and_reopening() {
+        let mut page = StabilityPage::default();
+        page.shown.height = Some(412.0);
+        let mut saved = crate::store::AppState::default();
+        page.capture(&mut saved);
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: crate::store::AppState = serde_json::from_str(&json).unwrap();
+        let mut reopened = StabilityPage::default();
+        assert_eq!(
+            reopened.shown.height, None,
+            "the default until a height is saved"
+        );
+        reopened.restore(&back);
+        assert_eq!(reopened.shown.height, Some(412.0));
+    }
+
+    fn line(text: &str) -> LogLine {
+        LogLine::new(Level::Info, "00:00", text, "")
+    }
+
+    fn texts(log: &[LogLine]) -> Vec<&str> {
+        log.iter().map(|l| l.text.as_str()).collect()
+    }
+
+    /// Runs cut off by closing the Toolbox leave their start; the log ends each of them, so no start stands alone.
+    #[test]
+    fn a_saved_start_without_an_end_gets_one() {
+        let mut log = vec![
+            line(STARTED),
+            line(STARTED),
+            line(STARTED),
+            line(CANCELLED),
+            line(STARTED),
+        ];
+        close_open_runs(&mut log);
+        assert_eq!(
+            texts(&log),
+            [
+                STARTED,
+                INTERRUPTED,
+                STARTED,
+                INTERRUPTED,
+                STARTED,
+                CANCELLED,
+                STARTED,
+                INTERRUPTED
+            ]
+        );
+        let before = log.clone();
+        close_open_runs(&mut log);
+        assert_eq!(log, before, "a log that is closed stays as it is");
+    }
+
+    #[test]
+    fn every_way_a_run_ends_closes_it() {
+        let stopped = STOPPED_IN.replace("{place}", "Freeside");
+        let mut log = vec![
+            line(STARTED),
+            line(FINISHED),
+            line(STARTED),
+            line(COULD_NOT_RUN),
+            line(STARTED),
+            line(&stopped),
+        ];
+        let before = log.clone();
+        close_open_runs(&mut log);
+        assert_eq!(log, before);
+        let mut empty = Vec::new();
+        close_open_runs(&mut empty);
+        assert_eq!(empty, Vec::<LogLine>::new());
+    }
 }

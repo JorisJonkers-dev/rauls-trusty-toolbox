@@ -486,10 +486,7 @@ impl Net for Curl {
             ..Runner::default()
         }
         .inherit(NETWORK_ENV);
-        runner
-            .run(&Call::new("curl", &self.program, &args))
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        crate::update::run_curl(&runner, &self.program, url, &args).map(|_| ())
     }
 }
 

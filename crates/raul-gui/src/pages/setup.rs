@@ -226,6 +226,7 @@ crate::texts!(TEXTS {
     ROW_DONE_PROFILE = "Profile";
     ROW_DONE_LOD = "LOD";
     ST_ENGINE_BUILT_IN = "Built in";
+    ST_ENGINE_FROM_SOURCE = "Built from source";
     READING = "Reading the settings";
     RETRY = "Try again";
     NO_STORAGE_YET = "There is no storage folder yet; go back to the Storage step.";
@@ -577,6 +578,16 @@ fn ttw_rows(cx: &PageCx<'_>) -> Option<Vec<PickRow>> {
 }
 
 /// A volume's free space as the picker draws it: `142 GB free`.
+/// What the engine row says when no engine package runs: the engine built into the Toolbox, which a development build
+/// built from source.
+fn engine_built_in(development: bool) -> &'static str {
+    if development {
+        ST_ENGINE_FROM_SOURCE
+    } else {
+        ST_ENGINE_BUILT_IN
+    }
+}
+
 fn free_gb(bytes: u64) -> String {
     format!("{} GB free", bytes / 1_000_000_000)
 }
@@ -2094,7 +2105,7 @@ impl Setup {
             false,
         );
         if let Some(why) = find_failed.filter(|w| w != WAITING.what) {
-            ui.label(RichText::new(why).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(why).monospace().color(t.muted.color()));
         }
         if (refused && wrong_path) || (not_found && !looking) {
             let title = if refused { BAN_WRONG } else { BAN_NOT_FOUND };
@@ -2150,7 +2161,7 @@ impl Setup {
         );
         // A path the configuration refused is said under the row, as the TTW step says its refusals.
         if let Some(why) = refusal_of(&self.state.storage) {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         let fraction = free.map(|g| {
             #[allow(clippy::cast_precision_loss)]
@@ -2207,7 +2218,7 @@ impl Setup {
                 crate::blocks::sunk_card(ui, &t, |ui| {
                     ui.label(name_text(ui, what));
                     ui.add_space(8.0);
-                    widgets::progress(ui, None);
+                    widgets::job_progress_timed(ui, "instance", None, "", None);
                 });
             }
             InstanceStep::Failed(why) => error_block(ui, &t, &SET_UP_FAILED, Some(why)),
@@ -2281,7 +2292,7 @@ impl Setup {
             locked,
         );
         if let Some(why) = fo3_refusal {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         // The installer file row.
         let s = &self.state;
@@ -2322,7 +2333,7 @@ impl Setup {
             locked,
         );
         if let Some(why) = package_refusal {
-            ui.label(RichText::new(why).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
         }
         match &self.state.ttw_run {
             TtwRun::Installing(percent, phase) => {
@@ -2340,7 +2351,13 @@ impl Setup {
                         }
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, percent.map(|p| f32::from(p) / 100.0));
+                    widgets::job_progress_timed(
+                        ui,
+                        "ttw",
+                        percent.map(|p| f32::from(p) / 100.0),
+                        "",
+                        None,
+                    );
                 });
             }
             TtwRun::Failed(why) => {
@@ -2448,14 +2465,14 @@ impl Setup {
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
                 if let Some(text) = NameError::Duplicate.text(Named::Profile) {
-                    ui.label(RichText::new(text).color(t.err.color()));
+                    crate::widgets::copyable(ui, RichText::new(text).color(t.err.color()));
                 }
             }
             Err(NameError::TooLong) => {
                 // The name is too long, not taken: the error says what is wrong with it. The name dialog has no
                 // words for it (the demo's name field takes no more than NAME_MAX characters), so the step says it.
                 let text = PROFILE_TOO_LONG.replace("{n}", &NAME_MAX.to_string());
-                ui.label(RichText::new(text).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(text).color(t.err.color()));
             }
             Err(_) | Ok(_) => {}
         }
@@ -2546,7 +2563,7 @@ impl Setup {
                 let fraction = job
                     .total
                     .map(|of| (job.done as f32 / of.max(1) as f32).min(1.0));
-                widgets::progress(ui, fraction);
+                widgets::job_progress_timed(ui, "list-install", fraction, "", None);
             }
         }
         let Some(p) = self.mods_plan().cloned() else {
@@ -2598,6 +2615,7 @@ impl Setup {
         ui.add_space(12.0);
         collections::filter_bar(ui, t, &mut self.list_view, &counts);
         let marks: Vec<RowMarks> = rows.iter().map(|_| RowMarks::default()).collect();
+        self.list_view.scope = format!("setup-mods\u{1f}{}", doc.id);
         for (event, i) in collections::plan_groups(ui, t, &mut self.list_view, &doc, &rows, &marks)
         {
             match event {
@@ -2611,7 +2629,12 @@ impl Setup {
                     cx.shell.task = Some(Task::InstallMod);
                     cx.shell.go_to = Some(View::Page(PageId::Mods));
                 }
-                Event::Toggle | Event::More(_) | Event::Switch(_) => {}
+                Event::Toggle
+                | Event::Switch(_)
+                | Event::ShowLog
+                | Event::CopyReason
+                | Event::Download
+                | Event::Install => {}
             }
         }
     }
@@ -2665,11 +2688,11 @@ impl Setup {
                     &mut ask,
                 );
             } else if let Some(why) = &self.nexus.failed {
-                ui.label(RichText::new(why).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
             } else if let Fetch::Failed(why) = &self.nexus.status {
                 // A status read that failed is said too, so the row never looks like "no key" when the read
                 // itself could not be made.
-                ui.label(RichText::new(why).color(t.err.color()));
+                crate::widgets::copyable(ui, RichText::new(why).color(t.err.color()));
             }
         });
         if press.remove {
@@ -2713,11 +2736,11 @@ impl Setup {
                     press.replace = Some(false);
                 }
                 press.save = nexus_buttons(ui, busy, self.nexus.draft.is_empty());
-                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                    .password(true)
-                    .hint_text(NEXUS_PASTE)
-                    .desired_width(ui.available_width());
-                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+                let response = widgets::TextField::new(&mut self.nexus.draft.0, NEXUS_PASTE)
+                    .password()
+                    .enabled(!busy)
+                    .show(ui)
+                    .accessible_name(NEXUS_LABEL);
                 press.enter =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             } else {
@@ -2840,7 +2863,13 @@ impl Setup {
                     }
                 });
                 ui.add_space(8.0);
-                widgets::progress(ui, self.state.far_percent.map(|p| f32::from(p) / 100.0));
+                widgets::job_progress_timed(
+                    ui,
+                    "far",
+                    self.state.far_percent.map(|p| f32::from(p) / 100.0),
+                    "",
+                    None,
+                );
             }
             Far::Built => mark(ui, &t, Mark::Ok, ST_BUILT),
             Far::Later => mark(ui, &t, Mark::Unset, LOD_LATER),
@@ -2977,11 +3006,10 @@ impl Setup {
             (None, _) => (Mark::Unset, ST_FREE_UNKNOWN.to_owned()),
         };
         done_row(ui, &t, ROW_DONE_STORAGE, |ui| mark(ui, &t, m, &word));
-        let engine = cx
-            .shell
-            .engine_version
-            .clone()
-            .unwrap_or_else(|| ST_ENGINE_BUILT_IN.to_owned());
+        let engine =
+            cx.shell.engine_version.clone().unwrap_or_else(|| {
+                engine_built_in(raul_core::build_info::development()).to_owned()
+            });
         done_row(ui, &t, ROW_ENGINE, |ui| {
             mark(ui, &t, Mark::Ok, &engine);
         });
@@ -3910,6 +3938,12 @@ pub fn fixtures() -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_engine_that_runs_without_a_package_is_built_in_or_built_from_source() {
+        assert_eq!(engine_built_in(false), "Built in");
+        assert_eq!(engine_built_in(true), "Built from source");
+    }
     use crate::jobs::Jobs;
     use crate::picker::{Picker, fake::Answers};
     use crate::shell::App;
@@ -4434,14 +4468,21 @@ mod tests {
             .rect();
         let save = h.get_by_label("Save").rect();
         let get = h.get_by_label("Get your key").rect();
+        // The accessible rect is the text area inside the field's padding, so it stops that padding short of the
+        // buttons.
         assert!(
-            field.width() >= 300.0,
+            field.width() >= 250.0,
             "the field is {} points wide, not the old fixed width",
             field.width()
         );
         assert!(
             get.left() >= field.right(),
             "the buttons are at the right of the field"
+        );
+        assert!(
+            get.left() - field.right() <= widgets::FIELD_PADDING_X + 12.0,
+            "the field reaches the buttons: a gap of {}",
+            get.left() - field.right()
         );
         assert!(save.right() >= get.right(), "Save is the last button");
     }
@@ -6651,6 +6692,28 @@ mod tests {
         assert!(
             h.query_by_label(ST_SAVING).is_some(),
             "the row says Saving while the save runs"
+        );
+    }
+
+    /// A job of the wizard shows the shared bar and no other: one progress indicator, the time left at its right end.
+    #[test]
+    fn the_distant_land_build_shows_the_shared_bar_and_no_other() {
+        let mut state = made(Step::Lod);
+        state.far = Far::Building;
+        state.far_percent = Some(40);
+        state.far_phase = "terrain".into();
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert_eq!(
+            h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+                .count(),
+            1
+        );
+        // The time spent at the left end and the time left at the right end of the bar.
+        assert!(
+            h.query_all_by_label_contains("0:0").count() >= 2,
+            "the times of the shared bar"
         );
     }
 }

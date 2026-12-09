@@ -25,6 +25,8 @@ use raul_ui_service::Output;
 crate::texts!(TEXTS {
     PAGE_TITLE = "Versions";
     INTRO = "Saved points of this profile. Go back to any of them.";
+    UNSAVED = "You have unsaved changes";
+    VIEW_CHANGES = "View changes";
     NO_INSTANCE = "No Instance is set up yet, so there are no versions to show.";
     LOADING = "Reading the versions";
     LIST_HEAD = "Versions";
@@ -347,7 +349,7 @@ fn set_bar(cx: &mut PageCx<'_>, listed: &Listed) {
     if cx.shell.unsaved.as_ref().is_some_and(Unsaved::dialog_open) {
         return;
     }
-    cx.shell.unsaved = bar_of(listed);
+    cx.shell.unsaved = Unsaved::keep_dismissal(bar_of(listed), cx.shell.unsaved.as_ref());
 }
 
 /// The changes bar's state for a Profile read from `raul versions`: the changes against the current version, mod by
@@ -398,10 +400,10 @@ fn details(ui: &mut egui::Ui, t: &crate::theme::Tokens, version: &Saved) {
             .spacing([28.0, 6.0])
             .show(ui, |ui| {
                 ui.label(RichText::new(MODS).color(t.muted.color()));
-                ui.label(mods_line(version));
+                crate::widgets::copyable(ui, mods_line(version));
                 ui.end_row();
                 ui.label(RichText::new(PLUGINS).color(t.muted.color()));
-                ui.label(plugins_line(version));
+                crate::widgets::copyable(ui, plugins_line(version));
                 ui.end_row();
                 ui.label(RichText::new(STABILITY).color(t.muted.color()));
                 ui.label(if version.stable { PASSED } else { NO_TEST });
@@ -510,6 +512,20 @@ impl Page for ProfileVersions {
         self.take_answers(cx);
         ui.add(egui::Label::new(RichText::new(INTRO).color(t.muted.color())).wrap());
         ui.add_space(12.0);
+        if cx.shell.unsaved.as_ref().is_some_and(|u| u.pending() > 0) {
+            let open = crate::blocks::notice_card(
+                ui,
+                &t,
+                crate::pages::home::Mark::Warning,
+                UNSAVED,
+                "",
+                |ui| widgets::button_icon(ui, ButtonKind::Secondary, None, VIEW_CHANGES).clicked(),
+            );
+            if open && let Some(u) = cx.shell.unsaved.as_mut() {
+                u.open_list();
+            }
+            ui.add_space(12.0);
+        }
         if let Some((error, said)) = self.problem.clone() {
             error_block(ui, &t, &error, Some(&said));
             ui.add_space(12.0);
@@ -576,6 +592,7 @@ mod tests {
     use crate::pages::ShellState;
     use crate::shell::App;
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -688,5 +705,61 @@ mod tests {
             !page.out_of_date(&cx),
             "the same Instance and Profile are current"
         );
+    }
+
+    /// The page of the changed Profile in a window.
+    fn changed_app() -> Harness<'static, App> {
+        let fixture = fixtures().pop().expect("the changed fixture");
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .with_accessibility_check(false)
+            .build_eframe(move |cc| {
+                crate::set_up(&cc.egui_ctx);
+                App::fixture(
+                    fixture,
+                    Jobs::new(Arc::new(Recorder::default())).scripted(&[]),
+                )
+            });
+        h.run_steps(4);
+        h
+    }
+
+    #[test]
+    fn the_page_warns_of_unsaved_changes_and_opens_the_list() {
+        let mut h = changed_app();
+        // The bar and the page's notice both say it.
+        assert_eq!(h.query_all_by_label(UNSAVED).count(), 2);
+        h.get_all_by_label(VIEW_CHANGES)
+            .next()
+            .expect("a button")
+            .click();
+        h.run_steps(3);
+        assert!(h.state().shell_unsaved_dialog_open());
+    }
+
+    #[test]
+    fn the_page_has_no_notice_without_changes() {
+        let fixture = fixtures().remove(0);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 900.0])
+            .with_accessibility_check(false)
+            .build_eframe(move |cc| {
+                crate::set_up(&cc.egui_ctx);
+                App::fixture(
+                    fixture,
+                    Jobs::new(Arc::new(Recorder::default())).scripted(&[]),
+                )
+            });
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_label(UNSAVED).count(), 0);
+    }
+
+    #[test]
+    fn dismissing_the_bar_keeps_the_notice_on_the_page() {
+        let mut h = changed_app();
+        h.get_by_label("\u{d7}").click();
+        h.run_steps(3);
+        assert_eq!(h.query_all_by_label(UNSAVED).count(), 1, "only the notice");
+        assert!(h.state().unsaved_changes() > 0);
     }
 }

@@ -54,13 +54,13 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('collections'); await w(100); ok(await has('Collections'), 'the palette finds Collections'); await pg.keyboard.press('Escape');
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('import'); await w(100); ok(await has('Import a collection'), 'the palette finds the import'); await pg.keyboard.press('Escape');
   await pg.locator(act('mlOpen', 'beautiful')).focus(); await pg.keyboard.press('Enter'); await w(200);
-  ok(await has('Ready to install') && await ev(() => document.activeElement.dataset.k === 'mlback'), 'Enter on the row opens the plan and focuses Back');
+  ok(await has('Ready 28') && await ev(() => document.activeElement.dataset.k === 'mlback'), 'Enter on the row opens the plan and focuses Back');
   await pg.keyboard.press('Enter'); await w(150); ok(await has('Bundled with the Toolbox') && await ev(() => document.activeElement.dataset.k === 'mll:beautiful'), 'Back returns the focus to the list row');
 
   // ---------- plan ----------
   await openBeautiful();
-  const tiles = await ev(() => [...document.querySelectorAll('.stile .sv')].map(e => e.textContent));
-  ok(tiles[0] === '11' && tiles[1] === '28' && tiles[2] === '289' && tiles[3] === '2', `plan tiles: present 11, ready 28, to download 289, disabled 2 (${tiles})`);
+  ok(await ev(() => !document.querySelector('.stile')), 'the four summary cards are gone: the chips carry the totals');
+  ok(['All 330', 'Ready 28', 'To download 289', 'Present 11', 'Disabled 2'].every(t => chips.includes(t)), 'the chips read the totals the cards had');
   await crop('plan-top');
   const t0 = Date.now(); await pg.fill('[data-in="mlq"]', 'a'); await w(60); const ms = Date.now() - t0;
   const rowsN = await ev(() => document.querySelectorAll('.mrow').length);
@@ -77,13 +77,14 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlFold', 'fixes')); await w(100);
 
   // ---------- install: confirm, progress, leave and come back ----------
-  await click(act('nav', 'doctor')); await click(act('nav', 'colls')); ok(await has('Ready to install') === true, 'leaving and coming back keeps the open plan');
+  await click(act('nav', 'doctor')); await click(act('nav', 'colls')); ok(await has('Ready 28') === true, 'leaving and coming back keeps the open plan');
   await ev(() => { U.page = 'colls'; render(); }); await w(100);
   await click(act('mlInstall')); ok(await has('into Mine?') && await has('Nothing is removed') && await has('28 mods, in collection order'), 'the confirmation says what changes');
   await crop('confirm-install');
   await pg.keyboard.press('Escape'); ok(await ev(() => !U.dlg), 'Escape cancels it');
   await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
   ok(await has('Installing mods') && /\d+ of 28/.test(await text()) && /min left/.test(await text()), 'progress: stage, n of N and minutes left');
+  ok(/Installing .+ \(\d+ of 28\)/.test(await text()), 'progress: the step names the mod in progress, i of N');
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
   ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');
@@ -98,10 +99,15 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => P().groups.some(g => g.name === 'Fixes')), 'the list groups became groups in the profile');
   ok(await ev(() => !!P().pending), 'the install is a change to save, not a version by itself');
 
-  // ---------- installer questions: the mods that ask only say so, until the Toolbox has a questions dialog ----------
-  ok((await pg.locator(act('mlAsk')).count()) === 0 && !(await has('Answer…')), 'questions: no Answer… button, on the summary or on a row');
+  // ---------- installer questions: a mod that waits opens its prompt; recommended options, locks and custom choices ----------
+  ok(await has('Waiting for your answers'), 'questions: the summary says mods wait for their options');
   await click(act('mlFilt', 'ready')); ok(await has('Asks questions'), 'questions: a mod that asks says so on its row');
-  ok((await pg.locator(act('mlAsk')).count()) === 0, 'questions: its row offers no Answer…');
+  ok((await pg.locator(act('mlAsk')).count()) > 0, 'questions: its row offers Install');
+  await click(act('mlAsk')); ok(await has('From the collection') && await has('Use recommended') && await has('Choose myself'), 'the prompt shows the message and both ways');
+  ok(await ev(() => U.dlg.use === 'rec'), 'Use recommended is the default');
+  await click(act('mlUse', 'mine')); await click(act('mlPromptGo'));
+  ok(await ev(() => U.dlg.step === 'pages' && U.dlg.ch['Texture size'] === '2k'), 'Choose myself opens the pages with the recommended options ticked');
+  await pg.keyboard.press('Escape'); await w(150);
   await crop('questions'); await click(act('mlFilt', 'all'));
   await click(act('mlDiscard')); ok(!(await has('Waiting for your answers')), 'Done clears the summary');
 
@@ -184,6 +190,20 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('nxKeyDlg')); ok(await ev(() => document.activeElement.type === 'password'), 'the prompt dialog focuses the masked field');
   await pg.keyboard.type(KEY_TEXT); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await crop('prompt-dialog-premium'); await pg.keyboard.press('Enter'); await w(150);
   ok(!(await has('Add your Nexus key')) && await pg.locator(act('nxGoDl')).count() === 1, 'with a Premium key the plan offers to download for you');
+  /* a Ready row installs just its own mod */
+  await ev(() => { const L = mlGet('beautiful'); const m = L.mods.find(x => mlCounts(L, P()).st.get(x.id) === 'ready'); window.__rdy = m && m.id; });
+  const rdy = await ev(() => window.__rdy); if (rdy) { await click(act('mlInstallOne', rdy)); ok(await ev(id => mlCounts(mlGet(UM.open), P()).st.get(id) === 'present', rdy), 'Install on a Ready row installs that mod, which becomes Present'); } else ok(true, 'no Ready row in this state');
+  /* a row's own Download: one mod, queued behind the others; a by-hand row has none */
+  ok(await pg.locator(act('nxOne')).count() > 0 && await ev(() => !document.querySelector('[data-act="nxOne"]').disabled), 'each Nexus row has its own Download');
+  ok(await ev(() => [...document.querySelectorAll('[data-act="nxOne"]')].every(b => { const m = mlGet(UM.open).mods.find(x => x.id === b.dataset.arg); return m && m.src === 'nexus'; })), 'a row without a Nexus file has no Download');
+  const one = await ev(() => document.querySelector('[data-act="nxOne"]').dataset.arg);
+  await click(act('nxOne', one)); await w(200); ok(await ev(() => { const r = S.g.ml.nx.run; return !!r && r.queue.length === 1; }), 'the row download queues that one mod only');
+  await ev(() => { S.g.ml.nx.run = null; S.g.ml.dl = null; nxStop(); commit(); }); await w(100);
+  /* the groups fold by their header; a filter opens them but a click still folds, and with no filter the kept fold wins */
+  const g0 = await ev(() => document.querySelector('[data-act="mlFold"][data-k]').dataset.arg); const rowsOpen = () => pg.locator('.sec.grp .mrow').count();
+  const n0 = await rowsOpen(); await click(act('mlFold', g0)); ok(await rowsOpen() < n0, 'clicking a group header hides its rows'); await click(act('mlFold', g0)); ok(await rowsOpen() === n0, 'and clicking again shows them');
+  await click(act('mlFold', g0)); await ev(() => { UM.filt = 'missing'; render(); }); await w(100); ok(await ev(g => !!document.querySelector(`[data-act="mlFold"][data-arg="${g}"][aria-expanded="true"]`), g0), 'a filter opens the groups');
+  await ev(() => { UM.filt = 'all'; render(); }); await w(100); ok(await ev(g => !!document.querySelector(`[data-act="mlFold"][data-arg="${g}"][aria-expanded="false"]`), g0), 'with no filter the fold kept before wins'); await click(act('mlFold', g0));
   await click(act('nxGoDl')); await w(900); ok(await has('Downloading') && /MB\/s/.test(await text()) && /of \d+ of|\d+ of 20/.test(await text()) && /min left|h/.test(await text()), 'automatic download: queue, speed, size and time left');
   await crop('download-running'); await click(act('nxPause')); ok(await has('Paused'), 'it can be paused'); await crop('download-paused'); await click(act('nxResume')); await w(600); ok(await has('Downloading'), 'and resumed');
   await waitText('downloaded and checked', 40000); await crop('download-done'); ok(true, 'the run ends with a summary'); await click(act('nxCancel'));
@@ -222,7 +242,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await click(act('mlImport')); await tryFile('beautiful-edit.toml', 'is already in the Toolbox'); ok(await has('comes with the Toolbox') && (await pg.locator(act('mlDup', 'replace')).count()) === 0, 'a bundled list cannot be replaced'); await pg.keyboard.press('Escape');
   await click(act('mlImport')); await ev(() => { S.g.ttwInstalled = false; render(); }); await tryFile('example-ttw.toml', 'requires Tale of Two Wastelands'); await w(100); ok(await pg.locator(act('mlKeep', 'open')).isDisabled(), 'a list that needs TTW cannot be installed before TTW is added, but can be kept'); await crop('import-preview-needs-ttw'); await click(act('mlKeep', '')); await ev(() => { S.g.ttwInstalled = true; commit(); });
   ok(await has('Example for both wastelands'), 'it is in My collections');
-  await click(act('mlImport')); await tryFile('example-list.toml', 'is already', null); await click(act('mlDup', 'both')); await click(act('mlKeep', 'open')); ok(await has('Example list 3') && await has('Ready to install'), 'Install now opens the plan of the kept list');
+  await click(act('mlImport')); await tryFile('example-list.toml', 'is already', null); await click(act('mlDup', 'both')); await click(act('mlKeep', 'open')); ok(await has('Example list 3') && await has('Ready 28'), 'Install now opens the plan of the kept list');
   ok(await has('Remove collection…'), 'a list of your own can be removed'); await click(act('mlRemove', await ev(() => UM.open))); ok(await has('Mods you installed from it stay installed'), 'remove says that installed mods stay'); await crop('import-remove-confirm'); await pg.keyboard.press('Enter'); await w(150);
   ok(await ev(() => !MLS().mine.some(l => l.name === 'Example list 3') && !UM.open), 'the list is gone from My collections'); await crop('choose-with-my-lists');
   // a real file, by Browse; and a drop
@@ -271,7 +291,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
 
   // ---------- look and feel rules ----------
   await ready(); await openBeautiful();
-  await ev(() => { S.g.hc = true; commit(); }); await w(150); ok(await ev(() => getComputedStyle(document.querySelector('.stile')).borderTopWidth === '1px' && getComputedStyle(document.querySelector('.card')).borderTopWidth === '1px'), 'high contrast: blocks of the plan have outlines'); await crop('plan-high-contrast'); await ev(() => { S.g.hc = false; commit(); });
+  await ev(() => { S.g.hc = true; commit(); }); await w(150); ok(await ev(() => getComputedStyle(document.querySelector('.card')).borderTopWidth === '1px'), 'high contrast: blocks of the plan have outlines'); await crop('plan-high-contrast'); await ev(() => { S.g.hc = false; commit(); });
   await ev(() => { S.g.big = true; commit(); }); await w(150); ok(await ev(() => document.documentElement.dataset.fs === 'l' && document.querySelector('.mscroll').scrollWidth <= document.querySelector('.mscroll').clientWidth + 1), 'larger text: no sideways scrolling'); await crop('plan-larger-text'); await ev(() => { S.g.big = false; commit(); });
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(700); ok(await ev(() => getComputedStyle(document.querySelector('.spin')).animationName === 'pulse' && parseFloat(getComputedStyle(document.querySelector('.pb i')).animationDuration) < 0.01), 'reduced motion: spinners pulse and the bar stays still'); await pg.emulateMedia({ reducedMotion: 'no-preference' });
   await ev(() => { U.dlg = null; delete J.mlrun; S.g.ml.run = null; mlStop(); render(); }); await w(100);

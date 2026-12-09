@@ -173,6 +173,35 @@ fn the_json_report_names_each_step_and_its_result() {
 }
 
 #[test]
+fn with_progress_each_mod_has_a_line_as_it_begins_and_ends_before_the_document() {
+    let f = Fixture::new("modlist-install-progress");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = install(&f, &["--json", "--progress"]);
+    assert!(out.status.success(), "{out:?}");
+    let t = text(&out);
+    let lines: Vec<Value> = t
+        .lines()
+        .take_while(|l| l.contains("\"stream\":\"modlist-install\""))
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2, "{t}");
+    assert_eq!(lines[0]["event"], "mod");
+    assert_eq!(lines[0]["name"], "Beta");
+    assert_eq!(lines[0]["index"], 1);
+    assert_eq!(lines[0]["of"], 1);
+    assert_eq!(lines[1]["result"], "installed");
+    assert_eq!(lines[1]["installed"], 1);
+    let rest: String = t.lines().skip(2).collect::<Vec<_>>().join("\n");
+    let doc: Value = serde_json::from_str(&rest).unwrap();
+    assert_eq!(doc["steps"][0]["result"], "installed");
+    let dry = install(&f, &["--json", "--progress", "--dry-run"]);
+    assert!(
+        serde_json::from_slice::<Value>(&dry.stdout).is_ok(),
+        "a dry run prints only its document"
+    );
+}
+
+#[test]
 fn without_an_instance_the_install_is_refused() {
     let f = Fixture::new("modlist-install-none");
     let list = f.path("tiny.toml");
@@ -284,4 +313,222 @@ fn ttw_installed_in_the_instance_is_enabled_in_the_profile_the_collection_goes_o
     assert!(out.status.success(), "{out:?}");
     let list = std::fs::read_to_string(f.path("instance/profiles/Default/modlist.txt")).unwrap();
     assert!(list.contains("Tale of Two Wastelands"), "{list}");
+}
+
+/// A collection with two groups of its own.
+const GROUPED_LIST: &str = r#"
+schema = "raul-modlist/1"
+id = "grouped"
+name = "Grouped"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[groups]]
+id = "essential"
+title = "Essential mods"
+[[groups]]
+id = "fixes"
+title = "Fixes"
+
+[[mods]]
+id = "alpha"
+name = "Alpha"
+group = "essential"
+source = { type = "manual", file_name = "Alpha.7z" }
+[[mods]]
+id = "beta"
+name = "Beta"
+group = "fixes"
+source = { type = "manual", file_name = "Beta.7z" }
+[[mods]]
+id = "gamma"
+name = "Gamma"
+group = "essential"
+source = { type = "manual", file_name = "Gamma.7z" }
+"#;
+
+/// The groups of `modlist.txt` as the Installed page reads them: for each separator, its label and the entries
+/// above it back to the previous separator (`+On`, `-Off`), in file order. Entries below the last separator are
+/// returned under the label `""`.
+fn groups_of(f: &Fixture) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut open: Vec<String> = Vec::new();
+    for line in modlist_txt(f)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
+        if line.starts_with('#') {
+            continue;
+        }
+        match line[1..].strip_suffix("_separator") {
+            Some(label) => out.push((label.to_owned(), std::mem::take(&mut open))),
+            None => open.push(line.to_owned()),
+        }
+    }
+    if !open.is_empty() {
+        out.push((String::new(), open));
+    }
+    out
+}
+
+fn grouped_list(f: &Fixture) -> String {
+    let path = f.path("grouped.toml");
+    std::fs::write(&path, GROUPED_LIST).unwrap();
+    s(&path).to_owned()
+}
+
+fn grouped(f: &Fixture, verb: &str, extra: &[&str]) -> Output {
+    let (list, inst, dl) = (grouped_list(f), f.path("instance"), f.path("Downloads"));
+    let mut args = vec!["modlist", verb, &list, "--instance", s(&inst)];
+    if verb == "install" {
+        args.extend(["--downloads", s(&dl), "--no-sort"]);
+    }
+    args.extend_from_slice(extra);
+    f.raul(&args)
+}
+
+#[test]
+fn a_one_mod_install_lands_the_mod_under_its_groups_separator() {
+    let f = Fixture::new("modlist-install-only-group");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    make_7z(&f.path("Downloads/Gamma.7z"), &[("Gamma.esp", b"x")]);
+    let out = grouped(&f, "install", &["--only", "beta"]);
+    assert!(out.status.success(), "{out:?}");
+    let groups = groups_of(&f);
+    assert!(
+        groups
+            .iter()
+            .any(|(label, mods)| label == "Fixes" && mods == &["+Beta"]),
+        "Beta sits above the Fixes separator: {groups:?}"
+    );
+    assert!(
+        !modlist_txt(&f).contains("Gamma"),
+        "only the one Mod went in: {}",
+        modlist_txt(&f)
+    );
+}
+
+#[test]
+fn install_puts_the_mods_into_the_collections_groups_and_keeps_a_hand_placed_mod_and_group() {
+    let f = Fixture::new("modlist-install-groups");
+    let inst = f.path("instance");
+    // The person made a group of their own and put Alpha in it.
+    f.ok(&[
+        "mods",
+        "separator",
+        "add",
+        "Mine",
+        "--bottom",
+        "--instance",
+        s(&inst),
+    ]);
+    f.ok(&[
+        "mods",
+        "reorder",
+        "Alpha",
+        "--before",
+        "Mine_separator",
+        "--instance",
+        s(&inst),
+    ]);
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    make_7z(&f.path("Downloads/Gamma.7z"), &[("Gamma.esp", b"x")]);
+    let out = grouped(&f, "install", &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("Groups: 2 groups made"),
+        "{}",
+        text(&out)
+    );
+    let groups = groups_of(&f);
+    let labels: Vec<&str> = groups.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["Essential mods", "Fixes", "Mine"], "{groups:?}");
+    assert_eq!(groups[0].1, ["+Gamma"], "the collection's group");
+    assert_eq!(groups[1].1, ["+Beta"], "the collection's other group");
+    assert_eq!(
+        groups[2].1,
+        ["+Alpha"],
+        "a mod placed by hand stays in the person's group"
+    );
+
+    // A second run changes nothing.
+    let before = modlist_txt(&f);
+    let again = grouped(&f, "install", &[]);
+    assert!(again.status.success(), "{again:?}");
+    assert_eq!(modlist_txt(&f), before);
+}
+
+#[test]
+fn enable_groups_the_mods_in_no_group_and_switching_off_keeps_the_groups() {
+    let f = Fixture::new("modlist-enable-groups");
+    let on = grouped(&f, "enable", &["--json"]);
+    assert!(on.status.success(), "{on:?}");
+    let doc: Value = serde_json::from_slice(&on.stdout).unwrap();
+    assert_eq!(doc["groups_made"], 1);
+    assert_eq!(doc["moved"], 1);
+    let groups = groups_of(&f);
+    assert_eq!(
+        groups,
+        [("Essential mods".to_owned(), vec!["+Alpha".to_owned()])]
+    );
+
+    let off = grouped(&f, "enable", &["--off"]);
+    assert!(off.status.success(), "{off:?}");
+    assert!(
+        text(&off).contains("1 mod(s) switched off"),
+        "{}",
+        text(&off)
+    );
+    assert_eq!(
+        groups_of(&f),
+        [("Essential mods".to_owned(), vec!["-Alpha".to_owned()])],
+        "the group stays and its mod shows as off"
+    );
+    let back = grouped(&f, "enable", &[]);
+    assert!(back.status.success(), "{back:?}");
+    assert_eq!(
+        groups_of(&f),
+        [("Essential mods".to_owned(), vec!["+Alpha".to_owned()])]
+    );
+}
+
+#[test]
+fn enable_without_a_list_or_with_a_stray_option_is_a_usage_error() {
+    let f = Fixture::new("modlist-enable-usage");
+    assert!(!f.raul(&["modlist", "enable"]).status.success());
+    assert!(
+        !f.raul(&["modlist", "enable", "x", "--nope"])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn only_installs_the_one_mod_it_names() {
+    let f = Fixture::new("modlist-install-only");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    let out = install(&f, &["--only", "gamma"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!modlist_txt(&f).contains("Beta"), "{}", modlist_txt(&f));
+    let out = install(&f, &["--only", "beta"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("installed: Beta <- Beta.7z"),
+        "{}",
+        text(&out)
+    );
+    assert!(modlist_txt(&f).contains("Beta"), "{}", modlist_txt(&f));
+}
+
+#[test]
+fn only_a_mod_the_list_does_not_have_is_refused() {
+    let f = Fixture::new("modlist-install-only-unknown");
+    let out = install(&f, &["--only", "nope"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("`nope` is not a Mod of the list"),
+        "{out:?}"
+    );
 }

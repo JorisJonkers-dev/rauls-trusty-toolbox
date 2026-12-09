@@ -5,7 +5,7 @@
 //! it was.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lodwright_api::{CancelToken, GenerateOutcome, GenerateRequest};
 use lodwright_contract::{Request as LodwrightRequest, Status as LodwrightStatus, WARNINGS_FILE};
@@ -16,6 +16,7 @@ use nvmod_modinstall::{InstallError, Limits, OnConflict, Placement, Request};
 use nvmod_plugins::{Edit, Place as PluginPlace, PluginsError};
 use serde_json::Value;
 
+use super::history::{self, LevelSetting, RunRecord, StepTime};
 use super::inproc;
 use super::marker::{self, LEGACY_MOD_NAME, META_FILE, Marker, mod_name};
 use super::run_lock::RunLock;
@@ -463,6 +464,75 @@ fn keep_fingerprint(
     }
 }
 
+/// What a finished full build leaves in the Profile's records ([`history`]): its settings, the time of each step, the
+/// size of its output, and what lodwright's plan said for the same settings. A build that kept blocks of an earlier run
+/// took less than the settings alone need, so it says nothing about them and is not recorded.
+fn run_record(
+    plan: &super::Plan,
+    doc: &lodwright_contract::ResultDoc,
+    manifest: &Value,
+    model: &super::Raw,
+    seconds: f64,
+    add_mod: f64,
+) -> Option<RunRecord> {
+    if doc.blocks.is_some_and(|b| b.up_to_date > 0) {
+        return None;
+    }
+    let mut steps: Vec<StepTime> = Vec::new();
+    let mut add = |step: &str, seconds: f64| match steps.iter_mut().find(|s| s.step == step) {
+        Some(s) => s.seconds += seconds,
+        None => steps.push(StepTime {
+            step: step.to_owned(),
+            seconds,
+        }),
+    };
+    // A finer phase of a step (`objects.models`) is part of its step's time already.
+    for s in doc.steps.iter().filter(|s| !s.step.contains('.')) {
+        #[allow(clippy::cast_precision_loss)]
+        add(&s.step, s.wall_ms as f64 / 1000.0);
+    }
+    add("add_mod", add_mod);
+    let levels = plan.request["terrain"]["levels"]
+        .as_array()
+        .map_or_else(Vec::new, |levels| {
+            let field = |l: &Value, k: &str| {
+                l[k].as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or_default()
+            };
+            levels
+                .iter()
+                .map(|l| LevelSetting {
+                    level: field(l, "level"),
+                    diffuse_size: field(l, "diffuse_size"),
+                    normal_size: field(l, "normal_size"),
+                    max_vertices: field(l, "max_vertices"),
+                })
+                .collect()
+        });
+    let output_bytes = manifest["files"].as_array().map_or(0, |files| {
+        files.iter().filter_map(|f| f["bytes"].as_u64()).sum()
+    });
+    Some(RunRecord {
+        finished_at: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
+        request_digest: manifest["request_digest"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        worlds: model.estimate.worlds.clone(),
+        levels,
+        threads: model.estimate.threads,
+        model_seconds: model.estimate.expected_seconds,
+        model_bytes: model.estimate.output_bytes,
+        seconds,
+        steps,
+        output_bytes,
+        counts: Some(model.counts),
+    })
+}
+
 /// Generate LOD as `req` says, emitting [`Event`]s while it runs (not `finished`). It runs until it is done, failed or
 /// stopped by a stop request or the timeout.
 pub fn generate(req: &LodRequest, emit: &mut dyn FnMut(Event)) -> LodOutcome {
@@ -612,6 +682,27 @@ fn generate_stopped(
         tool,
     });
 
+    // A plugin that cannot load is not built from: the run says which, and why, before it starts.
+    for left in &plan.left_out {
+        emit(Event::Warning {
+            message: left.words(),
+        });
+    }
+    // What lodwright's plan says for these settings is worked out beside the run (it reads the plugins and plans the
+    // worlds, which takes seconds), so that the record of the run can say how much the plan was off.
+    let model = {
+        let (root, profile, worlds, allow) = (
+            instance.root.clone(),
+            profile.clone(),
+            req.worlds.clone(),
+            req.allow_in_repo,
+        );
+        std::thread::spawn(move || {
+            let instance = NvmodInstance::open_read_only(&root).map_err(|e| e.to_string())?;
+            super::raw(&instance, &profile, &worlds, allow)
+        })
+    };
+    let began = Instant::now();
     let run = inproc::generate_with_events(&job, cancel, stop, req.timeout, emit);
     if run.panicked {
         let why = "LOD generation stopped unexpectedly; nothing was added";
@@ -688,6 +779,18 @@ fn generate_stopped(
             emit(Event::Warning { message });
         }
         keep_fingerprint(&instance, &profile, &plan, &manifest, emit);
+        // The run found the LOD current; the answer everything else shows must be the same one.
+        if let Some(then) = stale::load(&instance.root, &profile) {
+            let shown = stale::judge(&then, &plan);
+            if shown.state != stale::State::Current {
+                emit(Event::Warning {
+                    message: format!(
+                        "the LOD is current, but its status still reads out of date: {}",
+                        shown.reason
+                    ),
+                });
+            }
+        }
         r.mod_name = Some(name);
         r.files = Some(count_files(&dir) - u64::from(find_ci(&dir, META_FILE).is_some()));
         return done(r, stub.changed);
@@ -695,6 +798,7 @@ fn generate_stopped(
     emit(Event::Phase {
         phase: "add_mod".to_owned(),
     });
+    let add_began = Instant::now();
     let copy = work.join("mod");
     let _ = clear(&copy);
     if let Err(e) = copy_output(&plan.output_dir, &copy) {
@@ -726,6 +830,21 @@ fn generate_stopped(
                 emit(Event::Warning { message });
             }
             keep_fingerprint(&instance, &profile, &plan, &manifest, emit);
+            let add_mod = add_began.elapsed().as_secs_f64();
+            let seconds = began.elapsed().as_secs_f64();
+            let record = match model.join() {
+                Ok(Ok(model)) => run_record(&plan, &doc, &manifest, &model, seconds, add_mod),
+                _ => None,
+            };
+            if let Some(record) = record
+                && let Err(e) = history::append(&instance.root, &profile, record)
+            {
+                emit(Event::Warning {
+                    message: format!(
+                        "the LOD is in place, but how long it took could not be recorded, so the next estimate will not learn from it: {e}"
+                    ),
+                });
+            }
             r.mod_name = Some(name);
             r.files = Some(files);
             done(r, true)

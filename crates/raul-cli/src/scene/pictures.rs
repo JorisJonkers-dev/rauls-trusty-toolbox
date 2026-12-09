@@ -76,6 +76,11 @@ pub fn pictures_built_in(
     start.variant.clone_from(&resolved.name);
     start.overlays = resolved.overlays;
     start.plugins = resolved.plugins;
+    if s.instance.is_some() {
+        let mut dirs = start.overlays.clone();
+        dirs.push(start.game.join("Data"));
+        super::preflight::check_masters(&start.plugins, &dirs)?;
+    }
     let halt = Arc::new(Halt::default());
     let mut launcher = SceneLauncher::new(&start);
     launcher.halt = Some(Arc::clone(&halt));

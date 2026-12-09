@@ -32,11 +32,11 @@ function confRows(p, m) {
 const ERR_TEXT = { archive: ['Installing a mod', 'This archive is damaged'], update: ['Updating the Toolbox', 'The download stopped'], play: ['Starting the game', 'Play stopped by a check'], mldisk: ['Installing a collection', 'Not enough space to go on'], mlbusy: ['Installing a collection', 'The Instance is in use'], import: ['Importing a collection', 'The collection could not be read'], nxend: ['Downloading for a collection', 'Premium ended during the run'] };
 function copyDetails(a) {
   const [what, err] = ERR_TEXT[a] || ['Working', 'Something failed'];
-  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${S.g.tbVer}\nSystem: windows x86_64\n`;
+  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${tbShown(tbNow())}\nSystem: windows x86_64\n`;
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
+
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -71,6 +71,7 @@ function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
+    openLog: () => toast('Opening the log'),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
@@ -137,7 +138,7 @@ function mo2Dlg(d, wrap) {
       ${d.err ? `<div class="banner err" role="alert" style="margin-top:10px;background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was imported</div><div class="bs">${esc(d.err)}</div></div></div>` : ''}`,
       btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Import', { k: 'primary', icon: 'dl', act: 'mo2Go', arg: '', key: 'dlgok' }));
   }
-  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${MO2_STAGES[i]}${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}</b></div>${pbar(d.p)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' })); }
+  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${MO2_STAGES[i]}</b></div>${jbar(Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }), `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' })); }
   if (d.step === 'disagree') return wrap('The profile files disagree', `<div class="banner err" role="alert" style="background:var(--raise2);margin-bottom:10px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was written</div><div class="bs">Fix these in Mod Organizer 2, or pick another profile, then try again.</div></div></div>${finds(d.dis)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
   if (d.step === 'failed') return wrap('The import stopped', `<div class="banner err" role="alert" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was kept</div><div class="bs">${esc(d.err)}</div></div></div>`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
   const r = d.res;

@@ -96,3 +96,79 @@ fn a_run_with_everything_present_has_nothing_to_do() {
     assert!(p.steps.is_empty() && p.missing.is_empty());
     assert_eq!(p.present, 7);
 }
+
+const SAME_MOD: &str = r#"
+schema = "raul-modlist/1"
+id = "same"
+name = "Same"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[mods]]
+id = "a"
+name = "A"
+source = { type = "nexus", game = "newvegas", mod = 68604, file_name = "TTW Reputations-68604-1-3-111.7z" }
+[[mods]]
+id = "b"
+name = "B"
+source = { type = "nexus", game = "newvegas", mod = 79687, file_name = "B-79687-2-01-5.7z" }
+[[mods]]
+id = "c"
+name = "C"
+source = { type = "nexus", game = "newvegas", mod = 79687, file_name = "C-79687-2-01-6.7z" }
+"#;
+
+#[test]
+fn a_downloaded_newer_version_of_the_same_nexus_mod_counts_as_its_archive() {
+    let list = ModList::parse(SAME_MOD).unwrap();
+    let p = plan_install(
+        &list,
+        &[],
+        &s(&[
+            "TTW Reputations-68604-1-5-1700000000.7z",
+            "TTW Reputations-68604-1-6-1-1756035166.7z",
+            "B-79687-2-01-5.7z",
+        ]),
+    );
+    let a = p.steps.iter().find(|x| x.id == "a").expect("A is ready");
+    assert_eq!(a.archive, "TTW Reputations-68604-1-6-1-1756035166.7z");
+    // B has its own archive; C's is not there and the one of its mod id is B's, so C stays missing.
+    assert!(p.steps.iter().any(|x| x.id == "b"));
+    assert!(p.missing.iter().any(|m| m.id == "c"));
+}
+
+const SIBLINGS: &str = r#"
+schema = "raul-modlist/1"
+id = "t"
+name = "T"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[mods]]
+id = "plain"
+name = "Simple Maps - TTW"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW-83902-1-0-1702026178.zip" }
+
+[[mods]]
+id = "compressed"
+name = "Simple Maps - TTW Compressed"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW.zip" }
+"#;
+
+#[test]
+fn a_file_one_entry_names_is_never_given_to_a_sibling_even_when_that_entry_is_installed() {
+    let list = ModList::parse(SIBLINGS).expect("the list parses");
+    let files = s(&["Simple Maps - TTW-83902-1-0-1702026178.zip"]);
+    // The plain entry is installed: its file stays its own, and Compressed has no file of its own.
+    let plan = plan_install(&list, &s(&["Simple Maps - TTW"]), &files);
+    assert!(plan.steps.is_empty(), "{:?}", plan.steps);
+    assert_eq!(plan.missing.len(), 1);
+    assert_eq!(plan.missing[0].id, "compressed");
+    // Neither is installed: the file is the plain entry's, Compressed is still missing.
+    let plan = plan_install(&list, &[], &files);
+    assert_eq!(plan.steps.len(), 1);
+    assert_eq!(plan.steps[0].id, "plain");
+    assert_eq!(plan.missing.len(), 1);
+}

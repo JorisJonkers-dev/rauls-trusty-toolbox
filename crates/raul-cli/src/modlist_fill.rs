@@ -19,11 +19,12 @@ use raul_core::nexus::client::NexusApi;
 use raul_core::nexus::curl::CurlTransport;
 use raul_core::nexus::download::{self, CurlFetcher, Event, Fetcher, Stop, Summary, Wanted};
 use raul_core::nexus::key::{self, FileStore, KeyringStore};
-use raul_modlist::plan::{self, Acquire, NoResolver};
+use raul_core::nexus::resolve::{self, Ask, Miss, Seen};
+use raul_modlist::plan::{self, NoResolver};
 use raul_modlist::{ModList, Source};
 
 const USAGE_LINE: &str = "modlist fill takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--no-install] [--json] [--dry-run]`";
+     [--only <mod id>] [--no-install] [--json] [--dry-run]`";
 
 #[derive(Default)]
 struct Flags {
@@ -32,6 +33,8 @@ struct Flags {
     profile: Option<String>,
     downloads: Option<PathBuf>,
     no_install: bool,
+    /// Fetch only this Mod of the list (its id), not everything that is missing.
+    only: Option<String>,
     json: bool,
     dry_run: bool,
 }
@@ -50,6 +53,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--profile" => f.profile = Some(value()?),
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
             "--no-install" => f.no_install = true,
+            "--only" => f.only = Some(value()?),
             "--json" => f.json = true,
             "--dry-run" => f.dry_run = true,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
@@ -78,9 +82,75 @@ fn wanted_of(list: &ModList, id: &str) -> Option<Wanted> {
             file_id: *file_id,
             name: name.clone(),
             size: *size,
+            size_approx: false,
             md5: md5.clone(),
         }),
         _ => None,
+    }
+}
+
+/// A mod a person gets by hand: the page to get it from (when there is one) and why raul does not fetch it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Hand {
+    name: String,
+    page: Option<String>,
+    why: String,
+}
+
+/// What a Nexus entry of the list records about its file, for [`resolve::resolve`].
+fn ask_of(list: &ModList, id: &str) -> Option<Ask> {
+    let entry = list.mods.iter().find(|m| m.id == id)?;
+    match &entry.source {
+        Source::Nexus {
+            game,
+            mod_id,
+            file,
+            file_name,
+            size,
+            md5,
+            uploaded,
+            ..
+        } => Some(Ask {
+            game: game.clone(),
+            mod_id: *mod_id,
+            name: entry.name.clone(),
+            file_id: *file,
+            file_name: file_name.clone(),
+            version: entry.version.clone(),
+            uploaded: *uploaded,
+            size: *size,
+            md5: md5.clone(),
+        }),
+        // A hand entry that points at a Nexus Mod page and names its file is a Nexus file: the API finds it by name.
+        Source::Manual {
+            url: Some(url),
+            file_name: Some(file_name),
+            ..
+        } => {
+            let (game, mod_id) = plan::nexus_mod_of_url(url)?;
+            Some(Ask {
+                game,
+                mod_id,
+                name: entry.name.clone(),
+                file_id: None,
+                file_name: Some(nexus_title(file_name, mod_id)),
+                version: entry.version.clone(),
+                uploaded: None,
+                size: None,
+                md5: None,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The name of a file on its Nexus page, from the name of the archive a download made of it
+/// (`<name> -<mod id>-<version>.7z` becomes `<name>`).
+fn nexus_title(archive: &str, mod_id: u64) -> String {
+    let stem = archive.rsplit_once('.').map_or(archive, |(s, _)| s);
+    match stem.find(&format!("-{mod_id}-")) {
+        Some(at) => stem[..at].trim().to_owned(),
+        None => archive.to_owned(),
     }
 }
 
@@ -104,8 +174,22 @@ struct Report<'a> {
     out: &'a mut dyn Write,
     json: bool,
     files: Vec<Wanted>,
+    /// The Mod each file is for, in the order of `files` (so a window can say which Mod came in).
+    mods: Vec<String>,
     seq: u64,
     finished: usize,
+    /// Files fetched and checked in this run.
+    downloaded: usize,
+    /// Files that were there already: left out before the queue, or found intact by it.
+    skipped: usize,
+    /// Of those, the ones left out before the queue began.
+    pre_skipped: usize,
+    /// Files that failed.
+    failed: usize,
+    /// Files left for a hand download.
+    by_hand: usize,
+    /// The files the queue checked after fetching (so `Done` after them is no skip).
+    fetched: std::collections::BTreeSet<usize>,
 }
 
 impl<'a> Report<'a> {
@@ -114,8 +198,15 @@ impl<'a> Report<'a> {
             out,
             json,
             files,
+            mods: Vec::new(),
             seq: 0,
             finished: 0,
+            downloaded: 0,
+            skipped: 0,
+            pre_skipped: 0,
+            failed: 0,
+            by_hand: 0,
+            fetched: std::collections::BTreeSet::new(),
         }
     }
 
@@ -127,6 +218,30 @@ impl<'a> Report<'a> {
         doc["seq"] = self.seq.into();
         doc["event"] = event.into();
         let _ = writeln!(self.out, "{doc}");
+    }
+
+    /// The mod whose file was in the downloads folder already, left out of the queue.
+    fn in_place(&mut self, name: &str) {
+        self.skipped += 1;
+        self.pre_skipped += 1;
+        if self.json {
+            self.json_line("in_place", serde_json::json!({ "mod": name }));
+        }
+    }
+
+    /// Where the run stands: done (fetched and checked), skipped (there already), failed, by hand, and the total
+    /// (the queue's files and those left out). A window draws its progress bar from it.
+    fn tally(&mut self) {
+        if self.json {
+            let total = self.files.len() + self.pre_skipped;
+            self.json_line(
+                "tally",
+                serde_json::json!({
+                    "done": self.downloaded, "skipped": self.skipped, "failed": self.failed,
+                    "by_hand": self.by_hand, "total": total,
+                }),
+            );
+        }
     }
 
     /// A text line; nothing for `--json`, which prints only events.
@@ -149,14 +264,57 @@ impl<'a> Report<'a> {
         }
     }
 
+    /// The file chosen for a mod the list names without a file, and why it was chosen.
+    fn resolved(&mut self, name: &str, r: &resolve::Resolved) {
+        if self.json {
+            self.json_line(
+                "resolved",
+                serde_json::json!({
+                    "mod": name, "file": r.wanted.name, "file_id": r.wanted.file_id,
+                    "version": r.version, "why": r.why,
+                }),
+            );
+        } else {
+            self.text(&format!(
+                "  {name}: chose {} (version {}): {}",
+                r.wanted.name, r.version, r.why
+            ));
+        }
+    }
+
+    /// The lookup of the next mod's file begins: `index` of `of` (from 1), so a window can say where it is while
+    /// it asks Nexus.
+    fn lookup(&mut self, index: usize, of: usize, name: &str) {
+        if self.json {
+            self.json_line(
+                "lookup",
+                serde_json::json!({ "mod": name, "index": index, "of": of }),
+            );
+        }
+    }
+
+    /// A mod whose file could not be chosen, and why.
+    fn unresolved(&mut self, name: &str, why: &str, page: &str) {
+        if self.json {
+            self.json_line(
+                "unresolved",
+                serde_json::json!({ "mod": name, "why": why, "page": page }),
+            );
+        } else {
+            self.text(&format!("  {name}: {why}"));
+        }
+    }
+
     fn progress(&mut self, index: usize, phase: &str) {
         let of = self.files.len();
         if self.json {
             let name = self.files[index].name.clone();
+            let size = self.files[index].size;
+            let who = self.mods.get(index).cloned().unwrap_or_default();
             let finished = self.finished;
             self.json_line(
                 "progress",
-                serde_json::json!({ "phase": phase, "file": name, "index": index + 1, "finished": finished, "of": of }),
+                serde_json::json!({ "phase": phase, "file": name, "index": index + 1, "finished": finished, "of": of, "size": size, "mod": who }),
             );
         }
     }
@@ -180,24 +338,36 @@ impl<'a> Report<'a> {
         let name = self.files[index].name.clone();
         match event {
             Event::Started(_) => self.progress(index, "fetching"),
-            Event::Verified(_) => self.json_line("verified", serde_json::json!({ "file": name })),
+            Event::Verified(_) => {
+                self.downloaded += 1;
+                self.fetched.insert(index);
+                self.json_line("verified", serde_json::json!({ "file": name }));
+            }
             Event::Retry(_, attempt, why) => self.json_line(
                 "retry",
                 serde_json::json!({ "file": name, "attempt": attempt, "why": why }),
             ),
             Event::Done(_) => {
                 self.finished += 1;
+                if !self.fetched.contains(&index) {
+                    self.skipped += 1;
+                }
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::ByHand(_, page) => {
                 self.finished += 1;
+                self.by_hand += 1;
                 self.json_line("by_hand", serde_json::json!({ "file": name, "page": page }));
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::Failed(_, why) => {
                 self.finished += 1;
+                self.failed += 1;
                 self.json_line("failed", serde_json::json!({ "file": name, "why": why }));
                 self.progress(index, "finished");
+                self.tally();
             }
         }
     }
@@ -274,24 +444,169 @@ pub(crate) fn stored_key(ctx: &Context) -> Option<key::Secret> {
         .map(|(secret, _)| secret)
 }
 
-/// A list of `(mod name, value)` pairs.
-type Named<T> = Vec<(String, T)>;
+/// What the Profile lacks, sorted by how it is got.
+struct Missing {
+    /// Files whose address the list gives completely.
+    wanted: Vec<(String, Wanted)>,
+    /// Nexus mods whose file is found through the API: the list names the mod, not (all of) the file.
+    ask: Vec<(String, Ask)>,
+    /// Mods with no Nexus source, which a person gets by hand.
+    hand: Vec<Hand>,
+}
 
-/// Sorts what the Profile lacks: the files Nexus can give (with their address), and the rest, which a person gets
-/// by hand (with the page to get it from).
-fn split_missing(list: &ModList, plan: &plan::Plan) -> (Named<Wanted>, Named<String>) {
-    let mut wanted = Vec::new();
-    let mut pages = Vec::new();
-    for item in plan.missing() {
-        match (wanted_of(list, &item.id), &item.acquire) {
-            (Some(w), _) => wanted.push((item.name.clone(), w)),
-            (None, Some(Acquire::Nexus { page, .. })) => {
-                pages.push((item.name.clone(), page.clone()));
-            }
-            _ => pages.push((item.name.clone(), "no Nexus file is named for it".into())),
+/// Sorts what the Profile lacks.
+fn split_missing(list: &ModList, plan: &plan::Plan, only: Option<&str>) -> Missing {
+    let mut missing = Missing {
+        wanted: Vec::new(),
+        ask: Vec::new(),
+        hand: Vec::new(),
+    };
+    for item in plan.missing().filter(|i| only.is_none_or(|o| i.id == o)) {
+        match (wanted_of(list, &item.id), ask_of(list, &item.id)) {
+            (Some(w), _) => missing.wanted.push((item.name.clone(), w)),
+            (None, Some(ask)) => missing.ask.push((item.name.clone(), ask)),
+            (None, None) => missing.hand.push(Hand {
+                name: item.name.clone(),
+                page: None,
+                why: NO_SOURCE.into(),
+            }),
         }
     }
-    (wanted, pages)
+    missing
+}
+
+/// Leaves out the mods whose file is in the downloads folder already, recognised by the one matcher (the md5 the list
+/// gives, the file name, the file pattern, the Nexus mod id in a name like `<name>-<mod id>-<version>-<time>`): they
+/// are not asked about, fetched or checked again. A file's md5 is read once and kept by path, size and time, so a
+/// second run reads nothing. Returns the names left out.
+fn drop_downloaded(missing: &mut Missing, list: &ModList, dir: &Path, root: &Path) -> Vec<String> {
+    use raul_modlist::matcher::{NoLookup, assign};
+    use raul_modlist::store::{HashCache, cache_path};
+    use raul_modlist::watch::{Candidate, want_of};
+    let names = crate::modlist_install::archives_in(dir);
+    let files: Vec<Candidate> = names
+        .iter()
+        .map(|n| Candidate {
+            name: n.clone(),
+            size: std::fs::metadata(dir.join(n)).map_or(0, |m| m.len()),
+        })
+        .collect();
+    let who: Vec<&str> = missing
+        .wanted
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .chain(missing.ask.iter().map(|(n, _)| n.as_str()))
+        .collect();
+    // Every entry takes part, the ones in place too: a file an entry names is its own and goes to no other entry.
+    let wants: Vec<raul_modlist::watch::Wanted> = list.mods.iter().filter_map(want_of).collect();
+    let mut cache = HashCache::load(&cache_path(root));
+    let outcome = assign(
+        &wants,
+        &files,
+        &mut |i| cache.md5_of(&dir.join(&files[i].name)).ok(),
+        &NoLookup,
+    );
+    let _ = cache.save();
+    let here: std::collections::BTreeSet<&str> = outcome
+        .matches
+        .iter()
+        .filter_map(|m| wants.iter().find(|w| w.id == m.id))
+        .map(|w| w.name.as_str())
+        .filter(|n| who.contains(n))
+        .collect();
+    let left_out: Vec<String> = here.iter().map(|s| (*s).to_owned()).collect();
+    missing
+        .wanted
+        .retain(|(who, _)| !here.contains(who.as_str()));
+    missing.ask.retain(|(who, _)| !here.contains(who.as_str()));
+    left_out
+}
+
+/// Why a mod with no Nexus source is not fetched.
+const NO_SOURCE: &str = "no Nexus file is named for it";
+/// Why a file Nexus gives no direct link for is not fetched.
+const NOT_PREMIUM: &str = "Nexus gives this account no direct link (a Premium account is needed)";
+
+/// The mods whose file Nexus gave no direct link for, left for a hand download.
+fn premium_hands(summary: &Summary, wanted: &[(String, Wanted)]) -> Vec<Hand> {
+    summary
+        .by_hand
+        .iter()
+        .map(|(i, _)| {
+            let (name, file) = &wanted[*i];
+            Hand {
+                name: name.clone(),
+                page: Some(plan::nexus_page(
+                    &file.game,
+                    file.mod_id,
+                    Some(file.file_id),
+                )),
+                why: NOT_PREMIUM.into(),
+            }
+        })
+        .collect()
+}
+
+/// What looking the files up through the API came to.
+struct Looked {
+    /// The files found, with the mod's name.
+    found: Vec<(String, Wanted)>,
+    /// What stopped the run before every mod was looked up.
+    stopped: Option<Stop>,
+}
+
+/// Finds the file of each mod in `ask` through the API: the choice is reported, and a mod without a file to take goes
+/// to `hand`. Ends before the next mod when a stop is asked for or Nexus's request limit is used up; the mods not
+/// looked up then go to `hand` too, with the reason, and the next run picks them up.
+fn look_up(
+    api: &dyn NexusApi,
+    ask: &[(String, Ask)],
+    hand: &mut Vec<Hand>,
+    report: &mut Report<'_>,
+) -> Looked {
+    let mut found = Vec::new();
+    let mut seen = Seen::new();
+    let mut stopped = None;
+    for (n, (name, want)) in ask.iter().enumerate() {
+        report.lookup(n + 1, ask.len(), name);
+        if nvmod_core::cancel::requested() {
+            stopped = Some(Stop::Cancelled);
+        }
+        if stopped.is_none() {
+            match resolve::resolve(api, want, &mut seen) {
+                Ok(r) => {
+                    report.resolved(name, &r);
+                    found.push((name.clone(), r.wanted));
+                    continue;
+                }
+                Err(Miss::ByHand(why)) => {
+                    let page = plan::nexus_page(&want.game, want.mod_id, None);
+                    report.unresolved(name, &why, &page);
+                    hand.push(Hand {
+                        name: name.clone(),
+                        page: Some(page),
+                        why,
+                    });
+                    continue;
+                }
+                Err(Miss::Stop(stop)) => stopped = Some(stop),
+            }
+        }
+        let why = match &stopped {
+            Some(Stop::Cancelled) => "not looked up: the run was stopped".to_owned(),
+            Some(Stop::PremiumEnded) => "not looked up: Nexus no longer accepts the key".to_owned(),
+            Some(Stop::RateLimited(limit)) => {
+                format!("not looked up yet: Nexus asked to slow down ({limit}); run again later")
+            }
+            None => String::new(),
+        };
+        hand.push(Hand {
+            name: name.clone(),
+            page: Some(plan::nexus_page(&want.game, want.mod_id, None)),
+            why,
+        });
+    }
+    Looked { found, stopped }
 }
 
 /// The words `modlist install` runs with for the install at the end of a fill.
@@ -311,7 +626,84 @@ fn install_words(list: &str, root: &Path, profile: &str, dir: &Path, dry_run: bo
     words
 }
 
+/// What a fetch adds to: the files wanted (with their mods' names), and the mods left for a hand download.
+struct Fetch<'a> {
+    wanted: &'a mut Vec<(String, Wanted)>,
+    files: &'a mut Vec<Wanted>,
+    hands: &'a mut Vec<Hand>,
+}
+
+/// Looks up the files the list names without a file, then fetches every file wanted, with the Nexus key.
+fn fetch_phase(
+    secret: key::Secret,
+    ask: &[(String, Ask)],
+    to: &mut Fetch<'_>,
+    dir: &Path,
+    report: &mut Report<'_>,
+) -> Summary {
+    let client = NexusClient::new(CurlTransport::default(), secret, env!("CARGO_PKG_VERSION"));
+    let curl = CurlFetcher {
+        curl: PathBuf::from("curl"),
+    };
+    crate::modlist_install::listen_for_stop();
+    let looked = look_up(&client, ask, to.hands, report);
+    for (name, w) in looked.found {
+        to.files.push(w.clone());
+        to.wanted.push((name, w));
+    }
+    report.files.clone_from(to.files);
+    report.mods = to.wanted.iter().map(|(n, _)| n.clone()).collect();
+    let halted = matches!(looked.stopped, Some(Stop::Cancelled | Stop::PremiumEnded));
+    let stop = AtomicBool::new(halted);
+    let mut summary = fetch_all_until(&client, &curl, to.files, dir, report, &stop);
+    summary.stopped = if halted {
+        looked.stopped
+    } else {
+        summary.stopped.or(looked.stopped)
+    };
+    report.stopped(&summary);
+    to.hands.extend(premium_hands(&summary, to.wanted));
+    summary
+}
+
+/// Leaves every missing Nexus file for a hand download, when nothing is fetched (a dry run, or no key).
+fn unfetched(
+    dry_run: bool,
+    wanted: &[(String, Wanted)],
+    ask: &[(String, Ask)],
+    hands: &mut Vec<Hand>,
+    report: &mut Report<'_>,
+) {
+    let why = if dry_run {
+        "dry run: nothing is fetched"
+    } else {
+        "no Nexus key: the files are downloaded by hand"
+    };
+    if !wanted.is_empty() || !ask.is_empty() {
+        report.text(why);
+    }
+    for (name, file) in wanted {
+        hands.push(Hand {
+            name: name.clone(),
+            page: Some(plan::nexus_page(
+                &file.game,
+                file.mod_id,
+                Some(file.file_id),
+            )),
+            why: why.into(),
+        });
+    }
+    for (name, want) in ask {
+        hands.push(Hand {
+            name: name.clone(),
+            page: Some(plan::nexus_page(&want.game, want.mod_id, want.file_id)),
+            why: why.into(),
+        });
+    }
+}
+
 /// Runs `raul modlist fill`.
+#[allow(clippy::too_many_lines)] // the phases of one fill, in order
 pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let flags = match parse(args) {
         Ok(f) => f,
@@ -346,69 +738,110 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let plan = plan::plan(&list, &present, &NoResolver);
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
 
-    let (wanted, mut pages) = split_missing(&list, &plan);
+    if let Some(only) = flags.only.as_deref()
+        && !list.mods.iter().any(|m| m.id == only)
+    {
+        return refuse(err, format!("`{only}` is not a Mod of the list"));
+    }
+    let mut missing = split_missing(&list, &plan, flags.only.as_deref());
+    let in_place = drop_downloaded(&mut missing, &list, &dir, &root);
+    let mut wanted = missing.wanted;
+    let mut hands = missing.hand;
     let secret = stored_key(ctx);
-    let files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
-    let fetching = !flags.dry_run && secret.is_some() && !files.is_empty();
+    let fetching =
+        !flags.dry_run && secret.is_some() && !(wanted.is_empty() && missing.ask.is_empty());
+    let mut files: Vec<Wanted> = wanted.iter().map(|(_, w)| w.clone()).collect();
     let (to_fetch, by_hand) = if fetching {
-        (files.len(), pages.len())
+        (files.len() + missing.ask.len(), hands.len())
     } else {
-        (0, pages.len() + files.len())
+        (0, hands.len() + files.len() + missing.ask.len())
     };
     let mut report = Report::new(out, flags.json, files.clone());
+    report.mods = wanted.iter().map(|(n, _)| n.clone()).collect();
     report.start(&plan.name, &profile, to_fetch, by_hand);
+    for who in &in_place {
+        report.in_place(who);
+    }
+    report.tally();
+    if !in_place.is_empty() {
+        report.text(&format!(
+            "{} file(s) are in the downloads folder already and are not fetched again",
+            in_place.len()
+        ));
+    }
 
     let mut outcome: Option<Summary> = None;
     match secret {
         Some(secret) if fetching => {
-            let client =
-                NexusClient::new(CurlTransport::default(), secret, env!("CARGO_PKG_VERSION"));
-            let curl = CurlFetcher {
-                curl: PathBuf::from("curl"),
+            let mut to = Fetch {
+                wanted: &mut wanted,
+                files: &mut files,
+                hands: &mut hands,
             };
-            crate::modlist_install::listen_for_stop();
-            let stop = AtomicBool::new(false);
-            let summary = fetch_all_until(&client, &curl, &files, &dir, &mut report, &stop);
-            report.stopped(&summary);
-            for (i, page) in &summary.by_hand {
-                pages.push((wanted[*i].0.clone(), page.clone()));
-            }
-            outcome = Some(summary);
+            outcome = Some(fetch_phase(
+                secret,
+                &missing.ask,
+                &mut to,
+                &dir,
+                &mut report,
+            ));
         }
-        _ => {
-            if !files.is_empty() {
-                let why = if flags.dry_run {
-                    "dry run: nothing is fetched"
-                } else {
-                    "no Nexus key: the files are downloaded by hand"
-                };
-                report.text(why);
-                for (name, file) in &wanted {
-                    let page = plan::nexus_page(&file.game, file.mod_id, Some(file.file_id));
-                    pages.push((name.clone(), page));
-                }
-            }
-        }
+        _ => unfetched(
+            flags.dry_run,
+            &wanted,
+            &missing.ask,
+            &mut hands,
+            &mut report,
+        ),
     }
-    for (name, page) in &pages {
-        report.text(&format!("  {name}: {page}"));
+    for hand in &hands {
+        match &hand.page {
+            Some(page) => report.text(&format!("  {}: {} ({page})", hand.name, hand.why)),
+            None => report.text(&format!("  {}: {}", hand.name, hand.why)),
+        }
     }
     let mut install_args = install_words(&name, &root, &profile, &dir, flags.dry_run);
     if flags.json {
-        let doc = fill_document(&name, &profile, &files, outcome.as_ref(), &pages);
+        let doc = fill_document(&name, &profile, &files, outcome.as_ref(), &hands);
         return finish_json(
             ctx,
             doc,
             &mut install_args,
-            flags.no_install,
+            flags
+                .no_install
+                .then(|| fetched_code(outcome.as_ref(), err)),
             &mut report,
             err,
         );
     }
     if flags.no_install {
-        return crate::FOUND;
+        return fetched_code(outcome.as_ref(), err);
     }
     crate::modlist_install::run(ctx, &install_args, out, err)
+}
+
+/// The exit code of a fill that does not install (`--no-install`): success when the fetch reached its end without a
+/// failed file, so a caller that only looks at the code does not take files left for a hand download for a failure.
+/// A failed file or a stop other than the person's own is named on standard error and ends in [`crate::FOUND`].
+fn fetched_code(outcome: Option<&Summary>, err: &mut dyn Write) -> u8 {
+    let Some(summary) = outcome else {
+        return crate::OK;
+    };
+    if let Some((_, why)) = summary.failed.first() {
+        let _ = writeln!(
+            err,
+            "raul modlist fill: {} file(s) were not downloaded: {why}",
+            summary.failed.len()
+        );
+        return crate::FOUND;
+    }
+    match &summary.stopped {
+        Some(Stop::Cancelled) | None => crate::OK,
+        Some(stop) => {
+            let _ = writeln!(err, "raul modlist fill: stopped: {stop}");
+            crate::FOUND
+        }
+    }
 }
 
 /// Runs the install for a `--json` fill (unless asked not to) and ends the stream with the `done` line, which has the
@@ -417,12 +850,12 @@ fn finish_json(
     ctx: &Context,
     mut doc: serde_json::Value,
     install_args: &mut Vec<String>,
-    no_install: bool,
+    fetch_only: Option<u8>,
     report: &mut Report<'_>,
     err: &mut dyn Write,
 ) -> u8 {
-    let code = if no_install {
-        crate::FOUND
+    let code = if let Some(code) = fetch_only {
+        code
     } else {
         install_args.push("--json".into());
         let mut install_out = Vec::new();
@@ -441,7 +874,7 @@ fn fill_document(
     profile: &str,
     files: &[Wanted],
     outcome: Option<&Summary>,
-    pages: &[(String, String)],
+    hands: &[Hand],
 ) -> serde_json::Value {
     let in_place: Vec<&str> = outcome.map_or_else(Vec::new, |s| {
         s.done.iter().map(|i| files[*i].name.as_str()).collect()
@@ -456,9 +889,9 @@ fn fill_document(
         "list": list,
         "profile": profile,
         "in_place": in_place,
-        "by_hand": pages
+        "by_hand": hands
             .iter()
-            .map(|(name, page)| serde_json::json!({ "name": name, "page": page }))
+            .map(|h| serde_json::json!({ "name": h.name, "page": h.page, "why": h.why }))
             .collect::<Vec<_>>(),
         "failed": failed,
         "stopped": outcome.and_then(|s| s.stopped.as_ref()).map(ToString::to_string),
@@ -485,6 +918,7 @@ mod tests {
             file_id: id,
             name: name.into(),
             size: 3,
+            size_approx: false,
             md5: Some(GOOD_MD5.into()),
         }
     }
@@ -575,6 +1009,38 @@ mod tests {
     }
 
     #[test]
+    fn a_fetch_only_fill_succeeds_unless_a_file_failed_or_it_was_stopped_by_more_than_the_person() {
+        let summary = |failed: Vec<(usize, String)>, stopped| Summary {
+            done: vec![],
+            by_hand: vec![(0, "page".into())],
+            failed,
+            stopped,
+        };
+        let code = |s: Option<&Summary>| {
+            let mut err = Vec::new();
+            (
+                fetched_code(s, &mut err),
+                String::from_utf8(err).expect("utf-8"),
+            )
+        };
+        assert_eq!(code(None), (crate::OK, String::new()));
+        assert_eq!(code(Some(&summary(vec![], None))).0, crate::OK);
+        assert_eq!(
+            code(Some(&summary(vec![], Some(Stop::Cancelled)))).0,
+            crate::OK
+        );
+        let (c, err) = code(Some(&summary(vec![(0, "md5 differs".into())], None)));
+        assert_eq!(c, crate::FOUND);
+        assert!(
+            err.contains("1 file(s) were not downloaded: md5 differs"),
+            "{err}"
+        );
+        let (c, err) = code(Some(&summary(vec![], Some(Stop::PremiumEnded))));
+        assert_eq!(c, crate::FOUND);
+        assert!(err.contains("stopped:"), "{err}");
+    }
+
+    #[test]
     fn flags_take_a_list_and_their_values() {
         let args: Vec<String> = [
             "tiny",
@@ -611,7 +1077,11 @@ mod tests {
             failed: vec![(1, "the file is damaged".into())],
             stopped: Some(Stop::PremiumEnded),
         };
-        let pages = vec![("Gamma".to_owned(), "https://example/page".to_owned())];
+        let pages = vec![Hand {
+            name: "Gamma".to_owned(),
+            page: Some("https://example/page".to_owned()),
+            why: NO_SOURCE.to_owned(),
+        }];
         let doc = fill_document("tiny", "Default", &files, Some(&summary), &pages);
         assert_eq!(doc["in_place"], serde_json::json!(["one.7z"]));
         assert_eq!(doc["failed"][0]["name"], "two.7z");
@@ -849,6 +1319,14 @@ mod tests {
         assert_eq!(names[0], "start");
         assert!(names.contains(&"progress"), "{names:?}");
         assert!(names.contains(&"verified"), "{names:?}");
+        assert!(names.contains(&"tally"), "{names:?}");
+        let tally = lines
+            .iter()
+            .rev()
+            .find(|l| l["event"] == "tally")
+            .expect("a tally");
+        assert!(tally["done"].as_u64().unwrap() >= 1, "{tally}");
+        assert_eq!(tally["total"], 2);
         assert!(names.contains(&"stopped"), "{names:?}");
         assert!(lines.iter().all(|l| l["stream"] == "modlist-fill"));
         let seqs: Vec<u64> = lines.iter().map(|l| l["seq"].as_u64().unwrap()).collect();
@@ -1017,5 +1495,305 @@ mod tests {
         );
         assert_eq!(summary.stopped, Some(Stop::Cancelled));
         assert_eq!(summary.done.len(), 0, "no file was fetched");
+    }
+
+    /// A Nexus API with the files of mod 7 (`files`), no mod 99, and a scripted answer for each download link.
+    struct Lists {
+        links: RefCell<Vec<DownloadLink>>,
+        asked: std::cell::Cell<u32>,
+    }
+
+    fn entry(id: u64, name: &str, version: &str, category: &str, at: u64) -> FileEntry {
+        FileEntry {
+            file_id: id,
+            name: name.into(),
+            file_name: format!("{name}.7z"),
+            version: version.into(),
+            category_name: Some(category.into()),
+            size_kb: Some(0),
+            uploaded_timestamp: Some(at),
+            md5: Some(GOOD_MD5.into()),
+        }
+    }
+
+    impl NexusApi for Lists {
+        fn validate(&self) -> Result<Validated, NexusError> {
+            unreachable!()
+        }
+        fn mod_info(&self, _: &str, _: u64) -> Result<ModInfo, NexusError> {
+            unreachable!()
+        }
+        fn file_list(&self, _: &str, mod_id: u64) -> Result<Vec<FileEntry>, NexusError> {
+            self.asked.set(self.asked.get() + 1);
+            if mod_id == 99 {
+                return Err(NexusError::NotFound);
+            }
+            Ok(vec![
+                entry(1, "Alpha", "1.0", "MAIN", 10),
+                entry(2, "Beta", "2.0", "MAIN", 20),
+                entry(3, "Gamma", "3.0", "MAIN", 30),
+                entry(4, "Gamma Old", "2.9", "OLD_VERSION", 5),
+            ])
+        }
+        fn md5_lookup(&self, _: &str, _: &str) -> Result<Vec<Md5Match>, NexusError> {
+            unreachable!()
+        }
+        fn download_link(
+            &self,
+            _: &str,
+            _: u64,
+            _: u64,
+            _: Option<&NxmGrant>,
+        ) -> Result<DownloadLink, NexusError> {
+            Ok(self.links.borrow_mut().remove(0))
+        }
+        fn rate_limit(&self) -> Option<RateLimit> {
+            None
+        }
+    }
+
+    fn ask_for(
+        name: &str,
+        mod_id: u64,
+        version: Option<&str>,
+        file_name: Option<&str>,
+    ) -> (String, Ask) {
+        (
+            name.to_owned(),
+            Ask {
+                game: "newvegas".into(),
+                mod_id,
+                name: name.to_owned(),
+                version: version.map(str::to_owned),
+                file_name: file_name.map(str::to_owned),
+                ..Ask::default()
+            },
+        )
+    }
+
+    #[test]
+    fn three_entries_of_one_mod_each_get_their_own_file() {
+        let api = Lists {
+            links: RefCell::new(Vec::new()),
+            asked: std::cell::Cell::new(0),
+        };
+        let asks = vec![
+            ask_for("Pt1", 7, None, Some(&nexus_title("Alpha -7-1-0.7z", 7))),
+            ask_for("Pt2", 7, None, Some(&nexus_title("Beta -7-1-0.7z", 7))),
+            ask_for("Pt3", 7, None, Some(&nexus_title("Gamma -7-1-0.7z", 7))),
+        ];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, false, Vec::new());
+        let mut hands = Vec::new();
+        let looked = look_up(&api, &asks, &mut hands, &mut report);
+        let ids: Vec<u64> = looked.found.iter().map(|(_, w)| w.file_id).collect();
+        assert_eq!(ids, [1, 2, 3], "{hands:?}");
+        // A name no file has is said on its row, not answered with the mod's newest file.
+        let lost = vec![ask_for("Pt4", 7, None, Some("Nothing"))];
+        let mut hands = Vec::new();
+        let looked = look_up(&api, &lost, &mut hands, &mut report);
+        assert!(looked.found.is_empty());
+        assert!(hands[0].why.contains("no file named"), "{}", hands[0].why);
+    }
+
+    #[test]
+    fn what_the_page_counts_as_to_download_is_what_the_fill_goes_to_fetch() {
+        use raul_modlist::install::plan_install;
+        let list = list_of(
+            r#"
+[[mods]]
+id = "a"
+name = "A"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW-83902-1-0-1702026178.zip" }
+[[mods]]
+id = "b"
+name = "B"
+source = { type = "nexus", game = "newvegas", mod = 83902, file_name = "Simple Maps - TTW.zip" }
+[[mods]]
+id = "c"
+name = "C"
+source = { type = "nexus", game = "newvegas", mod = 1240, file_name = "Conelrad 640-1240-35061-1-4.zip" }
+[[mods]]
+id = "d"
+name = "D"
+source = { type = "nexus", game = "newvegas", mod = 55, file_name = "D-55-1-0.7z" }
+"#,
+        );
+        let archives = vec![
+            "Simple Maps - TTW-83902-1-0-1702026178.zip".to_owned(),
+            "D-55-2-0-1700000000.7z".to_owned(),
+        ];
+        let shown = plan_install(&list, &[], &archives).missing.len();
+        let plan = plan::plan(&list, &[], &NoResolver);
+        let mut missing = split_missing(&list, &plan, None);
+        let dir = fill_dir("fill-count");
+        for a in &archives {
+            std::fs::write(dir.path().join(a), b"abc").expect("a file");
+        }
+        let there = drop_downloaded(&mut missing, &list, dir.path(), dir.path());
+        // one file never counts as to download and as there: the page's count is the fill's, less the files the
+        // queue finds in place under their own name
+        let in_place_by_name = missing
+            .wanted
+            .iter()
+            .filter(|(_, w)| archives.iter().any(|a| a.eq_ignore_ascii_case(&w.name)))
+            .count();
+        let fetch = missing.wanted.len() + missing.ask.len() - in_place_by_name;
+        assert_eq!(shown, fetch, "page {shown}, fill {fetch}, there {there:?}");
+        assert!(!there.iter().any(|w| w == "B" || w == "C"), "{there:?}");
+    }
+
+    #[test]
+    fn the_title_of_a_file_is_its_archive_name_without_the_id_version_and_extension() {
+        assert_eq!(
+            nexus_title("NMCs Pack Part 2 of 3 FOR NMM -43135-1-0.7z", 43135),
+            "NMCs Pack Part 2 of 3 FOR NMM"
+        );
+        assert_eq!(nexus_title("Plain.7z", 5), "Plain.7z");
+    }
+
+    #[test]
+    fn mods_with_no_file_id_are_found_through_the_api_and_downloaded_and_the_choice_is_reported() {
+        let dir = fill_dir("fill-resolve");
+        let api = Lists {
+            links: RefCell::new(vec![link(), link(), link()]),
+            asked: std::cell::Cell::new(0),
+        };
+        let asks = vec![
+            ask_for("Alpha", 7, Some("1.0"), None),
+            ask_for("Beta", 7, Some("9.9"), Some("beta.7z")),
+            ask_for("Gamma", 7, None, None),
+            ask_for("Lost", 99, Some("1"), None),
+        ];
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, false, Vec::new());
+        let mut hands = Vec::new();
+        let looked = look_up(&api, &asks, &mut hands, &mut report);
+        assert_eq!(looked.stopped, None);
+        let names: Vec<&str> = looked.found.iter().map(|(_, w)| w.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Alpha.7z", "Beta.7z", "Gamma.7z"],
+            "by version, by name, by main file"
+        );
+        assert_eq!(api.asked.get(), 2, "the files of a mod are asked once");
+        assert_eq!(hands.len(), 1);
+        assert_eq!(hands[0].name, "Lost");
+        assert!(hands[0].why.contains("no such mod"), "{}", hands[0].why);
+        assert!(hands[0].page.as_deref().unwrap().contains("mods/99"));
+
+        let files: Vec<Wanted> = looked.found.iter().map(|(_, w)| w.clone()).collect();
+        report.files = files.clone();
+        let summary = fetch_all(
+            &api,
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut report,
+        );
+        assert_eq!(summary.done.len(), 3);
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.contains("Alpha: chose Alpha.7z (version 1.0): it is version 1.0"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Beta: chose Beta.7z (version 2.0): its file name"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Gamma: chose Gamma.7z (version 3.0): took the main file"),
+            "{text}"
+        );
+        assert!(text.contains("Lost: Nexus has no such mod"), "{text}");
+    }
+
+    #[test]
+    fn a_resolved_mod_without_premium_is_left_by_hand_with_the_reason() {
+        let dir = fill_dir("fill-resolve-free");
+        let api = Lists {
+            links: RefCell::new(vec![DownloadLink::NeedsPremiumOrManual {
+                page: "https://www.nexusmods.com/newvegas/mods/7".into(),
+            }]),
+            asked: std::cell::Cell::new(0),
+        };
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, true, Vec::new());
+        let mut hands = Vec::new();
+        let asks = vec![ask_for("Alpha", 7, Some("1.0"), None)];
+        let looked = look_up(&api, &asks, &mut hands, &mut report);
+        let files: Vec<Wanted> = looked.found.iter().map(|(_, w)| w.clone()).collect();
+        report.files = files.clone();
+        let summary = fetch_all(
+            &api,
+            &Cdn {
+                silent: false,
+                fail: false,
+            },
+            &files,
+            &dir.path().join("dl"),
+            &mut report,
+        );
+        let left = premium_hands(&summary, &looked.found);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].why, NOT_PREMIUM);
+        let doc = fill_document("tiny", "Default", &files, Some(&summary), &left);
+        assert_eq!(doc["by_hand"][0]["why"], NOT_PREMIUM);
+        let lines = lines_of(&out);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l["event"] == "resolved" && l["file"] == "Alpha.7z"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_used_up_request_limit_ends_the_lookup_and_leaves_the_rest_for_the_next_run() {
+        struct Spent;
+        impl NexusApi for Spent {
+            fn validate(&self) -> Result<Validated, NexusError> {
+                unreachable!()
+            }
+            fn mod_info(&self, _: &str, _: u64) -> Result<ModInfo, NexusError> {
+                unreachable!()
+            }
+            fn file_list(&self, _: &str, _: u64) -> Result<Vec<FileEntry>, NexusError> {
+                unreachable!("no request is made once the budget is used up")
+            }
+            fn md5_lookup(&self, _: &str, _: &str) -> Result<Vec<Md5Match>, NexusError> {
+                unreachable!()
+            }
+            fn download_link(
+                &self,
+                _: &str,
+                _: u64,
+                _: u64,
+                _: Option<&NxmGrant>,
+            ) -> Result<DownloadLink, NexusError> {
+                unreachable!()
+            }
+            fn rate_limit(&self) -> Option<RateLimit> {
+                Some(RateLimit {
+                    hourly_remaining: Some(0),
+                    daily_remaining: Some(50),
+                })
+            }
+        }
+        let mut out = Vec::new();
+        let mut report = Report::new(&mut out, false, Vec::new());
+        let mut hands = Vec::new();
+        let asks = vec![
+            ask_for("Alpha", 7, None, None),
+            ask_for("Beta", 8, None, None),
+        ];
+        let looked = look_up(&Spent, &asks, &mut hands, &mut report);
+        assert!(matches!(looked.stopped, Some(Stop::RateLimited(_))));
+        assert_eq!(looked.found.len(), 0);
+        assert_eq!(hands.len(), 2);
+        assert!(hands[1].why.contains("run again later"), "{}", hands[1].why);
     }
 }

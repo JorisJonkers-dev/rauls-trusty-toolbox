@@ -503,12 +503,30 @@ version = "1.5"
 plugins = ["GasTrapPerformanceFix.esp"]
 source = { type = "nexus", game = "newvegas", mod = 88587, file_name = "Gas Trap Performance Fix-88587-1-5-1751841757.zip", uploaded = 1751841757 }
 
+[mods.fomod]
+message = "The installer's recommended form of the fix."
+
+[[mods.fomod.choices]]
+step = "Gas Trap Performance Fix"
+group = "Main File"
+[[mods.fomod.choices.options]]
+name = "Plugin (Recommended)"
+why = "The installer marks this option Recommended."
+
 [[mods]]
 id = "consistent-weapon-mod-descriptions"
 name = "Consistent Weapon Mod Descriptions"
 group = "fixes"
 version = "1.8"
 source = { type = "nexus", game = "newvegas", mod = 85957, file_name = "Consistent Weapon Mod Descriptions-85957-1-8-1747177038.zip", uploaded = 1747177038 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/fixes): stat values kept."
+
+[[mods.fomod.choices]]
+step = "Consistent Weapon Mod Descriptions"
+group = "Additional Options"
+options = []
 
 [[mods]]
 id = "slideshow-fov-fix"
@@ -529,14 +547,15 @@ source = { type = "nexus", game = "newvegas", mod = 81003, file_name = "Navmesh 
 id = "mac-ten"
 name = "MAC-TEN"
 group = "optimizations-2"
-version = "83815.14.5"
-source = { type = "nexus", game = "newvegas", mod = 10, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
+version = "14.5"
+source = { type = "nexus", game = "newvegas", mod = 83815, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
 
 [[mods]]
 id = "mac-ten-fo3-ttw"
 name = "MAC-TEN FO3 TTW"
 group = "optimizations-2"
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/90284?tab=files" }
+how = "Download the main file MAC-10 F3 TTW and, from Miscellaneous files, Installer For MAC-10 F3 TTW. Drop the MPI package into the installer's folder and run the installer, then mark it done here."
 
 [[mods]]
 id = "item"
@@ -617,7 +636,8 @@ id = "vanilla-ui-plus-new-vegas"
 name = "Vanilla UI Plus (New Vegas)"
 group = "user-interface"
 version = "8.95.0.0"
-source = { type = "manual", url = "http://moddb.com/mods/vanilla-ui-plus/downloads/vanilla-ui-plus-nv", file_name = "Vanilla_UI_Plus_New_Vegas_8.95.7z", note = "download from the page and pick this file" }
+source = { type = "manual", url = "http://moddb.com/mods/vanilla-ui-plus/downloads/vanilla-ui-plus-nv", file_name = "Vanilla_UI_Plus_New_Vegas_8.95.7z" }
+how = "Download Vanilla UI Plus for New Vegas from the ModDB page (the file is named like Vanilla_UI_Plus_New_Vegas_<version>.7z; a newer version is fine). It is picked up from Downloads."
 
 [[mods]]
 id = "clean-vanilla-hud"
@@ -756,7 +776,8 @@ source = { type = "nexus", game = "newvegas", mod = 87483, file_name = "Characte
 id = "esp-less-tutorial-killer"
 name = "ESP-less Tutorial Killer"
 group = "user-interface"
-source = { type = "nexus", game = "newvegas", mod = 53, file_name = "ESP-less Tutorial Killer-53-2.0.0-2023.09.30-[mod.pub].7z" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/53-esp-less-tutorial-killer", file_name = "ESP-less Tutorial Killer-53-2.0.0-2023.09.30-[mod.pub].7z" }
+how = "Download the file ESP-less Tutorial Killer from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "yui"
@@ -814,6 +835,24 @@ group = "pip-boy"
 version = "2.2"
 source = { type = "nexus", game = "newvegas", mod = 85075, file_name = "Colorful Icons Support-85075-2-2-1766244886.zip", uploaded = 1766244886 }
 
+[mods.fomod]
+message = "The categories the Wasteland Survival Guide ticks (docs/ui)."
+
+[[mods.fomod.choices]]
+step = "Colorful Icons Support"
+group = "ySI - Categories"
+[[mods.fomod.choices.options]]
+name = "Aid"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
+[[mods.fomod.choices.options]]
+name = "Misc"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
+
+[[mods.fomod.choices]]
+step = "Colorful Icons Support"
+group = "Optional"
+options = []
+
 [[mods]]
 id = "ysi-contextual-prompts"
 name = "ySI - Contextual Prompts"
@@ -862,6 +901,14 @@ name = "Weapon Hotkey Icons"
 group = "pip-boy"
 version = "5.10"
 source = { type = "nexus", game = "newvegas", mod = 83476, file_name = "Weapon Hotkey Icons-83476-5-10-1710933733.zip", uploaded = 1710933733 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ui): no compatibility patch."
+
+[[mods.fomod.choices]]
+step = "Weapon Hotkey Icons"
+group = "Compatibility Patches"
+options = []
 
 [[mods]]
 id = "map-marker-icons"
@@ -954,6 +1001,16 @@ group = "pip-boy"
 version = "1.02"
 source = { type = "nexus", game = "newvegas", mod = 83603, file_name = "TTW Goodies-83603-1-02-1710934520.zip", uploaded = 1710934520 }
 
+[mods.fomod]
+message = "The patch for Weapon Hotkey Icons, which this list has."
+
+[[mods.fomod.choices]]
+step = "Main"
+group = "Patch for Weapon Hotkey Icons"
+[[mods.fomod.choices.options]]
+name = "Install It"
+why = "Weapon Hotkey Icons is in this list."
+
 [[mods]]
 id = "simple-maps-ttw"
 name = "Simple Maps - TTW"
@@ -973,6 +1030,16 @@ name = "True Colorful Map Marker Icons"
 group = "pip-boy"
 version = "1.0"
 source = { type = "nexus", game = "newvegas", mod = 89451, file_name = "True Colorful Map Marker Icons-89451-1-0-1728856730.7z", uploaded = 1728856730 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ui)."
+
+[[mods.fomod.choices]]
+step = "Сolor Selection"
+group = "Icon Variations"
+[[mods.fomod.choices.options]]
+name = "Faded Icons"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ui) ticks this."
 
 [[mods]]
 id = "pip-boy-ui-tweaks"
@@ -1129,13 +1196,15 @@ id = "stash-organizer"
 name = "Stash Organizer"
 group = "gameplay-enhancements"
 plugins = ["Stash Organizer.esp"]
-source = { type = "manual", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z" }
+how = "Download the main file Stash Organizer from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "stash-organizer-ini"
 name = "Stash Organizer INI"
 group = "gameplay-enhancements"
-source = { type = "manual", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z" }
+how = "Download the file Stash Organizer INI from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "home-and-safehouse-tweaks"
@@ -1188,6 +1257,16 @@ version = "1.3"
 plugins = ["Repeatable Quests Rewards Rebalanced.esm"]
 source = { type = "nexus", game = "newvegas", mod = 89893, file_name = "Repeatable Quests Rewards Rebalanced-89893-1-3-1747523749.7z", uploaded = 1747523749 }
 
+[mods.fomod]
+message = "The TTW tweaks."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Tweaks for TTW"
+why = "The list targets Tale of Two Wastelands."
+
 [[mods]]
 id = "better-damage-multipliers"
 name = "Better Damage Multipliers"
@@ -1210,6 +1289,16 @@ group = "movement-travel"
 version = "2b1.5"
 plugins = ["SD_Transporters.esp"]
 source = { type = "nexus", game = "newvegas", mod = 77645, file_name = "SD_Transporters FOMOD-77645-2b1-5-1662748164.zip", uploaded = 1662748164 }
+
+[mods.fomod]
+message = "The TTW version, as the Wasteland Survival Guide installs it (docs/gameplay)."
+
+[[mods.fomod.choices]]
+step = "Installation"
+group = "Choose Your Version"
+[[mods.fomod.choices.options]]
+name = "Tales of Two Wastelands"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/gameplay) ticks this."
 
 [[mods]]
 id = "sd-transporters-selling-patch"
@@ -1375,6 +1464,16 @@ version = "7.2"
 plugins = ["Functional Post Game Ending Lite TTW Patch.esm", "Functional Post Game Ending Lite.esm"]
 source = { type = "nexus", game = "newvegas", mod = 73668, file_name = "Functional Post Game Ending Lite-73668-7-2-1747380328.zip", uploaded = 1747380328 }
 
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/content)."
+
+[[mods.fomod.choices]]
+step = "Patch Selection"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Tale of Two Wastelands"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
 [[mods]]
 id = "the-living-desert-main-file-2-7-3"
 name = "The Living Desert - Main File 2.7.3"
@@ -1404,7 +1503,7 @@ name = "Goodies"
 group = "major-world-changes"
 version = "2.4.1.2"
 plugins = ["ExtraGoodies.esp", "Goodies.esp"]
-source = { type = "nexus", game = "newvegas", mod = 91028, file_name = "Goodies-91028-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
+source = { type = "nexus", game = "newvegas", mod = 91038, file_name = "Goodies-91038-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
 
 [[mods]]
 id = "main-goodies-ttw"
@@ -1437,6 +1536,31 @@ version = "1.8"
 plugins = ["Mojave Scenery Overhaul - A World of Less Pain Patch.esm", "Mojave Scenery Overhaul - TLD Patch.esm", "Mojave Scenery Overhaul - TTW.esm", "Mojave Scenery Overhaul.esm"]
 source = { type = "nexus", game = "newvegas", mod = 89867, file_name = "Mojave Scenery Overhaul-89867-1-8-1759850528.7z", uploaded = 1759850528 }
 
+[mods.fomod]
+message = "The TTW version with the patches the Wasteland Survival Guide ticks (docs/content)."
+
+[[mods.fomod.choices]]
+step = "Game"
+group = "Game Selection"
+[[mods.fomod.choices.options]]
+name = "TTW"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
+[[mods.fomod.choices]]
+step = "TTW Patches"
+group = "Patch Selection"
+[[mods.fomod.choices.options]]
+name = "TLD Patch"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+[[mods.fomod.choices.options]]
+name = "AWOLP Patch"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
+[[mods.fomod.choices]]
+step = "TTW Patches"
+group = "Custom Asset Addon"
+options = []
+
 [[mods]]
 id = "lived-in-new-vegas"
 name = "Lived-In New Vegas"
@@ -1452,6 +1576,26 @@ group = "major-world-changes"
 version = "1.6.0"
 plugins = ["Lived-In Strip.esm"]
 source = { type = "nexus", game = "newvegas", mod = 91279, file_name = "Lived-In Strip-91279-1-6-0-1770336657.7z", uploaded = 1770336657 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/content): the Strip, no patches."
+
+[[mods.fomod.choices]]
+step = "Lived-In Strip"
+group = "Main File"
+[[mods.fomod.choices.options]]
+name = "Lived-In Strip"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/content) ticks this."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+options = []
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+options = []
 
 [[mods]]
 id = "the-great-mojave-interior-overhaul"
@@ -1765,6 +1909,16 @@ group = "animations"
 version = "1.1"
 source = { type = "nexus", game = "newvegas", mod = 86354, file_name = "New Vegas Animation overhaul - Guns-86354-1-1-1736376123.zip", uploaded = 1736376123 }
 
+[mods.fomod]
+message = "The vanilla preset, as the Wasteland Survival Guide installs it (docs/ambience)."
+
+[[mods.fomod.choices]]
+step = "Animation Preset"
+group = "Animation Preset"
+[[mods.fomod.choices.options]]
+name = "Vanilla"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
 [[mods]]
 id = "new-vegas-animation-overhaul-melee"
 name = "New Vegas Animation Overhaul - Melee"
@@ -1800,12 +1954,185 @@ group = "animations"
 version = "5.3.0.0"
 source = { type = "nexus", game = "newvegas", mod = 81933, file_name = "Iron Sights Aligned-81933-5-3-1768347575(1).zip" }
 
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ambience): TTW meshes, the Anniversary Anim Pack and NVAO Guns."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Base Animations"
+[[mods.fomod.choices.options]]
+name = "Anniversary Anim Pack"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "kNVSE Animations"
+[[mods.fomod.choices.options]]
+name = "New Vegas Animation Overhaul - Guns"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Weapon Replacers"
+options = []
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Additional Patches"
+options = []
+
+[[mods.fomod.choices]]
+step = "New Vegas Animation Overhaul Options"
+group = "Animation Preset"
+[[mods.fomod.choices.options]]
+name = "Vanilla"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
 [[mods]]
 id = "iron-sights-aligned-mod-support"
 name = "Iron Sights Aligned - Mod Support"
 group = "animations"
 version = "2.4"
 source = { type = "nexus", game = "newvegas", mod = 81933, file_name = "Iron Sights Aligned - Mod Support-81933-2-4-1747176791.zip", uploaded = 1747176791 }
+
+[mods.fomod]
+message = "The patches the Wasteland Survival Guide ticks (docs/ambience)."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned - Mod Support Options"
+group = "Base Animations"
+[[mods.fomod.choices.options]]
+name = "Anniversary Anim Pack"
+why = "Viva New Vegas (vivanewvegas.moddinglinked.com/visuals.html) picks Anniversary Anim Pack once it is installed, and this list has it."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned - Mod Support Options"
+group = "kNVSE Animations"
+[[mods.fomod.choices.options]]
+name = "New Vegas Animation Overhaul - Guns"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Weapon Patches"
+group = "Standalone Weapons"
+options = []
+
+[[mods.fomod.choices]]
+step = "Weapon Patches"
+group = "anonx1987"
+options = []
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = ".44 Magnum Revolver"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = ".44 Magnum Revolver"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Chinese Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Chinese Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Hunting Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Hunting Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Plasma Pistol"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Plasma Pistol"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Laser Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Laser Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "The Regulators kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "The Regulators kNVSE Animation Options"
+group = "Sawed-Off Shotgun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
 
 [[mods]]
 id = "knvse-fixpack"
@@ -1835,12 +2162,60 @@ group = "weapons-2"
 version = "2.1.7"
 source = { type = "nexus", game = "newvegas", mod = 71781, file_name = "PSRO - Peripheral Scope Reticle Overhaul-71781-2-1-7-1687406457.7z", uploaded = 1687406457 }
 
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ambience), at the opacity the author recommends."
+
+[[mods.fomod.choices]]
+step = "Status Check"
+group = "Continue?"
+[[mods.fomod.choices.options]]
+name = "Let me in."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Pick Your Poison"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75% (Recommended)"
+why = "The installer marks this option Recommended."
+
 [[mods]]
 id = "psro-mod-compatibility-compendium"
 name = "PSRO - Mod Compatibility Compendium"
 group = "weapons-2"
 version = "2.1.7.1"
 source = { type = "nexus", game = "newvegas", mod = 71781, file_name = "PSRO - Mod Compatibility Compendium - FOMOD-71781-2-1-7-1-1687578324.7z", uploaded = 1687578324 }
+
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ambience): the Tactapack patch."
+
+[[mods.fomod.choices]]
+step = "Check"
+group = "Continue?"
+[[mods.fomod.choices.options]]
+name = "I got everything. Let me in."
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Select Your Patches"
+[[mods.fomod.choices.options]]
+name = "Tactapack"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Tactapack"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75%"
+why = "Owner's choice: the same opacity as the base PSRO install (75%, which its installer recommends)."
+
+[[mods.fomod.choices]]
+step = "Mossberg 590 Special Purpose Shotgun"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75% (Recommended)"
+why = "Owner's choice: the same opacity as the base PSRO install (75%, which its installer recommends)."
 
 [[mods]]
 id = "awrp-resource"
@@ -2308,12 +2683,24 @@ version = "1.5.0.0"
 plugins = ["Casino Exchange All.esp"]
 source = { type = "nexus", game = "newvegas", mod = 35701, file_name = "Casino Exchange All 1-5a-35701-1-5.7z" }
 
+[mods.fomod]
+message = "Pre-War money is exchanged too, as the owner chose."
+
+[[mods.fomod.choices]]
+step = "Options"
+group = "Options"
+[[mods.fomod.choices.options]]
+name = "Exchange Pre-War Money"
+why = "Owner's choice"
+
 [[mods]]
 id = "gear-checklist"
 name = "Gear Checklist"
 group = "quality-of-life"
 plugins = ["Gear Checklist.esp"]
-source = { type = "manual", file_name = "Gear Checklist 1.4.2 [eddoursul.win].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/29-gear-checklist", file_name = "Gear Checklist 1.4.2 [eddoursul.win].7z" }
+how = "Download the file Gear Checklist from mod.pub. It is picked up from Downloads. After installing, open its MCM panel in the game once to import your inventory."
+note = "Requires xNVSE, JIP LN NVSE, MCM and MCM BugFix 2 (from its mod.pub page)."
 
 [[mods]]
 id = "unfound-loot"
@@ -2335,7 +2722,8 @@ id = "skill-book-checklist"
 name = "Skill Book Checklist"
 group = "quality-of-life"
 plugins = ["Skill Book Checklist.esp"]
-source = { type = "manual", file_name = "Skill Book Checklist 2.0.3 [eddoursul.win].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/27-skill-book-checklist", file_name = "Skill Book Checklist 2.0.3 [eddoursul.win].7z" }
+how = "Download the file Skill Book Checklist from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "sortomatic-ingredient-loader-1-1"
@@ -2414,14 +2802,16 @@ source = { type = "nexus", game = "newvegas", mod = 79641, file_name = "TTW - Ro
 id = "t-nmc-ttw-3b-no-roads"
 name = "T NMC TTW 3b no roads"
 group = "beautiful"
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files" }
+how = "A cut of the NMC textures that the list's author made by hand. The Toolbox cannot download it yet: install the NMC texture parts from the Nexus page, and leave this one for later."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance; a cut of a larger Mod; needs a recipe, see docs/adr/0023"
 
 [[mods]]
 id = "t-nmc-nv-pt3"
 name = "T NMC NV Pt3"
 group = "beautiful"
-source = { type = "manual", file_name = "NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM-43135-1-0.7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files", file_name = "NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM-43135-1-0.7z" }
+how = "On the Nexus page, under Main files, download NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM. It is picked up from Downloads."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
 
 [[mods]]
@@ -2429,14 +2819,16 @@ id = "t-nmc-nv-pt2-no-roads"
 name = "T NMC NV Pt2 no roads"
 group = "beautiful"
 hide = ["Textures/landscape/lod/bouldercityworld/blocks/bouldercityworld.buildings.dds", "Textures/landscape/lod/bouldercityworld/blocks/bouldercityworld.buildings_n.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level8.x-1.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level8.x-1.y1.dds"]
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files" }
+how = "A cut of the NMC textures that the list's author made by hand. The Toolbox cannot download it yet: install the NMC texture parts from the Nexus page, and leave this one for later."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance; a cut of a larger Mod; needs a recipe, see docs/adr/0023"
 
 [[mods]]
 id = "t-nmc-nv-pt1"
 name = "T NMC NV Pt1"
 group = "beautiful"
-source = { type = "manual", file_name = "NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM -43135-1-0.7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files", file_name = "NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM -43135-1-0.7z" }
+how = "On the Nexus page, under Main files, download NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM. It is picked up from Downloads."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
 
 [[mods]]
@@ -2499,6 +2891,35 @@ version = "2.1"
 plugins = ["StripCinematicLighting.esp"]
 source = { type = "nexus", game = "newvegas", mod = 86501, file_name = "Strip Cinematic Lighting Overhaul-86501-2-1-1725017405.zip", uploaded = 1725017405 }
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
+
+[mods.fomod]
+message = "The most cinematic lighting this list can load, as the owner chose."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Strip Type"
+[[mods.fomod.choices.options]]
+name = "Vanilla (with Gates)"
+why = "Owner's choice: the most cinematic lighting. Both strip types carry the same lighting; the Simple Open Strip one needs Simple Open Strip.esm, which this list does not have."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Assets"
+[[mods.fomod.choices.options]]
+name = "Standard"
+why = "Owner's choice: the most cinematic lighting. The NVR assets are for New Vegas Reloaded, which this list does not have."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Afterglow"
+[[mods.fomod.choices.options]]
+name = "Afterglow Installed"
+why = "Owner's choice: the most cinematic lighting. S3 Afterglow is in this list, and the installer recommends this option then."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+options = []
 
 [[mods]]
 id = "s3-afterglow"

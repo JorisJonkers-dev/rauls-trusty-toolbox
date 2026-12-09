@@ -19,25 +19,48 @@ pub fn redact(text: &str, secret: Option<&Secret>) -> String {
             out = out.replace(value, MASK);
         }
     }
-    redact_apikey_values(&out)
+    redact_values(&out, "apikey", true)
 }
 
-/// Replaces the token after `apikey` (any case) and a `:` or `=`, with optional quotes and spaces between.
-fn redact_apikey_values(text: &str) -> String {
-    const NAME: &str = "apikey";
+/// [`redact`] for a log that is saved or shared whole: besides the Nexus key, the value of a `token`, `password`,
+/// `secret` or `authorization` pair and the word after `Bearer` are replaced by [`MASK`].
+#[must_use]
+pub fn redact_log(text: &str, secret: Option<&Secret>) -> String {
+    // The word after `Bearer` first, so "Authorization: Bearer abc" does not stop at "Bearer".
+    let mut out = redact_values(&redact(text, secret), "bearer", false);
+    for name in ["token", "password", "secret", "authorization"] {
+        out = redact_values(&out, name, true);
+    }
+    out
+}
+
+/// Replaces the token after `name` (any case), optionally a `:` or `=`, with optional quotes and spaces between. Without
+/// `needs_separator` the word after a space follows too, as in `Bearer abc`.
+fn redact_values(text: &str, name: &str, needs_separator: bool) -> String {
     let lower = text.to_ascii_lowercase();
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    while let Some(found) = lower[at..].find(NAME) {
-        let name_end = at + found + NAME.len();
+    while let Some(found) = lower[at..].find(name) {
+        let name_end = at + found + name.len();
         out.push_str(&text[at..name_end]);
         let rest = &text[name_end..];
         let skip = |c: char| c == '"' || c == '\'' || c == ' ' || c == '\t';
         let lead = rest.len() - rest.trim_start_matches(skip).len();
         let after = &rest[lead..];
-        if let Some(sep) = after.strip_prefix([':', '=']) {
+        let sep = if needs_separator {
+            after.strip_prefix([':', '='])
+        } else {
+            // A word, not part of a longer one ("bearer" in "forbearer"): there must be a space and then the value.
+            (lead > 0 && rest.starts_with(' ') && !after.is_empty()).then_some(after)
+        };
+        let boundary = at + found == 0
+            || !text[..at + found]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_alphanumeric);
+        if let Some(sep) = sep.filter(|_| needs_separator || boundary) {
             let gap = sep.len() - sep.trim_start_matches(skip).len();
-            let value_start = name_end + lead + 1 + gap;
+            let value_start = name_end + lead + usize::from(needs_separator) + gap;
             let value_len = text[value_start..]
                 .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '&')
                 .unwrap_or(text.len() - value_start);
@@ -81,6 +104,24 @@ mod tests {
         assert_eq!(
             redact("header = \"apikey: SECRET123\"", None),
             "header = \"apikey: [redacted]\""
+        );
+    }
+
+    #[test]
+    fn a_log_that_is_saved_loses_tokens_passwords_and_bearer_words_too() {
+        let log = r#"{"token":"abc123","n":1} password=hunter2 secret: s3 Authorization: Bearer xyz.789 next"#;
+        let out = redact_log(log, None);
+        for gone in ["abc123", "hunter2", "s3 ", "xyz.789"] {
+            assert!(!out.contains(gone), "{gone} in {out}");
+        }
+        assert!(out.contains("\"n\":1") && out.ends_with(" next"), "{out}");
+        assert_eq!(
+            redact_log("a forbearer is here", None),
+            "a forbearer is here"
+        );
+        assert_eq!(
+            redact_log("plain text, nothing", None),
+            "plain text, nothing"
         );
     }
 

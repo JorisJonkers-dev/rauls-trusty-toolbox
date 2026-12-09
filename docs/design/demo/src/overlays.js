@@ -7,7 +7,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${U.dlg ? '' : recSnack()}${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><span class="bi">${ic(JOBLOOK[j.page] ? JOBLOOK[j.page][0] : 'dl', 16)}</span><span class="bt">${esc(j.label)}${j.p != null ? ' · ' + Math.round(j.p * 100) + ' %' : j.step ? ' · ' + j.step : ''}</span>${btn(JOBLOOK[j.page] ? JOBLOOK[j.page][1] : 'Show install', { k: 'ghost', cls: 'sm', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span class="bi${toastBad(t.text) ? ' bad' : ''}">${ic(toastBad(t.text) ? 'err' : 'info', 16)}</span><span class="bt">${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {
@@ -77,7 +77,7 @@ function installHTML(d, wrap) {
       ${mm.length ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('warn', 20)}</span><div><div class="bt">${esc(mm[0][0])} requires ${esc(mm[0][1])}</div><div class="bs">It won’t load until that mod is enabled.</div></div></div>` : ''}<p>Plugins go to the end of the load order. Sort puts them in place.</p>`,
       (a.fomod ? btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) : btn('Back', { k: 'ghost', act: 'instBack', arg: '' })) + btn('Install', { k: 'primary', icon: 'dl', act: 'instGo', arg: '' }), true);
   }
-  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `<p>${j ? ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] : 'Finishing'}</p>${pbar(j ? j.p : 1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
+  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, 'Adding the files and the plugins. A big archive takes a while.') : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
   if (d.step === 'error') return wrap('This archive is damaged', `<div class="banner err" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(a.file)} can’t be opened</div><div class="bs">It looks like part of a split download. Download the whole file again, then install it.</div></div></div>`, cdBtn('archive') + btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
   return '';
 }
@@ -121,7 +121,7 @@ function palHTML() {
 }
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */
-const SCEN = [['game', 'Game folder missing', 'Play and Doctor fail on the game check'], ['engine', 'Engine files damaged', 'Fails the engine check; Repair fixes it'], ['disk', 'Low disk space', 'Storage warns; TTW install is blocked'], ['dl', 'Downloads fail', 'Update and engine install stop with an error'], ['stab', 'Next stability test crashes', 'The test fails in Freeside'], ['fo3', 'Fallout 3 not found', 'TTW step 1 fails until you browse']];
+const SCEN = [['game', 'Game folder missing', 'Play and Doctor fail on the game check'], ['engine', 'Engine files damaged', 'Fails the engine check; Repair fixes it'], ['disk', 'Low disk space', 'Storage warns; TTW install is blocked'], ['dl', 'Downloads fail', 'Update and engine install stop with an error'], ['stab', 'Next stability test crashes', 'The test fails in Freeside'], ['fo3', 'Fallout 3 not found', 'TTW step 1 fails until you browse'], ['dev', 'Local development build', 'Versions show as a development build with the commit; no update is offered']];
 function scenHTML() {
   return `<div class="scen" role="dialog" aria-label="Test situations"><div style="display:flex;align-items:center;margin-bottom:8px"><b>Test situations</b><span style="margin-left:auto">${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'scenClose', arg: '', title: 'Close (Ctrl+Shift+D)' })}</span></div><div class="rows">${SCEN.map(([k, t, d]) => `<div class="r click" data-act="scen" data-arg="${k}"><div style="flex:1"><div class="nm" style="white-space:normal">${t}</div><div class="sub">${d}</div></div>${sw(S.g.scen[k], 'scen', k, t)}</div>`).join('')}</div>
   <div class="cca">${btn('Add play history', { k: 'ghost', cls: 'sm', act: 'scenHistory', arg: '' })}${btn('TTW update', { k: 'ghost', cls: 'sm', act: 'scenTtwUpd', arg: '' })}</div></div>`;

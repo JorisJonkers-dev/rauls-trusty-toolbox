@@ -224,8 +224,84 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
     }
 }
 
+/// The `stream` tag of the lines `raul modlist install --json --progress` prints as each Mod begins and ends.
+pub const INSTALL_STREAM: &str = "modlist-install";
+
+/// One line of `raul modlist install --json --progress` as a job event: the step is the Mod that begins, "Installing
+/// <mod> (i of N)", the count is the Mods that ended, and the counts so far go to the job's tally, so the bar is
+/// drawn in segments as a download's is.
+pub fn install_job_event(id: JobId, text: &str) -> Option<JobEvent> {
+    let v: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    if v.get("stream").and_then(serde_json::Value::as_str) != Some(INSTALL_STREAM) {
+        return None;
+    }
+    let seq = v.get("seq")?.as_u64()?;
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let name = v
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let (installed, skipped, failed, of) = (
+        number("installed"),
+        number("skipped"),
+        number("failed"),
+        number("of"),
+    );
+    Some(JobEvent::Progress {
+        id,
+        seq,
+        phase: format!("Installing {name} ({} of {of})", number("index")),
+        done: installed + skipped + failed,
+        total: Some(of).filter(|n| *n > 0),
+        message: Some(format!(
+            "{} {installed} {skipped} {failed} 0 {of}",
+            crate::job::TALLY_PREFIX
+        )),
+        minutes_left: None,
+    })
+}
+
+/// `stdout` without the progress lines of `raul modlist install --json --progress`: the run's own document.
+pub fn without_install_stream(stdout: &str) -> String {
+    stdout
+        .lines()
+        .filter(|l| {
+            serde_json::from_str::<serde_json::Value>(l.trim())
+                .ok()
+                .and_then(|v| {
+                    v.get("stream")
+                        .and_then(|s| s.as_str())
+                        .map(|s| s == INSTALL_STREAM)
+                })
+                != Some(true)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The `stream` tag of the lines `raul modlist fill --json` prints (ADR-0027).
 pub const FILL_STREAM: &str = "modlist-fill";
+
+/// What a download's job says before its first line comes.
+pub const FILL_STARTING: &str = "Starting…";
+
+/// A size in words: `12.3 MB`.
+#[must_use]
+pub fn bytes_words(b: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    #[allow(clippy::cast_precision_loss)]
+    let mut v = b as f64;
+    let mut unit = 0;
+    while v >= 1024.0 && unit < UNITS.len() - 1 {
+        v /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{b} B")
+    } else {
+        format!("{v:.1} {}", UNITS[unit])
+    }
+}
 
 /// One line of `raul modlist fill --json` as a job event: a `progress` line moves the count of files, the others
 /// are log lines. The `done` line is no event of its own: the job ends with the command's exit code.
@@ -247,20 +323,76 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
         "start" => JobEvent::Progress {
             id,
             seq,
-            phase: "Fetching".to_owned(),
+            phase: FILL_STARTING.to_owned(),
             done: 0,
             total: number("to_fetch").filter(|n| *n > 0),
             message: None,
             minutes_left: None,
         },
+        "lookup" => {
+            let of = number("of").unwrap_or(0);
+            let index = number("index").unwrap_or(0);
+            JobEvent::Progress {
+                id,
+                seq,
+                phase: format!("Looking up files on Nexus ({index} of {of})"),
+                done: index.saturating_sub(1),
+                total: Some(of).filter(|n| *n > 0),
+                message: None,
+                minutes_left: None,
+            }
+        }
+        "in_place" => log(format!(
+            "{}{}",
+            crate::job::THERE_PREFIX,
+            text_of("mod").unwrap_or_default()
+        )),
+        "tally" => log(format!(
+            "{} {} {} {} {} {}",
+            crate::job::TALLY_PREFIX,
+            number("done").unwrap_or(0),
+            number("skipped").unwrap_or(0),
+            number("failed").unwrap_or(0),
+            number("by_hand").unwrap_or(0),
+            number("total").unwrap_or(0)
+        )),
+        "resolved" => log(format!(
+            "chose {} for {}",
+            file,
+            text_of("mod").unwrap_or_default()
+        )),
+        "unresolved" => log(format!(
+            "unresolved: {}: {}",
+            text_of("mod").unwrap_or_default(),
+            text_of("why").unwrap_or_default()
+        )),
         "progress" => JobEvent::Progress {
             id,
             seq,
-            phase: "Fetching".to_owned(),
+            phase: {
+                let verb = if text_of("phase").as_deref() == Some("fetching") {
+                    "Downloading"
+                } else {
+                    "Downloaded"
+                };
+                let n = if verb == "Downloading" {
+                    number("index")
+                } else {
+                    number("finished")
+                }
+                .unwrap_or(0);
+                let size = number("size")
+                    .filter(|b| *b > 0)
+                    .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
+                format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0))
+            },
             done: number("finished").unwrap_or(0),
             total: number("of").filter(|n| *n > 0),
-            message: Some(match text_of("phase").as_deref() {
-                Some("fetching") => format!("Fetching {file}"),
+            message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
+                (Some("fetching"), _) => format!("Fetching {file}"),
+                (_, Some(who)) if !who.is_empty() => {
+                    format!("{}{who}", crate::job::LANDED_PREFIX)
+                }
                 _ => format!("Done with {file}"),
             }),
             minutes_left: None,
@@ -271,6 +403,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             number("attempt").unwrap_or(0),
             text_of("why").unwrap_or_default()
         )),
+        "skipped" => log(format!("skipped: {file}")),
         "by_hand" => log(format!("by hand: {file}")),
         "failed" => log(format!(
             "failed: {file}: {}",
@@ -285,6 +418,44 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_install_progress_line_is_the_counts_so_far_and_the_mod_that_begins() {
+        let begin = r#"{"stream":"modlist-install","seq":3,"event":"mod","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":0}"#;
+        let Some(JobEvent::Progress {
+            seq,
+            phase,
+            done,
+            total,
+            message,
+            ..
+        }) = install_job_event(JobId(1), begin)
+        else {
+            panic!("progress");
+        };
+        assert_eq!(seq, 3);
+        assert_eq!(phase, "Installing B (2 of 3)");
+        assert_eq!((done, total), (1, Some(3)));
+        assert_eq!(message.as_deref(), Some("tally: 1 0 0 0 3"));
+        let end = r#"{"stream":"modlist-install","seq":4,"event":"done","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":1,"result":"failed"}"#;
+        let mut table = crate::job::JobTable::default();
+        table.apply(JobEvent::Started {
+            id: JobId(1),
+            op: "modlist".into(),
+            writes: true,
+            cancellable: true,
+        });
+        table.apply(install_job_event(JobId(1), end).unwrap());
+        let job = table.get(JobId(1)).unwrap();
+        assert_eq!(
+            job.tally.map(|t| (t.done, t.failed, t.total)),
+            Some((1, 1, 3))
+        );
+        assert!(install_job_event(JobId(1), "{}").is_none());
+        let out = format!("{begin}\n{end}\n{{\n  \"steps\": []\n}}\n");
+        let doc: serde_json::Value = serde_json::from_str(&without_install_stream(&out)).unwrap();
+        assert!(doc.get("steps").is_some());
+    }
 
     const LINE: &str = r#"{"schema_version":1,"contract":"raul-events","seq":6,"command":"ttw","event":"progress","phase":"assets","done":1200,"of":2400,"message":"copying"}"#;
 
@@ -499,7 +670,29 @@ mod tests {
             line(r#"{"stream":"modlist-fill","seq":7,"event":"stopped","why":"cancelled"}"#),
             Some(JobEvent::Log { line, .. }) if line == "stopped: cancelled"
         ));
-        assert!(line(r#"{"stream":"modlist-fill","seq":8,"event":"unknown"}"#).is_none());
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":20,"event":"tally","done":2,"skipped":3,"failed":1,"by_hand":4,"total":78}"#),
+            Some(JobEvent::Log { line, .. }) if line == "tally: 2 3 1 4 78"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":8,"event":"lookup","mod":"A","index":3,"of":9}"#),
+            Some(JobEvent::Progress { phase, done: 2, total: Some(9), .. })
+                if phase == "Looking up files on Nexus (3 of 9)"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":9,"event":"progress","phase":"fetching","file":"a.7z","index":2,"finished":1,"of":4,"size":3145728}"#),
+            Some(JobEvent::Progress { phase, done: 1, total: Some(4), .. })
+                if phase == "Downloading a.7z · 2 of 4 · 3.0 MB"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":10,"event":"resolved","mod":"A","file":"a.7z"}"#),
+            Some(JobEvent::Log { line, .. }) if line == "chose a.7z for A"
+        ));
+        assert!(matches!(
+            line(r#"{"stream":"modlist-fill","seq":12,"event":"progress","phase":"finished","file":"a.7z","mod":"Alpha","index":1,"finished":1,"of":4}"#),
+            Some(JobEvent::Progress { message: Some(m), .. }) if m == "landed: Alpha"
+        ));
+        assert!(line(r#"{"stream":"modlist-fill","seq":11,"event":"unknown"}"#).is_none());
         assert!(line(r#"{"stream":"modlist-fill","event":"verified"}"#).is_none());
     }
 }

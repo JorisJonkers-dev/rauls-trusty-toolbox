@@ -99,7 +99,11 @@ impl CurlFetch {
                 if out.exit_code == 63 {
                     Err(Error::TooBig(url.to_owned()))
                 } else if out.exit_code != 0 {
-                    Err(Error::Fetch("the server did not give the file".to_owned()))
+                    Err(Error::Fetch(crate::netfail::explain(
+                        url,
+                        out.exit_code,
+                        &out.stderr,
+                    )))
                 } else {
                     Ok(())
                 }

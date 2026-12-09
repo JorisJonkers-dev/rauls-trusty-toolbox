@@ -17,7 +17,9 @@ use serde_json::json;
 const USAGE_LINE: &str = "modlist takes `list [--json]`, `show <list> [--json]` or \
      `plan <list> [--instance <dir>] [--profile <name>] [--json]`, \
      `fetch <list> [--open] [--all] [--limit <n>] [--instance <dir>] [--profile <name>]`, \
-     `watch <list> [--downloads <dir>] [--install] [--once] [--scan-existing] [--instance <dir>] [--profile <name>]` \
+     `watch <list> [--downloads <dir>] [--also <dir>] [--install] [--once] [--fetch] [--scan-existing] \
+     [--instance <dir>] [--profile <name>]`, \
+     `pick-up <list> [--also <dir>] [--no-fetch] [--instance <dir>] [--profile <name>] [--json]` \
      or `install <list>` (see `raul help`); <list> is a bundled id or a file";
 
 #[derive(Default)]
@@ -41,6 +43,12 @@ pub(crate) struct Flags {
     pub(crate) once: bool,
     /// `watch`: also take archives that were in the folder before it started.
     pub(crate) scan_existing: bool,
+    /// `watch --once`, `pick-up`: download the files the list gives a direct link for.
+    pub(crate) fetch: bool,
+    /// `pick-up`: do not download anything, only look in the folders.
+    pub(crate) no_fetch: bool,
+    /// `watch`, `pick-up`: more folders to look in, besides the usual download folders.
+    pub(crate) also: Vec<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -69,6 +77,9 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--install" => f.install = true,
             "--once" => f.once = true,
             "--scan-existing" => f.scan_existing = true,
+            "--fetch" => f.fetch = true,
+            "--no-fetch" => f.no_fetch = true,
+            "--also" => f.also.push(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if f.list.is_none() => f.list = Some(other.to_owned()),
             other => return Err(format!("unexpected argument {other}")),
@@ -83,6 +94,9 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     if verb == "install" {
         return crate::modlist_install::run(ctx, &args[1..], out, err);
     }
+    if verb == "enable" {
+        return crate::modlist_groups::run(ctx, &args[1..], out, err);
+    }
     if verb == "fill" {
         return crate::modlist_fill::run(ctx, &args[1..], out, err);
     }
@@ -93,13 +107,19 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         return crate::modlist_nexus::run(ctx, &args[1..], out, err);
     }
     let flags = match verb {
-        "list" | "show" | "plan" | "fetch" | "watch" => parse(&args[1..]),
+        "list" | "show" | "plan" | "fetch" | "watch" | "pick-up" | "masters" => parse(&args[1..]),
         _ => Err(
-            "modlist needs `list`, `show`, `plan`, `fetch`, `watch`, `export`, `install`, `fill` or `nexus`"
+            "modlist needs `list`, `show`, `plan`, `masters`, `fetch`, `watch`, `pick-up`, `export`, `install`, `enable`, `fill` or `nexus`"
                 .to_owned(),
         ),
     };
     let flags = match flags {
+        // `pick-up` is one look in the download folders (`watch --once`) that also downloads what has a direct link.
+        Ok(f) if verb == "pick-up" => Flags {
+            once: true,
+            fetch: !f.no_fetch,
+            ..f
+        },
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
     };
@@ -109,6 +129,12 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     };
     if verb == "list" {
         return list(ctx, flags.json, out, err);
+    }
+    if verb == "masters" {
+        return match masters_report(ctx, &flags) {
+            Ok(doc) => crate::write_or_fail(out, err, &format!("{doc}\n")),
+            Err(why) => refuse(err, why),
+        };
     }
     let Some(name) = flags.list.as_deref() else {
         return crate::usage(err, &format!("modlist {verb} needs a list\n{USAGE_LINE}"));
@@ -134,7 +160,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             Err(why) => refuse(err, why),
         };
     }
-    if verb == "watch" {
+    if verb == "watch" || verb == "pick-up" {
         return match crate::modlist_watch::watch(ctx, &list, &flags, out) {
             Ok(code) => code,
             Err(why) => refuse(err, why),
@@ -144,8 +170,14 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         Ok(present) => plan::plan(&list, &present, &NoResolver),
         Err(why) => return refuse(err, why),
     };
+    // The Mods installed with FOMOD choices the collection does not recommend (ADR-0034).
+    let custom = instance_root(ctx, &flags).map_or_else(
+        |_| Vec::new(),
+        |root| crate::modlist_fomod::custom_mods(&root, &list),
+    );
     let text = if flags.json {
-        let doc = json!({ "list": plan.list, "name": plan.name, "counts": plan.counts(), "items": plan.items });
+        let doc = json!({ "list": plan.list, "name": plan.name, "counts": plan.counts(), "items": plan.items,
+            "custom_choices": custom });
         format!(
             "{}\n",
             serde_json::to_string_pretty(&doc).unwrap_or_default()
@@ -226,6 +258,54 @@ pub(crate) fn present_in_instance(ctx: &Context, flags: &Flags) -> Result<Vec<St
         .filter(|row| row.kind == "mod" && row.installed)
         .map(|row| row.name)
         .collect())
+}
+
+/// The plugins of each Mod the Profile has in its folder and the masters each declares in its header (TES4 `MAST`),
+/// so the Toolbox can tell which plugin waits for a master that is not in yet.
+fn masters_report(ctx: &Context, flags: &Flags) -> Result<serde_json::Value, String> {
+    let root = instance_root(ctx, flags)?;
+    let instance =
+        NvmodInstance::open_read_only(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let mut found = Vec::new();
+    for name in present_in_instance(ctx, flags)? {
+        let mut plugins = Vec::new();
+        plugin_files(&instance.mod_dir(&name), 3, &mut plugins);
+        plugins.sort();
+        let plugins: Vec<serde_json::Value> = plugins
+            .into_iter()
+            .map(|path| {
+                let file = path
+                    .file_name()
+                    .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+                // A header that cannot be read says nothing of masters: the plugin is listed with none.
+                let masters = nvmod_loadorder::masters_of(&path).unwrap_or_default();
+                serde_json::json!({ "file": file, "masters": masters })
+            })
+            .collect();
+        found.push(serde_json::json!({ "name": name, "plugins": plugins }));
+    }
+    Ok(serde_json::json!({ "mods": found }))
+}
+
+/// The plugin files (`.esp`, `.esm`, `.esl`) in `dir` and the folders under it, `depth` levels down.
+fn plugin_files(dir: &std::path::Path, depth: u8, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if depth > 0 {
+                plugin_files(&path, depth - 1, out);
+            }
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| ["esp", "esm", "esl"].contains(&e.to_ascii_lowercase().as_str()))
+        {
+            out.push(path);
+        }
+    }
 }
 
 fn source_words(source: &Source) -> &'static str {
