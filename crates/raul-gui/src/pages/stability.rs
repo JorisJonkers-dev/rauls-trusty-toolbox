@@ -14,15 +14,15 @@ use super::home::Mark;
 use super::mods_test::{
     BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
     INTERRUPTED, INTERRUPTED_WHY, NO_INSTANCE_HOVER, PASSED, REASON_UNKNOWN, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY, STABILITY_HOVER, STARTED, STOPPED_IN, STOPPING_TEST, TESTING_NOW,
-    TEXTS, card_header, count, now_secs, refused_reason, running_section,
+    SHOW_IN_LOG, STABILITY_HOVER, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS, count, now_secs,
+    refused_reason, running_section,
 };
 use super::mods_test::{EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG_TITLE};
 use super::{Page, PageCx, StabilityPass, Task};
 use crate::icons::Icon;
 use crate::local_time::clock;
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Tone, tag};
+use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::eta::Eta;
@@ -58,6 +58,8 @@ pub struct StabilityPage {
     pub autostart: bool,
     /// The lines of the full log that show.
     shown: super::mods_test::log::Shown,
+    /// Whether the setup the page last drew is known stable (`None`: no mod is on); the header pill follows it.
+    shown_stable: Option<bool>,
     /// Why the last start did not run, shown above the card until a run starts or the test ends.
     refused: Option<&'static str>,
 }
@@ -414,25 +416,15 @@ impl StabilityPage {
     fn stability_card(
         &mut self,
         ui: &mut egui::Ui,
-        cx: &PageCx<'_>,
         t: &Tokens,
         setup: &Setup,
         refuse: Option<&'static str>,
     ) -> Click {
         let chip = self.chip(setup);
-        let testing = cx.shell.stability_running.is_some();
         let mut show_in_log = false;
         let mut click = Click::None;
         widgets::card(ui, |ui| {
-            card_header(ui, STABILITY, Some(Icon::Shield), |ui| {
-                match chip {
-                    Some(Chip::TestedStable) => tag(ui, Tone::Ok, Chip::TestedStable.label()),
-                    Some(Chip::NotTested) if testing => tag(ui, Tone::Warn, TESTING_NOW),
-                    Some(Chip::NotTested) => tag(ui, Tone::Warn, Chip::NotTested.label()),
-                    None => return,
-                };
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
+            // The page header above carries the title and the "Not tested yet" chip: the card repeats neither.
             if let Some(p) = self.state.running {
                 // The run is one progress section with Cancel at the bar; the plan note and Run come back with the result.
                 let left = self.eta.minutes_left();
@@ -446,9 +438,11 @@ impl StabilityPage {
                 .map(|s| s.choice_label(setup.ttw))
                 .collect();
             let picked = Suite::ALL.iter().position(|s| *s == self.state.suite);
-            if let Some(i) = widgets::segmented(ui, &labels, picked.unwrap_or(0)) {
-                self.state.suite = Suite::ALL[i];
-            }
+            ui.vertical_centered(|ui| {
+                if let Some(i) = widgets::segmented(ui, &labels, picked.unwrap_or(0)) {
+                    self.state.suite = Suite::ALL[i];
+                }
+            });
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(setup.ttw)).color(t.muted.color()));
@@ -517,6 +511,13 @@ impl Page for StabilityPage {
         crate::catalogue::PAGE_STABILITY
     }
 
+    fn nav_facts(&self) -> super::NavFacts {
+        super::NavFacts {
+            known_stable: self.shown_stable,
+            ..super::NavFacts::default()
+        }
+    }
+
     fn state_line(&self) -> String {
         // Every way a run ends counts, so a crash or a start that was refused is not "0 runs" beside its own log line.
         let stopped = STOPPED_IN.strip_suffix("{place}").unwrap_or(STOPPED_IN);
@@ -558,9 +559,14 @@ impl Page for StabilityPage {
             ttw: shown.ttw,
             suite,
         });
+        self.shown_stable = match self.chip(&shown) {
+            Some(Chip::TestedStable) => Some(true),
+            Some(Chip::NotTested) => Some(false),
+            None => None,
+        };
         let busy = Self::busy(cx);
         let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
-        let mut run = self.stability_card(ui, cx, &t, &shown, refuse);
+        let mut run = self.stability_card(ui, &t, &shown, refuse);
         if std::mem::take(&mut self.autostart) {
             run = Click::Run;
         }
