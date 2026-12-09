@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796789976113,
+  "lastUpdate": 1796843471756,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21804,6 +21804,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.008287999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b51c1a986fc3345a2cd95b25811e1b372a6e07bb",
+          "message": "fix(load-order): masters get no group notes against non-masters and the engine's extenders count as met (#1057)\n\n* fix(load-order): masters get no group notes against non-masters and the engine's extenders count as met\n\nMoves loot-rs to main with its master-partition fix (loot-rs#138) and nvmod-rs to main with its\nengine-provided extender fix (nvmod-rs#330). Adds a test of the Load order sort on an nv-rs Instance\nshaped like a real profile, through the service the Load order page uses: masters in a later group\nload first with no group note, and xNVSE, which the engine builds in, is provided by the engine.\n\n* chore(deps): refresh both lock files for the nvmod-rs move\n\n* chore(deps): take loot-rs v0.11.2, in the Toolbox and in nvmod-rs\n\nThe Toolbox's loot-rs git dependency and the loot-rs submodule move to tag\nv0.11.2. nvmod-rs moves to the commit of JorisJonkers-dev/nvmod-rs#333,\nwhich takes the same tag, so one copy of loot-rs is built.\n\n* chore(deps): move nvmod-rs to its main commit that takes loot-rs v0.11.2\n\n* test(gui): the engine rules test passes the workspace lints",
+          "timestamp": "2026-12-09T20:08:04+01:00",
+          "tree_id": "6cf5866af0449d35d071ad718cbb81b31ad54685",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b51c1a986fc3345a2cd95b25811e1b372a6e07bb"
+        },
+        "date": 1796843470368,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.660712,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.649202,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 49.998251,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.943890000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.144862,
             "unit": "ms"
           }
         ]
