@@ -59,6 +59,79 @@ pub struct JobProgress {
     pub left: Left,
     /// The one short step line, such as `Step 2 of 5`.
     pub step: String,
+    /// For a job of many items (a collection's Mods): how many ended which way. The bar is then segmented, and the
+    /// row under it says the counts instead of a percentage.
+    pub counts: Option<Counts>,
+}
+
+/// How the items of a job of many items ended so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Counts {
+    /// Installed.
+    pub done: u64,
+    /// Left for later: already there, or waiting for the person's choices.
+    pub skipped: u64,
+    /// Failed.
+    pub failed: u64,
+    /// Items in all.
+    pub total: u64,
+}
+
+/// What one segment of a segmented bar stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Segment {
+    /// Done: the accent.
+    Done,
+    /// Skipped: the warning colour.
+    Skipped,
+    /// Failed: the error colour.
+    Failed,
+}
+
+impl Counts {
+    /// The items that ended, whichever way.
+    pub fn ended(self) -> u64 {
+        self.done + self.skipped + self.failed
+    }
+
+    /// The share of the job done, `within` being how far the item in progress is (`0.0..=1.0`).
+    #[allow(clippy::cast_precision_loss)] // counts of Mods, far below 2^24
+    pub fn fraction(self, within: f32) -> f32 {
+        if self.total == 0 {
+            return 0.0;
+        }
+        let ended = self.ended().min(self.total) as f32;
+        let current = if self.ended() < self.total {
+            within.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        ((ended + current) / self.total as f32).min(1.0)
+    }
+
+    /// The segments of the bar, in order (done, skipped, failed), each with its share of the whole track. A kind with
+    /// no item has no segment.
+    #[allow(clippy::cast_precision_loss)]
+    pub fn segments(self) -> Vec<(Segment, f32)> {
+        let total = self.total.max(self.ended()).max(1) as f32;
+        [
+            (Segment::Done, self.done),
+            (Segment::Skipped, self.skipped),
+            (Segment::Failed, self.failed),
+        ]
+        .into_iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(s, n)| (s, n as f32 / total))
+        .collect()
+    }
+
+    /// The row under the bar: `2 installed, 1 failed, 0 skipped`.
+    pub fn words(self) -> String {
+        format!(
+            "{} installed, {} failed, {} skipped",
+            self.done, self.failed, self.skipped
+        )
+    }
 }
 
 impl JobProgress {
@@ -118,6 +191,35 @@ impl Smoother {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_give_one_segment_per_kind_that_has_items_and_say_themselves_in_words() {
+        let c = Counts {
+            done: 1,
+            skipped: 0,
+            failed: 0,
+            total: 3,
+        };
+        assert_eq!(c.segments(), [(Segment::Done, 1.0 / 3.0)]);
+        assert_eq!(c.words(), "1 installed, 0 failed, 0 skipped");
+        assert!((c.fraction(0.5) - 0.5).abs() < 1e-6);
+        let all = Counts {
+            done: 2,
+            skipped: 1,
+            failed: 1,
+            total: 4,
+        };
+        assert_eq!(
+            all.segments(),
+            [
+                (Segment::Done, 0.5),
+                (Segment::Skipped, 0.25),
+                (Segment::Failed, 0.25)
+            ]
+        );
+        assert!((all.fraction(0.9) - 1.0).abs() < 1e-6);
+        assert!((Counts::default().fraction(0.5)).abs() < 1e-6);
+    }
 
     #[test]
     fn a_clock_shows_minutes_and_seconds_and_hours_only_when_needed() {

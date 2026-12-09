@@ -31,12 +31,14 @@ use raul_modlist::install::{InstallPlan, Place, Step, plan_install};
 use raul_modlist::{ModEntry, ModList, PluginOrder, Source};
 
 use crate::modlist_fomod::{AnswersFile, Mode, NO_CHOICES, Prepared, prepare};
+use crate::modlist_install_stream::{End, Stream};
 use serde_json::{Value, json};
 
 const USAGE_LINE: &str = "modlist install takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--dry-run] [--no-sort] [--masterlist <file>] [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json]`";
+     [--dry-run] [--no-sort] [--masterlist <file>] [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json [--progress]]`";
 const STATE_FILE: &str = ".raul/modlist-state.json";
 
+#[allow(clippy::struct_excessive_bools)] // the command's switches, each one word on the command line
 struct Flags {
     list: Option<String>,
     instance: Option<PathBuf>,
@@ -46,6 +48,8 @@ struct Flags {
     dry_run: bool,
     no_sort: bool,
     json: bool,
+    /// With `--json`: a line when each Mod begins and ends, before the document.
+    progress: bool,
     fomod: Mode,
     only: Option<String>,
     answers: Option<PathBuf>,
@@ -61,6 +65,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         dry_run: false,
         no_sort: false,
         json: false,
+        progress: false,
         fomod: Mode::default(),
         only: None,
         answers: None,
@@ -74,6 +79,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         };
         match a.as_str() {
             "--json" => f.json = true,
+            "--progress" => f.progress = true,
             "--dry-run" => f.dry_run = true,
             "--no-sort" => f.no_sort = true,
             "--instance" => f.instance = Some(PathBuf::from(value()?)),
@@ -239,32 +245,24 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     }
 
     listen_for_stop();
-    let mut choices: Vec<(String, &'static str)> = Vec::new();
-    let results = run_steps(
-        &plan.steps,
-        flags.dry_run,
-        &nvmod_core::cancel::requested,
-        |step| {
-            let entry = list.mods.iter().find(|m| m.id == step.id);
-            let how = How {
-                downloads: &dir,
-                given: flags.answers.as_deref(),
-                mode: flags.fomod,
-            };
-            let (result, choice) = install_step(
-                &root,
-                &profile,
-                flags.downloads.as_deref(),
-                step,
-                entry,
-                &how,
-            );
-            if let Some(c) = choice {
-                choices.push((step.id.clone(), c));
-            }
-            result
-        },
-    );
+    let how = How {
+        downloads: &dir,
+        given: flags.answers.as_deref(),
+        mode: flags.fomod,
+    };
+    let live = flags.json && flags.progress && !flags.dry_run;
+    let (results, choices) = {
+        let mut stream = Stream::new(live.then_some(&mut *out), plan.steps.len());
+        install_all(
+            &list,
+            &plan.steps,
+            &root,
+            &profile,
+            &flags,
+            &how,
+            &mut stream,
+        )
+    };
     log_waiting(&results, err);
     let steps_cancelled = results.iter().any(|(_, r)| matches!(r, Result_::Cancelled));
     let installed = results
@@ -443,6 +441,47 @@ fn archives_in(dir: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// A Mod installed with the list's FOMOD choices, and which choices those were.
+type Chosen = (String, &'static str);
+
+/// Runs the steps (or plans them, on a dry run) and keeps, for each Mod installed with the list's FOMOD choices,
+/// whether they were the recommended ones.
+fn install_all<'a>(
+    list: &ModList,
+    steps: &'a [Step],
+    root: &Path,
+    profile: &str,
+    flags: &Flags,
+    how: &How<'_>,
+    stream: &mut Stream<'_>,
+) -> (Vec<(&'a Step, Result_)>, Vec<Chosen>) {
+    let mut choices: Vec<Chosen> = Vec::new();
+    let results = run_steps(
+        steps,
+        flags.dry_run,
+        &nvmod_core::cancel::requested,
+        |step| {
+            let entry = list.mods.iter().find(|m| m.id == step.id);
+            stream.begin(&step.name);
+            let (result, choice) =
+                install_step(root, profile, flags.downloads.as_deref(), step, entry, how);
+            stream.end(
+                &step.name,
+                match result {
+                    Result_::Installed => End::Installed,
+                    Result_::Failed(_) => End::Failed,
+                    _ => End::Skipped,
+                },
+            );
+            if let Some(c) = choice {
+                choices.push((step.id.clone(), c));
+            }
+            result
+        },
+    );
+    (results, choices)
 }
 
 /// How a step treats the Mod's installer.

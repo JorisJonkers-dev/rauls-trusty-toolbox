@@ -92,6 +92,7 @@ fn value_of<'a>(args: &'a [String], option: &str) -> Option<&'a str> {
 #[must_use]
 pub fn install_summary(stdout: &str) -> Option<String> {
     use serde_json::Value;
+    let stdout = &raul_ui_model::events::without_install_stream(stdout);
     let whole = serde_json::from_str::<Value>(stdout.trim()).ok();
     let doc = whole
         .filter(|v| v.get("steps").is_some())

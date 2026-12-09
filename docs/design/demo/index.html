@@ -162,6 +162,8 @@ select.inp{padding-right:8px}
 .jpt{flex:none;width:10ch;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}.jpt.r{text-align:right}
 .jpc{align-self:center;width:5ch;text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .pb.warn i{background-color:var(--warn)}.pb.err i{background-color:var(--err)}
+.pb.seg{display:flex}.pb.seg i{flex:none;border-radius:0;animation:none;background-image:none}.pb.seg i.sk{background:var(--warn)}.pb.seg i.er{background:var(--err)}
+.jpc.wide{width:auto;text-align:center}
 .pb.ind i{position:absolute;width:30%;animation:slide 1.2s ease-in-out infinite;background-image:none}
 @keyframes sheen{from{background-position:-60px 0}to{background-position:calc(100% + 60px) 0}}
 @keyframes slide{from{left:-30%}to{left:100%}}
@@ -941,11 +943,19 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '') {
+/* A job of many items (a collection's mods) passes counts {done, skipped, failed, total}: the bar is segmented, done
+   in the accent, skipped orange, failed red, and the row under it says the counts in words instead of a percentage. */
+function cbar(c) {
+  const w = n => `${(100 * n / Math.max(1, c.total)).toFixed(2)}%`;
+  return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done + c.skipped + c.failed}"><i style="width:${w(c.done)}"></i><i class="sk" style="width:${w(c.skipped)}"></i><i class="er" style="width:${w(c.failed)}"></i></div>`;
+}
+const countWords = c => `${c.done} installed, ${c.failed} failed, ${c.skipped} skipped`;
+function jbar(j, step, cls = '', counts = null) {
   const e = jobEta(j), over = e.left != null && e.left <= 0;
   const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
   const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+  const under = counts ? `<div class="jpc wide">${countWords(counts)}</div>` : `<div class="jpc">${Math.round(j.p * 100)} %</div>`;
+  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${counts ? cbar(counts) : pbar(j.p, cls)}<span class="jpt r">${left}</span></div>${under}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
@@ -1861,7 +1871,7 @@ function installHTML(d, wrap) {
       ${mm.length ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('warn', 20)}</span><div><div class="bt">${esc(mm[0][0])} requires ${esc(mm[0][1])}</div><div class="bs">It won’t load until that mod is enabled.</div></div></div>` : ''}<p>Plugins go to the end of the load order. Sort puts them in place.</p>`,
       (a.fomod ? btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) : btn('Back', { k: 'ghost', act: 'instBack', arg: '' })) + btn('Install', { k: 'primary', icon: 'dl', act: 'instGo', arg: '' }), true);
   }
-  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] + ' · step ' + (Math.min(2, Math.floor(j.p * 3)) + 1) + ' of 3') : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
+  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, 'Adding the files and the plugins. A big archive takes a while.', '', { done: 0, skipped: 0, failed: 0, total: 1 }) : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
   if (d.step === 'error') return wrap('This archive is damaged', `<div class="banner err" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(a.file)} can’t be opened</div><div class="bs">It looks like part of a split download. Download the whole file again, then install it.</div></div></div>`, cdBtn('archive') + btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
   return '';
 }
@@ -2176,10 +2186,15 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, openN, nxb, canGo, ready, running, c };
 }
 function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + x.tiles + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
+/* the counts under the install bar: an ask the person answers later counts as skipped */
+function mlRunCounts(r) {
+  const v = Object.values(r.done);
+  return { done: v.filter(x => x === 'ok').length, skipped: v.filter(x => x === 'asks').length, failed: v.filter(x => x === 'failed').length, total: r.queue.length };
+}
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
-  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N) }), r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}</div>`;
+  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N) }), r.stage === 'sort' ? 'The last step' : cur ? `Installing ${cur.name} (${r.i + 1} of ${N})` : '', '', mlRunCounts(r))}</div>`;
   if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Install stopped at ${r.i} of ${N}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The mods installed so far stay.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'mlResume', arg: '' })}</div></div>`;
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];

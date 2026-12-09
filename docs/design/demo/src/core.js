@@ -382,11 +382,19 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '') {
+/* A job of many items (a collection's mods) passes counts {done, skipped, failed, total}: the bar is segmented, done
+   in the accent, skipped orange, failed red, and the row under it says the counts in words instead of a percentage. */
+function cbar(c) {
+  const w = n => `${(100 * n / Math.max(1, c.total)).toFixed(2)}%`;
+  return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done + c.skipped + c.failed}"><i style="width:${w(c.done)}"></i><i class="sk" style="width:${w(c.skipped)}"></i><i class="er" style="width:${w(c.failed)}"></i></div>`;
+}
+const countWords = c => `${c.done} installed, ${c.failed} failed, ${c.skipped} skipped`;
+function jbar(j, step, cls = '', counts = null) {
   const e = jobEta(j), over = e.left != null && e.left <= 0;
   const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
   const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${pbar(j.p, cls)}<span class="jpt r">${left}</span></div><div class="jpc">${Math.round(j.p * 100)} %</div></div>`;
+  const under = counts ? `<div class="jpc wide">${countWords(counts)}</div>` : `<div class="jpc">${Math.round(j.p * 100)} %</div>`;
+  return `<div class="jp">${line ? `<div class="jps">${esc(line)}</div>` : ''}<div class="jpr"><span class="jpt">${clockT(e.el)}</span>${counts ? cbar(counts) : pbar(j.p, cls)}<span class="jpt r">${left}</span></div>${under}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====

@@ -1390,6 +1390,7 @@ impl Lod {
                 eta.left(now)
             }),
             step: step_line(p),
+            counts: None,
         }
     }
 

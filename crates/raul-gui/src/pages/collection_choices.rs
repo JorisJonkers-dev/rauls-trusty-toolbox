@@ -23,6 +23,7 @@ crate::texts!(QUEUE_TEXTS {
     CHOICES_ONE = "1 mod needs installer choices";
     CHOICES_N = "{n} mods need installer choices · {i} of {n}";
     INSTALL_ASKS = "Install";
+    INSTALL_NAMED = "Install {name}";
     CHOOSE = "Choose…";
     NO_ARCHIVE = "The archive of {name} is not in the downloads folder any more.";
     CUSTOM = "Custom choices";

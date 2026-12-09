@@ -1961,6 +1961,13 @@ message = "The patches the Wasteland Survival Guide ticks (docs/ambience)."
 
 [[mods.fomod.choices]]
 step = "Iron Sights Aligned - Mod Support Options"
+group = "Base Animations"
+[[mods.fomod.choices.options]]
+name = "Anniversary Anim Pack"
+why = "Viva New Vegas (vivanewvegas.moddinglinked.com/visuals.html) picks Anniversary Anim Pack once it is installed, and this list has it."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned - Mod Support Options"
 group = "kNVSE Animations"
 [[mods.fomod.choices.options]]
 name = "New Vegas Animation Overhaul - Guns"
@@ -2044,6 +2051,13 @@ group = "Select Your Patches"
 [[mods.fomod.choices.options]]
 name = "Tactapack"
 why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Tactapack"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75%"
+why = "Owner's choice: the same opacity as the base PSRO install (75%, which its installer recommends)."
 
 [[mods]]
 id = "awrp-resource"
@@ -2511,6 +2525,16 @@ version = "1.5.0.0"
 plugins = ["Casino Exchange All.esp"]
 source = { type = "nexus", game = "newvegas", mod = 35701, file_name = "Casino Exchange All 1-5a-35701-1-5.7z" }
 
+[mods.fomod]
+message = "Pre-War money is exchanged too, as the owner chose."
+
+[[mods.fomod.choices]]
+step = "Options"
+group = "Options"
+[[mods.fomod.choices.options]]
+name = "Exchange Pre-War Money"
+why = "Owner's choice"
+
 [[mods]]
 id = "gear-checklist"
 name = "Gear Checklist"
@@ -2702,6 +2726,35 @@ version = "2.1"
 plugins = ["StripCinematicLighting.esp"]
 source = { type = "nexus", game = "newvegas", mod = 86501, file_name = "Strip Cinematic Lighting Overhaul-86501-2-1-1725017405.zip", uploaded = 1725017405 }
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
+
+[mods.fomod]
+message = "The most cinematic lighting this list can load, as the owner chose."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Strip Type"
+[[mods.fomod.choices.options]]
+name = "Vanilla (with Gates)"
+why = "Owner's choice: the most cinematic lighting. Both strip types carry the same lighting; the Simple Open Strip one needs Simple Open Strip.esm, which this list does not have."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Assets"
+[[mods.fomod.choices.options]]
+name = "Standard"
+why = "Owner's choice: the most cinematic lighting. The NVR assets are for New Vegas Reloaded, which this list does not have."
+
+[[mods.fomod.choices]]
+step = "Core"
+group = "Afterglow"
+[[mods.fomod.choices.options]]
+name = "Afterglow Installed"
+why = "Owner's choice: the most cinematic lighting. S3 Afterglow is in this list, and the installer recommends this option then."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+options = []
 
 [[mods]]
 id = "s3-afterglow"

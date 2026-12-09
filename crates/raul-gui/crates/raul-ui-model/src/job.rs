@@ -77,6 +77,15 @@ pub enum JobEvent {
         #[serde(default)]
         minutes_left: Option<u64>,
     },
+    /// How the items of a job of many items (a collection's Mods) ended so far, and the one in progress.
+    Tally {
+        /// The job.
+        id: JobId,
+        /// Order of the event.
+        seq: u64,
+        /// The counts.
+        tally: Tally,
+    },
     /// A log line (never game data).
     Log {
         /// The job.
@@ -109,6 +118,15 @@ impl JobEvent {
         }
         self
     }
+}
+
+/// The counts of a job of many items, and the item in progress.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Tally {
+    /// How the items ended so far.
+    pub counts: crate::progress::Counts,
+    /// The item in progress and its place (from 1); `None` between items.
+    pub current: Option<(String, u64)>,
 }
 
 /// The state of a job.
@@ -145,6 +163,9 @@ pub struct JobView {
     pub minutes_left: Option<u64>,
     /// The last lines.
     pub log_tail: Vec<String>,
+    /// For a job of many items: how they ended so far.
+    #[serde(default)]
+    pub tally: Option<Tally>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -264,6 +285,7 @@ impl JobTable {
                     total: None,
                     minutes_left: None,
                     log_tail: Vec::new(),
+                    tally: None,
                     exit: None,
                     last_seq: 0,
                 });
@@ -292,6 +314,11 @@ impl JobTable {
                 if let Some(m) = message {
                     push_log(j, m);
                 }
+            }),
+            JobEvent::Tally { id, seq, tally } => self.with_live(id, seq, |j| {
+                j.done = tally.counts.ended();
+                j.total = Some(tally.counts.total).filter(|t| *t > 0);
+                j.tally = Some(tally);
             }),
             JobEvent::Log { id, seq, line } => self.with_live(id, seq, |j| push_log(j, line)),
             JobEvent::Finished {

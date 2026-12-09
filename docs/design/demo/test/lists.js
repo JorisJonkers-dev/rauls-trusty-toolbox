@@ -84,6 +84,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await pg.keyboard.press('Escape'); ok(await ev(() => !U.dlg), 'Escape cancels it');
   await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
   ok(await has('Installing mods') && /\d+ of 28/.test(await text()) && /min left/.test(await text()), 'progress: stage, n of N and minutes left');
+  ok(/Installing .+ \(\d+ of 28\)/.test(await text()) && /\d+ installed, \d+ failed, \d+ skipped/.test(await text()) && await pg.locator('.pb.seg').count() === 1, 'progress: the mod in progress, a segmented bar and the counts under it');
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
   ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');

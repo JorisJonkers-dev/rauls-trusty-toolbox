@@ -121,7 +121,9 @@ impl<'a> Feed<'a> {
                 }
                 self.started = true;
             }
-            JobEvent::Progress { seq, .. } | JobEvent::Log { seq, .. } => {
+            JobEvent::Progress { seq, .. }
+            | JobEvent::Tally { seq, .. }
+            | JobEvent::Log { seq, .. } => {
                 self.start();
                 self.last_seq = self.last_seq.max(*seq);
             }
@@ -192,6 +194,9 @@ pub fn cancel_job(table: &mut JobTable, id: JobId, handle: &CancelHandle) -> Res
 /// raul-events stream, `setup` its own.
 fn line_event(spec: &JobSpec, line: &str) -> Option<JobEvent> {
     if let Some(event) = raul_ui_model::events::fill_job_event(spec.id, line) {
+        return Some(event);
+    }
+    if let Some(event) = raul_ui_model::events::install_job_event(spec.id, line) {
         return Some(event);
     }
     match raul_ui_model::events::parse_line(line) {

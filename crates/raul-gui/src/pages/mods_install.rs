@@ -195,6 +195,7 @@ impl std::fmt::Debug for Pics {
 
 /// The install dialog of the Mods page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // separate states of the dialog, not one choice spread over flags
 pub struct Panel {
     /// Its toolkit-free state.
     pub state: State,
@@ -427,6 +428,7 @@ impl Panel {
                 "--only".to_owned(),
                 f.id.clone(),
                 "--no-sort".to_owned(),
+                "--progress".to_owned(),
             ];
             if let Some(a) = &answers {
                 words.extend(["--answers".to_owned(), a.clone()]);
@@ -920,9 +922,9 @@ impl Panel {
             Phase::Closed => {}
             Phase::Choosing => self.choosing(ui, cx, t, instance),
             Phase::Prompt => self.prompt(ui, t, instance),
-            Phase::Planning => self.busy_ui(ui, cx, t, READING_ARCHIVE, READING_LINE),
-            Phase::Installing => self.busy_ui(ui, cx, t, INSTALLING, INSTALLING_LINE),
-            Phase::Stopping => self.busy_ui(ui, cx, t, INSTALLING, STOPPING),
+            Phase::Planning => self.busy_ui(ui, cx, READING_ARCHIVE, READING_LINE),
+            Phase::Installing => self.busy_ui(ui, cx, INSTALLING, INSTALLING_LINE),
+            Phase::Stopping => self.busy_ui(ui, cx, INSTALLING, STOPPING),
             Phase::Asking => self.asking(ui, t),
             Phase::Reviewing => self.reviewing(ui, cx, t, instance),
             Phase::Failed => self.failed(ui, cx, t, instance),
@@ -1066,34 +1068,21 @@ impl Panel {
     }
 
     /// A step that runs: what is going on, how long it has been, and Cancel.
-    fn busy_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        title: &str,
-        line: &str,
-    ) {
+    fn busy_ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, title: &str, line: &str) {
         let name = self.mod_name();
         Self::title(ui, &title.replace("{name}", &name));
-        Self::muted(ui, t, line);
         ui.add_space(10.0);
-        let fraction = self
-            .running
-            .and_then(|id| cx.jobs.table().get(id))
-            .and_then(|j| {
-                let total = j.total.filter(|t| *t > 0)?;
-                let percent = u16::try_from(j.done.min(total) * 100 / total).ok()?;
-                Some(f32::from(percent) / 100.0)
+        // One Mod is a run of one: the bar fills as it ends, and the times run from the start. A collection's Mod
+        // reports how it ended; a single archive counts as done once its job ends.
+        let job = self.running.and_then(|id| cx.jobs.table().get(id));
+        let counts = job
+            .and_then(|j| j.tally.as_ref().map(|t| t.counts))
+            .unwrap_or(raul_ui_model::progress::Counts {
+                total: 1,
+                ..Default::default()
             });
-        widgets::progress(ui, fraction);
-        if let Some(at) = self.started {
-            ui.add_space(6.0);
-            let secs = at.elapsed().as_secs();
-            Self::muted(ui, t, &ELAPSED.replace("{n}", &secs.to_string()));
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(500));
-        }
+        let run = self.running.map_or(0, |id| id.0);
+        widgets::job_progress_counted(ui, run, line, counts, 0.0);
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;
@@ -1688,6 +1677,12 @@ fn option_card(
         egui::Role::CheckBox
     };
     response.widget_info(|| egui::WidgetInfo::selected(role, enabled, on, label));
+    if !description.is_empty() {
+        // The text under the name, for a screen reader (and why an option is locked).
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_description(description.to_owned());
+        });
+    }
     let fill = if on {
         t.sel.color()
     } else if response.hovered() && enabled {

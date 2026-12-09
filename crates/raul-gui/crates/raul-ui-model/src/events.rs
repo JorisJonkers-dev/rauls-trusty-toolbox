@@ -224,6 +224,55 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
     }
 }
 
+/// The `stream` tag of the lines `raul modlist install --json --progress` prints as each Mod begins and ends.
+pub const INSTALL_STREAM: &str = "modlist-install";
+
+/// One line of `raul modlist install --json --progress` as a job event: the counts so far, and the Mod that begins.
+pub fn install_job_event(id: JobId, text: &str) -> Option<JobEvent> {
+    let v: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    if v.get("stream").and_then(serde_json::Value::as_str) != Some(INSTALL_STREAM) {
+        return None;
+    }
+    let seq = v.get("seq")?.as_u64()?;
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let counts = crate::progress::Counts {
+        done: number("installed"),
+        skipped: number("skipped"),
+        failed: number("failed"),
+        total: number("of"),
+    };
+    let current = (v.get("event").and_then(serde_json::Value::as_str) == Some("mod")).then(|| {
+        let name = v
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        (name.to_owned(), number("index"))
+    });
+    Some(JobEvent::Tally {
+        id,
+        seq,
+        tally: crate::job::Tally { counts, current },
+    })
+}
+
+/// `stdout` without the progress lines of `raul modlist install --json --progress`: the run's own document.
+pub fn without_install_stream(stdout: &str) -> String {
+    stdout
+        .lines()
+        .filter(|l| {
+            serde_json::from_str::<serde_json::Value>(l.trim())
+                .ok()
+                .and_then(|v| {
+                    v.get("stream")
+                        .and_then(|s| s.as_str())
+                        .map(|s| s == INSTALL_STREAM)
+                })
+                != Some(true)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The `stream` tag of the lines `raul modlist fill --json` prints (ADR-0027).
 pub const FILL_STREAM: &str = "modlist-fill";
 
@@ -285,6 +334,28 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_install_progress_line_is_the_counts_so_far_and_the_mod_that_begins() {
+        let begin = r#"{"stream":"modlist-install","seq":3,"event":"mod","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":0}"#;
+        let Some(JobEvent::Tally { seq, tally, .. }) = install_job_event(JobId(1), begin) else {
+            panic!("a tally");
+        };
+        assert_eq!(seq, 3);
+        assert_eq!(tally.current, Some(("B".to_owned(), 2)));
+        assert_eq!(tally.counts.done, 1);
+        assert_eq!(tally.counts.total, 3);
+        let end = r#"{"stream":"modlist-install","seq":4,"event":"done","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":1,"result":"failed"}"#;
+        let Some(JobEvent::Tally { tally, .. }) = install_job_event(JobId(1), end) else {
+            panic!("a tally");
+        };
+        assert_eq!(tally.current, None);
+        assert_eq!(tally.counts.failed, 1);
+        assert!(install_job_event(JobId(1), "{}").is_none());
+        let out = format!("{begin}\n{end}\n{{\n  \"steps\": []\n}}\n");
+        let doc: serde_json::Value = serde_json::from_str(&without_install_stream(&out)).unwrap();
+        assert!(doc.get("steps").is_some());
+    }
 
     const LINE: &str = r#"{"schema_version":1,"contract":"raul-events","seq":6,"command":"ttw","event":"progress","phase":"assets","done":1200,"of":2400,"message":"copying"}"#;
 

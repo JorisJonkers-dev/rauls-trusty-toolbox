@@ -1248,7 +1248,10 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
                         );
                     },
                 );
-                let bar = progress_sized(ui, bar_width, p.fraction, Tone::Accent);
+                let bar = match p.counts {
+                    Some(counts) => segmented_progress(ui, bar_width, counts),
+                    None => progress_sized(ui, bar_width, p.fraction, Tone::Accent),
+                };
                 ui.allocate_ui_with_layout(
                     slot,
                     egui::Layout::right_to_left(egui::Align::Center),
@@ -1264,14 +1267,18 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
                 bar
             })
             .inner;
-        if let Some(percent) = p.percent_words() {
+        let under = p
+            .counts
+            .map(raul_ui_model::progress::Counts::words)
+            .or_else(|| p.percent_words().map(|percent| format!("{percent:>5}")));
+        if let Some(under) = under {
             ui.allocate_ui_with_layout(
                 egui::vec2(width, slot.y),
                 egui::Layout::top_down(egui::Align::Center),
                 |ui| {
                     ui.set_width(width);
                     ui.label(
-                        egui::RichText::new(format!("{percent:>5}"))
+                        egui::RichText::new(under)
                             .font(egui::FontId::monospace(11.0))
                             .color(muted),
                     );
@@ -1308,7 +1315,7 @@ pub fn job_progress_timed(
     left_hint: Option<f64>,
 ) -> egui::Response {
     let id = ui.scope_id().with(("job-clock", key));
-    timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint)
+    timed(ui, id, Some(JOB_CLOCK_GAP), fraction, step, left_hint, None)
 }
 
 /// [`job_progress_timed`] for a run that has an identity of its own (`run`, unique for each run): its clock belongs to
@@ -1322,7 +1329,7 @@ pub fn job_progress_of_run(
     left_hint: Option<f64>,
 ) -> egui::Response {
     let id = egui::Id::unique(("job-clock-run", run));
-    timed(ui, id, None, fraction, step, left_hint)
+    timed(ui, id, None, fraction, step, left_hint, None)
 }
 
 fn timed(
@@ -1332,6 +1339,7 @@ fn timed(
     fraction: Option<f32>,
     step: &str,
     left_hint: Option<f64>,
+    counts: Option<raul_ui_model::progress::Counts>,
 ) -> egui::Response {
     let now = ui.input(|i| i.time);
     let mut clock = ui
@@ -1357,8 +1365,77 @@ fn timed(
         elapsed: Some(elapsed as u64),
         left: clock.eta.left(elapsed),
         step: step.to_owned(),
+        counts,
     };
     job_progress(ui, &shown)
+}
+
+/// [`job_progress_of_run`] for a run of many items (a collection's Mods): the bar is segmented by `counts` (done in
+/// the accent, skipped orange, failed red), the row under it says the counts, and the times come from the pace of
+/// the items. `within` is how far the item in progress is, when the run says.
+pub fn job_progress_counted(
+    ui: &mut egui::Ui,
+    run: u64,
+    step: &str,
+    counts: raul_ui_model::progress::Counts,
+    within: f32,
+) -> egui::Response {
+    let id = egui::Id::unique(("job-clock-run", run));
+    timed(
+        ui,
+        id,
+        None,
+        Some(counts.fraction(within)),
+        step,
+        None,
+        Some(counts),
+    )
+}
+
+/// The segmented bar of a run of many items: one segment for each kind of end that has items, in the order done,
+/// skipped, failed, each as wide as its share of all the items. Its accessible value is the share ended.
+fn segmented_progress(
+    ui: &mut egui::Ui,
+    width: f32,
+    counts: raul_ui_model::progress::Counts,
+) -> egui::Response {
+    use raul_ui_model::progress::Segment;
+    let t = theme::display(ui.ctx()).tokens();
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, sizes::PROGRESS_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let words = counts.words();
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, &words);
+        info.value = Some(f64::from(counts.fraction(0.0)));
+        info
+    });
+    ui.painter()
+        .rect_filled(rect, sizes::PROGRESS_RADIUS, t.sel.color());
+    let painter = ui.painter().with_clip_rect(rect);
+    let mut left = rect.left();
+    for (segment, share) in counts.segments() {
+        let fill = match segment {
+            Segment::Done => t.accent,
+            Segment::Skipped => t.warn,
+            Segment::Failed => t.err,
+        };
+        let w = rect.width() * share;
+        painter.rect_filled(
+            egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(w, rect.height())),
+            0.0,
+            fill.color(),
+        );
+        left += w;
+    }
+    ui.painter().rect_stroke(
+        rect,
+        sizes::PROGRESS_RADIUS,
+        egui::Stroke::new(1.0, t.line.color()),
+        egui::StrokeKind::Inside,
+    );
+    response
 }
 
 /// A switch (`.sw`): a 44 x 24 pill track, `accent` when on and `ctl` when off, with a round knob at its
@@ -2689,6 +2766,7 @@ mod tests {
             elapsed: Some(elapsed),
             left,
             step: "Building distant land · step 2 of 5".to_owned(),
+            counts: None,
         }
     }
 

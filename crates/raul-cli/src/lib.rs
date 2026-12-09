@@ -17,6 +17,7 @@ mod modlist_export;
 mod modlist_fill;
 mod modlist_fomod;
 mod modlist_install;
+mod modlist_install_stream;
 mod modlist_nexus;
 mod modlist_watch;
 mod stable;
@@ -283,7 +284,7 @@ usage:
                               Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
                               collections folder, where modlist list and install find it; --all-enabled saves every Mod on
   raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>]
-                              [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json]
+                              [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json [--progress]]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
                               A Mod with no archive is reported and left. A FOMOD installs with the list's recommended
@@ -291,7 +292,8 @@ usage:
                               your choices (needs-answers, with why) and the rest goes on. --only installs one Mod of
                               the list, with --answers your own choices for its installer. When
                               the list says plugins = loot the Plugins are then sorted with loot-rs (--no-sort skips that).
-                              --dry-run lists what would be installed and writes nothing
+                              --dry-run lists what would be installed and writes nothing. --progress prints, before
+                              the --json document, one line as each Mod begins and ends (stream modlist-install)
 
   raul nexus key set [--file]|clear|status [--json]
                               the Nexus Mods API key: set reads it from standard input (never the command line) and keeps it

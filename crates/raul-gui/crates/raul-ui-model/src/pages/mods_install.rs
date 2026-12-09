@@ -36,16 +36,24 @@ pub fn install_command(
     Command::write("install", 1, &words)
 }
 
-/// The text a person reads for why `archive` did not install, where nvmod's own words would mislead: a RAR archive,
-/// which nvmod cannot read yet, and install options that pick no files. Any other reason is kept as it is.
+/// The text a person reads for why `archive` did not install, where nvmod's own words would mislead: a RAR archive of
+/// a kind the reader refuses (encrypted, split into volumes, or an old or self-extracting kind), and install options
+/// that pick no files. Any other reason is kept as it is.
 #[must_use]
 pub fn plain_reason(archive: &str, why: &str) -> String {
-    let rar = archive.to_ascii_lowercase().ends_with(".rar")
-        || why.contains("rar and other formats are not supported");
+    let refused = [
+        "encrypted",
+        "another volume",
+        "multi-volume",
+        "not an archive nvmod can read",
+    ];
+    let rar =
+        archive.to_ascii_lowercase().ends_with(".rar") && refused.iter().any(|r| why.contains(r));
     if rar {
-        "This archive is a RAR file, which the Toolbox can't open yet.".to_owned()
+        "This RAR archive is encrypted, split into parts or of an old kind, which the Toolbox can't open.".to_owned()
     } else if why.contains("holds no files to install") {
-        "The options chosen install no files. Choose at least one option that installs something.".to_owned()
+        "The options chosen install no files. Choose at least one option that installs something."
+            .to_owned()
     } else {
         why.to_owned()
     }
@@ -513,7 +521,10 @@ impl State {
 
     /// The install did not happen; the mod list is as it was.
     pub fn failed(&mut self, why: String, failure: Failure) {
-        let why = plain_reason(self.archive_path(), &why);
+        let why = match plain_reason(self.archive_path(), &why) {
+            same if same == why => why,
+            plain => plain,
+        };
         self.phase = Phase::Failed;
         self.questions = None;
         self.page = None;
@@ -957,14 +968,41 @@ mod tests {
 
     #[test]
     fn a_rar_archive_and_options_that_pick_no_files_are_said_plainly() {
+        let refused = "This RAR archive is encrypted, split into parts or of an old kind, which the Toolbox can't open.";
         assert_eq!(
             plain_reason("/d/Stars.RAR", "Stars.RAR is not an archive nvmod can read"),
-            "This archive is a RAR file, which the Toolbox can't open yet."
+            refused
         );
-        assert!(plain_reason("/d/a.7z", "the archive holds no files to install").starts_with("The options chosen"));
-        assert_eq!(plain_reason("/d/a.7z", "the disk is full"), "the disk is full");
+        assert_eq!(
+            plain_reason(
+                "/d/a.rar",
+                "`x` is encrypted; password-protected archives are not supported"
+            ),
+            refused
+        );
+        assert_eq!(
+            plain_reason("/d/a.rar", "the disk is full"),
+            "the disk is full",
+            "a RAR is read now"
+        );
+        assert!(
+            plain_reason("/d/a.7z", "the archive holds no files to install")
+                .starts_with("The options chosen")
+        );
+        assert_eq!(
+            plain_reason("/d/a.7z", "the disk is full"),
+            "the disk is full"
+        );
         let mut state = State::default();
-        state.failed("the archive holds no files to install".to_owned(), Failure::Other);
-        assert!(state.problem.unwrap().starts_with("The options chosen install no files"));
+        state.failed(
+            "the archive holds no files to install".to_owned(),
+            Failure::Other,
+        );
+        assert!(
+            state
+                .problem
+                .unwrap()
+                .starts_with("The options chosen install no files")
+        );
     }
 }

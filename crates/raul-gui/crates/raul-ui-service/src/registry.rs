@@ -518,6 +518,7 @@ pub const COMMANDS: &[Command] = &[
             "--fomod",
             "--only",
             "--answers",
+            "--progress",
             "--json",
         ],
         writes: true,

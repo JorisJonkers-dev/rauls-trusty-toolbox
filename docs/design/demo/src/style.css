@@ -155,6 +155,8 @@ select.inp{padding-right:8px}
 .jpt{flex:none;width:10ch;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}.jpt.r{text-align:right}
 .jpc{align-self:center;width:5ch;text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .pb.warn i{background-color:var(--warn)}.pb.err i{background-color:var(--err)}
+.pb.seg{display:flex}.pb.seg i{flex:none;border-radius:0;animation:none;background-image:none}.pb.seg i.sk{background:var(--warn)}.pb.seg i.er{background:var(--err)}
+.jpc.wide{width:auto;text-align:center}
 .pb.ind i{position:absolute;width:30%;animation:slide 1.2s ease-in-out infinite;background-image:none}
 @keyframes sheen{from{background-position:-60px 0}to{background-position:calc(100% + 60px) 0}}
 @keyframes slide{from{left:-30%}to{left:100%}}

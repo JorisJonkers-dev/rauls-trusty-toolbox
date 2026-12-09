@@ -107,7 +107,7 @@ crate::texts!(TEXTS {
     ML_OPEN_NEXT = "Open next {n} pages";
     ML_CANCEL = "Cancel";
     ML_INSTALLING = "Installing mods";
-    ML_INSTALLING_SUB = "{n} mods · you can leave this page";
+    ML_INSTALLING_MOD = "Installing {name} ({i} of {n})";
     ML_STOPPED_TITLE = "Install stopped";
     ML_STOPPED_BODY = "You cancelled it. The mods installed so far stay.";
     ML_STOPPED_AT = "You cancelled it at {done} of {total}. The mods installed so far stay.";
@@ -2528,36 +2528,24 @@ impl ModLists {
         let counts = Counts::of(&self.rows);
         match self.state.run.clone() {
             Run::Running { list, total } if list == doc.id => {
-                // The job's own count of files and its last line, as the install reports them.
                 let job = self
                     .install_job
                     .and_then(|id| cx.jobs.table().get(id))
                     .cloned();
-                let (sub, fraction) = match job.as_ref().and_then(|j| j.total.map(|t| (j, t))) {
-                    Some((j, of)) => {
-                        let last = j.log_tail.last().cloned().unwrap_or_default();
-                        let text = format!("{} · {last}", j.progress_text());
-                        #[allow(clippy::cast_precision_loss)] // counts of files, far below 2^24
-                        let fraction = j.done as f32 / of.max(1) as f32;
-                        (text, Some(fraction.min(1.0)))
-                    }
-                    // An added collection is installed before its mods are counted: no number is made up.
-                    None if total == 0 => (ML_LEAVE_PAGE.to_owned(), None),
-                    None => (ML_INSTALLING_SUB.replace("{n}", &total.to_string()), None),
-                };
                 let heading = if self.stopping() {
                     ML_STOPPING
                 } else {
                     ML_INSTALLING
                 };
+                let run = self.install_job.map_or(0, |j| j.0);
                 widgets::card(ui, |ui| {
                     ui.horizontal(|ui| {
                         icon(ui, t, Mark::Working);
                         ui.label(RichText::new(heading).strong());
-                        ui.label(RichText::new(sub).color(t.muted.color()));
+                        ui.label(RichText::new(ML_LEAVE_PAGE).color(t.muted.color()));
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, fraction);
+                    install_bar(ui, run, job.as_ref(), total);
                 });
             }
             Run::Stopped { list, total, done } if list == doc.id => {
@@ -3407,9 +3395,14 @@ fn plan_row(
             widgets::status_text(&mut trailing, Tone::Err, ML_FAILED);
         }
         Row::Asks => {
-            if widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS)
-                .clicked()
-            {
+            let install =
+                widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS);
+            // A screen reader hears which Mod: every such row says "Install".
+            let named = choices::INSTALL_NAMED.replace("{name}", &row.item.name);
+            install.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, named.as_str())
+            });
+            if install.clicked() {
                 event = Some(Event::Answer);
             }
             widgets::tag_icon(&mut trailing, Tone::Info, Some(Icon::Info), ML_ASKS);
@@ -3992,6 +3985,50 @@ pub fn fixtures() -> Vec<super::Fixture> {
         page("stopped", stopped),
         page("questions", asking),
     ]
+}
+
+/// The bar of a collection's install run: "Installing <mod> (i of N)" over a bar segmented by how each Mod ended,
+/// the times from the pace of the Mods, and the counts under it. Before the run counts its Mods (a download that
+/// installs after it), the job's own count of files moves the bar; with no count at all the bar starts at nothing
+/// of the Mods the plan named.
+#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+fn install_bar(
+    ui: &mut egui::Ui,
+    run: u64,
+    job: Option<&raul_ui_model::job::JobView>,
+    total: usize,
+) {
+    let tally = job.and_then(|j| j.tally.clone());
+    if let Some(tally) = tally {
+        let step = tally
+            .current
+            .as_ref()
+            .map_or_else(String::new, |(name, i)| {
+                ML_INSTALLING_MOD
+                    .replace("{name}", name)
+                    .replace("{i}", &i.to_string())
+                    .replace("{n}", &tally.counts.total.to_string())
+            });
+        widgets::job_progress_counted(ui, run, &step, tally.counts, 0.0);
+        return;
+    }
+    match job.and_then(|j| j.progress_fraction().map(|f| (j, f))) {
+        Some((j, fraction)) => {
+            let last = j.log_tail.last().cloned().unwrap_or_default();
+            widgets::job_progress_of_run(ui, run, Some(fraction), &last, None);
+        }
+        // An added collection is installed before its Mods are counted: no number is made up.
+        None if total == 0 => {
+            widgets::job_progress_of_run(ui, run, None, "", None);
+        }
+        None => {
+            let counts = raul_ui_model::progress::Counts {
+                total: total as u64,
+                ..Default::default()
+            };
+            widgets::job_progress_counted(ui, run, "", counts, 0.0);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -6385,7 +6422,7 @@ mod tests {
             "the row keeps its state"
         );
         assert!(h.query_by_label(ML_WAITING_ANSWERS).is_some());
-        let install = h.get_by_label(choices::INSTALL_ASKS);
+        let install = h.get_by_label("Install Alpha Fix");
         assert!(
             !install.accesskit_node().is_disabled(),
             "the row Install is enabled"
@@ -6483,7 +6520,7 @@ mod tests {
         fixture.page = Box::new(page);
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_of(fixture, &exec);
-        h.get_by_label(choices::INSTALL_ASKS).click();
+        h.get_by_label("Install Alpha Fix").click();
         let mut shown = false;
         for _ in 0..400 {
             h.run_steps(2);
@@ -6541,9 +6578,20 @@ mod tests {
         fixture.page = Box::new(page);
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_of(fixture, &exec);
-        h.get_by_label(choices::INSTALL_ASKS).click();
+        h.get_by_label("Install Alpha Fix").click();
         h.run_steps(4);
         (root, h, exec)
+    }
+
+    fn until_exact(h: &mut Harness<'static, App>, label: &str) {
+        for _ in 0..400 {
+            h.run_steps(2);
+            if h.query_by_label(label).is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{label} never showed");
     }
 
     fn until_shown(h: &mut Harness<'static, App>, label: &str) {
@@ -6589,7 +6637,7 @@ mod tests {
         use super::super::mods_install::CONTINUE;
         let (_root, mut h, _) = prompted();
         h.get_by_label(CONTINUE).click();
-        until_shown(&mut h, "Install Alpha Fix");
+        until_exact(&mut h, super::super::mods_install::INSTALL_ACTION);
         assert!(
             h.query_by_label_contains("install options").is_none(),
             "no page of options was shown"
@@ -6625,22 +6673,25 @@ mod tests {
             plain.accesskit_node().toggled(),
             Some(egui::accesskit::Toggled::False)
         );
-        assert!(
-            h.query_all_by_label_contains(
-                "Locked by the collection: The collection's LOD expects it."
-            )
-            .count()
-                >= 2,
-            "the reason shows on the locked option and on the one it rules out"
-        );
+        let reason = "Locked by the collection: The collection's LOD expects it.";
+        for option in ["Fancy", "Plain"] {
+            let node = h.get_by_label(option);
+            let text = node.accesskit_node().description().unwrap_or_default();
+            assert!(text.contains(reason), "{option}: {text}");
+        }
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // one queue of three Mods, start to end
     fn a_mod_that_fails_in_the_queue_is_marked_with_why_and_the_next_one_still_installs() {
         use super::super::mods_install::{CONTINUE, INSTALL_ACTION};
         let (_root, instance) = instance_with_fomod("alpha-fix-1.2.zip");
         let downloads = std::path::Path::new(&instance).join("downloads");
-        std::fs::copy(downloads.join("alpha-fix-1.2.zip"), downloads.join("gamma-roads-1.zip")).unwrap();
+        std::fs::copy(
+            downloads.join("alpha-fix-1.2.zip"),
+            downloads.join("gamma-roads-1.zip"),
+        )
+        .unwrap();
         std::fs::write(downloads.join("beta-patch-1.zip"), b"not an archive at all").unwrap();
         let mut fixture = fixtures()
             .into_iter()
@@ -6673,7 +6724,12 @@ mod tests {
         };
         page.choices.take_show(
             &list,
-            &format!(r#"{{"id":"{list}","mods":[{},{},{}]}}"#, rec(ids[0]), rec(ids[1]), rec(ids[2])),
+            &format!(
+                r#"{{"id":"{list}","mods":[{},{},{}]}}"#,
+                rec(ids[0]),
+                rec(ids[1]),
+                rec(ids[2])
+            ),
         );
         fixture.page = Box::new(page);
         let exec = Arc::new(Canned::new(ok(
@@ -6693,11 +6749,16 @@ mod tests {
         for name in ["Alpha Fix", "Gamma Roads"] {
             until_shown(&mut h, CONTINUE);
             h.get_by_label(CONTINUE).click();
-            until_shown(&mut h, &format!("Install {name}"));
-            h.query_all_by_label(INSTALL_ACTION).last().unwrap().click();
+            // The review; the bar may also say Install, so the dialog's button is the last one drawn.
+            until_exact(&mut h, super::super::mods_install::PLUGINS);
+            // Let the dialog settle in place before its button is pressed.
+            h.run_steps(6);
+            h.get_all_by_label(INSTALL_ACTION).last().unwrap().click();
             for _ in 0..200 {
                 h.run_steps(2);
-                if installs(&exec).iter().any(|c| c.contains(&format!("--only {}", name.to_lowercase().replace(' ', "-")))) {
+                if installs(&exec).iter().any(|c| {
+                    c.contains(&format!("--only {}", name.to_lowercase().replace(' ', "-")))
+                }) {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
@@ -6708,13 +6769,34 @@ mod tests {
                 h.get_by_label(CONTINUE).click();
             }
         }
+        let mut said = false;
+        for _ in 0..100 {
+            h.run_steps(2);
+            if h.query_by_label_contains("2 installed, 1 failed").is_some() {
+                said = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(said, "the queue says how it went");
         settle(&mut h);
         let done = installs(&exec);
-        assert!(done.iter().any(|c| c.contains("--only alpha-fix")), "{done:?}");
-        assert!(done.iter().any(|c| c.contains("--only gamma-roads")), "{done:?}");
-        assert!(!done.iter().any(|c| c.contains("--only beta-patch")), "{done:?}");
-        assert!(h.query_by_label(ML_FAILED_ROW).is_some(), "Beta Patch's row says it failed");
-        assert!(h.query_by_label_contains("2 installed, 1 failed").is_some(), "the queue says how it went");
+        assert!(
+            done.iter().any(|c| c.contains("--only alpha-fix")),
+            "{done:?}"
+        );
+        assert!(
+            done.iter().any(|c| c.contains("--only gamma-roads")),
+            "{done:?}"
+        );
+        assert!(
+            !done.iter().any(|c| c.contains("--only beta-patch")),
+            "{done:?}"
+        );
+        assert!(
+            h.query_by_label(ML_FAILED_ROW).is_some(),
+            "Beta Patch's row says it failed"
+        );
     }
 
     #[test]
@@ -6940,6 +7022,102 @@ mod tests {
         gate.release();
     }
 
+    /// The canned commands, with an install that reports its first Mod done and its second begun, and ends once the
+    /// gate opens.
+    struct Counting {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+    }
+
+    impl Exec for Counting {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.canned.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            _cancel: &CancelHandle,
+        ) -> Result<Output, String> {
+            let reads = args.iter().any(|a| a == "--dry-run");
+            if reads || args.get(1).map(String::as_str) != Some("install") {
+                return self.run_streaming(args, on_line);
+            }
+            let line = |seq: u32, event: &str, name: &str, index: u32, installed: u32| {
+                format!(
+                    r#"{{"stream":"modlist-install","seq":{seq},"event":"{event}","name":"{name}","index":{index},"of":3,"installed":{installed},"skipped":0,"failed":0}}"#
+                )
+            };
+            on_line(&line(1, "mod", "A", 1, 0));
+            on_line(&line(2, "done", "A", 1, 1));
+            on_line(&line(3, "mod", "B", 2, 1));
+            self.gate.wait();
+            self.canned.run(args)
+        }
+    }
+
+    #[test]
+    fn a_three_mod_install_says_which_mod_it_installs_and_fills_one_segment_per_finished_mod() {
+        let gate = Arc::new(Gate::default());
+        let exec = Counting {
+            canned: Arc::new(Canned::new(install_output("", None))),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_NONE));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["sort-preview"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(3);
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        let step = ML_INSTALLING_MOD
+            .replace("{name}", "B")
+            .replace("{i}", "2")
+            .replace("{n}", "3");
+        until(&mut h, &step, |h| h.query_by_label(&step).is_some());
+        assert_eq!(step, "Installing B (2 of 3)");
+        let bar = h
+            .query_all_by_label("1 installed, 0 failed, 0 skipped")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::ProgressIndicator)
+            .expect("the bar, named by its counts");
+        let value = bar.accesskit_node().numeric_value().unwrap_or_default();
+        assert!(
+            (value - 1.0 / 3.0).abs() < 1e-3,
+            "one of three segments is filled, the accent's: {value}"
+        );
+        assert_eq!(
+            raul_ui_model::progress::Counts {
+                done: 1,
+                skipped: 0,
+                failed: 0,
+                total: 3
+            }
+            .segments(),
+            [(raul_ui_model::progress::Segment::Done, 1.0 / 3.0)]
+        );
+        gate.release();
+        settle(&mut h);
+    }
+
     #[test]
     fn an_added_collection_says_no_count_before_its_install_reports_one() {
         let gate = Arc::new(Gate::default());
@@ -6956,8 +7134,8 @@ mod tests {
         });
         assert!(h.query_by_label(ML_LEAVE_PAGE).is_some());
         assert!(
-            h.query_by_label(&ML_INSTALLING_SUB.replace("{n}", "0"))
-                .is_none()
+            h.query_by_label_contains("0 installed").is_none(),
+            "no count is made up before the install counts its Mods"
         );
         gate.release();
         settle(&mut h);
