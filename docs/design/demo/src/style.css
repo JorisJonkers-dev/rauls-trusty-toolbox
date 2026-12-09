@@ -595,3 +595,4 @@ body{line-height:1.35}
 .chk.one{border-radius:50%}.chk.many{border-radius:5px}
 .chk.on{background:var(--accent);border-color:var(--accent)}
 .sec.grp.calm .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.calm .src{flex:0 0 150px}.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
+.newgrp{display:flex;align-items:center;gap:6px;justify-content:center;height:var(--h);border:1px dashed var(--line);border-radius:8px;color:var(--muted);width:100%}.newgrp:hover{color:var(--text);border-color:var(--muted)}

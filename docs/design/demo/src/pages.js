@@ -22,11 +22,12 @@ function headActions(bar) {
   const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
   if (!bs.length) return '';
   const pri = bs.find(b => b.classList.contains('primary')) || bs.find(b => b.classList.contains('sec')) || null;
-  const rest = bs.filter(b => b !== pri), one = b => ({ label: (b.querySelector('span') || {}).textContent || b.getAttribute('title') || '', icon: '', act: b.dataset.act, arg: b.dataset.arg || '', dis: b.disabled, title: b.title || undefined });
+  const sec2 = bs.find(b => b !== pri && b.dataset.act === 'newGroup'), rest = bs.filter(b => b !== pri && b !== sec2), one = b => ({ label: (b.querySelector('span') || {}).textContent || b.getAttribute('title') || '', icon: '', act: b.dataset.act, arg: b.dataset.arg || '', dis: b.disabled, title: b.title || undefined });
   U.pactItems = rest.map(one).map(it => (it.icon = '', it));
   const main = pri ? btn(one(pri).label, { k: 'primary', icon: ({ 'Install mod…': 'plus', 'Create version…': 'plus', 'Import collection…': 'plus' })[one(pri).label], act: pri.dataset.act, arg: pri.dataset.arg || '', dis: pri.disabled, title: pri.title || undefined }) : '';
   const more = rest.length ? btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'x', key: 'pmenu:x', pop: 'menu', exp: !!(U.menu && U.menu.id === 'pact'), title: 'More actions' }) : '';
-  return `<span class="pacts">${main}${more}</span>`;
+  const s2 = sec2 ? btn('New group', { k: 'sec', icon: 'plus', act: 'newGroup', arg: '' }) : '';
+  return `<span class="pacts">${s2}${main}${more}</span>`;
 }
 function appHTML() {
   ABAR = ''; SIDE = '';
