@@ -2022,6 +2022,118 @@ step = "Weapon Patches"
 group = "anonx1987"
 options = []
 
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = ".44 Magnum Revolver"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = ".44 Magnum Revolver"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Chinese Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Chinese Assault Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Hunting Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Hunting Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Plasma Pistol"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Plasma Pistol"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Laser Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "AWOP FO3 kNVSE Animation Options"
+group = "Laser Rifle"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "The Regulators kNVSE Animation Options"
+group = "10mm Submachine Gun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
+[[mods.fomod.choices]]
+step = "The Regulators kNVSE Animation Options"
+group = "Sawed-Off Shotgun"
+[[mods.fomod.choices.options]]
+name = "Hitman"
+why = "Owner's choice: the list's animations are Hitman's (Anniversary Anim Pack, Millenia Part 2); no Rockbiter pack"
+
 [[mods]]
 id = "knvse-fixpack"
 name = "kNVSE Fixpack"
