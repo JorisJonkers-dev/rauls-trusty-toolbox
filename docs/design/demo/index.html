@@ -396,6 +396,19 @@ div.sec>.sech:last-child{margin-bottom:0}
 .r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}
 /* actions proposal: the page's own actions sit in its header, top right */
 .pacts{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
+/* calm rows of a collection: one status column, the source muted, actions on hover, dividers instead of cards */
+.sec.grp.calm{margin-bottom:30px}
+.sec.grp.calm .gh{position:sticky;top:0;z-index:5;background:var(--raise);border-radius:12px;gap:14px}
+.gp{flex:0 0 120px;height:4px;border-radius:2px;background:var(--raise2);overflow:hidden;margin-left:8px}
+.gp i{display:block;height:100%;background:var(--accent)}
+.rows.calmrows{gap:0}
+.mrow.calm{border-radius:0;background:transparent;border-bottom:1px solid var(--line)}
+.mrow.calm:hover{background:var(--hover)}
+.mrow.calm .src{flex:0 0 96px;font-size:.82rem}
+.mrow.calm .stc{flex:0 0 130px;display:inline-flex;align-items:center;gap:6px;font-size:.92rem}
+.mrow.calm .ra{flex:0 0 150px;display:flex;justify-content:flex-end;gap:6px;opacity:0}
+.mrow.calm:hover .ra,.mrow.calm:focus-within .ra,.mrow.calm .ra.keep{opacity:1}
+.tgl{display:inline-flex;align-items:center;gap:8px;margin-left:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -2034,6 +2047,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
+const CALM = () => !/[?&]old\b/.test(location.search);
 const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 /* A group's fold is kept per profile and list, so another list or profile starts as it did. */
@@ -2181,6 +2195,13 @@ function mlRowHTML(L, m, st, p) {
     else act = nxOneBtn(m) + btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id });
   }
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
+  if (CALM()) {
+    /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
+    const st1 = st === 'present' ? `<span class="okc">${ic('ok', 15)} Present</span>` : st === 'ready' ? '<span class="accc">Ready</span>' : st === 'failed' ? `<span class="errc">${ic('err', 15)} Failed</span>` : st === 'missing' ? (m.src === 'manual' ? '<span class="warnc">By hand</span>' : '<span>To download</span>') : st === 'asks' ? '<span class="infoc">Asks questions</span>' : st === 'built' ? '<span class="muted">Built</span>' : '<span class="muted">Disabled</span>';
+    const keep = st === 'failed' || /class="stt/.test(act);
+    const why = st === 'failed' || w ? sub : '';
+    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+  }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span style="width:32px;flex:none"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
 function mlDetail(L, m, st) {
@@ -2192,7 +2213,7 @@ function mlPlanParts(p, L) {
   const need = mlNeedsTtw(L, p), ttwNo = !S.g.ttwInstalled;
   const filtered = !!q || filt !== 'all';
   if (!filtered) UM.gf = {};
-  const match = m => { const s = c.st.get(m.id); if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
+  const match = m => { const s = c.st.get(m.id); if (CALM() && !UM.showOff && !m.on && s !== 'present') return false; if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
@@ -2202,6 +2223,10 @@ function mlPlanParts(p, L) {
     const open = filtered ? UM.gf[gk] !== false : UM.g[gk] === true || (UM.g[gk] === undefined && gi === 0);
     const part = open ? vis : [];
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
+    if (CALM()) {
+      const miss = gm.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual').length, bar = Math.round(100 * done / Math.max(1, gm.length));
+      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gp" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${bar}" aria-label="${done} of ${gm.length} present"><i style="width:${bar}%"></i></span><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}${miss && !running ? btn(`Download all (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlGrpDl', arg: g.id }) : ''}${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</span></div>${open ? `<div class="rows calmrows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+    }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
   const none = filtered && !L.mods.some(match) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'mlClear', arg: '' })}</div>` : '';
@@ -2232,7 +2257,7 @@ function mlPlanTabs(p, L, x) {
   const n = { dl: c.missing, rd: c.ready, in: c.present, hand: handN };
   const tabs = `<div class="segc" role="tablist" aria-label="Collection" style="margin:4px 0 14px;flex-wrap:wrap">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] != null ? ` ${n[k]}` : ''}</button>`).join('')}</div>`;
   const grpHead = (title, acts) => `<div class="sech" style="margin-bottom:8px"><span class="t">${title}</span><span class="r8" style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
-  const sch = srch('Search the collection', 'Search the collection', UM.q, 'mlq', 'in:mlq');
+  const sch = `<div class="bar">${srch('Search the collection', 'Search the collection', UM.q, 'mlq', 'in:mlq')}<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label></div>`;
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
@@ -2319,6 +2344,8 @@ function mlHooks(A, IN) {
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
     mlModToggle: a => { if (mlRun() && mlRun().state === 'running') return; const p = P(), L = mlGet(UM.open), m = L.mods.find(x => x.id === a), pm = m && mlProfMod(p, m); if (pm) A.modToggle(pm.id); },
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
+    mlShowOff: () => { UM.showOff = !UM.showOff; R(); },
+    mlGrpDl: a => { const L = mlGet(UM.open), n = L.mods.filter(m => (m.g || '') === a && m.src !== 'manual').length; toast(`Downloading the missing files of this group`); },
     mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
@@ -2409,26 +2436,24 @@ function nxSave() {
 /* where a key is kept, in words */
 const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Change it where it is set'], file: ['A private file only you can read', 'This computer has no keyring'], keyring: ['Your system keyring', ''] })[nxWhere()];
 
+/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋯" for the rest.
+   Without a key: one primary to connect and a link to where the key is. The wizard's Mods step and Settings both use it. */
 function nxSettings() {
-  const o = U.secs; if (o.s_nexus === undefined) o.s_nexus = false;
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
-  const row = (label, help, ctl, grow) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="${grow ? 'flex:0 1 260px' : 'flex:1'};min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end" style="${grow ? 'flex:1;min-width:280px;justify-content:flex-end' : ''}">${ctl}</span></div>`;
-  const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
-  let keyCtl;
-  if (ph === 'saving') keyCtl = stt('run', 'Saving…');
-  else if (!has || NX.replacing) keyCtl = field;
-  else keyCtl = `<span class="inp mono" style="display:inline-flex;align-items:center;width:250px" aria-label="A key is saved. It is never shown." title="A saved key is never shown">${env ? 'Set outside the Toolbox' : '••••••••••••••••'}</span>${btn('Replace', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'yes', dis: env, key: 'nxreplace' })}${btn('Remove…', { k: 'sec', cls: 'sm danger', icon: 'trash', act: 'nxRemove', arg: '', dis: env, key: 'nxremove' })}`;
-  let acct = '';
-  if (has && !NX.replacing && ph !== 'saving') {
-    const left = n.left ? `${n.left.h} requests left this hour, ${n.left.d.toLocaleString('en')} today` : '';
-    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' || ck === 'offline' ? stt('warn', 'Not checked') : stt('wait', 'Not checked yet');
-    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Nexus refused this key. Replace it, or remove it.' : ck === 'offline' ? 'No connection to Nexus. The key is kept.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
-      + row('Kept in', nxKept()[1], tag(nxKept()[0], '', env ? 'lock' : 'key'))
-      + row('Downloads', ck === 'premium' ? 'The Toolbox downloads the files of a collection for you.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Automatic', 'ok', 'bolt') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
+  const title = h => `<div class="sech"><span class="t">Nexus Mods</span><span class="r8"></span></div>${h}`;
+  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
+  if (!has || NX.replacing) {
+    const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
+    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download by hand.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
   }
-  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
-  const open = o.s_nexus !== false;
-  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Premium downloads automatically.', keyCtl, true)}${acct}</div>` : ''}</div>`;
+  const left = n.left ? `${n.left.h} requests left this hour` : '';
+  const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
+  const what = ck === 'premium' ? 'Downloads automatically' : ck === 'free' ? 'Downloads by hand, the Toolbox picks the file up' : ck === 'refused' ? 'Nexus refused this key' : ck === 'offline' ? 'No connection to Nexus. The key is kept' : 'Not checked yet';
+  const line = [what, left].filter(Boolean).join(' · ');
+  U.pactItems = [{ label: 'Check now', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph }, { label: 'Replace key', icon: 'edit', act: 'nxReplace', arg: 'yes', dis: env }, { label: 'Remove key…', icon: 'trash', act: 'nxRemove', arg: '', danger: 1, dis: env }, { sep: 1 }, { label: 'Kept in', note: nxKept()[0], icon: env ? 'lock' : 'key', act: 'noop', arg: '', dis: 1 }].concat(n.left ? [{ label: 'Requests today', note: n.left.d.toLocaleString('en'), icon: 'bolt', act: 'noop', arg: '', dis: 1 }] : []);
+  const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'nx', key: 'pmenu:nx', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:nx'), title: 'More: replace, remove or check the key' });
+  const name = n.user || 'Nexus account';
+  return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:68px"><span class="ico" style="width:40px;height:40px;border-radius:50%;background:var(--raise2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)" aria-hidden="true">${esc(name[0])}</span><div style="flex:1;min-width:0"><div class="nm" style="display:flex;gap:8px;align-items:center">${esc(name)}${plan}</div><div class="sub">${line}</div></div><span class="end">${more}</span></div></div>`)}</div>`;
 }
 
 /* a short prompt on a plan that needs the key */
@@ -3303,7 +3328,7 @@ IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
 A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'disabled' : 'enabled'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} ${m.on ? 'disabled' : 'enabled'}` }); };
 A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} ${on ? 'enabled' : 'disabled'}` }); };
 A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open; commit(); };
-A.pmenu = a => { const anchor = 'pmenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pact', anchor, fresh: true }; render(); };
+A.pmenu = a => { const anchor = 'pmenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pact', anchor, fresh: true, alignLeft: false }; render(); };
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }

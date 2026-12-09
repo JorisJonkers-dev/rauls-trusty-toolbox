@@ -32,26 +32,24 @@ function nxSave() {
 /* where a key is kept, in words */
 const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Change it where it is set'], file: ['A private file only you can read', 'This computer has no keyring'], keyring: ['Your system keyring', ''] })[nxWhere()];
 
+/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋯" for the rest.
+   Without a key: one primary to connect and a link to where the key is. The wizard's Mods step and Settings both use it. */
 function nxSettings() {
-  const o = U.secs; if (o.s_nexus === undefined) o.s_nexus = false;
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
-  const row = (label, help, ctl, grow) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="${grow ? 'flex:0 1 260px' : 'flex:1'};min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end" style="${grow ? 'flex:1;min-width:280px;justify-content:flex-end' : ''}">${ctl}</span></div>`;
-  const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn('Get your key', { k: 'ghost', icon: 'ext', act: 'nxLink', arg: '' })}${btn(S.g.scen.nxNoRing ? 'Save in a file' : 'Save', { k: 'primary', cls: 'sm', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
-  let keyCtl;
-  if (ph === 'saving') keyCtl = stt('run', 'Saving…');
-  else if (!has || NX.replacing) keyCtl = field;
-  else keyCtl = `<span class="inp mono" style="display:inline-flex;align-items:center;width:250px" aria-label="A key is saved. It is never shown." title="A saved key is never shown">${env ? 'Set outside the Toolbox' : '••••••••••••••••'}</span>${btn('Replace', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'yes', dis: env, key: 'nxreplace' })}${btn('Remove…', { k: 'sec', cls: 'sm danger', icon: 'trash', act: 'nxRemove', arg: '', dis: env, key: 'nxremove' })}`;
-  let acct = '';
-  if (has && !NX.replacing && ph !== 'saving') {
-    const left = n.left ? `${n.left.h} requests left this hour, ${n.left.d.toLocaleString('en')} today` : '';
-    const state = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? `${tag('Premium', 'ok', 'star')}<b>${n.user}</b>` : ck === 'free' ? `${tag('Free', 'info')}<b>${n.user}</b>` : ck === 'refused' || ck === 'offline' ? stt('warn', 'Not checked') : stt('wait', 'Not checked yet');
-    acct = row('Account', ck === 'premium' || ck === 'free' ? left : ck === 'refused' ? 'Nexus refused this key. Replace it, or remove it.' : ck === 'offline' ? 'No connection to Nexus. The key is kept.' : '', `${state}${btn('Check', { k: 'ghost', cls: 'sm', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph, busy: ph === 'checking', key: 'nxcheck' })}`)
-      + row('Kept in', nxKept()[1], tag(nxKept()[0], '', env ? 'lock' : 'key'))
-      + row('Downloads', ck === 'premium' ? 'The Toolbox downloads the files of a collection for you.' : ck === 'free' ? 'Free accounts download by hand. The Toolbox picks the file up.' : '', ck === 'premium' ? tag('Automatic', 'ok', 'bolt') : ck === 'free' ? tag('By hand', 'info') : tag('Not known yet'));
+  const title = h => `<div class="sech"><span class="t">Nexus Mods</span><span class="r8"></span></div>${h}`;
+  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
+  if (!has || NX.replacing) {
+    const field = `<input type="password" class="inp" style="flex:1;min-width:160px;width:auto" placeholder="Paste your key" aria-label="Nexus key" autocomplete="off" data-in="nxKey" data-k="nxkey">${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
+    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download by hand.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field}</span></div></div><div style="margin:6px 8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
   }
-  const extra = !has ? tag('No key') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
-  const open = o.s_nexus !== false;
-  return `<div class="sec">${sech('Nexus Mods', extra, { fold: open, click: ['secS', 's_nexus'], plain: 'Nexus Mods' })}${open ? `<div class="rows">${row('Nexus key', 'Checks your account. Premium downloads automatically.', keyCtl, true)}${acct}</div>` : ''}</div>`;
+  const left = n.left ? `${n.left.h} requests left this hour` : '';
+  const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
+  const what = ck === 'premium' ? 'Downloads automatically' : ck === 'free' ? 'Downloads by hand, the Toolbox picks the file up' : ck === 'refused' ? 'Nexus refused this key' : ck === 'offline' ? 'No connection to Nexus. The key is kept' : 'Not checked yet';
+  const line = [what, left].filter(Boolean).join(' · ');
+  U.pactItems = [{ label: 'Check now', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph }, { label: 'Replace key', icon: 'edit', act: 'nxReplace', arg: 'yes', dis: env }, { label: 'Remove key…', icon: 'trash', act: 'nxRemove', arg: '', danger: 1, dis: env }, { sep: 1 }, { label: 'Kept in', note: nxKept()[0], icon: env ? 'lock' : 'key', act: 'noop', arg: '', dis: 1 }].concat(n.left ? [{ label: 'Requests today', note: n.left.d.toLocaleString('en'), icon: 'bolt', act: 'noop', arg: '', dis: 1 }] : []);
+  const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'nx', key: 'pmenu:nx', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:nx'), title: 'More: replace, remove or check the key' });
+  const name = n.user || 'Nexus account';
+  return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:68px"><span class="ico" style="width:40px;height:40px;border-radius:50%;background:var(--raise2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)" aria-hidden="true">${esc(name[0])}</span><div style="flex:1;min-width:0"><div class="nm" style="display:flex;gap:8px;align-items:center">${esc(name)}${plan}</div><div class="sub">${line}</div></div><span class="end">${more}</span></div></div>`)}</div>`;
 }
 
 /* a short prompt on a plan that needs the key */

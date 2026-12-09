@@ -72,3 +72,19 @@ The header has one primary, which is the next step for the collection (Install N
 - The floating bar now only shows "unsaved changes" on those pages, never two bars.
 - Collection detail has the tabs above.
 - Other pages in the audit still have their bars in the demo and are the next ones to move.
+
+## Nexus account (wizard Mods step and Settings)
+
+One compact card, the same in both places: avatar and name, a Premium or Free chip, one line ("Downloads
+automatically · 450 requests left this hour") and one "⋯" with Check now, Replace key and Remove key. "Kept in" and the
+request counts sit behind the "⋯" as muted details. Without a key the card is one primary "Connect Nexus account" with a
+paste field and a "Where do I get a key?" link.
+
+## Collection rows
+
+- One model: the tabs (To download, Ready, Installed, By hand) replace the status chips. Search and a small "Show
+  disabled" toggle sit above the table.
+- A row is: number, name, the source as muted text, one status column (Present, Ready, To download, By hand, Failed with
+  its reason below the name). Download and Open page show on hover or focus; a failure or a wait stays visible.
+- Rows are separated by a thin divider, not cards. Groups have more space between them and a sticky header with a thin
+  progress bar, the count ("1 of 30 present") and the group's bulk action ("Download all (29)").
