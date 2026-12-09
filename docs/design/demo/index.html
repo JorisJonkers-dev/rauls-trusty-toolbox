@@ -831,6 +831,14 @@ body{line-height:1.35}
 .lrow .lch{display:inline-flex;justify-content:center;color:var(--muted)}
 .lrow .li svg,.lrow .lch svg{flex:none}
 .lrow .sub{color:var(--muted);font-size:.86rem}.lrow .ln .nm{font-weight:600}
+/* banners are flat rows, never a card with an icon tile; the page keeps one primary */
+.mscroll .banner{background:none!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;padding:10px 8px;margin:0!important}
+.mscroll .banner .bi{background:none!important;width:auto!important;height:auto!important;border-radius:0!important;color:var(--muted)!important}
+.mscroll .banner.warn .bi{color:var(--warn)!important}.mscroll .banner.err .bi{color:var(--err)!important}.mscroll .banner.ok .bi{color:var(--ok)!important}
+.mscroll .banner .btn.primary{background:var(--raise2)!important;color:var(--text)!important;box-shadow:none!important}
+.phdr [data-act=mlBack]{border:0!important;background:none!important;box-shadow:none!important;color:var(--muted)}
+.phdr [data-act=mlBack]:hover{color:var(--text);background:var(--hover)!important}
+.drow.ovg>span:first-child{width:auto;height:auto;justify-content:flex-start}
 </style>
 </head>
 <body>
@@ -4739,7 +4747,7 @@ document.addEventListener('keydown', ev => { if (ev.key === ' ' && ev.target.mat
 /* the Overview: what to do next, how each group stands, the last run, the facts, the installer choices */
 function ovExtra(L, p, c, x, handN) {
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
-  const nxt = x.canGo ? [`Install ${plural(x.ready, 'mod')}`, 'dl', 'mlInstall', 'rd'] : c.missing ? [`Download ${plural(c.missing, 'mod')}`, 'dl', 'mlTab', 'dl'] : handN ? [`${handN} need manual action`, 'hand', 'mlTab', 'hand'] : null;
+  const nxt = x.canGo ? [`Install ${plural(x.ready, 'mod')}`, 'dl', 'mlInstall', 'rd'] : c.missing - handN > 0 ? [`Download ${plural(c.missing - handN, 'mod')}`, 'dl', 'mlTab', 'dl'] : handN ? [`${handN} need manual action`, 'hand', 'mlTab', 'hand'] : null;
   const next = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('play', 18)}</span><div class="ovt"><b>Next step</b><span class="muted">${nxt ? esc(nxt[0]) : 'Nothing left to do'}</span></div>${nxt ? btn(nxt[2] === 'mlInstall' ? 'Install' : 'Open', { k: 'primary', cls: 'sm', icon: nxt[1], act: nxt[2], arg: nxt[2] === 'mlInstall' ? '' : nxt[3] }) : ''}</div>`;
   const grid = `<div class="card" style="padding:8px 12px"><div class="gh2" style="padding:0 0 4px">Groups</div><div class="dlist">${groups.map(g => { const gm = L.mods.filter(m => (m.g || '') === g.id), tl = Math.max(1, gm.length), n = k => gm.filter(m => c.st.get(m.id) === k).length, ok = n('present'), rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length; return `<div class="drow ovg"><span class="nm">${esc(g.title)}</span>${segbar([['ok', ok, 'Installed'], ['ready', rd, 'Not installed'], ['fail', n('failed'), 'Failed']], tl)}<span class="muted" style="text-align:left">${ok} of ${gm.length} installed</span></div>`; }).join('')}</div></div>`;
   const r = mlRun(), last = r && r.list === L.id ? r : null;

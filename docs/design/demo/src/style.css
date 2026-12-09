@@ -824,3 +824,11 @@ body{line-height:1.35}
 .lrow .lch{display:inline-flex;justify-content:center;color:var(--muted)}
 .lrow .li svg,.lrow .lch svg{flex:none}
 .lrow .sub{color:var(--muted);font-size:.86rem}.lrow .ln .nm{font-weight:600}
+/* banners are flat rows, never a card with an icon tile; the page keeps one primary */
+.mscroll .banner{background:none!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;padding:10px 8px;margin:0!important}
+.mscroll .banner .bi{background:none!important;width:auto!important;height:auto!important;border-radius:0!important;color:var(--muted)!important}
+.mscroll .banner.warn .bi{color:var(--warn)!important}.mscroll .banner.err .bi{color:var(--err)!important}.mscroll .banner.ok .bi{color:var(--ok)!important}
+.mscroll .banner .btn.primary{background:var(--raise2)!important;color:var(--text)!important;box-shadow:none!important}
+.phdr [data-act=mlBack]{border:0!important;background:none!important;box-shadow:none!important;color:var(--muted)}
+.phdr [data-act=mlBack]:hover{color:var(--text);background:var(--hover)!important}
+.drow.ovg>span:first-child{width:auto;height:auto;justify-content:flex-start}
