@@ -367,6 +367,8 @@ pub fn to_modlist(revision: &CollectionRevision) -> ModList {
                 uploaded: None,
             },
             note: None,
+            // A collection's FOMOD choices are not in the fields Nexus's schema was checked for (ADR-0027).
+            fomod: None,
         })
         .collect();
     ModList {

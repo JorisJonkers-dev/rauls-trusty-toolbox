@@ -15,6 +15,7 @@ mod loot;
 mod modlist;
 mod modlist_export;
 mod modlist_fill;
+mod modlist_fomod;
 mod modlist_install;
 mod modlist_nexus;
 mod modlist_watch;
@@ -250,10 +251,11 @@ usage:
                               what the Profile has of the list and what it lacks, where to download each missing Mod
                               (a Nexus page or another link, or what to do by hand) and the install order; nothing
                               is read from Nexus and nothing is written
-  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>] [--json]
+  raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] [-o <file>] [--notes <list>] [--json]
                               write a Profile as a Mod list: the Mods in the order they go in, whether each is on, the
                               Plugins it brings and, from its meta.ini, the Nexus mod and file; a Mod with no Nexus id is
-                              listed as by hand with a note. Without -o the list goes to standard output; the Instance
+                              listed as by hand with a note. A Mod installed from a FOMOD carries the choices it was
+                              installed with; --notes keeps that collection's messages, reasons and locks. Without -o the list goes to standard output; the Instance
                               is only read
   raul modlist fetch <list> [--open] [--all] [--limit <n>] [--instance <dir>] [--profile <name>]
                               the page to download each missing Mod from, one per line; with --open each page opens
@@ -280,10 +282,14 @@ usage:
                               and say what it holds: its name, revision, mods, size and whether it needs Tale of Two
                               Wastelands. Nothing is downloaded. --save writes it as a Mod list into the Toolbox's
                               collections folder, where modlist list and install find it; --all-enabled saves every Mod on
-  raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>] [--json]
+  raul modlist install <list> [--instance <dir>] [--profile <name>] [--downloads <dir>] [--dry-run] [--no-sort] [--masterlist <file>]
+                              [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json]
                               install every Mod of the list whose archive is in the downloads folder, in the list's order
                               and under the list's names (the list's own place for each Mod, a disabled Mod switched off).
-                              A Mod with no archive is reported and left; a FOMOD that asks questions is left staged. When
+                              A Mod with no archive is reported and left. A FOMOD installs with the list's recommended
+                              choices when they still match (ADR-0032); otherwise, and with --fomod ask, it waits for
+                              your choices (needs-answers, with why) and the rest goes on. --only installs one Mod of
+                              the list, with --answers your own choices for its installer. When
                               the list says plugins = loot the Plugins are then sorted with loot-rs (--no-sort skips that).
                               --dry-run lists what would be installed and writes nothing
 

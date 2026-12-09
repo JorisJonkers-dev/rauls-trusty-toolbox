@@ -3,12 +3,19 @@
 //! of the Mods page: its install options at once (the archive is the one in the downloads folder), the Mod named as
 //! the collection names it, and "N mods need installer choices · 1 of N" above. The choices made are kept with the
 //! Mod (`.nvmod/fomod-answers.json`, which the install writes), so they can become the collection's recommended ones.
+//!
+//! A Mod the collection recommends install options for opens on the prompt of ADR-0032 (its message, the options with
+//! their reasons, "Use recommended" or "Choose myself"), and is installed through `raul modlist install --only`, which
+//! records whether the choices were the recommended ones. The queue also keeps what the collection recommends for each
+//! Mod and which Mods were installed with other choices, for the "Custom choices" mark of the rows.
 
 use super::PageCx;
 use super::mods_install::Panel;
 use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::mod_groups::Groups;
+use raul_ui_model::pages::collection_fomod::{Recommended, parse_choices, parse_custom};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 crate::texts!(QUEUE_TEXTS {
@@ -17,6 +24,12 @@ crate::texts!(QUEUE_TEXTS {
     INSTALL_ASKS = "Install…";
     CHOOSE = "Choose…";
     NO_ARCHIVE = "The archive of {name} is not in the downloads folder any more.";
+    CUSTOM = "Custom choices";
+    USE_ALL = "Use recommended for all";
+    USE_ALL_SUB = "Every mod gets the options the collection recommends. One that no longer matches waits for you.";
+    ASK_EACH = "Ask me for each";
+    ASK_EACH_SUB = "Each mod waits for you, with the recommended options ticked.";
+    CONFIRM_OPTIONS = "{n} of these mods have install options the collection recommends.";
 });
 
 /// One Mod waiting for its installer choices.
@@ -28,6 +41,10 @@ pub struct Waiting {
     pub name: String,
     /// The archive's path.
     pub archive: String,
+    /// The collection it is part of.
+    pub list: String,
+    /// What the collection recommends for its installer, when it does.
+    pub rec: Option<Recommended>,
 }
 
 /// The queue and the dialog it shows.
@@ -38,6 +55,10 @@ pub struct Queue {
     total: usize,
     done: usize,
     instance: String,
+    /// What each collection recommends, by list id and Mod id.
+    recs: BTreeMap<String, BTreeMap<String, Recommended>>,
+    /// The Mods of the open collection installed with other choices than it recommends.
+    custom: Vec<String>,
 }
 
 /// The archive named `file` in the Instance's downloads folder, by name without regard to case.
@@ -95,8 +116,37 @@ impl Queue {
         }
         let next = self.waiting.remove(0);
         let note = self.note();
-        self.panel
-            .open_archive(&self.instance, &next.archive, &next.name, Some(note));
+        self.panel.open_archive(
+            &self.instance,
+            &next.archive,
+            &next.name,
+            Some(note),
+            Some(super::mods_install::ForList {
+                list: next.list,
+                id: next.id,
+                rec: next.rec,
+            }),
+        );
+    }
+
+    /// Takes in what `raul modlist show --json` printed for `list`: the install options it recommends.
+    pub fn take_show(&mut self, list: &str, stdout: &str) {
+        self.recs.insert(list.to_owned(), parse_choices(stdout));
+    }
+
+    /// Takes in what `raul modlist plan --json` printed: the Mods installed with other choices.
+    pub fn take_plan(&mut self, stdout: &str) {
+        self.custom = parse_custom(stdout);
+    }
+
+    /// What `list` recommends for the installer of Mod `id`.
+    pub fn recommended(&self, list: &str, id: &str) -> Option<&Recommended> {
+        self.recs.get(list)?.get(id)
+    }
+
+    /// Whether Mod `id` of the open collection was installed with other choices than recommended.
+    pub fn is_custom(&self, id: &str) -> bool {
+        self.custom.iter().any(|c| c == id)
     }
 
     /// Takes in what the dialog finished; returns whether a Mod was installed, so the page reads the profile again.
@@ -120,7 +170,10 @@ impl Queue {
         }
         let instance = self.instance.clone();
         self.panel.ui(ctx, cx, t, &instance, &Groups::default());
-        if !self.panel.is_open() && self.panel.state.installed.is_none() {
+        if self.panel.take_skipped() {
+            self.done += 1;
+            self.open_next();
+        } else if !self.panel.is_open() && self.panel.state.installed.is_none() {
             self.waiting.clear();
         }
     }

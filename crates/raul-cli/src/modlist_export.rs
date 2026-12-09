@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `raul modlist export --instance <dir> [--profile <name>] [--id <slug>] [--name <text>] [--target vanilla|ttw] -o <file>`
 //! (ADR-0023): write a Profile as a Mod list. The Instance is only read; with no `-o` the list goes to standard output.
+//! Each Mod installed from a FOMOD carries the choices it was installed with (ADR-0032); `--notes <list>` keeps the
+//! message, the `why`s and the locks of the collection the Profile was installed from.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -14,6 +16,8 @@ struct Flags {
     options: ExportOptions,
     /// `--json`: with `-o`, the answer is one JSON line that names the file it wrote.
     json: bool,
+    /// `--notes <list>`: the collection whose FOMOD notes the export keeps.
+    notes: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -22,6 +26,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         output: None,
         options: ExportOptions::default(),
         json: false,
+        notes: None,
     };
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
@@ -36,6 +41,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--id" => f.options.id = Some(value()?),
             "--name" => f.options.name = Some(value()?),
             "-o" | "--output" => f.output = Some(PathBuf::from(value()?)),
+            "--notes" => f.notes = Some(value()?),
             // The job layer passes --json to every command of its kind; the export has no JSON document of its own.
             "--json" => f.json = true,
             "--target" => {
@@ -71,10 +77,16 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             "no Instance: pass --instance <dir> or run `raul config set storage.root <dir>`".into(),
         );
     };
+    let notes = match flags.notes.as_deref().map(crate::modlist::load).transpose() {
+        Ok(n) => n,
+        Err(why) => return refuse(err, why),
+    };
     let text = match export_modlist(&root, &flags.options)
         .map_err(|e| e.to_string())
-        .and_then(|l| l.to_toml())
-    {
+        .and_then(|mut l| {
+            crate::modlist_fomod::add_choices(&mut l, &root, notes.as_ref());
+            l.to_toml()
+        }) {
         Ok(t) => t,
         Err(why) => return refuse(err, why),
     };

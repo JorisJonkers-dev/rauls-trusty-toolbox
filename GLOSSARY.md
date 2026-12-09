@@ -64,6 +64,10 @@ _Avoid_: Wizard (that word is for the Toolbox's own step-by-step flows)
 A Plugin that another Plugin needs in order to work; it must come earlier in the Load order.
 _Avoid_: Dependency (for plugins)
 
+**Recommended choices**:
+The answers to a Mod's FOMOD that a Mod list carries for it, with the author's message, a reason per option and the options it locks (ADR-0032). A Mod installed with other answers has custom choices.
+_Avoid_: Preset (for the answers), defaults (that is the FOMOD author's own choice)
+
 **Mod list**:
 A file of references that names Mods, where to get each one and in what order they go, so a Plan can show what an Instance lacks (ADR-0023). It holds no mod file, and applying one leaves an ordinary Profile.
 _Avoid_: Preset, collection (Nexus's word for a list it hosts), modpack, `modlist.txt` (that is a Profile's file)

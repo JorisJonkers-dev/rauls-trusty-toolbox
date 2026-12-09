@@ -144,8 +144,14 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         Ok(present) => plan::plan(&list, &present, &NoResolver),
         Err(why) => return refuse(err, why),
     };
+    // The Mods installed with FOMOD choices the collection does not recommend (ADR-0032).
+    let custom = instance_root(ctx, &flags).map_or_else(
+        |_| Vec::new(),
+        |root| crate::modlist_fomod::custom_mods(&root, &list),
+    );
     let text = if flags.json {
-        let doc = json!({ "list": plan.list, "name": plan.name, "counts": plan.counts(), "items": plan.items });
+        let doc = json!({ "list": plan.list, "name": plan.name, "counts": plan.counts(), "items": plan.items,
+            "custom_choices": custom });
         format!(
             "{}\n",
             serde_json::to_string_pretty(&doc).unwrap_or_default()

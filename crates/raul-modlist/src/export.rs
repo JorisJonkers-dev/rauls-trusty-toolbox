@@ -129,6 +129,7 @@ pub fn export_modlist(instance: &Path, options: &ExportOptions) -> Result<ModLis
             hide: Vec::new(),
             source,
             note: None,
+            fomod: None,
         });
     }
 

@@ -6,6 +6,11 @@
 //!
 //! It is safe to run again: a Mod the Profile already has is left alone. A Mod with no archive, a FOMOD that needs
 //! answers (#682) and Mods built elsewhere are reported and do not stop the run.
+//!
+//! A Mod whose installer asks questions installs with the list's recommended choices (ADR-0032, `--fomod recommended`,
+//! the default) when they still match its installer; otherwise, and for every such Mod with `--fomod ask`, it waits
+//! (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod of the list with the person's own
+//! answers, and says whether they are the recommended ones.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -23,11 +28,13 @@ use nvmod_modinstall::mods;
 use raul_core::context::Context;
 use raul_core::pinned::{MasterlistPin, masterlist};
 use raul_modlist::install::{InstallPlan, Place, Step, plan_install};
-use raul_modlist::{ModList, PluginOrder, Source};
+use raul_modlist::{ModEntry, ModList, PluginOrder, Source};
+
+use crate::modlist_fomod::{AnswersFile, Mode, NO_CHOICES, Prepared, prepare};
 use serde_json::{Value, json};
 
 const USAGE_LINE: &str = "modlist install takes `<list> [--instance <dir>] [--profile <name>] [--downloads <dir>] \
-     [--dry-run] [--no-sort] [--masterlist <file>] [--json]`";
+     [--dry-run] [--no-sort] [--masterlist <file>] [--fomod recommended|ask] [--only <mod id> [--answers <file>]] [--json]`";
 const STATE_FILE: &str = ".raul/modlist-state.json";
 
 struct Flags {
@@ -39,6 +46,9 @@ struct Flags {
     dry_run: bool,
     no_sort: bool,
     json: bool,
+    fomod: Mode,
+    only: Option<String>,
+    answers: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Flags, String> {
@@ -51,6 +61,9 @@ fn parse(args: &[String]) -> Result<Flags, String> {
         dry_run: false,
         no_sort: false,
         json: false,
+        fomod: Mode::default(),
+        only: None,
+        answers: None,
     };
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
@@ -67,10 +80,16 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--profile" => f.profile = Some(value()?),
             "--downloads" => f.downloads = Some(PathBuf::from(value()?)),
             "--masterlist" => f.masterlist = Some(PathBuf::from(value()?)),
+            "--fomod" => f.fomod = Mode::parse(&value()?)?,
+            "--only" => f.only = Some(value()?),
+            "--answers" => f.answers = Some(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other if f.list.is_none() => f.list = Some(other.to_owned()),
             other => return Err(format!("unexpected argument {other}")),
         }
+    }
+    if f.answers.is_some() && f.only.is_none() {
+        return Err("--answers needs --only <mod id>: the answers are one Mod's".to_owned());
     }
     Ok(f)
 }
@@ -80,7 +99,8 @@ fn parse(args: &[String]) -> Result<Flags, String> {
 enum Result_ {
     Installed,
     Planned,
-    NeedsAnswers,
+    /// It waits for the person's choices; why.
+    NeedsAnswers(String),
     /// The run was asked to stop before this step began; nothing of it was written.
     Cancelled,
     Failed(String),
@@ -211,15 +231,41 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             Err(why) => return refuse(err, why),
         };
     let (dir, _) = downloads_dir(&root, flags.downloads.as_deref());
-    let plan = plan_install(&list, &present, &archives_in(&dir));
+    let mut plan = plan_install(&list, &present, &archives_in(&dir));
+    if let Some(only) = flags.only.as_deref()
+        && let Err(why) = keep_only(&mut plan.steps, only)
+    {
+        return refuse(err, why);
+    }
 
     listen_for_stop();
+    let mut choices: Vec<(String, &'static str)> = Vec::new();
     let results = run_steps(
         &plan.steps,
         flags.dry_run,
         &nvmod_core::cancel::requested,
-        |step| install_step(&root, &profile, flags.downloads.as_deref(), step),
+        |step| {
+            let entry = list.mods.iter().find(|m| m.id == step.id);
+            let how = How {
+                downloads: &dir,
+                given: flags.answers.as_deref(),
+                mode: flags.fomod,
+            };
+            let (result, choice) = install_step(
+                &root,
+                &profile,
+                flags.downloads.as_deref(),
+                step,
+                entry,
+                &how,
+            );
+            if let Some(c) = choice {
+                choices.push((step.id.clone(), c));
+            }
+            result
+        },
     );
+    log_waiting(&results, err);
     let steps_cancelled = results.iter().any(|(_, r)| matches!(r, Result_::Cancelled));
     let installed = results
         .iter()
@@ -237,7 +283,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
         || sort_plugins(&root, &profile, flags.masterlist.as_deref()),
     );
     if installed > 0
-        && let Err(why) = write_state(&root, &list, &profile, &results)
+        && let Err(why) = write_state(&root, &list, &profile, &results, &choices)
     {
         let _ = writeln!(
             err,
@@ -251,6 +297,7 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
             &results,
             flags.dry_run,
             sort_note.as_deref(),
+            &choices,
         );
         format!(
             "{}\n",
@@ -360,6 +407,30 @@ pub(crate) fn present_mods(
     Ok((profile, present))
 }
 
+/// Keeps the one step of Mod `only` (`--only`).
+fn keep_only(steps: &mut Vec<Step>, only: &str) -> Result<(), String> {
+    steps.retain(|s| s.id == only);
+    if steps.is_empty() {
+        return Err(format!(
+            "the collection has no Mod `{only}` whose archive is ready to install"
+        ));
+    }
+    Ok(())
+}
+
+/// Writes each Mod that waits for the person's choices to standard error (the log), with why.
+fn log_waiting(results: &[(&Step, Result_)], err: &mut dyn Write) {
+    for (step, r) in results {
+        if let Result_::NeedsAnswers(why) = r {
+            let _ = writeln!(
+                err,
+                "raul modlist install: {} waits for your choices: {why}",
+                step.name
+            );
+        }
+    }
+}
+
 /// The files of the downloads folder that can be archives (not the `.meta` files), by name.
 fn archives_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
@@ -374,7 +445,67 @@ fn archives_in(dir: &Path) -> Vec<String> {
     names
 }
 
-fn install_step(root: &Path, profile: &str, downloads: Option<&Path>, step: &Step) -> Result_ {
+/// How a step treats the Mod's installer.
+struct How<'a> {
+    /// The downloads folder the archive is in.
+    downloads: &'a Path,
+    /// The person's own answers (`--only <id> --answers <file>`).
+    given: Option<&'a Path>,
+    mode: Mode,
+}
+
+/// Installs one step; with it, for a Mod the list has FOMOD choices for, whether it went in with the recommended
+/// choices or with others (`recommended` or `custom`).
+fn install_step(
+    root: &Path,
+    profile: &str,
+    downloads: Option<&Path>,
+    step: &Step,
+    entry: Option<&ModEntry>,
+    how: &How<'_>,
+) -> (Result_, Option<&'static str>) {
+    let recommended = entry.and_then(|e| e.fomod.as_ref());
+    let (file, choice) = if let Some(given) = how.given {
+        let custom = nvmod_modinstall::read_answers(given)
+            .map(|a| recommended.is_some_and(|c| c.is_custom(&a)));
+        match custom {
+            Ok(custom) => (
+                None,
+                recommended.map(|_| if custom { "custom" } else { "recommended" }),
+            ),
+            Err(why) => return (Result_::Failed(why), None),
+        }
+    } else {
+        let prepared = match entry {
+            Some(e) => prepare(
+                root,
+                profile,
+                &how.downloads.join(&step.archive),
+                e,
+                how.mode,
+            ),
+            None => Prepared::Install(None),
+        };
+        match prepared {
+            Prepared::Ask(why) => return (Result_::NeedsAnswers(why), None),
+            Prepared::Install(None) => (None, None),
+            Prepared::Install(Some(answers)) => match AnswersFile::write(&answers) {
+                Ok(f) => (Some(f), Some("recommended")),
+                Err(why) => {
+                    return (
+                        Result_::Failed(format!(
+                            "the recommended choices could not be written: {why}"
+                        )),
+                        None,
+                    );
+                }
+            },
+        }
+    };
+    let answers = how
+        .given
+        .map(Path::to_path_buf)
+        .or_else(|| file.as_ref().map(|f| f.0.clone()));
     let request = InstallRequest {
         instance: root.to_path_buf(),
         downloads: downloads.map(Path::to_path_buf),
@@ -382,18 +513,25 @@ fn install_step(root: &Path, profile: &str, downloads: Option<&Path>, step: &Ste
         profile: Some(profile.to_owned()),
         name: Some(step.name.clone()),
         dry_run: false,
-        answers: None,
+        answers,
         placement: placement(&step.place),
         max_extract_bytes: None,
         extract_limits: LimitOverrides::default(),
     };
     match nvmod_api::downloads::install(&request, &mut NoProgress, &CancelToken::new()) {
         Ok(Outcome::Done(done)) => match done.install {
-            InstallOutput::Questions(_) => return Result_::NeedsAnswers,
+            InstallOutput::Questions(_) => {
+                let why = if recommended.is_some() {
+                    "its installer asks more than the collection's choices answer"
+                } else {
+                    NO_CHOICES
+                };
+                return (Result_::NeedsAnswers(why.to_owned()), None);
+            }
             InstallOutput::Installed(_) => {}
         },
-        Ok(Outcome::Cancelled) => return Result_::Failed("cancelled".to_owned()),
-        Err(e) => return Result_::Failed(e.summary),
+        Ok(Outcome::Cancelled) => return (Result_::Failed("cancelled".to_owned()), None),
+        Err(e) => return (Result_::Failed(e.summary), None),
     }
     if !step.enabled {
         let change = ChangeRequest {
@@ -405,13 +543,16 @@ fn install_step(root: &Path, profile: &str, downloads: Option<&Path>, step: &Ste
             dry_run: false,
         };
         if let Err(e) = nvmod_api::mods::change(&change, &mut NoProgress, &CancelToken::new()) {
-            return Result_::Failed(format!(
-                "installed, but switching it off failed: {}",
-                e.summary
-            ));
+            return (
+                Result_::Failed(format!(
+                    "installed, but switching it off failed: {}",
+                    e.summary
+                )),
+                None,
+            );
         }
     }
-    Result_::Installed
+    (Result_::Installed, choice)
 }
 
 fn sort_plugins(root: &Path, profile: &str, given: Option<&Path>) -> SortEnd {
@@ -460,6 +601,7 @@ fn write_state(
     list: &ModList,
     profile: &str,
     results: &[(&Step, Result_)],
+    choices: &[(String, &'static str)],
 ) -> Result<(), String> {
     let path = root.join(STATE_FILE);
     let mut doc: Value = std::fs::read_to_string(&path)
@@ -479,9 +621,13 @@ fn write_state(
     if let Some(map) = entry.get_mut("installed").and_then(Value::as_object_mut) {
         for (step, r) in results {
             if matches!(r, Result_::Installed) {
+                let choice = choices
+                    .iter()
+                    .find(|(id, _)| *id == step.id)
+                    .map(|(_, c)| *c);
                 map.insert(
                     step.id.clone(),
-                    json!({ "name": step.name, "archive": step.archive, "enabled": step.enabled }),
+                    json!({ "name": step.name, "archive": step.archive, "enabled": step.enabled, "choices": choice }),
                 );
             }
         }
@@ -506,7 +652,7 @@ fn status(r: &Result_) -> (&'static str, Option<&str>) {
     match r {
         Result_::Installed => ("installed", None),
         Result_::Planned => ("would-install", None),
-        Result_::NeedsAnswers => ("needs-answers", None),
+        Result_::NeedsAnswers(why) => ("needs-answers", Some(why.as_str())),
         Result_::Cancelled => ("cancelled", None),
         Result_::Failed(why) => ("failed", Some(why.as_str())),
     }
@@ -518,13 +664,15 @@ fn document(
     results: &[(&Step, Result_)],
     dry_run: bool,
     sort: Option<&str>,
+    choices: &[(String, &'static str)],
 ) -> Value {
     let steps: Vec<Value> = results
         .iter()
         .map(|(s, r)| {
             let (state, why) = status(r);
+            let choice = choices.iter().find(|(id, _)| *id == s.id).map(|(_, c)| *c);
             json!({ "position": s.position, "id": s.id, "name": s.name, "archive": s.archive,
-                "place": s.place, "enabled": s.enabled, "result": state, "why": why })
+                "place": s.place, "enabled": s.enabled, "result": state, "why": why, "choices": choice })
         })
         .collect();
     json!({ "list": plan.list, "profile": profile, "dry_run": dry_run, "present": plan.present,
@@ -583,9 +731,9 @@ fn text_of(
     }
     if results
         .iter()
-        .any(|(_, r)| matches!(r, Result_::NeedsAnswers))
+        .any(|(_, r)| matches!(r, Result_::NeedsAnswers(_)))
     {
-        s.push_str("\nSome archives hold a FOMOD with questions; install those with `raul install --interactive`.\n");
+        s.push_str("\nSome Mods wait for their installer choices: choose them in the Toolbox, or install one with `raul modlist install <list> --only <id> --answers <file>`.\n");
     }
     if let Some(note) = sort {
         let _ = writeln!(s, "\nPlugins: {note}");
@@ -624,7 +772,7 @@ mod tests {
         assert_eq!(installed, ["Alpha"], "the second Mod is not started");
         assert!(matches!(results[0].1, Result_::Installed));
         assert!(matches!(results[1].1, Result_::Cancelled));
-        let doc = document(&plan_of(&steps), "Default", &results, false, None);
+        let doc = document(&plan_of(&steps), "Default", &results, false, None, &[]);
         assert_eq!(doc["steps"][0]["result"], "installed");
         assert_eq!(doc["steps"][1]["result"], "cancelled");
     }
