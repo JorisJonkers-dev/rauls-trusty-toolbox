@@ -399,7 +399,50 @@ fn install(
     result
 }
 
-/// Put a newly added Mod right above the Mod that holds the trigger, and its plugin active right after the trigger.
+/// Whether the plugin file at `path` has the master flag (bit 0 of the flags of its `TES4` header record).
+fn has_master_flag(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0_u8; 12];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head[..4] == b"TES4"
+        && head[8] & 1 == 1
+}
+
+/// Whether `plugin` is a master in the Profile: the file the game would load (the highest-priority enabled Mod that
+/// holds it, else the base copy's `Data` folder) has the master flag. A plugin that cannot be found is not one.
+fn is_master(instance: &NvmodInstance, profile: &str, plugin: &str) -> bool {
+    trigger_file(instance, profile, plugin, "").is_some_and(|(file, _)| has_master_flag(&file))
+}
+
+/// The plugin the add-on's plugin goes right after: its trigger, unless the trigger is a master and the add-on's
+/// plugin is not. The game loads every master before every other plugin, so a plugin without the flag listed among
+/// the masters is not where the list says; it goes after the last master that follows the trigger instead.
+fn place_after(instance: &NvmodInstance, profile: &str, addon: &Addon) -> String {
+    let own =
+        find_ci(&instance.mod_dir(&addon.name), &addon.plugin).is_some_and(|f| has_master_flag(&f));
+    let Ok(slots) = nvmod_loadorder::read_slots(&instance.profile_dir(profile)) else {
+        return addon.trigger_plugin.clone();
+    };
+    let Some(at) = slots
+        .iter()
+        .position(|s| s.name.eq_ignore_ascii_case(&addon.trigger_plugin))
+    else {
+        return addon.trigger_plugin.clone();
+    };
+    if own || !is_master(instance, profile, &addon.trigger_plugin) {
+        return addon.trigger_plugin.clone();
+    }
+    slots[at..]
+        .iter()
+        .filter(|s| !s.name.eq_ignore_ascii_case(&addon.plugin))
+        .rfind(|s| is_master(instance, profile, &s.name))
+        .map_or_else(|| addon.trigger_plugin.clone(), |s| s.name.clone())
+}
+
+/// Put a newly added Mod right above the Mod that holds the trigger, and its plugin active right after the trigger,
+/// or, when the trigger is a master and the add-on's plugin is not, right after the last master that follows it.
 fn place(
     instance: &NvmodInstance,
     profile: &str,
@@ -419,24 +462,33 @@ fn place(
         )
         .map_err(mods_error)?;
     }
-    for edit in [
-        Edit::Enable {
+    nvmod_plugins::apply(
+        instance,
+        profile,
+        &Edit::Enable {
             names: vec![addon.plugin.clone()],
             with_masters: false,
         },
-        Edit::Move {
+        false,
+    )
+    .map_err(plugins_error)?;
+    let after = place_after(instance, profile, addon);
+    nvmod_plugins::apply(
+        instance,
+        profile,
+        &Edit::Move {
             name: addon.plugin.clone(),
-            to: PluginPlace::After(addon.trigger_plugin.clone()),
+            to: PluginPlace::After(after.clone()),
         },
-    ] {
-        nvmod_plugins::apply(instance, profile, &edit, false).map_err(plugins_error)?;
-    }
+        false,
+    )
+    .map_err(plugins_error)?;
     changes.push(format!(
         "added the Mod `{}`{} and its plugin `{}` right after `{}`",
         addon.name,
         provider.map_or_else(String::new, |p| format!(" above `{p}`")),
         addon.plugin,
-        addon.trigger_plugin
+        after
     ));
     Ok(())
 }
