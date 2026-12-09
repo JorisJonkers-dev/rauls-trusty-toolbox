@@ -6990,6 +6990,81 @@ mod tests {
         );
     }
 
+    /// A download that verifies both files of the list, one after the other, and then holds.
+    struct Verifying {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+    }
+
+    impl Exec for Verifying {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            self.canned.run(args)
+        }
+
+        fn run_cancellable(
+            &self,
+            args: &[String],
+            on_line: &mut dyn FnMut(&str),
+            _: &CancelHandle,
+        ) -> Result<Output, String> {
+            let verb = args.get(1).map(String::as_str);
+            if args.iter().any(|a| a == "--dry-run") || verb != Some("fill") {
+                return self.run_streaming(args, on_line);
+            }
+            for line in [
+                r#"{"stream":"modlist-fill","seq":1,"event":"start","to_fetch":2}"#,
+                r#"{"stream":"modlist-fill","seq":2,"event":"verified","file":"alpha.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":3,"event":"progress","phase":"finished","file":"alpha.7z","mod":"Alpha","index":1,"finished":1,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":4,"event":"tally","done":1,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+                r#"{"stream":"modlist-fill","seq":5,"event":"verified","file":"beta.7z"}"#,
+                r#"{"stream":"modlist-fill","seq":6,"event":"progress","phase":"finished","file":"beta.7z","mod":"Beta","index":2,"finished":2,"of":2}"#,
+                r#"{"stream":"modlist-fill","seq":7,"event":"tally","done":2,"skipped":0,"failed":0,"by_hand":0,"total":2}"#,
+            ] {
+                on_line(line);
+            }
+            self.gate.wait();
+            Ok(ok("{}"))
+        }
+    }
+
+    #[test]
+    fn a_fill_that_verifies_two_files_moves_the_downloaded_count_by_two_while_it_runs() {
+        let gate = Arc::new(Gate::default());
+        let exec = Verifying {
+            canned: Arc::new(Canned::new(ok("{}"))),
+            gate: gate.clone(),
+        };
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_PREMIUM));
+        let jobs = Jobs::new(Arc::new(exec))
+            .with_nexus(no_key_deps())
+            .scripted(&["mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label("Ready 0").is_some());
+        assert!(h.query_by_label("To download 2").is_some());
+        h.get_by_label("Download 2 mods").click();
+        until(&mut h, "both files counted", |h| {
+            h.query_by_label("Ready 2").is_some()
+        });
+        assert!(
+            h.query_by_label("To download 0").is_some(),
+            "the To download chip fell by two while the run went"
+        );
+        assert!(h.query_by_label(ML_CANCEL).is_some(), "the run is still going");
+        gate.release();
+        settle(&mut h);
+    }
+
     #[test]
     fn the_four_summary_cards_are_gone_and_the_chips_carry_the_totals() {
         let exec = Arc::new(Canned::new(ok("{}")));

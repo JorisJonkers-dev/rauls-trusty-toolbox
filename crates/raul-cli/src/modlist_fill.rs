@@ -145,6 +145,18 @@ struct Report<'a> {
     mods: Vec<String>,
     seq: u64,
     finished: usize,
+    /// Files fetched and checked in this run.
+    downloaded: usize,
+    /// Files that were there already: left out before the queue, or found intact by it.
+    skipped: usize,
+    /// Of those, the ones left out before the queue began.
+    pre_skipped: usize,
+    /// Files that failed.
+    failed: usize,
+    /// Files left for a hand download.
+    by_hand: usize,
+    /// The files the queue checked after fetching (so `Done` after them is no skip).
+    fetched: std::collections::BTreeSet<usize>,
 }
 
 impl<'a> Report<'a> {
@@ -156,6 +168,12 @@ impl<'a> Report<'a> {
             mods: Vec::new(),
             seq: 0,
             finished: 0,
+            downloaded: 0,
+            skipped: 0,
+            pre_skipped: 0,
+            failed: 0,
+            by_hand: 0,
+            fetched: std::collections::BTreeSet::new(),
         }
     }
 
@@ -167,6 +185,30 @@ impl<'a> Report<'a> {
         doc["seq"] = self.seq.into();
         doc["event"] = event.into();
         let _ = writeln!(self.out, "{doc}");
+    }
+
+    /// The mod whose file was in the downloads folder already, left out of the queue.
+    fn in_place(&mut self, name: &str) {
+        self.skipped += 1;
+        self.pre_skipped += 1;
+        if self.json {
+            self.json_line("in_place", serde_json::json!({ "mod": name }));
+        }
+    }
+
+    /// Where the run stands: done (fetched and checked), skipped (there already), failed, by hand, and the total
+    /// (the queue's files and those left out). A window draws its progress bar from it.
+    fn tally(&mut self) {
+        if self.json {
+            let total = self.files.len() + self.pre_skipped;
+            self.json_line(
+                "tally",
+                serde_json::json!({
+                    "done": self.downloaded, "skipped": self.skipped, "failed": self.failed,
+                    "by_hand": self.by_hand, "total": total,
+                }),
+            );
+        }
     }
 
     /// A text line; nothing for `--json`, which prints only events.
@@ -263,24 +305,36 @@ impl<'a> Report<'a> {
         let name = self.files[index].name.clone();
         match event {
             Event::Started(_) => self.progress(index, "fetching"),
-            Event::Verified(_) => self.json_line("verified", serde_json::json!({ "file": name })),
+            Event::Verified(_) => {
+                self.downloaded += 1;
+                self.fetched.insert(index);
+                self.json_line("verified", serde_json::json!({ "file": name }));
+            }
             Event::Retry(_, attempt, why) => self.json_line(
                 "retry",
                 serde_json::json!({ "file": name, "attempt": attempt, "why": why }),
             ),
             Event::Done(_) => {
                 self.finished += 1;
+                if !self.fetched.contains(&index) {
+                    self.skipped += 1;
+                }
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::ByHand(_, page) => {
                 self.finished += 1;
+                self.by_hand += 1;
                 self.json_line("by_hand", serde_json::json!({ "file": name, "page": page }));
                 self.progress(index, "finished");
+                self.tally();
             }
             Event::Failed(_, why) => {
                 self.finished += 1;
+                self.failed += 1;
                 self.json_line("failed", serde_json::json!({ "file": name, "why": why }));
                 self.progress(index, "finished");
+                self.tally();
             }
         }
     }
@@ -668,6 +722,10 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     let mut report = Report::new(out, flags.json, files.clone());
     report.mods = wanted.iter().map(|(n, _)| n.clone()).collect();
     report.start(&plan.name, &profile, to_fetch, by_hand);
+    for who in &in_place {
+        report.in_place(who);
+    }
+    report.tally();
     if !in_place.is_empty() {
         report.text(&format!(
             "{} file(s) are in the downloads folder already and are not fetched again",
@@ -1224,6 +1282,10 @@ mod tests {
         assert_eq!(names[0], "start");
         assert!(names.contains(&"progress"), "{names:?}");
         assert!(names.contains(&"verified"), "{names:?}");
+        assert!(names.contains(&"tally"), "{names:?}");
+        let tally = lines.iter().rev().find(|l| l["event"] == "tally").expect("a tally");
+        assert!(tally["done"].as_u64().unwrap() >= 1, "{tally}");
+        assert_eq!(tally["total"], 2);
         assert!(names.contains(&"stopped"), "{names:?}");
         assert!(lines.iter().all(|l| l["stream"] == "modlist-fill"));
         let seqs: Vec<u64> = lines.iter().map(|l| l["seq"].as_u64().unwrap()).collect();
