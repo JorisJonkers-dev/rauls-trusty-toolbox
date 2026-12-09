@@ -159,6 +159,21 @@ fn collection_time(token: &str) -> Option<u64> {
 
 /// A version as a name writes it: `v` and a number with dots, and perhaps a letter (`8.95`, `v1.2b`, `948.1`).
 fn is_version_token(token: &str) -> bool {
+    // A pre-release tail (`1.0rc2`, `2.1beta`, `3.0alpha1`) is part of the version.
+    let lower = token.to_lowercase();
+    let token = ["rc", "beta", "alpha", "pre"]
+        .iter()
+        .find_map(|tag| {
+            lower.rfind(tag).and_then(|at| {
+                let after = &lower[at + tag.len()..];
+                let head = &token[..at];
+                (at > 0
+                    && head.ends_with(|c: char| c.is_ascii_digit())
+                    && after.chars().all(|c| c.is_ascii_digit()))
+                .then_some(head)
+            })
+        })
+        .unwrap_or(token);
     let t = token
         .strip_prefix(['v', 'V'])
         .unwrap_or(token)

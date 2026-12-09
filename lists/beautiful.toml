@@ -2707,7 +2707,9 @@ id = "unfound-loot"
 name = "Unfound Loot"
 group = "quality-of-life"
 plugins = ["Unfound Loot.esp"]
-source = { type = "manual", file_name = "Unfound Loot 1.0rc2 [eddoursul.win].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/24-unfound-loot", file_name = "Unfound Loot 1.0rc2 [eddoursul.win].7z" }
+how = "Download the file Unfound Loot from mod.pub. It is picked up from Downloads, whichever version you take."
+note = "mod.pub's current version is 1.1.0; a newer archive is accepted by name. Requires xNVSE, JIP LN 55.45+, JohnnyGuitar NVSE 3.05+ and MCM. Recommended: Stewie's Tweaks with bEquipBrokenItems = 1 and bBarterCheckActorBuySellFlags = 1 (the list has no place for INI tweaks). Overlap: with TWE or PN-EO its feature must be off in them."
 
 [[mods]]
 id = "retrievable-throwables"

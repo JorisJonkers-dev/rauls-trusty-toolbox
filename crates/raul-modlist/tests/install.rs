@@ -172,3 +172,29 @@ fn a_file_one_entry_names_is_never_given_to_a_sibling_even_when_that_entry_is_in
     assert_eq!(plan.steps[0].id, "plain");
     assert_eq!(plan.missing.len(), 1);
 }
+
+#[test]
+fn a_newer_unfound_loot_archive_from_mod_pub_is_accepted_by_its_name() {
+    let list = ModList::parse(
+        r#"
+schema = "raul-modlist/1"
+id = "t"
+name = "T"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[mods]]
+id = "unfound-loot"
+name = "Unfound Loot"
+source = { type = "manual", url = "https://mod.pub/falloutnv/24-unfound-loot", file_name = "Unfound Loot 1.0rc2 [eddoursul.win].7z" }
+"#,
+    )
+    .expect("the list parses");
+    let plan = plan_install(&list, &[], &s(&["Unfound Loot 1.1.0 [eddoursul.win].7z"]));
+    assert_eq!(plan.steps.len(), 1, "{plan:?}");
+    assert_eq!(
+        plan.steps[0].archive,
+        "Unfound Loot 1.1.0 [eddoursul.win].7z"
+    );
+}
