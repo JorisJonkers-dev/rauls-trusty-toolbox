@@ -188,7 +188,7 @@ function recordVersion(p) {
   if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
-function saveVersion(p, name) { /* name null: update the current version in place */
+function saveVersion(p, name) { /* name null: update the current version in location */
   ensureVersions(p);
   const s = vsnap(p), cur = p.versions.find(v => v.id === p.cur);
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
@@ -382,17 +382,14 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '') {
-  const e = jobEta(j), over = e.left != null && e.left <= 0;
-  const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
-  const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  /* a run that counts its items (j.total, j.failed, j.skipped): the bar fills red (failed), orange (skipped), then blue
-     (done), each as wide as its share of the total; without counts it is the plain bar. */
-  const tot = j.total || 0, nf = j.failed || 0, ns = j.skipped || 0;
-  const seg = tot > 0 && (nf || ns) ? (() => { let room = 100; const w = n => { const x = Math.min(room, n / tot * 100); room -= x; return x; }; const f = w(nf), k = w(ns), d = w(Math.round(j.p * tot)); return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(j.p * 100)}"><i class="sf" style="width:${f}%"></i><i class="sk" style="width:${k}%"></i><i class="sd" style="width:${d}%"></i></div>`; })() : pbar(j.p, cls);
-  const mid = `<b class="jpp">${Math.round(j.p * 100)} %</b>${nf ? ` <span class="jpf">${nf} failed</span>` : ''}${ns ? ` <span class="jpk">${ns} skipped</span>` : ''}`;
-  const [head, tail] = /^(.*) (\([^()]*\))$/.exec(line) ? [RegExp.$1, ' ' + RegExp.$2] : [line, ''];
-  return `<div class="jp">${line ? `<div class="jps"><b>${esc(head)}</b>${esc(tail)}</div>` : ''}<div class="jpr">${seg}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${mid}</span><span class="jpt r">${left}</span></div></div>`;
+function jbar(j, step, cls = '', counts = null) {
+  /* the ONE progress component: label above (centred), segmented bar, elapsed | percent | time left below, counts under it */
+  const e = jobEta(j), left = e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : '-' + clockT(Math.ceil(e.left));
+  const tot = j.total || 0, nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0), pp = Math.round(j.p * 100);
+  const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0, wd = Math.max(0, pp - wf - wh);
+  const bar = `<div class="pb seg ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}"><i class="sd" style="width:${wd}%"></i><i class="sh" style="width:${wh}%"></i><i class="sf" style="width:${wf}%"></i></div>`;
+  const cnt = counts ? `<div class="jpn">${counts.map(([i, n, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${n}</b> ${l}</span>`).join('')}</div>` : '';
+  return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${clockT(e.el)}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====

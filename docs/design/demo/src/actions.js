@@ -176,7 +176,7 @@ A.farBuild = a => {
   const pid = p.id;
   job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
-A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
+A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in location.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
 A.jobCancel = a => { cancelJob(a); };
@@ -195,7 +195,7 @@ A.benchGo = a => {
   const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), set: setNow }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
-A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
+A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: location novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
 A.picsCopy = () => { try { navigator.clipboard.writeText(U.picsWhy + '\n' + (U.picsFail ? U.picsFail.place + ': ' + U.picsFail.why : '')).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ } toast('Copied'); };
 A.picsLog = () => { U.picsLogOpen = !U.picsLogOpen; render(); };
 A.picsExport = () => { toast('Log exported to Downloads'); };

@@ -82,5 +82,17 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
       ok(r.over <= 1 && r.clipped === 0 && r.narrow === 0, `${page} at ${w}: no horizontal overflow, header actions inside, names at least 120 px ${JSON.stringify(r)}`);
     }
   }
+  /* centred column and one centre line */
+  for (const w of [1440, 1920]) {
+    await pg.setViewportSize({ width: w, height: 800 });
+    const bad = [];
+    for (const page of ['colls', 'mods', 'vers', 'bench', 'stab', 'system', 'doctor', 'settings']) {
+      await pg.evaluate(p => { UM.open = null; nav(p); }, page); await pg.waitForTimeout(250);
+      const r = await pg.evaluate(() => { const m = document.querySelector('.mscroll'), mr = m.getBoundingClientRect(), pgE = m.querySelector('.pg'), pr = pgE.getBoundingClientRect(), sc = mr.width / m.offsetWidth; const rows = [...m.querySelectorAll('.drow, .grow')].slice(0, 30); const off = rows.map(row => { const ic = row.firstElementChild && row.firstElementChild.querySelector('svg'), tx = row.querySelector('.nm, .gl'); if (!ic || !tx) return 0; const a = ic.getBoundingClientRect(), b = tx.getBoundingClientRect(); return Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) / sc; }); return { l: (pr.left - mr.left) / sc, r: (mr.right - pr.right) / sc, off: Math.max(0, ...off) }; });
+      if (Math.abs(r.l - r.r) > 2) bad.push(`${page} margins ${r.l.toFixed(1)}/${r.r.toFixed(1)}`);
+      if (r.off > 1.01) bad.push(`${page} icon/text centre off by ${r.off.toFixed(1)}`);
+    }
+    ok(!bad.length, `at ${w}: column centred and rows share a centre line ${bad.join('; ')}`);
+  }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

@@ -17,7 +17,7 @@ with Export profile, Add from Nexus and Import collection) plus the same import 
 5. **Toasts** are short confirmations ("Copied", "Installed"). They carry no choice, except Undo.
 6. **Progressive disclosure.** Modding options are behind "Advanced" or a detail view by default. A page shows the one or
    two things a player needs; everything else is one click away.
-7. **One place per action.** An action that is in the header is not repeated in the body, and not in a bar.
+7. **One location per action.** An action that is in the header is not repeated in the body, and not in a bar.
 
 ## Audit
 
@@ -95,7 +95,7 @@ paste field and a "Where do I get a key?" link.
   the one primary in the header; its "▾" menu holds the game window and the settings choice (remembered, one hint line).
   Routes, settings editing and the chart sit under a closed "Details".
 - **Side by side**: each setup is named "Profile · Version", cut with an ellipsis and the full name on hover, never an id
-  or a path. One headline ("X is 12 % faster than Y") sits above the two pictures. The place, zoom and any failure log are
+  or a path. One headline ("X is 12 % faster than Y") sits above the two pictures. The location, zoom and any failure log are
   under "Details". One primary (Take pictures) plus "⋯" (change a profile, show one picture).
 - **Stability log**: closed under "Details" on the run's result. The visible line is the warning chip (it jumps to the
   warning), one summary line and the warning itself. Opened: one toolbar row with search, a "Warnings only" toggle and

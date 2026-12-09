@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// usage: node test/align.js — on every list of every page: each column's left x is equal across its rows (1 px), and action buttons of one column have equal widths
+const { chromium } = require('playwright');
+const path = require('path');
+const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
+const LISTS = ['coll-dl', 'coll-rd', 'coll-in', 'mods', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
+const STEPS = [
+  ['colls', 'UM.open = null; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
+  ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
+  ['mods', 'UM.open = null; S.g.ttwInstalled = true; U.secs.ttwgrp = true; nav("mods")'], ['vers', 'nav("vers")'], ['bench', 'nav("bench")'], ['bench-h', 'A.ptab("bench:h")'], ['load', 'nav("load")'], ['far', 'nav("far"); A.ptab("far:p")'],
+  ['stab-p', 'nav("stab"); A.ptab("stab:p")'], ['stab-h', 'A.ptab("stab:h")'], ['system', 'nav("system")'], ['sys-f', 'A.ptab("system:f")'], ['doctor', 'S.g.docRun = Date.now(); S.g.scen.docSample = true; nav("doctor")'], ['settings', 'U.secs.s_store = true; nav("settings")'], ['game', 'U.gcat = "Display"; nav("game")']
+];
+(async () => {
+  const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1366, height: 800 } });
+  const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload();
+  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); U.toasts = []; });
+  for (const [name, js] of STEPS) {
+    await pg.evaluate(js); await pg.waitForTimeout(350);
+    const bad = await pg.evaluate(() => {
+      const out = [];
+      const cells = row => { const r = []; (function walk(el) { for (const c of el.children) { const cs = getComputedStyle(c); if (cs.display === 'contents') walk(c); else r.push(c); } })(row); return r; };
+      const lists = [...document.querySelectorAll('.mscroll .dlist, .mscroll .rows, .mscroll .chm, .mscroll .sec.grp, .mscroll .bsrows, .mscroll .chd')];
+      for (const L of lists) {
+        const rows = [...L.children].filter(r => r.offsetParent && getComputedStyle(r).display !== 'none').map(r => r.matches('.mrow') && r.firstElementChild ? r.firstElementChild : r).filter(r => cells(r).length >= 3);
+        const by = {}; rows.forEach(r => { const cs = cells(r); (by[cs.length + ':' + r.className.split(' ')[0]] = by[cs.length + ':' + r.className.split(' ')[0]] || []).push(cs); });
+        for (const [k, grp] of Object.entries(by)) {
+          if (grp.length < 2) continue;
+          const n = grp[0].length; window.__cmp = (window.__cmp || 0) + n;
+          for (let i = 0; i < n; i++) {
+            const xs = grp.map(cs => Math.round(cs[i].getBoundingClientRect().left)); if (xs.some(x => !x)) continue;
+            if (Math.max(...xs) - Math.min(...xs) > 1 && !grp.some(cs => cs[i].matches('.nm,.cn') && false)) out.push(`${L.className.split(' ')[0]} ${k} col ${i}: x ${[...new Set(xs)].join('/')}`);
+            const ws = grp.map(cs => cs[i].matches('.btn') ? Math.round(cs[i].getBoundingClientRect().width) : 0).filter(Boolean);
+            if (ws.length > 1 && Math.max(...ws) - Math.min(...ws) > 1) out.push(`${L.className.split(' ')[0]} ${k} col ${i}: button widths ${[...new Set(ws)].join('/')}`);
+          }
+        }
+      }
+      window.__cmp = window.__cmp || 0;
+      return out.slice(0, 8);
+    });
+    const cmp = await pg.evaluate(() => { const v = window.__cmp || 0; window.__cmp = 0; return v; });
+    ok(!bad.length && (cmp > 0 || !LISTS.includes(name)), `${name}: ${cmp} columns compared, aligned ${bad.join('; ')}`);
+  }
+  /* expandable headers: aria-expanded flips on click and on Enter; hover actions stay in their own track */
+  await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'); await pg.waitForTimeout(300);
+  const hd = '.mscroll .sech.click[role=button]';
+  const ex = () => pg.evaluate(s => document.querySelector(s).getAttribute('aria-expanded'), hd);
+  const e0 = await ex(); await pg.click(hd + ' .t'); await pg.waitForTimeout(250); const e1 = await ex();
+  ok(e0 !== e1, `fold: aria-expanded flips on click (${e0} to ${e1})`);
+  await pg.focus(hd); await pg.keyboard.press('Enter'); await pg.waitForTimeout(250); const e2 = await ex();
+  ok(e2 !== e1, `fold: aria-expanded flips on Enter (${e1} to ${e2})`);
+  await pg.evaluate(() => { UM.g = {}; render(); }); await pg.waitForTimeout(200);
+  const row = await pg.$('.mrow.calm .r'); if (row) { await row.hover(); await pg.waitForTimeout(200); }
+  const over = await pg.evaluate(() => { const r = document.querySelector('.mrow.calm>.r'); if (!r) return 0; const bs = [...r.querySelectorAll('.ra .btn')].map(b => b.getBoundingClientRect()), others = [...r.querySelectorAll('.nm,.src,.num')].map(e => e.getBoundingClientRect()); return bs.filter(a => others.some(o => a.left < o.right && a.right > o.left && a.top < o.bottom && a.bottom > o.top && o.width)).length; });
+  ok(over === 0, 'hover actions do not overlap other text in the row');
+  console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
+})();

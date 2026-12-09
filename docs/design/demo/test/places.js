@@ -23,15 +23,15 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const bl2 = await badge('load'), bm = await badge('mods'); ok(bl2 && bl2[1].includes('err') && bm && bm[1].includes('err'), `missing master: error badges ${JSON.stringify([bl2, bm])}`);
   await ev(() => { U.toasts = []; render(); }); await w(); await pg.screenshot({ path: `${OUT}/badges-missing-master.png` });
   await pg.click('.hit[data-arg="wmx"]'); await w(); ok(!(await badge('mods')), 'Installed badge clears when fixed');
-  // places on Side by side with TTW on (Hardcore): world switch, one place menu, search across both worlds
+  // locations on Side by side with TTW on (Hardcore): world switch, one location menu, search across both worlds
   await pg.click('[data-act="nav"][data-arg="pics"]'); await w();
   const items = async () => { await pg.click('[data-act="picMenu"][data-arg="pl"]'); await w(); const l = await ev(() => [...document.querySelectorAll('.menu [data-act="picPlace"]')].map(e => e.textContent.replace(/\s+/g, ' ').trim())); await pg.keyboard.press('Escape'); await w(); return l; };
   const nv = await items(); const dc = await ev(() => !!document.querySelector('[data-act="picWorld"][data-arg="cw"]'));
-  ok(nv.length >= 25 && dc, `TTW on: New Vegas menu lists ${nv.length} places, Capital Wasteland switch present`);
-  ok(await ev(() => !document.querySelector('[data-act="picArea"]') && !document.querySelector('[data-act="picAll"]') && !document.querySelector('.places')), 'no area tabs, no All N, no place strip: one place menu');
+  ok(nv.length >= 25 && dc, `TTW on: New Vegas menu lists ${nv.length} locations, Capital Wasteland switch present`);
+  ok(await ev(() => !document.querySelector('[data-act="picArea"]') && !document.querySelector('[data-act="picAll"]') && !document.querySelector('.places')), 'no area tabs, no All N, no location strip: one location menu');
   await pg.screenshot({ path: `${OUT}/places-new-vegas-ttw.png` });
-  await pg.click('[data-act="picWorld"][data-arg="cw"]'); await w(); const cw = await items(); ok(cw.length >= 5 && cw.some(x => x.startsWith('Rivet')) && !cw.some(x => x.startsWith('Goodsprings')), `Capital Wasteland menu: ${cw.length} places, Rivet in, Goodsprings out`);
-  await pg.click('[data-act="picMenu"][data-arg="pl"]'); await pg.click('.menu [data-act="picPlace"][data-arg="rivet"]'); await w(); ok(await ev(() => U.picPlace === 'rivet'), 'choosing a place shows it');
+  await pg.click('[data-act="picWorld"][data-arg="cw"]'); await w(); const cw = await items(); ok(cw.length >= 5 && cw.some(x => x.startsWith('Rivet')) && !cw.some(x => x.startsWith('Goodsprings')), `Capital Wasteland menu: ${cw.length} locations, Rivet in, Goodsprings out`);
+  await pg.click('[data-act="picMenu"][data-arg="pl"]'); await pg.click('.menu [data-act="picPlace"][data-arg="rivet"]'); await w(); ok(await ev(() => U.picPlace === 'rivet'), 'choosing a location shows it');
   await pg.screenshot({ path: `${OUT}/places-capital-wasteland.png` });
   await pg.fill('[data-in="picQ"]', 'vault'); await w();
   const vs = await items(); ok(vs.length === 2 && vs.some(x => x.startsWith('Vault 22')) && vs.some(x => x.startsWith('Vault 101')), `search "vault" spans both worlds: ${vs}`);
@@ -57,7 +57,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   // TTW off hides the Capital Wasteland
   await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="vplus"]'); await w();
   await pg.click('[data-act="nav"][data-arg="pics"]'); await w();
-  const nv2 = await items(); ok(await ev(() => !document.querySelector('[data-act="picWorld"]')) && nv2.length >= 25, `TTW off: no Capital Wasteland switch, ${nv2.length} places`);
+  const nv2 = await items(); ok(await ev(() => !document.querySelector('[data-act="picWorld"]')) && nv2.length >= 25, `TTW off: no Capital Wasteland switch, ${nv2.length} locations`);
   await pg.screenshot({ path: `${OUT}/places-new-vegas.png` });
   console.log('errors', errs.length, errs, 'failed', fails.length); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ===== mock data: mods, plugins, parts, places. Names are public mod names; nothing here comes from anyone's own files. ===== */
+/* ===== mock data: mods, plugins, parts, locations. Names are public mod names; nothing here comes from anyone's own files. ===== */
 const BASE = ['FalloutNV.esm', 'DeadMoney.esm', 'HonestHearts.esm', 'OldWorldBlues.esm', 'LonesomeRoad.esm', 'GunRunnersArsenal.esm', 'ClassicPack.esm', 'MercenaryPack.esm', 'TribalPack.esm', 'CaravanPack.esm'];
 const TTWP = ['Fallout3.esm', 'Anchorage.esm', 'ThePitt.esm', 'BrokenSteel.esm', 'PointLookout.esm', 'Zeta.esm', 'TaleOfTwoWastelands.esm'];
 

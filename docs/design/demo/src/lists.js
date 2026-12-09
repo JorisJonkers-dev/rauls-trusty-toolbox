@@ -363,14 +363,16 @@ function mlHandSection(L, c) {
   if (!ms.length) return '';
   const rows = ms.map(m => {
     const s = mlHandStatus(L, m, c.st.get(m.id)), needs = !m.file || /installer/i.test(m.how || ''), k = L.id + ':' + m.id;
-    const why = m.url ? `${(m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'This site'} cannot be downloaded by the Toolbox.` : 'The list names no page to download it from.';
-    const status = s === 'done' ? stt('ok', 'Done') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
-    const acts = (m.url ? btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }) : '') + (needs && s !== 'done' ? btn('Mark done', { k: 'sec', cls: 'sm', icon: 'check', act: 'mlHandDone', arg: m.id }) : '') + (UM.hand[k] ? btn('Not done', { k: 'ghost', cls: 'sm', act: 'mlHandUndo', arg: m.id }) : '');
+    const host = m.url ? (m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'site' : 'no page';
+    const status = s === 'done' ? stt('ok', 'Picked up') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
     const steps = (m.how || '').split(/(?<=[.\n])\s+/).map(x => x.trim()).filter(Boolean);
-    return `<div class="r hand" style="min-height:52px;align-items:center"><div style="min-width:0;flex:1"><div class="nm">${esc(m.name)}</div><div class="sub" style="color:var(--text)">${esc(why)}</div>${m.file ? `<div style="margin:4px 0"><span class="mono chip">${esc(m.file)}</span></div>` : ''}${steps.length ? `<ol class="steps" style="margin:6px 0 0 18px;padding:0;color:var(--text)">${steps.map(x => `<li style="margin:2px 0">${esc(x)}</li>`).join('')}</ol>` : ''}</div><span class="end" style="align-items:center">${status}${acts}</span></div>`;
+    const cur = s === 'done' ? steps.length : s === 'found' ? Math.min(steps.length - 1, 1) : 0;
+    const open = m.url ? btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenPage', arg: m.id }) : '';
+    const more = UM.hand[k] ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'mlHandUndo', arg: m.id, title: 'Not done' }) : needs && s !== 'done' ? btn('', { k: 'ghost', cls: 'icon', icon: 'check', act: 'mlHandDone', arg: m.id, title: 'Mark done' }) : '';
+    return `<div class="hcard"><div class="hh"><span class="muted" style="display:inline-flex">${ic('hand', 18)}</span><span class="hn"><b>${esc(m.name)}</b><span class="chip">${esc(host)}</span></span><span class="hs">${status}</span><span class="ha">${open}</span><span class="hm">${more}</span></div><div class="hb">${m.file ? `<div class="hf"><span class="muted">Expected file</span><span class="mono">${esc(m.file)}</span></div>` : ''}${steps.length ? `<ol class="hsteps">${steps.map((x, i) => `<li class="${i < cur ? 'dn' : i === cur ? 'cu' : ''}"><span class="sn">${i < cur ? ic('check', 11) : i + 1}</span><span>${esc(x)}</span></li>`).join('')}</ol>` : ''}</div></div>`;
   }).join('');
   const left = ms.filter(m => mlHandStatus(L, m, c.st.get(m.id)) !== 'done').length;
-  return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do manually</span><span class="r8">${left} of ${ms.length} left</span></div><div class="rows">${rows}</div></div>`;
+  return `<div class="sec" data-key="mlhand"><div class="sech"><span class="t" style="text-transform:uppercase">Still to do manually</span><span class="r8"><span class="chip">${left} of ${ms.length} left</span></span></div><div class="hcards">${rows}</div></div>`;
 }
 function mlRunCard(L, p, r, c) {
   if (!r) return '';

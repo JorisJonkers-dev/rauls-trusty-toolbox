@@ -23,7 +23,7 @@ function farHero(p, st) {
   <path d="M14 120H546" stroke="var(--line)" stroke-width="2"/></svg>`;
 }
 
-/* location picture: a flat vector scene shaped by place, profile mods and LOD quality */
+/* location picture: a flat vector scene shaped by location, profile mods and LOD quality */
 function scene(place, o) {
   const r = rnd(hash(place + (o.seed || '')));
   const lush = o.trees, rich = o.look, q = o.q;
@@ -94,7 +94,7 @@ function welcomeMark() {
   <g transform="translate(46 40) scale(4.4)" stroke="var(--brand)" stroke-width="1.5">${I.app}</g></svg>`;
 }
 
-/* drawn landmarks per kind of place (simple shapes, no game art) */
+/* drawn landmarks per kind of location (simple shapes, no game art) */
 function landmark(kind, r, rich) {
   const B = '#5A4636', G = '#3D3550', S = '#8C877C', lit = c => rich ? c : '#6E6A62';
   const house = (x, w, h) => `<rect x="${x}" y="${126 - h}" width="${w}" height="${h}" fill="${B}"/><path d="M${x - 4} ${128 - h} L${x + w / 2} ${114 - h} L${x + w + 4} ${128 - h}Z" fill="${B}"/>`;
