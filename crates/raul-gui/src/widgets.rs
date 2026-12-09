@@ -1297,6 +1297,7 @@ const JOB_GAP: f32 = 4.0;
 /// space above and below.
 ///
 /// Returns the response of the bar.
+#[allow(clippy::too_many_lines)] // the step, the bar and the row of three, laid out in one pass
 pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress) -> egui::Response {
     use raul_ui_model::progress::{Left, clock};
     let display = theme::display(ui.ctx());
