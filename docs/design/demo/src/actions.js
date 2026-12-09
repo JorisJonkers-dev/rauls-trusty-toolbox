@@ -462,6 +462,7 @@ A.doRevert = a => {
   commit();
 };
 /* a version is made only when the player saves */
+A.vbarX = () => { const p = P(); U.vbarGone = p && p.pending; render(); };
 A.vChanges = () => openDlg({ t: 'changes', step: 'list', name: '', err: '' });
 A.vlineUndo = a => {
   const p = P(), { cur } = vchanges(p), sn = cur.snap, [k, id] = [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)];
