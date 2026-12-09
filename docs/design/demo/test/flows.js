@@ -96,7 +96,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await click(act('nav', 'mods')); ok(await ev(() => !!document.querySelector('.toast.job')), 'the snackbar stays on another page');
   await click('.toast.job [data-act="nav"]'); ok(await ev(() => U.page === 'bench'), 'Go to opens the page of the job');
   ok(!(await ev(() => !!document.querySelector('.toast.job'))), 'the job\'s own page shows no snackbar: it has the progress and Cancel');
-  await click(act('nav', 'mods')); await click('.toast.job [data-act="jobCancel"]'); await w(200);
+  await click('[data-act="cancelJob"]'); await w(200);
   ok(!(await ev(() => !!document.querySelector('.toast.job') || !!document.querySelector('.jspin'))), 'Cancel ends the job, the snackbar and the spinner');
 
   console.log('errors', errs.length, errs, 'failed', fails.length); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);

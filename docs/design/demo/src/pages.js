@@ -132,9 +132,11 @@ function recCard(p, where) {
   const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
   return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 16)}</span><div class="bt">${title}</div><div class="ba">${acts}</div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
 }
+/* one count: an unfinished collection makes the Mods row say so, instead of a separate row next to "Mods: OK" */
+const homeChecks = p => { const L = checks(p), ml = L.find(c => c.id === 'modslater'); if (!ml) return L; const m = L.find(c => c.id === 'mods'); if (m && ml.st !== 'ok') { m.st = ml.st; m.t = ml.t; m.why = ml.why; m.fix = ml.fix; m.go = 'colls'; } return L.filter(c => c !== ml); };
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */
-  const L = checks(p), want = ['game', 'ttw', 'mods', 'load', 'far'];
+  const L = homeChecks(p), want = ['game', 'ttw', 'mods', 'load', 'far'];
   return L.filter(c => want.includes(c.id) || c.st !== 'ok').filter(c => c.id !== 'stab').map(c => shortRow(c, p));
 };
 const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, disabled here' : 'Not installed' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
@@ -159,7 +161,7 @@ PAGES.home = () => {
   } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`]; }
   else if (pl && pl.state === 'starting') { status = 'Starting'; big = [stt('run', 'Starting the game'), 'Loading your mods']; }
   else {
-    const L = checks(p), f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length;
+    const L = homeChecks(p), f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length;
     status = f ? 'Needs attention' : w ? 'Ready, with warnings' : 'Ready to play';
     big = f ? [stt('fail', 'Needs attention'), 'Play checks first and shows the fix'] : w ? [stt('warn', 'Ready, with warnings'), 'Play shows them before it starts'] : [stt('ok', 'Ready to play'), 'All set. Go on, the Mojave’s waiting.'];
   }
@@ -167,15 +169,15 @@ PAGES.home = () => {
   const listH = rows.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${c.st === 'fail' && c.why ? tag(c.why, 'err') : ''}${stt(c.st, c.t)}${ic('chev', 16, 'muted')}</span></div>`).join('');
   const busy = !!U.run || (pl && (pl.state === 'checking' || pl.state === 'starting'));
   const ver = p.versions.find(v => v.id === p.cur) || p.versions[0];
-  const all = checks(p).filter(c => c.id !== 'stab');
+  const all = homeChecks(p).filter(c => c.id !== 'stab');
   const bad = all.find(c => c.st === 'fail') || all.find(c => c.st === 'warn');
   const farRow = all.find(c => c.id === 'far' && c.st !== 'ok');
   /* the next thing to do: a failed or warned check first, then an update, then an unbuilt LOD */
-  const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: ROWNAV[bad.id], b: 'Fix' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
-  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div></div>`;
+  const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: bad.go || ROWNAV[bad.id], b: bad.st === 'fail' ? 'Fix' : 'Review' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
+  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div>${nxt ? `<div class="hnext"><span class="muted">${esc(nxt.t)}: ${esc(nxt.s)}</span>${btn(nxt.b, { k: 'primary', act: 'nav', arg: nxt.go, key: 'hnext' })}</div>` : ''}</div>`;
   /* one list: every check with its status pill; a failed or warned one has its fix button, a pending update and an unbuilt LOD are rows too */
   const ord = { fail: 0, warn: 1 };
-  const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
+  const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: c.go || ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
   const crow = c => `<div class="hrow2 ${c.st}" data-k="hrow:${c.id}"><span class="hn">${esc(c.n)}</span><span class="hs2">${stt(c.st, c.st === 'ok' ? 'OK' : c.t)}</span><span class="ha">${fixB(c)}</span></div>`;
   const list = rows.slice().sort((a, b) => (ord[a.st] ?? 2) - (ord[b.st] ?? 2));
   const upd = updAvail() ? `<div class="hrow2 warn" data-k="hrow:upd"><span class="hn">Raul's Toolbox</span><span class="hs2">${stt('warn', `${TB().nw} available`)}</span><span class="ha">${btn('Update', { k: 'sec', cls: 'sm', act: 'nav', arg: 'system' })}</span></div>` : '';

@@ -909,6 +909,29 @@ body{line-height:1.35}
 .lrow.vr .la .btn{width:auto;flex:1}
 .lrow.vr .va{display:grid;grid-template-columns:1fr 1fr 32px;gap:6px;align-items:center}.lrow.vr .va .btn{width:100%}
 .hsel[data-hsel="lod:trees"],.hsel[data-hsel="lod:trees"] *,[data-hsel="lod:trees"] [role=option]{text-transform:capitalize}
+.hnext{margin-left:auto;display:flex;gap:12px;align-items:center;min-width:0}
+.hnext .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:360px}
+.hflt{height:auto;max-width:none;margin:0 0 8px}
+.hflt .hsel{max-width:360px}
+.btr .bcl>.nm,.btr .bcl .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btr .bcl .tag{flex:none}
+.btr .bl{display:flex;justify-content:flex-end}
+.btr.bth .bl{justify-content:flex-end}
+.pacts.split{gap:0}
+.pacts.split>.btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.pacts.split>.btn:last-child{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;border-left:1px solid var(--line)}
+.gset{grid-template-columns:180px minmax(0,760px);gap:24px;justify-content:start}
+.gset>div:last-child{margin:0;width:100%}
+.gnav{width:180px}
+.gset .hsel{width:200px;min-width:200px}
+.gset .hsel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsec .gl .stt{margin-left:6px;vertical-align:middle}
+.pstrip{flex:1;min-width:0;display:flex;align-items:center;gap:4px}
+.pstrip .places.strip{flex:1;min-width:0;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent 100%);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent 100%);scroll-behavior:smooth}
+.pstrip .sl svg{transform:rotate(180deg)}
+.pstrip .btn{flex:none}
+.pcap{padding:6px 2px 0;font-size:.82rem;text-align:center}
+.wiz .inner .pg.wizpg{margin:0;padding-top:20px}
 </style>
 </head>
 <body>
@@ -1848,9 +1871,11 @@ function recCard(p, where) {
   const title = running ? `Being tested · ${Math.round(running.p * 100)} %` : 'Not tested yet';
   return `<div class="toast snack" role="note" data-key="snack"><span class="bi">${ic('flask', 16)}</span><div class="bt">${title}</div><div class="ba">${acts}</div>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: running ? 'toastX' : 'recDismiss', arg: running ? '' : where, title: 'Dismiss' })}</div>`;
 }
+/* one count: an unfinished collection makes the Mods row say so, instead of a separate row next to "Mods: OK" */
+const homeChecks = p => { const L = checks(p), ml = L.find(c => c.id === 'modslater'); if (!ml) return L; const m = L.find(c => c.id === 'mods'); if (m && ml.st !== 'ok') { m.st = ml.st; m.t = ml.t; m.why = ml.why; m.fix = ml.fix; m.go = 'colls'; } return L.filter(c => c !== ml); };
 const homeRows = p => {
   /* short list: game, TTW, mods, load order, LOD; storage, engine and version rows only when they need attention */
-  const L = checks(p), want = ['game', 'ttw', 'mods', 'load', 'far'];
+  const L = homeChecks(p), want = ['game', 'ttw', 'mods', 'load', 'far'];
   return L.filter(c => want.includes(c.id) || c.st !== 'ok').filter(c => c.id !== 'stab').map(c => shortRow(c, p));
 };
 const shortRow = (c, p) => c.id === 'ttw' && c.st === 'ok' ? { ...c, st: p.ttwOn ? 'ok' : 'off', t: p.ttwOn ? 'Installed' : S.g.ttwInstalled ? 'Installed, disabled here' : 'Not installed' } : { ...c, n: c.id === 'far' ? 'LOD' : c.n, t: c.st === 'ok' ? 'OK' : c.t };
@@ -1875,7 +1900,7 @@ PAGES.home = () => {
   } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`]; }
   else if (pl && pl.state === 'starting') { status = 'Starting'; big = [stt('run', 'Starting the game'), 'Loading your mods']; }
   else {
-    const L = checks(p), f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length;
+    const L = homeChecks(p), f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length;
     status = f ? 'Needs attention' : w ? 'Ready, with warnings' : 'Ready to play';
     big = f ? [stt('fail', 'Needs attention'), 'Play checks first and shows the fix'] : w ? [stt('warn', 'Ready, with warnings'), 'Play shows them before it starts'] : [stt('ok', 'Ready to play'), 'All set. Go on, the Mojave’s waiting.'];
   }
@@ -1883,15 +1908,15 @@ PAGES.home = () => {
   const listH = rows.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="hrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${c.st === 'fail' && c.why ? tag(c.why, 'err') : ''}${stt(c.st, c.t)}${ic('chev', 16, 'muted')}</span></div>`).join('');
   const busy = !!U.run || (pl && (pl.state === 'checking' || pl.state === 'starting'));
   const ver = p.versions.find(v => v.id === p.cur) || p.versions[0];
-  const all = checks(p).filter(c => c.id !== 'stab');
+  const all = homeChecks(p).filter(c => c.id !== 'stab');
   const bad = all.find(c => c.st === 'fail') || all.find(c => c.st === 'warn');
   const farRow = all.find(c => c.id === 'far' && c.st !== 'ok');
   /* the next thing to do: a failed or warned check first, then an update, then an unbuilt LOD */
-  const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: ROWNAV[bad.id], b: 'Fix' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
-  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div></div>`;
+  const nxt = bad ? { ic: bad.st === 'fail' ? 'err' : 'warn', t: bad.n, s: bad.t, go: bad.go || ROWNAV[bad.id], b: bad.st === 'fail' ? 'Fix' : 'Review' } : updAvail() ? { ic: 'dl', t: `Raul's Toolbox ${TB().nw}`, s: 'Update available', go: 'system', b: 'Update' } : farRow ? { ic: 'lod', t: 'LOD', s: farRow.t, go: 'far', b: 'Build' } : null;
+  const hero = `<div class="hhero"><span class="hmark">${ic(U.run ? 'play' : 'app', 30)}</span><div class="hmain"><div class="hst">${big[0]}</div><div class="hsub">${ic('user', 14)}<b>${esc(p.name)}</b><span class="hdot">·</span>${esc(vName(ver))} ${stableChip(p)}</div></div>${nxt ? `<div class="hnext"><span class="muted">${esc(nxt.t)}: ${esc(nxt.s)}</span>${btn(nxt.b, { k: 'primary', act: 'nav', arg: nxt.go, key: 'hnext' })}</div>` : ''}</div>`;
   /* one list: every check with its status pill; a failed or warned one has its fix button, a pending update and an unbuilt LOD are rows too */
   const ord = { fail: 0, warn: 1 };
-  const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
+  const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: c.go || ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
   const crow = c => `<div class="hrow2 ${c.st}" data-k="hrow:${c.id}"><span class="hn">${esc(c.n)}</span><span class="hs2">${stt(c.st, c.st === 'ok' ? 'OK' : c.t)}</span><span class="ha">${fixB(c)}</span></div>`;
   const list = rows.slice().sort((a, b) => (ord[a.st] ?? 2) - (ord[b.st] ?? 2));
   const upd = updAvail() ? `<div class="hrow2 warn" data-k="hrow:upd"><span class="hn">Raul's Toolbox</span><span class="hs2">${stt('warn', `${TB().nw} available`)}</span><span class="ha">${btn('Update', { k: 'sec', cls: 'sm', act: 'nav', arg: 'system' })}</span></div>` : '';
@@ -2369,7 +2394,7 @@ const WIZ = [
     const W = S.wiz, low = W.store && W.store.free < 20, free = W.store ? W.store.free : 0;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !W.store }), { why: !W.store ? 'Pick a storage folder' : '' });
     const st = W.store ? stt(low ? 'warn' : 'ok', `${free} GB free`) : stt('wait', 'Not set');
-    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}<div class="r"><span class="nm">Space</span><span class="end" style="flex:1;margin-left:16px">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></div></div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
+    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}${W.store ? `<div class="r"><span class="nm">Space</span><span class="end" style="flex:1;margin-left:16px">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></div>` : ''}</div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
   },
   () => {
     const W = S.wiz, j = J.wengine;
@@ -3766,7 +3791,7 @@ const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(nu
 /* the layout the system's default output has now (the engine follows it when the setting is unset) */
 const GS_AUTO_SPK = 'Automatic (detected: Stereo headphones)';
 const GS_FIELDS = [
-  { id: 'display', card: 'Display', label: 'Display', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
+  { id: 'display', card: 'Display', label: 'Monitor', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['FalloutPrefs.ini', 'Display', 'iSize W'], ['FalloutPrefs.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
   { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', lockOpts: ['Borderless'], opts: ['Fullscreen', 'Borderless', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen'], ['FalloutPrefs.ini', 'Display', 'bBorderless']], ini: v => [v === 'Fullscreen' ? '1' : '0', v === 'Borderless' ? '1' : '0'] },
   { id: 'cap', card: 'Display', label: 'Frame rate limit', type: 'select', opts: ['60', '90', '120', '144', 'Off'], def: '60', keys: [['Fallout.ini', 'Display', 'iFrameLimit']], ini: v => [v === 'Off' ? '0' : v] },
@@ -3903,9 +3928,9 @@ function gsMatchV2(p) {
 }
 function gsPane(p, cat, row) {
   const fs = GS_FIELDS.filter(f => f.card === cat), groups = GS_GROUPS[cat];
-  if (cat === 'Controls') return `<div class="gh2"><b>Mouse</b></div>${fs.map(row).join('')}<div class="gh2"><b>Match another shooter</b></div>${gsMatchV2(p)}`;
+  if (cat === 'Controls') return `${fs.map(row).join('')}<h3 class="gsh">Match another shooter</h3>${gsMatchV2(p)}`;
   if (!groups || groups.length < 2) return fs.map(row).join('');
-  return groups.map(([h, ids]) => `<div class="gh2"><b>${h}</b></div>${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
+  return groups.map(([h, ids], i) => `${i ? `<h3 class="gsh">${h}</h3>` : ''}${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
 }
 function gameHooks(A, IN) {
 IN.iniQ = v => { U.iniQ = v; U.focus = 'iniq'; render(); };
@@ -4582,12 +4607,12 @@ function benchV2() {
 A.stabRun = a => { U.stabSuite = a; U.menu = null; A.stabGo('tab'); };
 A.logPanel = () => { U.logPanel = !U.logPanel; render(); };
 function stabV2() {
-  const p = P(), T = testParts(p), js = J['stab:' + p.id], last = p.stab[p.stab.length - 1], stn = stableNow(p), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, errs = log.filter(l => l.k === 'err').length;
+  const p = P(), nprob = stabPlaces(p).filter(x => x.issue || x.h > 1).length, T = testParts(p), js = J['stab:' + p.id], last = p.stab[p.stab.length - 1], stn = stableNow(p), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, errs = log.filter(l => l.k === 'err').length;
   U.pactItems = Object.entries(STAB_SUITES).map(([k, v]) => ({ label: `${v.name} · about ${v.mins} min`, icon: k === 'ext' ? 'shield' : 'bolt', act: 'stabRun', arg: k, note: k === 'ext' ? 'Every location, then travel and reload' : 'A quick pass over key locations' }));
   const run = js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run', { k: 'primary', icon: 'play', act: 'pmenu', arg: 'sr', key: 'pmenu:sr', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:sr'), title: 'Choose Rapid or Extended' });
-  const logBtn = btn(errs || warns ? String(errs + warns) : '', { k: 'ghost', icon: 'term', act: 'ptab', arg: 'stab:l', title: 'Log of this run', key: 'logpanel' });
+  const logBtn = btn(errs || warns ? `Log · ${plural(errs + warns, errs ? 'problem' : 'warning')}` : 'Log', { k: 'ghost', icon: 'term', act: 'ptab', arg: 'stab:l', title: 'Log of this run', key: 'logpanel' });
   const hero = js ? (() => { const N = STAB_SUITES[js.suite || 'ext'].places, at = Math.min(N, Math.floor(js.p * N) + 1), h = Math.floor(js.p * 3); js.total = N; js.hitch = h; return `<div class="hero" role="status" style="display:block">${jbar(js, js.p < .9 ? `Loading location ${at} of ${N} · ${PLACES[at % PLACES.length][1]}` : 'Saving and reloading', '', [['ok', Math.max(0, Math.floor(js.p * N) - h), 'loaded', 'ok'], ['warn', h, 'hitches', 'warn'], ['x', 0, 'failed', 'err']])}</div>`; })()
-    : `<div class="hero"><span class="${stn ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? 'Stable' : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}</div>` : ''}</div></div>`;
+    : `<div class="hero"><span class="${stn && !nprob ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn && !nprob ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? (nprob ? 'Stable with warnings' : 'Stable') : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}${stn && nprob ? ` · ${plural(nprob, 'location')} with problems` : ''}</div>` : ''}</div></div>`;
   SIDE = U.logPanel ? `<aside class="sidep" aria-label="Log"><div class="sph">${ic('term', 16)}<span style="flex:1">Log</span>${warns ? tag(String(warns), 'warn', 'warn') : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'logPanel', arg: '', title: 'Close' })}</div><div class="spb"><div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase()))).map(l => logText(l)).join('')}</div></div></aside>` : '';
   return pageWrap('stab', hdr('shield', 'Stability', '', `<span class="pacts">${logBtn}${run}</span>`) + hero);
 }
@@ -4627,7 +4652,7 @@ function gsRowV2(p, f) {
   if (f.type === 'sw') ctl = `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
   else if (f.type === 'range') ctl = gsCtl(p, f, false);
   else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = f.locked ? `<span class="ro">${esc(String(v))}</span>` : hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
-  return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' <span class="tag" title="The engine cannot apply this yet">needs engine support</span>' : ''}</span><span class="gc">${ctl}</span></div>`;
+  return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' ' + stt('off', 'Needs engine support') : ''}</span><span class="gc">${ctl}</span></div>`;
 }
 A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); if (U.gcat !== 'Advanced') setTimeout(() => gsJump(U.gcat), 0); };
 function benchSettingsV2(p) {
@@ -4715,7 +4740,7 @@ stabV2 = (function (o) { return function () {
   const probRows = probs.length ? `<div class="dlist">${probs.map(x => `<div class="drow" style="grid-template-columns:24px 160px minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm">${esc(x.n)}</span><span class="muted">${x.issue ? 'Slow location load or a warning in the log' : x.h + ' hitches'}</span></div>`).join('')}</div>` : `<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">${ic('ok', 16)}No problems in ${pl.length} locations</div>`;
   const runs = p.stab.slice(-5).reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span></div>`).join('');
   const sec = (t, b) => `<div class="gh2" style="padding:0 0 4px">${t}</div>${b}`;
-  const overview = tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', `<div class="dlist">${runs}</div>`)}</div>`;
+  const overview = tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', p.stab.length >= 2 ? `<div class="dlist">${runs}</div>` : p.stab.length ? `<div class="muted" style="padding:6px 0">One run so far: ${(() => { const r = p.stab[0]; return `${fdate(r.t)} · ${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}${r.mins ? ' · ' + r.mins + ' min' : ''}`; })()}.</div>` : '<div class="muted" style="padding:6px 0">No runs yet.</div>')}</div>`;
   const key = U.plSort || 'name', sorted = pl.slice().sort((a, b) => key === 'time' ? b.s - a.s : key === 'hitch' ? b.h - a.h : a.n.localeCompare(b.n));
   const th = (k, l, al) => `<button type="button" class="th ${key === k ? 'on' : ''}" data-act="plSort" data-arg="${k}" data-k="plsort:${k}" style="text-align:${al || 'left'}">${l}${key === k ? ' ↓' : ''}</button>`;
   const places = `<div class="drow thead" style="grid-template-columns:24px 1fr 100px 90px 90px"><span></span>${th('name', 'Location')}${th('time', 'Load', 'right')}${th('hitch', 'Hitches', 'right')}<span></span></div><div class="dlist">${sorted.map(x => `<div class="drow" style="grid-template-columns:24px 1fr 100px 90px 90px"><span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span><span>${esc(x.n)} <span class="muted">${esc(x.reg)}</span></span><span style="text-align:right">${x.s} s</span><span class="muted" style="text-align:right">${x.h}</span><span></span></div>`).join('')}</div>`;
@@ -4870,10 +4895,9 @@ function listRow({ icon = '', name, sub = '', cols = [], cw = '', aw = '', actio
 /* history lists: the profile/version a row belongs to, and a filter by it */
 const histFilter = (p, key) => {
   const opts = [['all', 'All profiles and versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(v => [v.id, `${p.name} · ${vName(v)}${v.id === p.cur ? ' · current' : ''}`])];
-  const cur = (U.hf || {})[key] || 'all';
-  return `<select class="inp hflt" data-in="histF" data-id="${key}" data-val="${esc(cur)}" data-k="histF:${key}" aria-label="Show runs of">${opts.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const cur = (U.hf || {})[key] || 'all', now = (opts.find(o => o[0] === cur) || opts[0])[1];
+  return `<div class="hflt">${hsel('hf:' + key, opts.map(o => o[1]), now, l => { const o = opts.find(x => x[1] === l); U.hf = U.hf || {}; U.hf[key] = o ? o[0] : 'all'; render(); }, 'Show runs of')}</div>`;
 };
-IN.histF = (v, el) => { U.hf = U.hf || {}; U.hf[el.dataset.id] = v; render(); };
 const histOf = (p, key, rows) => { const f = (U.hf || {})[key] || 'all'; return f === 'all' ? rows : rows.filter(r => r.vid === f); };
 const curChip = (p, r) => r.vid === p.cur ? tag('current', 'acc') : '';
 
@@ -4893,11 +4917,11 @@ function benchAxis(p) {
 function benchV3() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v }))];
-  const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts">${btn('Run', { k: 'sec', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
+  const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts split">${btn('Run', { k: 'sec', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
   const rows = histOf(p, 'bench', p.bench.slice().reverse()).slice(0, 12);
-  const hist = `${histFilter(p, 'bench')}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span></span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl">${short(benchNm(p, r), 40)}${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span>${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+  const hist = `${histFilter(p, 'bench')}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
   return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
 }
 
@@ -4935,8 +4959,8 @@ function picsV3() {
   const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'pc', key: 'pmenu:pc', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:pc'), title: 'More actions' });
   const main = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'sec', icon: 'camera', act: 'picsGo', arg: '', title: 'The game starts and takes pictures of each location.' });
   const cap = (s, w) => `<div class="cap"><b>${w}:</b><span style="display:contents">${T.msel(vName(s.v) + (s.v.id === s.pr.cur ? ' · current' : ''), w + ':v')}</span></div>`;
-  const pic = (s, w) => T.pic(s, w).replace(/<div class="cap">.*?<\/div><div class="vp">/s, cap(s, w) + '<div class="vp">');
-  const chips = `<div class="pchips" role="tablist" aria-label="Locations">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], U.picWorld, 'picWorld', 'World') : ''}<div class="places strip">${places.map(x => `<button type="button" role="tab" class="pchip ${x[0] === U.picPlace ? 'on' : ''}" aria-selected="${x[0] === U.picPlace}" data-act="picPlace" data-arg="${x[0]}" data-k="pchip:${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`;
+  const pic = (s, w) => T.pic(s, w).replace(/<div class="cap">.*?<\/div><div class="vp">/s, cap(s, w) + '<div class="vp">').replace(/<\/div>\s*$/, `<div class="pcap muted">${esc(s.pr.name)} · ${esc(vName(s.v))} · ${fdate(s.v.t)}</div></div>`);
+  const chips = `<div class="pchips" role="tablist" aria-label="Locations">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], U.picWorld, 'picWorld', 'World') : ''}<div class="pstrip"><button type="button" class="btn ghost icon sm sl" data-act="stripGo" data-arg="-1" data-k="stripl" aria-label="Earlier locations">${ic('chev', 16)}</button><div class="places strip">${places.map(x => `<button type="button" role="tab" class="pchip ${x[0] === U.picPlace ? 'on' : ''}" aria-selected="${x[0] === U.picPlace}" data-act="picPlace" data-arg="${x[0]}" data-k="pchip:${x[0]}">${esc(x[1])}</button>`).join('')}</div><button type="button" class="btn ghost icon sm sr" data-act="stripGo" data-arg="1" data-k="stripr" aria-label="Later locations">${ic('chev', 16)}</button></div></div>`;
   const body = j ? T.pics.slice(T.pics.indexOf('<div class="card sunk">')) : one ? `<div class="pics fit one">${pic(B, 'B')}</div>` : `<div class="pics fit">${pic(A, 'A')}${pic(B, 'B')}</div>`;
   return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', '', `<span class="pacts">${main}${more}</span>`)}${chips}${body}${U.picsWhy ? `<div class="wnote err" role="alert">${ic('err', 16)}The pictures could not be taken: ${esc(U.picsWhy)}</div>` : ''}</div>`;
 }
@@ -4958,8 +4982,10 @@ document.addEventListener('mouseover', ev => {
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
   const rows = histOf(p, 'stab', p.stab.slice().reverse());
-  return `${histFilter(p, 'stab')}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl">${short(benchNm(p, r), 34)}${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+  return `${histFilter(p, 'stab')}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
 }
+
+A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
 
 </script>
 </body>

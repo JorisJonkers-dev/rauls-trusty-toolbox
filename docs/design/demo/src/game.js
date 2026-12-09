@@ -8,7 +8,7 @@ const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(nu
 /* the layout the system's default output has now (the engine follows it when the setting is unset) */
 const GS_AUTO_SPK = 'Automatic (detected: Stereo headphones)';
 const GS_FIELDS = [
-  { id: 'display', card: 'Display', label: 'Display', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
+  { id: 'display', card: 'Display', label: 'Monitor', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['FalloutPrefs.ini', 'Display', 'iSize W'], ['FalloutPrefs.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
   { id: 'win', card: 'Display', label: 'Window mode', type: 'seg', lockOpts: ['Borderless'], opts: ['Fullscreen', 'Borderless', 'Windowed'], def: 'Fullscreen', keys: [['FalloutPrefs.ini', 'Display', 'bFull Screen'], ['FalloutPrefs.ini', 'Display', 'bBorderless']], ini: v => [v === 'Fullscreen' ? '1' : '0', v === 'Borderless' ? '1' : '0'] },
   { id: 'cap', card: 'Display', label: 'Frame rate limit', type: 'select', opts: ['60', '90', '120', '144', 'Off'], def: '60', keys: [['Fallout.ini', 'Display', 'iFrameLimit']], ini: v => [v === 'Off' ? '0' : v] },
@@ -145,9 +145,9 @@ function gsMatchV2(p) {
 }
 function gsPane(p, cat, row) {
   const fs = GS_FIELDS.filter(f => f.card === cat), groups = GS_GROUPS[cat];
-  if (cat === 'Controls') return `<div class="gh2"><b>Mouse</b></div>${fs.map(row).join('')}<div class="gh2"><b>Match another shooter</b></div>${gsMatchV2(p)}`;
+  if (cat === 'Controls') return `${fs.map(row).join('')}<h3 class="gsh">Match another shooter</h3>${gsMatchV2(p)}`;
   if (!groups || groups.length < 2) return fs.map(row).join('');
-  return groups.map(([h, ids]) => `<div class="gh2"><b>${h}</b></div>${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
+  return groups.map(([h, ids], i) => `${i ? `<h3 class="gsh">${h}</h3>` : ''}${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
 }
 function gameHooks(A, IN) {
 IN.iniQ = v => { U.iniQ = v; U.focus = 'iniq'; render(); };

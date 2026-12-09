@@ -39,7 +39,7 @@ const WIZ = [
     const W = S.wiz, low = W.store && W.store.free < 20, free = W.store ? W.store.free : 0;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !W.store }), { why: !W.store ? 'Pick a storage folder' : '' });
     const st = W.store ? stt(low ? 'warn' : 'ok', `${free} GB free`) : stt('wait', 'Not set');
-    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}<div class="r"><span class="nm">Space</span><span class="end" style="flex:1;margin-left:16px">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></div></div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
+    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}${W.store ? `<div class="r"><span class="nm">Space</span><span class="end" style="flex:1;margin-left:16px">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></div>` : ''}</div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
   },
   () => {
     const W = S.wiz, j = J.wengine;
