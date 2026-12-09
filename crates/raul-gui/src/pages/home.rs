@@ -3423,6 +3423,7 @@ mod tests {
             list: raul_cli::scene::SweepList,
             stop: &(dyn Fn() -> bool + Sync),
             on_place: &mut dyn FnMut(&raul_cli::scene::SweepWhere),
+            _on_line: &mut dyn FnMut(&raul_cli::scene::StreamLine),
         ) -> Result<raul_cli::scene::SweepEnd, String> {
             let names = list.places();
             on_place(&raul_cli::scene::SweepWhere {

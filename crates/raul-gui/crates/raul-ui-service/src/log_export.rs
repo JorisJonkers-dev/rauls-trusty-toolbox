@@ -7,6 +7,7 @@
 
 use raul_core::nexus::redact::redact_log;
 use raul_ui_model::pages::mods_test::{Level, LogLine};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The most of one file the export keeps (its last bytes); a game that logs for hours does not make a file nobody opens.
@@ -37,12 +38,13 @@ fn level_word(level: Level) -> &'static str {
 pub fn toolbox_text(lines: &[LogLine]) -> String {
     let mut out = String::new();
     for line in lines {
-        out.push_str(&format!(
-            "{} {:<7} {}\n",
+        let _ = writeln!(
+            out,
+            "{} {:<7} {}",
             line.time,
             level_word(line.level),
             line.text
-        ));
+        );
         for detail in line.detail.lines() {
             out.push_str("    ");
             out.push_str(detail);
@@ -145,10 +147,11 @@ pub fn export_text(lines: &[LogLine], out_dirs: &[PathBuf]) -> String {
         let base = out.parent().unwrap_or(out);
         for file in files_under(out) {
             let name = file.strip_prefix(base).unwrap_or(&file);
-            text.push_str(&format!(
+            let _ = write!(
+                text,
                 "\n=== {}\n",
                 name.to_string_lossy().replace('\\', "/")
-            ));
+            );
             let body = read_hidden(&file);
             text.push_str(&body);
             if !body.ends_with('\n') {

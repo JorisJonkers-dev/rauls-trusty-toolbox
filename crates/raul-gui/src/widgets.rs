@@ -1283,6 +1283,38 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
     .inner
 }
 
+/// [`job_progress`] for a job whose time the service reckons: the time spent and the time left come from the one
+/// estimate (`started_ms` and `finish_ms`, Unix milliseconds) every part of the window shows, so the widget keeps no
+/// clock and no smoother of its own and two widgets of one job say the same figures. A repaint is asked each quarter
+/// second so the times tick.
+pub fn job_progress_at(
+    ui: &mut egui::Ui,
+    fraction: Option<f32>,
+    step: &str,
+    estimate: Option<raul_ui_service::stability::Estimate>,
+) -> egui::Response {
+    use raul_ui_model::progress::{JobProgress, Left};
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(250));
+    let (elapsed, left) = match estimate.map(|e| e.at(now_ms)) {
+        Some((spent, Some(left))) => (Some(spent), Left::Seconds(left)),
+        Some((spent, None)) => (Some(spent), Left::Over),
+        None => (None, Left::Estimating),
+    };
+    job_progress(
+        ui,
+        &JobProgress {
+            fraction,
+            elapsed,
+            left,
+            step: step.to_owned(),
+        },
+    )
+}
+
 /// What a job's widget remembers between frames: when it was first drawn, when it was last drawn and its smoothed
 /// estimate.
 #[derive(Clone, Copy)]
@@ -2554,6 +2586,56 @@ mod tests {
         );
         assert!(cut.chars().count() < long.chars().count());
         assert_eq!(values[1], short, "a short path stays whole");
+    }
+
+    /// The page and the snackbar of a run draw the one estimate: two widgets given it show the same figures, and
+    /// neither has a clock of its own that could make them differ.
+    #[test]
+    fn two_widgets_of_one_estimate_show_the_same_times() {
+        use raul_ui_service::stability::Estimate;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            * 1000;
+        // Started a minute ago, ends in a quarter of an hour.
+        let e = Estimate {
+            started_ms: now - 60_000,
+            finish_ms: now + 900_000,
+        };
+        let mut h = Harness::builder()
+            .with_size([900.0, 300.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                job_progress_at(
+                    ui,
+                    Some(0.1),
+                    "Loading cells · 8 of 80 · crashes 0",
+                    Some(e),
+                );
+                job_progress_at(
+                    ui,
+                    Some(0.1),
+                    "Loading cells · 8 of 80 · crashes 0",
+                    Some(e),
+                );
+            });
+        h.run();
+        for label in ["1:0", "-15:0", "-14:5"] {
+            let n = h.query_all_by_label_contains(label).count();
+            assert!(n == 0 || n == 2, "{label}: {n} of the two widgets");
+        }
+        assert_eq!(
+            h.query_all_by_label_contains("1:0").count(),
+            2,
+            "the time spent"
+        );
+        assert_eq!(
+            h.query_all_by_label_contains("-15:0").count()
+                + h.query_all_by_label_contains("-14:5").count(),
+            2,
+            "the time left"
+        );
     }
 
     #[test]

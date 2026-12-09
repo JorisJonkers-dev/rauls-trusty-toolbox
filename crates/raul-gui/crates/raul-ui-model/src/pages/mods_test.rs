@@ -29,9 +29,55 @@ pub fn place_count(ttw: bool) -> u32 {
 /// each place for 420 frames and quoted two a minute.
 pub const PLACES_PER_MINUTE: u32 = 6;
 
-/// The estimate of a run over `places` places, in minutes.
+/// The estimate of a run over `places` places, in minutes, at the default pace.
 pub fn estimate_minutes(places: u32) -> u32 {
     places.div_ceil(PLACES_PER_MINUTE)
+}
+
+/// Seconds a load cell takes when no run of the profile has been measured.
+pub const DEFAULT_SECS_PER_CELL: f64 = 60.0 / PLACES_PER_MINUTE as f64;
+
+/// How many cells of the running run weigh as much as the past runs: after this many, the run's own pace and the
+/// measured one count the same; the more cells are done, the more the run's own pace counts.
+pub const BLEND_CELLS: f64 = 5.0;
+
+/// The seconds a load cell takes, as the finished runs that passed measured it (their time over their cells); the
+/// default when none passed or none says how many cells it had.
+#[allow(clippy::cast_precision_loss)]
+pub fn measured_secs_per_cell<'a>(runs: impl Iterator<Item = &'a RunMeta>) -> f64 {
+    let (secs, cells) = runs
+        .filter(|r| r.result == Some(RunResult::Passed) && r.places > 0 && r.secs > 0)
+        .fold((0u64, 0u64), |(s, c), r| {
+            (s + r.secs, c + u64::from(r.places))
+        });
+    if cells == 0 {
+        DEFAULT_SECS_PER_CELL
+    } else {
+        secs as f64 / cells as f64
+    }
+}
+
+/// The pace to use after `done` cells in `elapsed` seconds: the measured pace `prior`, moved toward the run's own pace
+/// by how many cells are done.
+pub fn blended_secs_per_cell(prior: f64, done: u32, elapsed: f64) -> f64 {
+    if done == 0 || elapsed <= 0.0 {
+        return prior;
+    }
+    let own = elapsed / f64::from(done);
+    let weight = f64::from(done) / (f64::from(done) + BLEND_CELLS);
+    prior * (1.0 - weight) + own * weight
+}
+
+/// Seconds a run of `of` cells still needs after `done` of them in `elapsed` seconds: the cells left at the blended
+/// pace.
+pub fn left_secs(prior: f64, done: u32, of: u32, elapsed: f64) -> f64 {
+    f64::from(of.saturating_sub(done)) * blended_secs_per_cell(prior, done, elapsed)
+}
+
+/// The estimate before a run, in minutes: `places` cells at the pace `prior`.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn estimate_minutes_at(prior: f64, places: u32) -> u32 {
+    (f64::from(places) * prior / 60.0).ceil() as u32
 }
 
 /// How far a running stability test is.
@@ -69,16 +115,11 @@ impl Progress {
         (self.fraction() * 100.0).round().clamp(0.0, 100.0) as u8
     }
 
-    /// The facts line: "12 % · about 18 min left · crashes 0 · hitches 2". The time left is the shared estimate
-    /// ([`crate::eta::Eta`]) and is left out until there is one; the hitches are left out while the run has not counted
-    /// any, rather than claiming there were none.
-    pub fn facts_line(&self, minutes_left: Option<u32>) -> String {
-        let mut line = format!("{} %", self.percent());
-        if let Some(left) = crate::eta::minutes_left_text(minutes_left) {
-            line.push_str(" · ");
-            line.push_str(&left);
-        }
-        line.push_str(" · crashes 0");
+    /// The step line of the shared progress bar: "Loading cells · 23 of 122 · crashes 0 · hitches 2". The hitches are left
+    /// out while the run has not counted any, rather than claiming there were none. The elapsed time, the time left and
+    /// the percentage are the bar's own.
+    pub fn step_line(&self) -> String {
+        let mut line = format!("{} · crashes 0", self.stage_line());
         if let Some(h) = self.hitches {
             line.push_str(" · hitches ");
             line.push_str(&h.to_string());
@@ -328,6 +369,8 @@ pub struct RunMeta {
     pub result: Option<RunResult>,
     /// The folders of its sweeps, with the engine's logs of every start.
     pub out_dirs: Vec<String>,
+    /// How many load cells it covered; 0 when not known (a run from before this was kept).
+    pub places: u32,
 }
 
 /// A finished run kept for the run picker: its facts and its lines.
@@ -564,6 +607,13 @@ impl State {
         }
     }
 
+    /// The run that began covers `places` load cells.
+    pub fn set_run_places(&mut self, places: u32) {
+        if let Some(run) = &mut self.run {
+            run.places = places;
+        }
+    }
+
     /// A window that opens on a run that never ended: it was interrupted.
     pub fn close_unfinished_run(&mut self) {
         if let Some(run) = &mut self.run
@@ -620,8 +670,13 @@ impl State {
         let n = self.running.map_or_else(|| place_count(ttw), |p| p.total);
         format!(
             "Loads {n} places, a short look at each · about {} min",
-            estimate_minutes(n)
+            estimate_minutes_at(self.secs_per_cell(), n)
         )
+    }
+
+    /// The seconds a load cell takes in this profile, as its finished runs measured it.
+    pub fn secs_per_cell(&self) -> f64 {
+        measured_secs_per_cell(self.runs.iter().map(|r| &r.meta).chain(self.run.iter()))
     }
 }
 
@@ -772,10 +827,9 @@ mod tests {
         s.advance(23, 6, 0);
         let p = s.running.unwrap();
         assert_eq!(p.stage_line(), "Loading cells · 23 of 122");
-        assert_eq!(p.facts_line(None), "18 % · crashes 0 · hitches 0");
         assert_eq!(
-            p.facts_line(Some(14)),
-            "18 % · about 14 min left · crashes 0 · hitches 0"
+            p.step_line(),
+            "Loading cells · 23 of 122 · crashes 0 · hitches 0"
         );
         assert!((p.fraction() - 22.0 / 122.0).abs() < 1e-6);
         s.advance(500, 7, 1);
@@ -790,15 +844,18 @@ mod tests {
         s.start(80);
         s.advance_place(21, 12);
         assert_eq!(
-            s.running.unwrap().facts_line(None),
-            "25 % · crashes 0",
+            s.running.unwrap().step_line(),
+            "Loading cells · 21 of 80 · crashes 0",
             "no hitch count, so no claim"
         );
         // What a run counted stays when a later report carries no count.
         s.advance(24, 13, 2);
         s.advance_place(25, 13);
         let p = s.running.unwrap();
-        assert_eq!(p.facts_line(None), "30 % · crashes 0 · hitches 2");
+        assert_eq!(
+            p.step_line(),
+            "Loading cells · 25 of 80 · crashes 0 · hitches 2"
+        );
         assert_eq!(p.place, 25);
     }
 
@@ -952,5 +1009,60 @@ mod tests {
         let line = LogLine::new(Level::Error, "11:02", "Stopped", "why");
         let text = serde_json::to_string(&line).unwrap();
         assert_eq!(serde_json::from_str::<LogLine>(&text).unwrap(), line);
+    }
+
+    fn passed(places: u32, secs: u64) -> RunLog {
+        RunLog {
+            meta: RunMeta {
+                places,
+                secs,
+                result: Some(RunResult::Passed),
+                ..RunMeta::default()
+            },
+            lines: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_estimate_before_a_run_is_the_measured_pace_times_the_cells() {
+        let mut s = State::default();
+        assert_eq!(
+            s.secs_per_cell(),
+            DEFAULT_SECS_PER_CELL,
+            "no history: the default"
+        );
+        assert_eq!(estimate_minutes_at(s.secs_per_cell(), 80), 14);
+        // Two passed runs: 80 cells in 480 s and 122 cells in 1_220 s: 1_700 s over 202 cells.
+        s.runs = vec![passed(80, 480), passed(122, 1_220)];
+        let pace = 1_700.0 / 202.0;
+        assert!((s.secs_per_cell() - pace).abs() < 1e-9);
+        assert_eq!(estimate_minutes_at(s.secs_per_cell(), 80), 12);
+        // A run that crashed or whose cells are not known says nothing about the pace.
+        let mut crashed = passed(80, 9_000);
+        crashed.meta.result = Some(RunResult::Crashed);
+        s.runs.push(crashed);
+        s.runs.push(passed(0, 9_000));
+        assert!((s.secs_per_cell() - pace).abs() < 1e-9);
+        assert!(s.note(false).ends_with("about 12 min"), "{}", s.note(false));
+    }
+
+    #[test]
+    fn mid_run_the_time_left_is_the_cells_left_at_the_pace_of_the_run() {
+        // At the run's own pace of 8 s a cell after many cells, the left time is (N - k) * 8.
+        let (n, k, t) = (122, 100, 8.0);
+        let left = left_secs(10.0, k, n, f64::from(k) * t);
+        assert!((left - f64::from(n - k) * t).abs() < 3.0, "{left}");
+        // With no cell done, it is the measured pace.
+        assert!((left_secs(10.0, 0, n, 0.0) - 1_220.0).abs() < 1e-9);
+        // The weight moves to the run's own pace as the cells are done.
+        let early = blended_secs_per_cell(10.0, 5, 20.0);
+        let later = blended_secs_per_cell(10.0, 50, 200.0);
+        assert!(
+            (early - 7.0).abs() < 1e-9 && (later - 4.5454).abs() < 1e-3,
+            "{early} {later}"
+        );
+        assert!(later < early);
+        // Nothing is left after the last cell.
+        assert_eq!(left_secs(10.0, 122, 122, 900.0), 0.0);
     }
 }

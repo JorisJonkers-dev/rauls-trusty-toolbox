@@ -2380,7 +2380,11 @@ mod tests {
 
     #[test]
     fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
-        let stderr: String = (1..=30).map(|n| format!("  line {n}  \n\n")).collect();
+        let stderr: String = (1..=30).fold(String::new(), |mut all, n| {
+            use std::fmt::Write as _;
+            let _ = write!(all, "  line {n}  \n\n");
+            all
+        });
         let why = failure_of(&Output {
             code: Some(1),
             stdout: String::new(),

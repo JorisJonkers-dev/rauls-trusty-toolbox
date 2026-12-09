@@ -43,6 +43,7 @@ crate::texts!(TEXTS {
     LOG_SCROLL = "Full log";
     EXPORT_LOG = "Export log";
     LOG_RUN = "Run";
+    LOG_RESIZE = "Resize the log";
     EXPAND_LOG = "Expand log";
     SHRINK_LOG = "Shrink log";
     EXPORT_LOG_TITLE = "Export the log";
@@ -146,24 +147,24 @@ pub(super) fn run_panel(
         });
 }
 
-/// The running stability test as one progress section in the shared style (the LOD build's): the step, the facts line
-/// under it, and the bar with Cancel at its right end. Returns whether Cancel was pressed.
+/// The running stability test: the shared job bar (the step with the crashes on it, the time spent and left, the
+/// percentage) with Cancel beside it. Returns whether Cancel was pressed.
 pub(super) fn running_section(
     ui: &mut egui::Ui,
-    t: &Tokens,
     step: &str,
-    facts: &str,
     fraction: f32,
+    estimate: Option<raul_ui_service::stability::Estimate>,
 ) -> bool {
     let mut cancel = false;
-    ui.label(RichText::new(step).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())));
-    ui.label(RichText::new(facts).color(t.muted.color()));
-    ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            cancel = widgets::small_button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
-            widgets::progress(ui, Some(fraction));
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let cancel_width = 96.0;
+        let bar = (ui.available_width() - cancel_width - 12.0).max(120.0);
+        ui.allocate_ui(egui::vec2(bar, 0.0), |ui| {
+            ui.set_width(bar);
+            widgets::job_progress_at(ui, Some(fraction), step, estimate);
         });
+        cancel = widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
     });
     cancel
 }

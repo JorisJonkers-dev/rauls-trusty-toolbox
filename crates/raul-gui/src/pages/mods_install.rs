@@ -894,14 +894,8 @@ impl Panel {
                 let percent = u16::try_from(j.done.min(total) * 100 / total).ok()?;
                 Some(f32::from(percent) / 100.0)
             });
-        widgets::progress(ui, fraction);
-        if let Some(at) = self.started {
-            ui.add_space(6.0);
-            let secs = at.elapsed().as_secs();
-            Self::muted(ui, t, &ELAPSED.replace("{n}", &secs.to_string()));
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(500));
-        }
+        // The shared bar has the time spent and the time left, and asks for the frames that tick them.
+        widgets::job_progress_timed(ui, "install", fraction, "", None);
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;

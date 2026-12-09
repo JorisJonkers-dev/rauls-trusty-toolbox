@@ -862,6 +862,7 @@ mod tests {
             _list: raul_cli::scene::SweepList,
             _stop: &(dyn Fn() -> bool + Sync),
             _on_place: &mut dyn FnMut(&raul_cli::scene::SweepWhere),
+            _on_line: &mut dyn FnMut(&raul_cli::scene::StreamLine),
         ) -> Result<raul_cli::scene::SweepEnd, String> {
             Err("no game".to_owned())
         }

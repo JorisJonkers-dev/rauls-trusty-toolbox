@@ -103,6 +103,8 @@ fn a_job_that_holds_the_game_is_shown_with_a_way_to_it_and_play_returns_when_it_
         .start_benchmark(&BenchmarkRequest {
             instance: None,
             profile: None,
+            window: None,
+            settings: None,
         })
         .unwrap();
     let mut h = harness(app);

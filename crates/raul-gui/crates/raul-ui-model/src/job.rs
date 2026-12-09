@@ -168,7 +168,7 @@ impl JobView {
     }
 }
 
-const LOG_TAIL: usize = 50;
+const LOG_TAIL: usize = 200;
 
 /// The refusals of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -591,7 +591,7 @@ mod tests {
     fn log_tail_is_bounded_and_progress_without_total_has_text() {
         let mut t = JobTable::default();
         started(&mut t, 1);
-        for i in 1..=60 {
+        for i in 1..=210 {
             t.apply(JobEvent::Log {
                 id: JobId(1),
                 seq: i,
@@ -599,7 +599,7 @@ mod tests {
             });
         }
         let j = t.get(JobId(1)).unwrap();
-        assert_eq!(j.log_tail.len(), 50);
+        assert_eq!(j.log_tail.len(), 200);
         assert_eq!(j.log_tail[0], "l11");
         assert_eq!(j.progress_text(), "no estimate yet");
         assert_eq!(t.jobs().len(), 1);

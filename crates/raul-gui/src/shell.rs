@@ -1588,6 +1588,8 @@ impl App {
                         })
                     }),
                     phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
+                    estimate: seen
+                        .and_then(|j| raul_ui_service::stability::parse_estimate(&j.log_tail)),
                 });
             }
         }
@@ -2210,6 +2212,8 @@ struct Running {
     fraction: Option<f32>,
     /// What it is doing now, when it says.
     phase: String,
+    /// The estimate the job's service reckoned, when it reckons one: the page and this snackbar show the same.
+    estimate: Option<raul_ui_service::stability::Estimate>,
 }
 
 /// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
@@ -2323,7 +2327,11 @@ fn job_snackbar(
             |ui| {
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(job.label).wrap());
-                    widgets::job_progress_timed(ui, job.id, job.fraction, &job.phase, None);
+                    if job.estimate.is_some() {
+                        widgets::job_progress_at(ui, job.fraction, &job.phase, job.estimate);
+                    } else {
+                        widgets::job_progress_timed(ui, job.id, job.fraction, &job.phase, None);
+                    }
                 });
             },
             |ui| {

@@ -1362,6 +1362,17 @@ fn cancel_while_installing_stops_it_and_the_list_stays_as_it_was() {
         &h,
         "Adding the files and the plugins. A big archive takes a while."
     ));
+    // The running install is the shared job bar and no other: the time spent and the time left beside it.
+    assert_eq!(
+        h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+            .filter(|n| n.rect().width() > 40.0)
+            .count(),
+        1
+    );
+    assert!(
+        h.query_all_by_label_contains("0:0").next().is_some(),
+        "the time spent"
+    );
     click(&mut h, "Cancel");
     until(&mut h, "the stop", |h| has(h, "The install was stopped"));
     assert!(has(&h, "The mod list is as it was."));

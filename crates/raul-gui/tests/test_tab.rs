@@ -21,11 +21,11 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
-    CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW,
-    CHART_LEGEND_SETTINGS, CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE,
-    HINT_SETTINGS_SAME, NO_BENCHMARK, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME,
-    STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_EMPTY_NOW,
+    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
+    CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME, NO_BENCHMARK,
+    RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN,
+    WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -77,6 +77,7 @@ impl SweepRunner for Sweep {
         list: SweepList,
         stop: &(dyn Fn() -> bool + Sync),
         on_place: &mut dyn FnMut(&SweepWhere),
+        _on_line: &mut dyn FnMut(&raul_cli::scene::StreamLine),
     ) -> Result<SweepEnd, String> {
         let names = list.places();
         let mut end = SweepEnd {
@@ -519,12 +520,32 @@ fn text_of(n: &egui_kittest::Node<'_>) -> String {
     node.label().or_else(|| node.value()).unwrap_or_default()
 }
 
+/// A running job shows the shared bar and no other: the time left at its right end, the time spent at its left, one
+/// progress indicator, and the percentage the widget draws centred under it.
+fn assert_one_shared_bar(h: &Harness<'static, App>) {
+    assert_eq!(
+        h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+            .filter(|n| n.rect().width() > 40.0)
+            .count(),
+        1,
+        "one progress bar, the shared one"
+    );
+    let left = h
+        .query_all_by_label("estimating")
+        .chain(h.query_all_by_label_contains("-"))
+        .count();
+    assert!(left >= 1, "the time left is at the right end of the bar");
+    assert!(
+        h.query_all_by_label_contains("0:0").count() >= 1,
+        "the time spent is at the left end of the bar"
+    );
+}
+
 fn full_log(h: &Harness<'static, App>) -> String {
     h.get_by_label(LOG_SCROLL)
         .accesskit_node()
         .value()
         .unwrap_or_default()
-        .to_owned()
 }
 
 fn log_texts(h: &Harness<'static, App>) -> Vec<String> {
@@ -731,6 +752,7 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
     assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    assert_one_shared_bar(&h);
     open_home_now(&mut h);
     latch.store(true, Ordering::SeqCst);
     let toast = BENCH_DONE.replace("{fps}", "58");
@@ -1392,9 +1414,11 @@ fn a_running_test_is_one_progress_section_with_cancel_beside_the_bar() {
             .is_some()
     );
     assert!(
-        h.query_by_label_contains(" % · crashes 0").is_some(),
-        "the percentage and the crashes so far show"
+        h.query_by_label_contains("Loading cells · 1 of 80 · crashes 0")
+            .is_some(),
+        "the crashes so far sit on the step line"
     );
+    assert_one_shared_bar(&h);
     assert!(
         h.query_by_label_contains("Loads 80 places").is_none(),
         "nor is the plan note"
@@ -1404,7 +1428,8 @@ fn a_running_test_is_one_progress_section_with_cancel_beside_the_bar() {
         .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
         .any(|bar| {
             let bar = bar.rect();
-            (bar.center().y - cancel.center().y).abs() < 4.0
+            // The widget has its step line above the bar row and its percentage under it: Cancel sits at its side.
+            (bar.center().y - cancel.center().y).abs() < 30.0
                 && bar.right() <= cancel.left() + 1.0
                 && bar.width() > cancel.width()
         });
@@ -2271,6 +2296,7 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     h.get_by_label("Take pictures").click();
     h.run_steps(6);
     assert!(h.query_by_label("Taking pictures").is_some());
+    assert_one_shared_bar(&h);
     h.get_all_by_label(msg::PAGE_BENCHMARKS)
         .next()
         .unwrap()

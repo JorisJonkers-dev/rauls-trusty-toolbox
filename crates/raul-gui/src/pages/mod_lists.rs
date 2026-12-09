@@ -2437,7 +2437,7 @@ impl ModLists {
                         ui.label(RichText::new(sub).color(t.muted.color()));
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, fraction);
+                    widgets::job_progress_timed(ui, "list-run", fraction, "", None);
                 });
             }
             Run::Stopped { list, total, done } if list == doc.id => {
@@ -6419,6 +6419,18 @@ mod tests {
             h.query_by_label(ML_INSTALLING).is_some()
         });
         h.run_steps(2);
+        // The working mark beside the heading is an icon of the same role; only a bar is wider than an icon.
+        assert_eq!(
+            h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+                .filter(|n| n.rect().width() > 40.0)
+                .count(),
+            1,
+            "the running install shows the shared bar and no other"
+        );
+        assert!(
+            h.query_all_by_label_contains("0:0").next().is_some(),
+            "with its time spent"
+        );
         assert!(!told.load(Ordering::SeqCst), "nothing is stopped yet");
         h.get_by_label(ML_CANCEL).click();
         until(&mut h, "the stop reaching the command", |_| {
