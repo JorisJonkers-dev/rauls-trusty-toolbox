@@ -84,6 +84,7 @@ IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
 A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'disabled' : 'enabled'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} ${m.on ? 'disabled' : 'enabled'}` }); };
 A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} ${on ? 'enabled' : 'disabled'}` }); };
 A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open; commit(); };
+A.pmenu = a => { const anchor = 'pmenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pact', anchor, fresh: true }; render(); };
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }

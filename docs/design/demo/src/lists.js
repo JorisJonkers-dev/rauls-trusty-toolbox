@@ -198,9 +198,9 @@ function mlRunBanner(p) {
 function mlChoose(p) {
   const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Requires TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
   const mine = MLS().mine;
-  abar(btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }) + btn('Add from Nexus…', { k: 'sec', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }));
+  abar(btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }) + btn('Add from Nexus…', { k: 'ghost', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
   return pageWrap('mods-lists', collHead() + nxcCard() + mlRunBanner(p) + `<div class="sec">${sech('Bundled with the Toolbox', '1', { fold: U.secs.mlBundled !== false, click: ['secS', 'mlBundled'], plain: 'Bundled with the Toolbox' })}${U.secs.mlBundled !== false ? `<div class="rows">${row(mlBeautiful())}</div>` : ''}</div>${mine.some(l => l.nexus) ? `<div class="sec">${sech('From Nexus', String(mine.filter(l => l.nexus).length), { fold: U.secs.mlNexus !== false, click: ['secS', 'mlNexus'], plain: 'From Nexus' })}${U.secs.mlNexus !== false ? `<div class="rows">${mine.filter(l => l.nexus).map(row).join('')}</div>` : ''}</div>` : ''}
-    <div class="sec">${sech('My collections', String(mine.filter(l => !l.nexus).length), { fold: U.secs.mlMine !== false, click: ['secS', 'mlMine'], plain: 'My collections' })}${U.secs.mlMine !== false ? `<div class="rows">${mine.some(l => !l.nexus) ? mine.filter(l => !l.nexus).map(row).join('') : `<div class="empty">No collections of your own yet.<div style="margin-top:10px"><span style="display:inline-flex;gap:8px">${btn('Import a collection…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlImport', arg: '' })}${btn('Import from Nexus…', { k: 'sec', cls: 'sm', icon: 'link', act: 'nxcOpen', arg: '' })}</span></div></div>`}</div>` : ''}</div>`);
+    <div class="sec">${sech('My collections', String(mine.filter(l => !l.nexus).length), { fold: U.secs.mlMine !== false, click: ['secS', 'mlMine'], plain: 'My collections' })}${U.secs.mlMine !== false ? `<div class="rows">${mine.some(l => !l.nexus) ? mine.filter(l => !l.nexus).map(row).join('') : `<div class="empty">No collections of your own yet. Import one from the header.</div>`}</div>` : ''}</div>`);
 }
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);
@@ -267,7 +267,41 @@ function mlPlanParts(p, L) {
   const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn(mine.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'mlCancel', arg: '', dis: !!mine.stopping }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + (c.missing ? btn('Look in Downloads', { k: 'ghost', icon: 'dl', act: 'mlLook', arg: '' }) : '') + nxb + btn(nOn < inst.length && inst.length < L.mods.length ? `Enable ${inst.length - nOn} of ${L.mods.length}` : 'Enable all', { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet; the rest are enabled when they arrive (a plugin waits for its master first)' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
-function mlPlan(p, L) { const x = mlPlanParts(p, L); abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.hand + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
+/* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
+const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Ready'], ['in', 'Installed'], ['hand', 'By hand'], ['log', 'Run log']];
+const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
+function mlPlanTabs(p, L, x) {
+  const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
+  const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
+  const n = { dl: c.missing, rd: c.ready, in: c.present, hand: handN };
+  const tabs = `<div class="segc" role="tablist" aria-label="Collection" style="margin:4px 0 14px;flex-wrap:wrap">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] != null ? ` ${n[k]}` : ''}</button>`).join('')}</div>`;
+  const grpHead = (title, acts) => `<div class="sech" style="margin-bottom:8px"><span class="t">${title}</span><span class="r8" style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
+  const sch = srch('Search the collection', 'Search the collection', UM.q, 'mlq', 'in:mlq');
+  let body = '';
+  if (tab === 'ov') {
+    const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
+    body = x.tiles + `<div class="card"><div class="muted">Next step</div><div style="font-size:1.15rem;font-weight:650;margin-top:4px">${next}</div></div>` + x.top;
+  } else if (tab === 'dl') {
+    body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + btn('Look in Downloads', { k: 'ghost', cls: 'sm', icon: 'dl', act: 'mlLook', arg: '' }) + x.nxb) + sch + x.secs + x.none;
+  } else if (tab === 'rd') {
+    body = grpHead(`Ready to install · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
+  } else if (tab === 'in') {
+    body = grpHead(`Installed · ${c.present}`, btn(`Enable all (${nOn} of ${inst.length})`, { k: 'sec', cls: 'sm', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length })) + sch + x.secs + x.none;
+  } else if (tab === 'hand') {
+    body = x.hand || '<div class="empty">Nothing in this collection needs doing by hand.</div>';
+  } else {
+    body = mlRunCard(L, p, mlRun() && mlRun().list === L.id ? mlRun() : null, c) || '<div class="empty">No run yet. The log of the last run shows here.</div>';
+  }
+  return x.head + tabs + body;
+}
+function mlPlan(p, L) {
+  const x = mlPlanParts(p, L);
+  if (typeof PROP === 'function' && PROP()) {
+    const pri = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : x.c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
+    abar(pri + (L.bundled ? '' : btn('Remove collection…', { k: 'ghost', act: 'mlRemove', arg: L.id })) + (x.running ? btn('Cancel run', { k: 'ghost', act: 'mlCancel', arg: '' }) : ''));
+    return pageWrap('mods-lists-plan', collHead() + mlPlanTabs(p, L, x) + (typeof nxResult === 'function' ? nxResult(L) : ''));
+  }
+  abar(x.actsH); return pageWrap('mods-lists-plan', collHead() + x.head + x.top + (typeof nxStatus === 'function' ? nxStatus(L, x.c) : '') + x.hand + x.bar + x.secs + x.none + (typeof nxResult === 'function' ? nxResult(L) : '')); }
 /* A hand entry that points at a Nexus mod page and names its file is a Nexus file: the Toolbox finds it by name, so it is not here. */
 /* every manual action still needed, in one place: why it is manual, the page, the exact file, the steps, and where it stands */
 function mlHandStatus(L, m, st) {
@@ -322,13 +356,14 @@ function mlDlg(d, wrap) {
 function mlHooks(A, IN) {
   const R = () => render();
   Object.assign(A, {
-    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
+    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; UM.tab = 'ov'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
     mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mll:' + id; U.scrollTop = true; R(); },
     mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a), k = mlGk(L, a); if (UM.q || UM.filt !== 'all') { UM.gf[k] = UM.gf[k] === false; return R(); } UM.g[k] = UM.g[k] === undefined ? i !== 0 : !UM.g[k]; R(); },
     mlInstallOne: a => { if (mlRun() && mlRun().state === 'running') return; const L = mlGet(UM.open), m = L.mods.find(x => x.id === a); if (!m) return; mlAdd(L, m, S.active); toast(`Installed ${m.name}`); recordVersion(P()); commit(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
     mlModToggle: a => { if (mlRun() && mlRun().state === 'running') return; const p = P(), L = mlGet(UM.open), m = L.mods.find(x => x.id === a), pm = m && mlProfMod(p, m); if (pm) A.modToggle(pm.id); },
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
+    mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
     mlInstall: () => { if (mlRun() && mlRun().state === 'running') return; openDlg({ t: 'ml', k: 'install', list: UM.open }); },

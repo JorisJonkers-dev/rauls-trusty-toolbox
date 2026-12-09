@@ -387,3 +387,5 @@ div.sec>.sech:last-child{margin-bottom:0}
 .empty.over{border-color:var(--accent);color:var(--text)}
 .dlg .rows>*{flex:none}
 .r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}
+/* actions proposal: the page's own actions sit in its header, top right */
+.pacts{margin-left:auto;display:inline-flex;align-items:center;gap:8px}

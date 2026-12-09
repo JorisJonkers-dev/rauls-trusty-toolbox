@@ -34,6 +34,7 @@ function menuHTML() {
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
+  if (m.id === 'pact') items.push(...(U.pactItems || []));
   if (m.id === 'pic') {
     const [w, k] = m.arg.split(':');
     if (k === 'p') { const sel = picPick(w); S.profiles.forEach(x => items.push({ label: x.name, icon: x.id === sel.pr.id ? 'check' : 'user', act: 'picSet', arg: `${w}:p:${x.id}`, cur: x.id === sel.pr.id })); }
@@ -41,7 +42,7 @@ function menuHTML() {
     else picPlaces(P()).forEach(x => items.push({ label: x[1], icon: x[0] === U.picPlace ? 'check' : 'pin', act: 'picPlace', arg: x[0], cur: x[0] === U.picPlace, note: x[2] }));
     if (!items.length) items.push({ label: 'No place matches', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
-  return `<div class="menu" role="menu" ${m.id === 'pic' ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="menu" role="menu" ${m.id === 'pic' ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : m.id === 'pact' ? 'More actions' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
 }
 function dlgHTML() {
   const d = U.dlg;

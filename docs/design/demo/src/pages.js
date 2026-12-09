@@ -12,9 +12,25 @@ const gx = x => { const w = winBox(); return (x - w.left) / w.s; }, gy = y => { 
 const swRow = ctl => { const m = /^<button type="button" class="sw" role="switch" [^>]*data-act="([^"]+)" data-arg="([^"]*)"/.exec(ctl); return m ? ` click" data-act="${m[1]}" data-arg="${m[2]}` : ''; };
 const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>`;
 
+/* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
+   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes). Add ?old to the address to see the
+   floating bars as they were. */
+const PROP_PAGES = ['colls', 'mods', 'vers'];
+const PROP = () => !/[?&]old\b/.test(location.search) && PROP_PAGES.includes(U.page);
+function headActions(bar) {
+  const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
+  if (!bs.length) return '';
+  const pri = bs.find(b => b.classList.contains('primary')) || bs.find(b => b.classList.contains('sec')) || null;
+  const rest = bs.filter(b => b !== pri), one = b => ({ label: (b.querySelector('span') || {}).textContent || b.getAttribute('title') || '', icon: '', act: b.dataset.act, arg: b.dataset.arg || '', dis: b.disabled, title: b.title || undefined });
+  U.pactItems = rest.map(one).map(it => (it.icon = '', it));
+  const main = pri ? btn(one(pri).label, { k: 'primary', icon: ({ 'Install mod…': 'plus', 'Create version…': 'plus', 'Import collection…': 'plus' })[one(pri).label], act: pri.dataset.act, arg: pri.dataset.arg || '', dis: pri.disabled, title: pri.title || undefined }) : '';
+  const more = rest.length ? btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'x', key: 'pmenu:x', pop: 'menu', exp: !!(U.menu && U.menu.id === 'pact'), title: 'More actions' }) : '';
+  return `<span class="pacts">${main}${more}</span>`;
+}
 function appHTML() {
   ABAR = '';
-  const page = (PAGES[U.page] || PAGES.home)();
+  let page = (PAGES[U.page] || PAGES.home)();
+  if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
   return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
