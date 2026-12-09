@@ -37,12 +37,7 @@ IN.picQ = v => { U.picQ = v; render(); };
 /* zoom around a point (fractions of the picture), pan clamped so the picture always fills the frame; both pictures share it */
 function clampPan() { const lim = 1 - U.zoom; U.pan.x = Math.min(0, Math.max(lim, U.pan.x)); U.pan.y = Math.min(0, Math.max(lim, U.pan.y)); }
 function zoomAt(z, fx, fy) { z = Math.max(1, Math.min(8, z)); const k = z / U.zoom; U.pan.x = fx - (fx - U.pan.x) * k; U.pan.y = fy - (fy - U.pan.y) * k; U.zoom = z; clampPan(); render(); }
-document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(U.zoom * (ev.deltaY < 0 ? 1.25 : 0.8), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); }, { passive: false });
-let panD = null;
-document.addEventListener('pointerdown', ev => { const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp || ev.button !== 0) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); panD = { x: ev.clientX, y: ev.clientY, w: r.width, h: r.height, px: U.pan.x, py: U.pan.y }; vp.classList.add('panning'); });
-document.addEventListener('pointermove', ev => { if (!panD) return; U.pan.x = panD.px + (ev.clientX - panD.x) / panD.w; U.pan.y = panD.py + (ev.clientY - panD.y) / panD.h; clampPan(); render(); });
-document.addEventListener('pointerup', () => { if (panD) { panD = null; document.querySelectorAll('.vp.panning').forEach(v => v.classList.remove('panning')); } });
-document.addEventListener('dblclick', ev => { if (ev.target.closest && ev.target.closest('.pic .vp')) { U.zoom = 1; U.pan = { x: 0, y: 0 }; render(); } });
+document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } }, { passive: false });
 A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
 A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
 A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
