@@ -1159,6 +1159,8 @@ enum Pics {
     Hold(Arc<AtomicBool>),
     /// Takes a picture of Goodsprings, then fails at Novac as the engine did, with its log.
     FailAtNovac,
+    /// Takes a picture of Goodsprings at once, then waits for the latch (or Cancel) with the run going.
+    OneThenHold(Arc<AtomicBool>),
 }
 
 impl raul_ui_service::pictures::PictureRunner for Pics {
@@ -1174,6 +1176,23 @@ impl raul_ui_service::pictures::PictureRunner for Pics {
                 places.clone()
             }
             Pics::Refuse(why) => return Err((*why).to_owned()),
+            Pics::OneThenHold(latch) => {
+                write_png(
+                    &request.out.join("profile").join("pictures"),
+                    "goodsprings",
+                    90,
+                );
+                while !latch.load(Ordering::SeqCst) {
+                    if stop() {
+                        return Ok(raul_cli::scene::PicturesEnd::Stopped);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Ok(raul_cli::scene::PicturesEnd::Done {
+                    folder: request.out.join("profile").join("pictures"),
+                    taken: 1,
+                });
+            }
             Pics::FailAtNovac => {
                 let variant = request.out.join("profile");
                 write_png(&variant.join("pictures"), "goodsprings", 90);
@@ -2370,4 +2389,31 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
     assert!(log.contains("hitch: 30 ms"), "{log}");
     h.get_by_label("Copy").click();
     h.run_steps(4);
+}
+
+#[test]
+fn a_run_says_the_game_is_starting_until_a_picture_exists_and_then_counts_the_pictures() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.pictures_app(Pics::OneThenHold(Arc::clone(&latch)));
+    h.get_by_label("Take pictures").click();
+    // The first picture is on disk at once: the step names the place that is next and counts from the first.
+    let mut counted = false;
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_by_label("Taking pictures: Novac (2 of 4)")
+            .is_some()
+        {
+            counted = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(counted, "the step line counts the pictures taken");
+    assert!(
+        h.query_by_label("The game is taking pictures").is_none(),
+        "the starting line is gone"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
 }

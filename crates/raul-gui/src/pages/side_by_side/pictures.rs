@@ -27,8 +27,8 @@ use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::short_date;
 use raul_ui_model::pages::side_by_side::{Compare, State, ZOOMS};
 use raul_ui_service::pictures::{
-    PictureSet, PicturesRequest, failed_place, list_sets, new_run_folder, parse_result, run_log,
-    scene_folder,
+    PictureSet, PicturesRequest, failed_place, list_sets, new_run_folder, parse_result,
+    picture_places, run_log, scene_folder, taken_places,
 };
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
@@ -229,6 +229,26 @@ pub struct Listed {
 
 /// The place the card shows before any picture is taken: the first the engine visits.
 const EMPTY_PLACE: &str = "goodsprings";
+
+/// How far a run of pictures has got, once it has taken a picture: the share of the places that have one, and the step
+/// line naming the place being taken (the first one without a picture) and its number. `None` while no picture is there.
+fn run_progress(places: &[String], taken: &[String]) -> Option<(f32, String)> {
+    let done = places.iter().filter(|p| taken.contains(p)).count();
+    if done == 0 || places.is_empty() {
+        return None;
+    }
+    let next = places
+        .iter()
+        .find(|p| !taken.contains(p))
+        .unwrap_or(&places[places.len() - 1]);
+    #[allow(clippy::cast_precision_loss)]
+    let fraction = done as f32 / places.len() as f32;
+    let step = PICS_STEP
+        .replace("{place}", &place_name(next))
+        .replace("{n}", &(done + 1).min(places.len()).to_string())
+        .replace("{total}", &places.len().to_string());
+    Some((fraction, step))
+}
 
 /// What the dialog of Export log is asked for, to take its answer.
 const EXPORT_TAG: &str = "pictures.export-log";
@@ -497,6 +517,7 @@ impl PicturesTab {
             cx.shell.toast(PIC_NEW.replace("{name}", &name));
             self.ask();
             self.error = None;
+            self.run_out = None;
             // The new set is the one to look at, against the one that was newest.
             self.state.a = self.state.b.take();
             self.state.b = None;
@@ -635,12 +656,19 @@ impl PicturesTab {
         self.take_export(cx);
         if self.job.is_some() {
             let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
+            let taken = self.run_out.as_deref().map_or_else(Vec::new, taken_places);
+            // Before the first picture the run is starting the game: the bar has no length yet. From the first one it
+            // counts the pictures taken out of all of them, and the step says which place is next.
+            let (stage, fraction) = match run_progress(&picture_places(), &taken) {
+                Some((fraction, step)) => (step, Some(fraction)),
+                None => (PICS_RUNNING.to_owned(), None),
+            };
             run_panel(
                 ui,
                 t,
-                PICS_RUNNING,
+                &stage,
                 &PICS_RUNNING_NOTE.replace("{s}", &secs.to_string()),
-                None,
+                fraction,
             );
             return;
         }
@@ -1260,6 +1288,29 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn the_bar_counts_the_pictures_taken_out_of_all_of_them_from_the_first_one() {
+        let places: Vec<String> = ["goodsprings", "novac", "strip", "dam"]
+            .iter()
+            .map(|p| (*p).to_owned())
+            .collect();
+        let taken = |n: usize| places[..n].to_vec();
+        assert_eq!(run_progress(&places, &taken(0)), None, "starting the game");
+        assert_eq!(
+            run_progress(&places, &taken(1)),
+            Some((0.25, "Taking pictures: Novac (2 of 4)".to_owned()))
+        );
+        assert_eq!(
+            run_progress(&places, &taken(3)),
+            Some((0.75, "Taking pictures: Dam (4 of 4)".to_owned()))
+        );
+        let (fraction, step) = run_progress(&places, &taken(4)).unwrap();
+        assert!((fraction - 1.0).abs() < f32::EPSILON);
+        assert_eq!(step, "Taking pictures: Dam (4 of 4)");
+        // A picture that is not of a place of the run does not count.
+        assert_eq!(run_progress(&places, &["other".to_owned()]), None);
+    }
 
     #[test]
     fn a_place_id_reads_as_words() {
