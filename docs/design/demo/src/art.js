@@ -50,20 +50,39 @@ function scene(place, o) {
   return s + '</svg>';
 }
 
+/* the grid lines of an axis that holds lo..hi: at most `max` (2 or more) round values (1, 2 or 5 times a power of ten), the first at or below lo and the last at or above hi; a flat series gets room around it */
+function niceTicks(lo, hi, max) {
+  if (hi - lo < 1e-9) { const pad = Math.max(Math.abs(lo) * 0.1, 1); lo = Math.max(lo - pad, 0); hi += pad; }
+  max = Math.max(max, 2);
+  const raw = (hi - lo) / (max - 1), pw = Math.pow(10, Math.floor(Math.log10(raw)));
+  let step = [1, 2, 5, 10].map(m => m * pw).find(v => v >= raw * (1 - 1e-9)) || 10 * pw;
+  for (let k = 0; k < 40; k++) {
+    const a = Math.floor(lo / step + 1e-9), b = Math.ceil(hi / step - 1e-9);
+    if (b - a + 1 <= max) return Array.from({ length: b - a + 1 }, (_, i) => +((a + i) * step).toPrecision(12));
+    const m = Math.round(step / Math.pow(10, Math.floor(Math.log10(step)))); step *= m < 2 ? 2 : m < 5 ? 2.5 : 2;
+  }
+  return [lo, hi];
+}
+
 /* benchmark history: average line, 1% low dashed, change markers between runs */
 function benchChart(p) {
-  const runs = p.bench.slice(-8); if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
+  const runs = p.bench.slice(-8);
+  if (!runs.length) { const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42; let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: empty, run a benchmark to fill this in">`;
+    for (let i = 0; i < 4; i++) { const yy = T + i * (H - T - B) / 3; s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`; }
+    return s + `<text x="${W / 2}" y="${(T + H - B) / 2 + 4}" text-anchor="middle">Run a benchmark to fill this in.</text></svg>`; }
+  if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
   const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42;
-  const vals = runs.flatMap(r => [r.avg, r.low]); const lo = Math.floor((Math.min(...vals) - 6) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 6) / 10) * 10;
+  const vals = runs.flatMap(r => [r.avg, r.low]), ticks = niceTicks(Math.min(...vals), Math.max(...vals), 6), lo = ticks[0], hi = ticks[ticks.length - 1];
   const x = i => L + i * (W - L - R) / (runs.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: ${runs.map(r => r.avg + ' fps').join(', ')}">`;
-  for (let v = lo; v <= hi; v += 10) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (const v of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   runs.forEach((r, i) => { if (i < runs.length - 1) { const ev = p.events.filter(e => e.t > r.t && e.t <= runs[i + 1].t); ev.forEach((e, k) => { const xm = (x(i) + x(i + 1)) / 2 + k * 8; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--info)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--info)"><title>${esc(e.label)}</title></circle>`; }); } });
+  bsChanges(runs).forEach((c, i) => { if (!c) return; const xm = (x(i - 1) + x(i)) / 2 + 6; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--warn)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--warn)"><title>${esc(c)}</title></circle>`; });
   s += `<polyline fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 5" points="${runs.map((r, i) => `${x(i)},${y(r.low)}`).join(' ')}"/>`;
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" points="${runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' ')}"/>`;
   const off = p.bench.length - runs.length;
   runs.forEach((r, i) => { const v = (p.versions || []).find(vv => vv.id === r.vid), lab = v ? vName(v) : fdate(r.t), cur = v && v.id === p.cur;
-    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
+    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low${r.set ? ' · ' + esc(bsDesc(r.set)) : ''}</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
   return s + '</svg>';
 }
 

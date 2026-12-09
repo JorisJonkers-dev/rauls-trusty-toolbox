@@ -32,11 +32,11 @@ function confRows(p, m) {
 const ERR_TEXT = { archive: ['Installing a mod', 'This archive is damaged'], update: ['Updating the Toolbox', 'The download stopped'], play: ['Starting the game', 'Play stopped by a check'], mldisk: ['Installing a collection', 'Not enough space to go on'], mlbusy: ['Installing a collection', 'The Instance is in use'], import: ['Importing a collection', 'The collection could not be read'], nxend: ['Downloading for a collection', 'Premium ended during the run'] };
 function copyDetails(a) {
   const [what, err] = ERR_TEXT[a] || ['Working', 'Something failed'];
-  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${S.g.tbVer}\nSystem: windows x86_64\n`;
+  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${tbShown(tbNow())}\nSystem: windows x86_64\n`;
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
+
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -71,6 +71,7 @@ function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
+    openLog: () => toast('Opening the log'),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },

@@ -200,6 +200,21 @@ impl GameSettings {
             .unwrap_or_default()
     }
 
+    /// An editor of `values` that is not the page's own: the Options cards over a set the caller keeps (the Benchmarks
+    /// page edits its custom settings with the same controls). Nothing is read or written; see [`GameSettings::edit_cards`].
+    pub fn editor(values: Values) -> GameSettings {
+        GameSettings::with(values, None)
+    }
+
+    /// Draws the Options cards of the editor and returns the set they show after this frame's edits.
+    pub fn edit_cards(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) -> Values {
+        self.take_hand_off(cx);
+        let t = *cx.tokens;
+        let current = self.current();
+        self.cards(ui, cx, &t, &current, false);
+        self.current()
+    }
+
     /// Whether changes wait for "Save changes".
     pub fn unsaved(&self) -> bool {
         model::unsaved(self.draft.as_ref())
@@ -341,6 +356,11 @@ impl Page for GameSettings {
 
     fn capture(&self, state: &mut crate::store::AppState) {
         state.shared.game.clone_from(&self.saved);
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The saved set, for the pages that say what a run used (the Benchmarks page).
+        cx.shell.game_settings.clone_from(&self.saved);
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -517,11 +537,10 @@ impl GameSettings {
                         ini_column(ui, section, wide.then_some(INI_SECTION_WIDTH));
                         let name = RichText::new(key).monospace().color(t.text.color());
                         ini_column(ui, name, wide.then_some(INI_KEY_WIDTH));
-                        let field = ui.add(
-                            egui::TextEdit::singleline(&mut text)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(INI_FIELD_WIDTH.min(ui.max_rect().width())),
-                        );
+                        let field = crate::widgets::TextField::new(&mut text, "")
+                            .monospace()
+                            .width(INI_FIELD_WIDTH.min(ui.max_rect().width()))
+                            .show(ui);
                         field.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::TextInput, true, line.key)
                         });
@@ -787,7 +806,10 @@ impl Setting {
                             *open_ini.borrow_mut() = true;
                         }
                         let texts = option_texts(v, id).join(" / ");
-                        ui.label(RichText::new(texts).monospace().color(t.muted.color()));
+                        crate::widgets::copyable(
+                            ui,
+                            RichText::new(texts).monospace().color(t.muted.color()),
+                        );
                     } else {
                         let mut next_value = v.clone();
                         let changed = self.control(ui, t, &mut next_value, page);
@@ -1152,7 +1174,9 @@ fn frame_cap_control(
         } else {
             page.cap_text.clone()
         };
-        let field = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(84.0));
+        let field = crate::widgets::TextField::new(&mut typed, "")
+            .width(84.0)
+            .show(ui);
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, CAP_FIELD));
         if field.changed() {
             page.cap_text.clone_from(&typed);
@@ -1215,9 +1239,15 @@ fn match_row(page: &mut GameSettings, ui: &mut egui::Ui, t: &Tokens) {
             ui.horizontal(|ui| {
                 // The two numbers are shown, but no control writes them yet (ADR 0030): they are read-only.
                 ui.label(RichText::new(MATCH_SENSITIVITY).color(t.muted.color()));
-                ui.label(RichText::new(page.match_sensitivity.as_str()).color(t.text.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(page.match_sensitivity.as_str()).color(t.text.color()),
+                );
                 ui.label(RichText::new(MATCH_DPI).color(t.muted.color()));
-                ui.label(RichText::new(page.match_dpi.as_str()).color(t.text.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(page.match_dpi.as_str()).color(t.text.color()),
+                );
             });
             ui.label(RichText::new(MATCH_NEEDS_MEASURE).color(t.muted.color()));
         });
@@ -1823,5 +1853,47 @@ mod tests {
             Some(2),
             "the answer of the read that is gone is not applied"
         );
+    }
+    #[test]
+    fn the_saved_set_is_published_for_the_pages_that_say_what_a_run_used() {
+        let mut jobs = crate::jobs::Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()));
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        let mut page = GameSettings::default();
+        page.background(&mut cx);
+        assert_eq!(
+            cx.shell.game_settings, None,
+            "nothing is known before the read"
+        );
+        let saved = Values {
+            width: 2560,
+            ..Values::default()
+        };
+        let mut page = GameSettings::with(saved.clone(), None);
+        page.edit(|d| d.width = 800);
+        page.background(&mut cx);
+        assert_eq!(
+            cx.shell.game_settings,
+            Some(saved),
+            "the draft is not the saved set"
+        );
+    }
+
+    #[test]
+    fn an_editor_holds_its_own_set_and_the_page_keeps_nothing_of_it() {
+        let editor = GameSettings::editor(Values {
+            height: 720,
+            ..Values::default()
+        });
+        assert_eq!(editor.current().height, 720);
+        assert!(!editor.unsaved());
     }
 }

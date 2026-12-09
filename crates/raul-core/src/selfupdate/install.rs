@@ -53,7 +53,23 @@ pub fn install(
     to: &str,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<(), Error> {
-    swap::apply(root, files, from, to).map_err(Error::Swap)?;
+    install_retiring(root, files, &[], from, to, check)
+}
+
+/// [`install`] that also takes out `retired`, the installed files the new version no longer has
+/// ([`swap::apply_retiring`]); a rollback brings them back with the rest.
+///
+/// # Errors
+/// As [`install`].
+pub fn install_retiring(
+    root: &Path,
+    files: &[String],
+    retired: &[String],
+    from: &str,
+    to: &str,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<(), Error> {
+    swap::apply_retiring(root, files, retired, from, to).map_err(Error::Swap)?;
     match check() {
         Ok(()) => Ok(()),
         Err(why) => match swap::rollback(root) {

@@ -14,26 +14,28 @@ use fork_scene::tool;
 use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
+use raul_core::update::BenchWindow;
 
 mod benchmark;
 mod pictures;
 mod stability;
 pub use benchmark::{
-    BenchEnd, BenchPlace, BenchSummary, bench_built_in, bench_built_in_observed, parse_summary,
+    BenchEnd, BenchLive, BenchPlace, BenchRoute, BenchSummary, ROUTE_POINTS, bench_built_in,
+    bench_built_in_live, bench_built_in_observed, parse_routes, parse_summary,
 };
 pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
     read_picture, write_picture,
 };
 pub use stability::{
-    ENGINE_LINES_MAX, EngineLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
+    ENGINE_LINES_MAX, EngineLine, PlaceLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
 };
 
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
 
-const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite`, `compare` or `summary`";
-const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
+const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`, `--settings same|<file.json>`), `compare` or `summary`";
+const STABILITY_USAGE: &str = "stability takes `--suite rapid|extended` or `--places <file|sweep-mojave|sweep-capital|sweep-rapid>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
 pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
@@ -41,8 +43,9 @@ pub const BUILT_IN_PLACES: &[(&str, &str)] = &[
     ("mojave-night", include_str!("../scenes/mojave-night.toml")),
 ];
 
-/// The two stability sweeps, kept in nv-rs (`docs/fork/scenes`) with the engine that loads them: the Mojave places, and the
-/// Capital Wasteland places that Tale of Two Wastelands adds. `--places sweep-mojave` and `--places sweep-capital` name them.
+/// The stability sweeps, kept in nv-rs (`docs/fork/scenes`) with the engine that loads them: the Mojave places, the
+/// Capital Wasteland places that Tale of Two Wastelands adds, and the ten load zones most likely to crash (the Rapid test).
+/// `--places sweep-mojave`, `--places sweep-capital` and `--places sweep-rapid` name them.
 pub const SWEEP_PLACES: &[(&str, &str)] = &[
     (
         "sweep-mojave",
@@ -51,6 +54,10 @@ pub const SWEEP_PLACES: &[(&str, &str)] = &[
     (
         "sweep-capital",
         include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-capital.toml"),
+    ),
+    (
+        "sweep-rapid",
+        include_str!("../../../components/nv-rs/docs/fork/scenes/sweep-rapid.toml"),
     ),
 ];
 
@@ -104,6 +111,8 @@ pub struct Start {
     pub baseline: Option<String>,
     /// `--save-baseline` name.
     pub save_baseline: Option<String>,
+    /// A bench: how the game's window is (`--window`, else the setting; minimized unless chosen).
+    pub window: BenchWindow,
 }
 
 /// What raul asks of the engine.
@@ -203,6 +212,10 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             req.soak.realtime = true;
             req.soak.exclusive = true;
             req.soak.passes = Some(5);
+            req.soak
+                .start
+                .env
+                .extend(benchmark::bench_env(s.window, None));
             req.suite = Some(s.suite.clone()).filter(|n| !n.is_empty());
             req.baseline.clone_from(&s.baseline);
             req.save_baseline.clone_from(&s.save_baseline);
@@ -258,15 +271,35 @@ fn soak_request(s: &Start) -> tool::SoakRequest {
     req
 }
 
-/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes.
+/// The soak of a sweep: a short look at each place instead of a long hold (issue 944). The player turns once around and
+/// takes a few steps in 60 frames, none of them a warm-up; a place is ready after 30 still frames; a place that takes more
+/// than 90 s to load, or a log silent that long, is a hang. A place passes when the engine gets through without stopping.
+/// `--frames` changes the length of the look; the engine reads the look and the settle from its environment.
+/// The game window is the one the person chose (the setting the benchmark uses, [`benchmark::window_env`]).
 fn sweep_soak(s: &Start) -> tool::SoakRequest {
     let mut req = tool::SweepRequest::new(lib_start(s)).soak;
-    if s.frames > 0 {
-        req.frames = s.frames;
-    }
+    req.frames = if s.frames > 0 { s.frames } else { LOOK_FRAMES };
+    req.warmup = Some(0);
+    req.start.timeout_s = LOOK_TIMEOUT_S;
+    req.stall_s = LOOK_TIMEOUT_S.into();
+    req.start
+        .env
+        .push(("NV_SCENE_LOOK".to_owned(), "1".to_owned()));
+    req.start.env.push((
+        "NV_SCENE_SETTLE_FRAMES".to_owned(),
+        LOOK_SETTLE_FRAMES.to_string(),
+    ));
     req.overlay = s.overlays.first().cloned();
+    req.start.env.extend(benchmark::window_env(s.window));
     req
 }
+
+/// Frames of the look at each place of a stability test.
+const LOOK_FRAMES: u32 = 60;
+/// Seconds a place may take to load, and a log may stay silent, in a stability test.
+const LOOK_TIMEOUT_S: u32 = 90;
+/// Frames the player stands still before the look starts.
+const LOOK_SETTLE_FRAMES: u32 = 30;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The game child: raul's own binary in the play mode.
@@ -554,6 +587,42 @@ fn userdata_template(
     Ok(Some(template))
 }
 
+/// The user data of a benchmark's own copy of the game configuration: the template with the game settings the bench runs
+/// with written into it. `settings` are the bench's own (Custom); without them the copy takes the options of the
+/// player's game files in `player` ("Same as the game settings"). The player's files are only read, never written.
+fn bench_userdata(
+    template: Option<PathBuf>,
+    run_dir: &Path,
+    player: Option<&Path>,
+    settings: Option<&raul_core::game_settings::Values>,
+) -> Result<Option<PathBuf>, String> {
+    use raul_core::game_settings::{Texts, bench_texts, read_run_texts};
+    let own = match player {
+        Some(dir) => read_run_texts(dir).map_err(|e| e.to_string())?,
+        None => Texts::default(),
+    };
+    if settings.is_none() && own == Texts::default() {
+        return Ok(template);
+    }
+    let template = template.unwrap_or_else(|| run_dir.join("userdata-template"));
+    let dir = nvmod_run::my_games(&template);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let seed = std::fs::read_to_string(dir.join("Fallout.ini")).unwrap_or_default();
+    let texts = bench_texts(&seed, &own, settings);
+    for (name, text) in [
+        ("Fallout.ini", &texts.fallout),
+        ("FalloutPrefs.ini", &texts.prefs),
+        ("FalloutCustom.ini", &texts.custom),
+    ] {
+        if text.is_empty() {
+            continue;
+        }
+        let file = dir.join(name);
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    Ok(Some(template))
+}
+
 /// Where the tree of `profile` without its far view is built: raul's own folder of the Instance.
 #[must_use]
 pub fn without_lod_tree(instance: &NvmodInstance, profile: &str) -> PathBuf {
@@ -587,6 +656,9 @@ struct Flags {
     suite: Option<String>,
     baseline: Option<String>,
     save_baseline: Option<String>,
+    window: Option<BenchWindow>,
+    /// A bench: the game settings it runs with, instead of the ones the Profile's game files hold.
+    settings: Option<raul_core::game_settings::Values>,
     noise: Option<PathBuf>,
     rest: Vec<String>,
 }
@@ -636,6 +708,24 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--suite" => f.suite = Some(value()?),
             "--baseline" => f.baseline = Some(value()?),
             "--save-baseline" => f.save_baseline = Some(value()?),
+            "--window" => {
+                let word = value()?;
+                f.window = Some(BenchWindow::parse(&word).ok_or_else(|| {
+                    format!("--window needs headless, minimized or fullscreen, not {word}")
+                })?);
+            }
+            "--settings" => {
+                let word = value()?;
+                // `same` is the default: the options of the Profile's game files.
+                if word != "same" {
+                    let text = std::fs::read_to_string(&word)
+                        .map_err(|e| format!("--settings {word}: {e}"))?;
+                    f.settings = Some(
+                        serde_json::from_str(&text)
+                            .map_err(|e| format!("--settings {word}: not game settings: {e}"))?,
+                    );
+                }
+            }
             "--noise" => f.noise = Some(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => f.rest.push(other.to_owned()),
@@ -681,11 +771,39 @@ pub(crate) fn stability_test(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let flags = match parse(args) {
+    let mut flags = match parse(args) {
         Ok(f) => f,
         Err(why) => return crate::usage(err, &format!("{why}\n{STABILITY_USAGE}")),
     };
+    match (flags.suite.as_deref(), &flags.places) {
+        (None, _) => {}
+        (Some(_), Some(_)) => {
+            return crate::usage(
+                err,
+                &format!("--suite and --places name the places twice\n{STABILITY_USAGE}"),
+            );
+        }
+        (Some(suite), None) => match stability_suite_places(suite) {
+            Some(list) => flags.places = Some(list.to_owned()),
+            None => {
+                return crate::usage(
+                    err,
+                    &format!("--suite is rapid or extended, not {suite}\n{STABILITY_USAGE}"),
+                );
+            }
+        },
+    }
     one_start(ctx, "sweep", "raul stability", &flags, out, err)
+}
+
+/// The place list a stability suite loads: Rapid is the ten load zones most likely to crash, Extended the Mojave places
+/// (the Capital Wasteland ones are `--places sweep-capital`).
+fn stability_suite_places(suite: &str) -> Option<&'static str> {
+    match suite {
+        "rapid" => Some("sweep-rapid"),
+        "extended" => Some("sweep-mojave"),
+        _ => None,
+    }
 }
 
 /// `raul bench game ...`: `args` are the words after `game`.
@@ -719,7 +837,10 @@ pub(crate) fn bench_game(
         return benchmark::print_summary(Path::new(file), out, err);
     }
     if flags.suite.is_none() {
-        return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
+        return crate::usage(
+            err,
+            "bench game needs --suite route|quick|mojave|soak|capital",
+        );
     }
     one_start(ctx, "bench", "raul scene bench", &flags, out, err)
 }
@@ -863,6 +984,7 @@ fn run_folder(f: &Flags, who: &str) -> Result<PathBuf, String> {
     Ok(run_dir)
 }
 
+#[allow(clippy::too_many_lines)]
 fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
     let instance_root = f.instance.clone().or_else(|| {
         ctx.config_file()
@@ -927,11 +1049,15 @@ fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
             return Err("this raul has no engine in it: pass --viewer <program> naming a game viewer, or use the full raul".into());
         }
     };
-    let userdata = userdata_template(
+    let mut userdata = userdata_template(
         &game,
         instance.as_ref().map(|(i, p)| i.profile_dir(p)).as_deref(),
         &run_dir,
     )?;
+    if verb == "bench" {
+        let player = instance.as_ref().map(|(i, p)| nvmod_run::run_dir(i, p));
+        userdata = bench_userdata(userdata, &run_dir, player.as_deref(), f.settings.as_ref())?;
+    }
     let lock = f
         .lock
         .clone()
@@ -964,8 +1090,16 @@ fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
             suite: f.suite.clone().unwrap_or_default(),
             baseline: f.baseline.clone(),
             save_baseline: f.save_baseline.clone(),
+            window: f.window.unwrap_or_else(|| stored_window(ctx)),
             ..Start::default()
         },
+    })
+}
+
+/// The benchmark window the person's settings say; minimized when they say nothing.
+fn stored_window(ctx: &Context) -> BenchWindow {
+    ctx.settings_file().map_or_else(BenchWindow::default, |f| {
+        raul_core::update::Settings::load(&f).benchmark_window
     })
 }
 
@@ -1243,7 +1377,41 @@ mod tests {
         assert_eq!((soak.frames, soak.overlay), (40, Some("/m1".into())));
         s.frames = 0;
         assert_eq!(soak_request(&s).frames, 600);
-        assert_eq!(sweep_soak(&s).frames, 300);
+        // A sweep is a short look: 60 frames, no warm-up, the engine told to look and to settle in 30 frames.
+        let look = sweep_soak(&s);
+        assert_eq!((look.frames, look.warmup), (60, Some(0)));
+        assert_eq!((look.start.timeout_s, look.stall_s), (90, 90));
+        let env = |k: &str| {
+            look.start
+                .env
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(env("NV_SCENE_LOOK"), Some("1"));
+        assert_eq!(env("NV_SCENE_SETTLE_FRAMES"), Some("30"));
+        s.frames = 20;
+        assert_eq!(sweep_soak(&s).frames, 20);
+    }
+
+    #[test]
+    fn a_sweep_starts_the_game_in_the_window_the_person_chose() {
+        let mut s = start();
+        for mode in BenchWindow::ALL {
+            s.window = mode;
+            let env = sweep_soak(&s).start.env;
+            for pair in benchmark::window_env(mode) {
+                assert!(env.contains(&pair), "{mode:?}: {pair:?}");
+            }
+        }
+        s.window = BenchWindow::Headless;
+        assert!(
+            sweep_soak(&s)
+                .start
+                .env
+                .contains(&("NV_D3D9_OFFSCREEN".to_owned(), "1".to_owned())),
+            "headless makes no window"
+        );
     }
 
     #[test]
@@ -1320,5 +1488,77 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn a_bench_copy_gets_the_custom_settings_and_the_players_files_stay_as_they_are() {
+        use raul_core::game_settings::{Values, Window, read_run, read_run_texts};
+        let root = nvmod_testkit::TempDir::new("bench-userdata");
+        let (player, run_dir) = (root.path().join("player"), root.path().join("run"));
+        let folder = nvmod_run::my_games(&player.join("userdata"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("FalloutPrefs.ini"),
+            "[Display]\r\niSize W=2560\r\niSize H=1440\r\nbFull Screen=1\r\n",
+        )
+        .unwrap();
+        let before = read_run_texts(&player).unwrap();
+        let custom = Values {
+            width: 1280,
+            height: 720,
+            window: Window::Windowed,
+            ..Values::default()
+        };
+        let copy = bench_userdata(None, &run_dir, Some(&player), Some(&custom))
+            .unwrap()
+            .unwrap();
+        let prefs =
+            std::fs::read_to_string(nvmod_run::my_games(&copy).join("FalloutPrefs.ini")).unwrap();
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "iSize W").unwrap(),
+            "1280"
+        );
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "bFull Screen").unwrap(),
+            "0"
+        );
+        assert_eq!(read_run_texts(&player).unwrap(), before);
+        assert_eq!(read_run(&player).unwrap().width, 2560);
+        // Same as the game settings: the copy holds what the player's files hold.
+        let same = bench_userdata(None, &run_dir, Some(&player), None)
+            .unwrap()
+            .unwrap();
+        let prefs =
+            std::fs::read_to_string(nvmod_run::my_games(&same).join("FalloutPrefs.ini")).unwrap();
+        assert_eq!(
+            raul_core::game_ini::get(&prefs, "Display", "iSize W").unwrap(),
+            "2560"
+        );
+        assert_eq!(read_run_texts(&player).unwrap(), before);
+    }
+
+    #[test]
+    fn a_bench_without_game_files_or_settings_keeps_the_template_it_had() {
+        let root = nvmod_testkit::TempDir::new("bench-userdata-none");
+        assert_eq!(bench_userdata(None, root.path(), None, None).unwrap(), None);
+        let kept = Some(PathBuf::from("/t"));
+        assert_eq!(
+            bench_userdata(kept.clone(), root.path(), None, None).unwrap(),
+            kept
+        );
+    }
+
+    #[test]
+    fn settings_come_from_a_json_file_or_are_the_same_as_the_game() {
+        let dir = nvmod_testkit::TempDir::new("bench-settings-flag");
+        let file = dir.path().join("s.json");
+        std::fs::write(&file, r#"{"width":800,"height":600}"#).unwrap();
+        let args = |w: &str| vec!["--settings".to_owned(), w.to_owned()];
+        assert!(parse(&args("same")).unwrap().settings.is_none());
+        let f = parse(&args(&file.display().to_string())).unwrap();
+        assert_eq!(f.settings.unwrap().width, 800);
+        assert!(parse(&args("/no/such/file.json")).is_err());
+        std::fs::write(&file, "nope").unwrap();
+        assert!(parse(&args(&file.display().to_string())).is_err());
     }
 }

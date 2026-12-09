@@ -398,10 +398,10 @@ fn details(ui: &mut egui::Ui, t: &crate::theme::Tokens, version: &Saved) {
             .spacing([28.0, 6.0])
             .show(ui, |ui| {
                 ui.label(RichText::new(MODS).color(t.muted.color()));
-                ui.label(mods_line(version));
+                crate::widgets::copyable(ui, mods_line(version));
                 ui.end_row();
                 ui.label(RichText::new(PLUGINS).color(t.muted.color()));
-                ui.label(plugins_line(version));
+                crate::widgets::copyable(ui, plugins_line(version));
                 ui.end_row();
                 ui.label(RichText::new(STABILITY).color(t.muted.color()));
                 ui.label(if version.stable { PASSED } else { NO_TEST });

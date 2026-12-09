@@ -205,6 +205,25 @@ pub fn read_result(stdout: &str) -> Result<Outcome, String> {
     })
 }
 
+/// How up to date the built LOD is, as every page that shows its status tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    /// It matches the mods and the load order.
+    Current,
+    /// Something changed that may show in it.
+    MayBeStale,
+    /// The mods or the settings changed since it was built.
+    Stale,
+}
+
+impl Freshness {
+    /// Whether a rebuild is called for.
+    #[must_use]
+    pub fn needs_rebuild(self) -> bool {
+        self != Freshness::Current
+    }
+}
+
 /// Where the page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -313,25 +332,72 @@ pub fn size_words(bytes: u64) -> String {
     }
 }
 
-/// What lodwright's plan expects a run to write and take (`raul lod estimate --json`). It covers terrain only.
+/// Where an estimate's figures come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Basis {
+    /// Built-in factors over lodwright's plan: no build of this Profile has been recorded on this machine yet.
+    #[default]
+    FirstEstimate,
+    /// Scaled from the builds recorded on this machine (`runs` of them).
+    Measured,
+}
+
+/// The seconds one step of a build is expected to take, as the recorded builds measured it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StepSeconds {
+    /// The step, as a phase names it: `read_plugins`, `terrain`, `objects`, `trees`, `pack`, `manifest`, `add_mod`.
+    pub step: String,
+    /// Seconds.
+    pub seconds: u64,
+}
+
+/// What a run is expected to write and take (`raul lod estimate --json`): scaled from the builds recorded on this
+/// machine, or a first estimate when there are none. The progress card reads its time left from the same figures.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Estimate {
-    /// Bytes of the terrain files.
+    /// Bytes the run writes.
     pub output_bytes: u64,
     /// Seconds with `threads` workers.
     pub expected_seconds: u64,
     /// The workers the time assumes.
     pub threads: u32,
+    /// Where the figures come from.
+    #[serde(default)]
+    pub basis: Basis,
+    /// How many recorded builds the figures were read from; 0 for a first estimate.
+    #[serde(default)]
+    pub runs: u32,
+    /// The expected seconds of each step in the order they run; empty for a first estimate.
+    #[serde(default)]
+    pub steps: Vec<StepSeconds>,
 }
 
 impl Estimate {
-    /// The size and time in words: `about 1.9 GB · about 15 min`.
+    /// The size and time in words: `about 1.9 GB · about 15 min`, and `· first estimate` when no recorded build is
+    /// behind it.
     pub fn words(&self) -> String {
-        format!(
+        let mut words = format!(
             "{} · about {} min",
             size_words(self.output_bytes),
             self.expected_seconds.div_ceil(60).max(1)
-        )
+        );
+        if self.basis == Basis::FirstEstimate {
+            words.push_str(" · first estimate");
+        }
+        words
+    }
+
+    /// Whether the figures are a first estimate, made without any recorded build.
+    pub fn is_first_estimate(&self) -> bool {
+        self.basis == Basis::FirstEstimate
+    }
+
+    /// The seconds the run still needs once `phase` has begun, counting the whole of that phase: the sum of the steps
+    /// from it on. `None` for a first estimate, which knows no steps, and for a phase it has no step of.
+    pub fn seconds_from(&self, phase: &str) -> Option<u64> {
+        let at = self.steps.iter().position(|s| s.step == phase)?;
+        Some(self.steps[at..].iter().map(|s| s.seconds).sum())
     }
 }
 
@@ -638,7 +704,9 @@ mod tests {
         let text = r#"{"output_bytes":1900000000,"expected_seconds":901,"threads":8,"worlds":["A"],"covers":["terrain"]}"#;
         let e = parse_estimate(text).unwrap();
         assert_eq!((e.output_bytes, e.threads), (1_900_000_000, 8));
-        assert_eq!(e.words(), "about 1.9 GB · about 16 min");
+        assert_eq!(e.words(), "about 1.9 GB · about 16 min · first estimate");
+        assert!(e.is_first_estimate());
+        assert_eq!(e.seconds_from("terrain"), None);
         assert!(
             parse_estimate("nope")
                 .unwrap_err()
@@ -646,6 +714,25 @@ mod tests {
         );
         assert_eq!(estimate_command("/i").rest(), ["--instance", "/i"]);
         assert_eq!(estimate_command("/i").id, "lod-estimate");
+    }
+
+    #[test]
+    fn a_measured_estimate_drops_the_first_estimate_note_and_adds_up_the_steps_still_to_come() {
+        let text = r#"{"output_bytes":9580000000,"expected_seconds":300,"threads":16,"basis":"measured","runs":2,
+            "steps":[{"step":"read_plugins","seconds":10},{"step":"terrain","seconds":150},
+            {"step":"pack","seconds":100},{"step":"add_mod","seconds":40}]}"#;
+        let e = parse_estimate(text).unwrap();
+        assert_eq!(e.words(), "about 9.6 GB · about 5 min");
+        assert!(!e.is_first_estimate());
+        assert_eq!(e.runs, 2);
+        assert_eq!(e.seconds_from("read_plugins"), Some(300));
+        assert_eq!(e.seconds_from("pack"), Some(140));
+        assert_eq!(e.seconds_from("add_mod"), Some(40));
+        assert_eq!(
+            e.seconds_from("trees"),
+            None,
+            "a step the builds did not run"
+        );
     }
 
     #[test]
