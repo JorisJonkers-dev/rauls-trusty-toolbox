@@ -896,3 +896,8 @@ body{line-height:1.35}
 .lrow.dr .nm{font-weight:500}.dsum{padding-left:36px}
 
 .lrow .la{gap:8px;justify-content:flex-end}
+
+.vlist{max-width:none}.lrow.vr .nm{display:flex;gap:8px;align-items:center}.lrow.vr .va{display:flex;gap:6px;justify-content:flex-end;width:100%}
+.lrow.vr .vdot{width:10px;height:10px;border-radius:50%;background:var(--sel)}.lrow.vr.cur .vdot{background:var(--accent)}
+.lrow.vr .la .btn{width:auto;flex:1}
+.lrow.vr .va{display:grid;grid-template-columns:1fr 1fr 32px;gap:6px;align-items:center}.lrow.vr .va .btn{width:100%}

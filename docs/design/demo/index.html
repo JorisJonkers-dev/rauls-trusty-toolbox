@@ -903,6 +903,11 @@ body{line-height:1.35}
 .lrow.dr .nm{font-weight:500}.dsum{padding-left:36px}
 
 .lrow .la{gap:8px;justify-content:flex-end}
+
+.vlist{max-width:none}.lrow.vr .nm{display:flex;gap:8px;align-items:center}.lrow.vr .va{display:flex;gap:6px;justify-content:flex-end;width:100%}
+.lrow.vr .vdot{width:10px;height:10px;border-radius:50%;background:var(--sel)}.lrow.vr.cur .vdot{background:var(--accent)}
+.lrow.vr .la .btn{width:auto;flex:1}
+.lrow.vr .va{display:grid;grid-template-columns:1fr 1fr 32px;gap:6px;align-items:center}.lrow.vr .va .btn{width:100%}
 </style>
 </head>
 <body>
@@ -4901,9 +4906,9 @@ function versionsV3(p) {
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
   const rows = vs.map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
-    return `<div class="vrow ${cur ? 'cur' : ''} ${st}"><span class="vdot"></span><div class="vn"><div class="nm">${esc(vName(v))}${cur ? tag('Current', 'acc') : ''}</div><div class="sub">${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on</div></div><span class="vf n">${b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>'}</span><span class="vs">${chip(st)}</span><span class="vz n muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span><span class="va">${cur ? '' : btn(later ? 'Use' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span></div>`;
+    return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
   }).join('');
-  return `<div class="vlist"><div class="vrow vh"><span></span><span>Version</span><span class="n">Speed</span><span>Stability</span><span class="n">Size</span><span></span></div>${rows}</div>`;
+  return `<div class="vlist">${rows}</div>`;
 }
 PAGES.vers = (o => () => { if (!PROP()) return o(); const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, '', stableChip(p) + btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })) + recCard(p, 'mods') + versionsV3(p)); })(PAGES.vers);
 PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);

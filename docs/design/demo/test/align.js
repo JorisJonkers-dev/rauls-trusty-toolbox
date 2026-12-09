@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
-const LISTS = ['colls', 'coll-dl', 'coll-rd', 'coll-in', 'mods', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
+const LISTS = ['colls', 'coll-dl', 'coll-rd', 'coll-in', 'mods', 'vers', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
 const STEPS = [
   ['colls', 'UM.open = null; U.secs.addcoll = true; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
   ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
@@ -20,7 +20,7 @@ const STEPS = [
     const bad = await pg.evaluate(() => {
       const out = [];
       const cells = row => { const r = []; (function walk(el) { for (const c of el.children) { const cs = getComputedStyle(c); if (cs.display === 'contents') walk(c); else r.push(c); } })(row); return r; };
-      const lists = [...document.querySelectorAll('.mscroll .dlist, .mscroll .rows, .mscroll .chm, .mscroll .sec.grp, .mscroll .bsrows, .mscroll .chd, .mscroll .dwrap')];
+      const lists = [...document.querySelectorAll('.mscroll .dlist, .mscroll .rows, .mscroll .chm, .mscroll .sec.grp, .mscroll .bsrows, .mscroll .chd, .mscroll .dwrap, .mscroll .vlist')];
       for (const L of lists) {
         const rows = [...L.children].filter(r => r.offsetParent && getComputedStyle(r).display !== 'none').map(r => r.matches('.mrow') && r.firstElementChild ? r.firstElementChild : r).filter(r => cells(r).length >= 3);
         const by = {}; rows.forEach(r => { const cs = cells(r); (by[cs.length + ':' + r.className.split(' ')[0]] = by[cs.length + ':' + r.className.split(' ')[0]] || []).push(cs); });
