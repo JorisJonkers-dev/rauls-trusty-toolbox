@@ -84,6 +84,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await pg.keyboard.press('Escape'); ok(await ev(() => !U.dlg), 'Escape cancels it');
   await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(900);
   ok(await has('Installing mods') && /\d+ of 28/.test(await text()) && /min left/.test(await text()), 'progress: stage, n of N and minutes left');
+  ok(/Installing .+ \(\d+ of 28\)/.test(await text()), 'progress: the step names the mod in progress, i of N');
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
   ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');
@@ -98,10 +99,15 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => P().groups.some(g => g.name === 'Fixes')), 'the list groups became groups in the profile');
   ok(await ev(() => !!P().pending), 'the install is a change to save, not a version by itself');
 
-  // ---------- installer questions: the mods that ask only say so, until the Toolbox has a questions dialog ----------
-  ok((await pg.locator(act('mlAsk')).count()) === 0 && !(await has('Answer…')), 'questions: no Answer… button, on the summary or on a row');
+  // ---------- installer questions: a mod that waits opens its prompt; recommended options, locks and custom choices ----------
+  ok(await has('Waiting for your answers'), 'questions: the summary says mods wait for their options');
   await click(act('mlFilt', 'ready')); ok(await has('Asks questions'), 'questions: a mod that asks says so on its row');
-  ok((await pg.locator(act('mlAsk')).count()) === 0, 'questions: its row offers no Answer…');
+  ok((await pg.locator(act('mlAsk')).count()) > 0, 'questions: its row offers Install');
+  await click(act('mlAsk')); ok(await has('From the collection') && await has('Use recommended') && await has('Choose myself'), 'the prompt shows the message and both ways');
+  ok(await ev(() => U.dlg.use === 'rec'), 'Use recommended is the default');
+  await click(act('mlUse', 'mine')); await click(act('mlPromptGo'));
+  ok(await ev(() => U.dlg.step === 'pages' && U.dlg.ch['Texture size'] === '2k'), 'Choose myself opens the pages with the recommended options ticked');
+  await pg.keyboard.press('Escape'); await w(150);
   await crop('questions'); await click(act('mlFilt', 'all'));
   await click(act('mlDiscard')); ok(!(await has('Waiting for your answers')), 'Done clears the summary');
 

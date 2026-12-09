@@ -8,6 +8,7 @@
 //! plan with the answers (a file that maps each question to the options chosen) tells what the install would add. The
 //! install runs from the review. A stop or a refusal leaves the mod list as it was.
 
+use super::collection_fomod::{PageRules, Recommended, Use};
 use super::settings::Command;
 use crate::wizard::{AnswerError, FomodQuestion, FomodWizard, GroupRule, OptionKind};
 use std::collections::BTreeMap;
@@ -35,6 +36,29 @@ pub fn install_command(
     Command::write("install", 1, &words)
 }
 
+/// The text a person reads for why `archive` did not install, where nvmod's own words would mislead: a RAR archive of
+/// a kind the reader refuses (encrypted, split into volumes, or an old or self-extracting kind), and install options
+/// that pick no files. Any other reason is kept as it is.
+#[must_use]
+pub fn plain_reason(archive: &str, why: &str) -> String {
+    let refused = [
+        "encrypted",
+        "another volume",
+        "multi-volume",
+        "not an archive nvmod can read",
+    ];
+    let rar =
+        archive.to_ascii_lowercase().ends_with(".rar") && refused.iter().any(|r| why.contains(r));
+    if rar {
+        "This RAR archive is encrypted, split into parts or of an old kind, which the Toolbox can't open.".to_owned()
+    } else if why.contains("holds no files to install") {
+        "The options chosen install no files. Choose at least one option that installs something."
+            .to_owned()
+    } else {
+        why.to_owned()
+    }
+}
+
 /// The archive extensions the downloads list offers.
 pub const ARCHIVE_EXTENSIONS: [&str; 4] = ["zip", "7z", "rar", "fomod"];
 
@@ -55,6 +79,9 @@ pub enum Phase {
     Closed,
     /// The archive is being chosen.
     Choosing,
+    /// A collection recommends install options for the Mod: its message, the options and why, and the choice between
+    /// using them and choosing (ADR-0032).
+    Prompt,
     /// A plan runs: the archive is being read.
     Planning,
     /// The archive asks questions, a page at a time.
@@ -150,6 +177,17 @@ pub struct DonePage {
     pub answers: BTreeMap<String, Vec<String>>,
 }
 
+/// The install options a collection recommends for the Mod being installed, and how the person goes on with them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Collection {
+    /// What the collection recommends.
+    pub rec: Recommended,
+    /// The person's choice at the prompt.
+    pub using: Use,
+    /// The recommendation laid over the page on show.
+    pub rules: PageRules,
+}
+
 /// The state of the install.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
@@ -184,6 +222,8 @@ pub struct State {
     pub problem: Option<String>,
     /// How it failed.
     pub failure: Option<Failure>,
+    /// The collection's recommended options, when the Mod is one of a collection that has them.
+    pub collection: Option<Collection>,
 }
 
 impl State {
@@ -247,8 +287,63 @@ impl State {
             .iter()
             .map(|q| (q.id.clone(), ticked.get(&q.id).cloned().unwrap_or_default()))
             .collect();
+        if let Some(c) = self.collection.as_mut() {
+            c.rules = c.rec.page(&questions);
+            for (id, ticked) in &c.rules.ticked {
+                if let Some(picked) = self.chosen.get_mut(id) {
+                    picked.clone_from(ticked);
+                }
+            }
+            for f in &c.rules.fixed {
+                let picked = self.chosen.entry(f.id.clone()).or_default();
+                picked.retain(|n| *n != f.option);
+                if !f.conflict {
+                    picked.push(f.option.clone());
+                }
+            }
+        }
         self.questions = Some(FomodWizard::new(questions));
         self.page = Some(info);
+    }
+
+    /// The prompt of a collection's recommended options shows, before the archive is read.
+    pub fn prompt(&mut self, rec: Recommended) {
+        self.phase = Phase::Prompt;
+        self.collection = Some(Collection {
+            rec,
+            using: Use::Recommended,
+            rules: PageRules::default(),
+        });
+    }
+
+    /// The person's choice at the prompt.
+    pub fn using(&mut self, using: Use) {
+        if let Some(c) = self.collection.as_mut() {
+            c.using = using;
+        }
+    }
+
+    /// Whether the page on show is answered by the recommendation alone: "Use recommended" was chosen and it answers
+    /// every group of the page. A page with a stale option or a new question is shown.
+    pub fn auto_ready(&self) -> bool {
+        self.phase == Phase::Asking
+            && self
+                .collection
+                .as_ref()
+                .is_some_and(|c| c.using == Use::Recommended && c.rules.complete())
+    }
+
+    /// Why `option` of question `id` cannot be changed on the page on show: locked, or ruled out by a locked option.
+    pub fn fixed(&self, id: &str, option: &str) -> Option<&super::collection_fomod::Fixed> {
+        self.collection.as_ref()?.rules.fixed(id, option)
+    }
+
+    /// Whether the answers the install is given leave the collection's recommended set.
+    pub fn is_custom(&self) -> bool {
+        let answers = self.plan_answers.clone().unwrap_or_else(|| self.answers());
+        self.collection
+            .as_ref()
+            .is_some_and(|c| c.rec.is_custom(&answers))
     }
 
     /// The number of the page on show, from 1.
@@ -285,6 +380,9 @@ impl State {
             return;
         }
         if o.kind == Some(OptionKind::Required) && !on {
+            return;
+        }
+        if self.fixed(id, option).is_some() {
             return;
         }
         let one = matches!(
@@ -358,6 +456,9 @@ impl State {
             self.previous.insert(id, picked);
         }
         self.chosen = last.answers;
+        if let Some(c) = self.collection.as_mut() {
+            c.rules = c.rec.page(&last.questions);
+        }
         self.questions = Some(FomodWizard::new(last.questions));
         self.page = Some(last.info);
         self.phase = Phase::Asking;
@@ -420,6 +521,10 @@ impl State {
 
     /// The install did not happen; the mod list is as it was.
     pub fn failed(&mut self, why: String, failure: Failure) {
+        let why = match plain_reason(self.archive_path(), &why) {
+            same if same == why => why,
+            plain => plain,
+        };
         self.phase = Phase::Failed;
         self.questions = None;
         self.page = None;
@@ -798,5 +903,106 @@ mod tests {
         assert_eq!(s.installed.as_ref().unwrap().name, "A");
         s.stopping();
         assert_eq!(s.phase, Phase::Closed);
+    }
+
+    fn collection_page() -> State {
+        use crate::pages::collection_fomod::parse_choices;
+        let rec = parse_choices(
+            r#"{"mods":[{"id":"a","fomod":{"message":"Keep.","choices":[
+              {"step":"Main","group":"Size","options":[{"name":"2K","locked":true,"reason":"The LOD uses it."}]},
+              {"step":"Main","group":"Extras","options":[{"name":"Patch"}]}]}}]}"#,
+        )
+        .remove("a")
+        .unwrap();
+        let mut s = State::default();
+        s.prompt(rec);
+        let size = FomodQuestion {
+            id: "Main/Size".into(),
+            step: "Main".into(),
+            group: "Size".into(),
+            rule: GroupRule::SelectExactlyOne,
+            min: 1,
+            max: 1,
+            options: vec![option("4K", None), option("2K", None)],
+        };
+        let extras = FomodQuestion {
+            id: "Main/Extras".into(),
+            step: "Main".into(),
+            group: "Extras".into(),
+            rule: GroupRule::SelectAny,
+            min: 0,
+            max: 2,
+            options: vec![option("Patch", None), option("Glow", None)],
+        };
+        let mut ticked = BTreeMap::new();
+        ticked.insert("Main/Size".to_owned(), vec!["4K".to_owned()]);
+        s.asking(PageInfo::default(), vec![size, extras], &ticked);
+        s
+    }
+
+    #[test]
+    fn a_collection_page_ticks_the_recommended_options_over_the_installers_own() {
+        let s = collection_page();
+        assert!(s.is_chosen("Main/Size", "2K"));
+        assert!(!s.is_chosen("Main/Size", "4K"));
+        assert!(s.is_chosen("Main/Extras", "Patch"));
+        assert!(s.auto_ready(), "use recommended answers the page by itself");
+        assert!(!s.is_custom());
+    }
+
+    #[test]
+    fn a_locked_option_cannot_be_unset_and_its_rival_cannot_be_chosen() {
+        let mut s = collection_page();
+        s.using(crate::pages::collection_fomod::Use::Mine);
+        assert!(!s.auto_ready(), "choose myself shows the page");
+        s.choose("Main/Size", "2K", false);
+        assert!(s.is_chosen("Main/Size", "2K"), "locked");
+        s.choose("Main/Size", "4K", true);
+        assert!(!s.is_chosen("Main/Size", "4K"), "ruled out");
+        assert!(s.fixed("Main/Size", "4K").is_some_and(|f| f.conflict));
+        s.choose("Main/Extras", "Glow", true);
+        assert!(s.is_chosen("Main/Extras", "Glow"));
+        s.confirm_page().unwrap();
+        assert!(s.is_custom(), "an option the collection did not recommend");
+    }
+
+    #[test]
+    fn a_rar_archive_and_options_that_pick_no_files_are_said_plainly() {
+        let refused = "This RAR archive is encrypted, split into parts or of an old kind, which the Toolbox can't open.";
+        assert_eq!(
+            plain_reason("/d/Stars.RAR", "Stars.RAR is not an archive nvmod can read"),
+            refused
+        );
+        assert_eq!(
+            plain_reason(
+                "/d/a.rar",
+                "`x` is encrypted; password-protected archives are not supported"
+            ),
+            refused
+        );
+        assert_eq!(
+            plain_reason("/d/a.rar", "the disk is full"),
+            "the disk is full",
+            "a RAR is read now"
+        );
+        assert!(
+            plain_reason("/d/a.7z", "the archive holds no files to install")
+                .starts_with("The options chosen")
+        );
+        assert_eq!(
+            plain_reason("/d/a.7z", "the disk is full"),
+            "the disk is full"
+        );
+        let mut state = State::default();
+        state.failed(
+            "the archive holds no files to install".to_owned(),
+            Failure::Other,
+        );
+        assert!(
+            state
+                .problem
+                .unwrap()
+                .starts_with("The options chosen install no files")
+        );
     }
 }

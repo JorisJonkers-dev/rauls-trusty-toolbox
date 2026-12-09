@@ -3,20 +3,36 @@
 //! of the Mods page: its install options at once (the archive is the one in the downloads folder), the Mod named as
 //! the collection names it, and "N mods need installer choices · 1 of N" above. The choices made are kept with the
 //! Mod (`.nvmod/fomod-answers.json`, which the install writes), so they can become the collection's recommended ones.
+//!
+//! A Mod the collection recommends install options for opens on the prompt of ADR-0032 (its message, the options with
+//! their reasons, "Use recommended" or "Choose myself"), and is installed through `raul modlist install --only`, which
+//! records whether the choices were the recommended ones. The queue also keeps what the collection recommends for each
+//! Mod and which Mods were installed with other choices, for the "Custom choices" mark of the rows.
 
 use super::PageCx;
 use super::mods_install::Panel;
 use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::mod_groups::Groups;
+use raul_ui_model::pages::collection_fomod::{Recommended, parse_choices, parse_custom};
+use raul_ui_model::pages::mods_install::Phase;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 crate::texts!(QUEUE_TEXTS {
     CHOICES_ONE = "1 mod needs installer choices";
     CHOICES_N = "{n} mods need installer choices · {i} of {n}";
-    INSTALL_ASKS = "Install…";
+    INSTALL_ASKS = "Install";
+    INSTALL_NAMED = "Install {name}";
     CHOOSE = "Choose…";
     NO_ARCHIVE = "The archive of {name} is not in the downloads folder any more.";
+    CUSTOM = "Custom choices";
+    USE_ALL = "Use recommended for all";
+    USE_ALL_SUB = "Every mod gets the options the collection recommends. One that no longer matches waits for you.";
+    ASK_EACH = "Ask me for each";
+    ASK_EACH_SUB = "Each mod waits for you, with the recommended options ticked.";
+    CONFIRM_OPTIONS = "{n} of these mods have install options the collection recommends.";
+    QUEUE_DONE = "{n} installed, {m} failed";
 });
 
 /// One Mod waiting for its installer choices.
@@ -28,6 +44,10 @@ pub struct Waiting {
     pub name: String,
     /// The archive's path.
     pub archive: String,
+    /// The collection it is part of.
+    pub list: String,
+    /// What the collection recommends for its installer, when it does.
+    pub rec: Option<Recommended>,
 }
 
 /// The queue and the dialog it shows.
@@ -38,6 +58,18 @@ pub struct Queue {
     total: usize,
     done: usize,
     instance: String,
+    /// What each collection recommends, by list id and Mod id.
+    recs: BTreeMap<String, BTreeMap<String, Recommended>>,
+    /// The Mods of the open collection installed with other choices than it recommends.
+    custom: Vec<String>,
+    /// The Mod on show, by id.
+    current: Option<String>,
+    /// The Mods of this queue that went in.
+    installed: usize,
+    /// The Mods that failed and why, not yet taken by the page.
+    failed: Vec<(String, String)>,
+    /// How many of this queue failed.
+    failures: usize,
 }
 
 /// The archive named `file` in the Instance's downloads folder, by name without regard to case.
@@ -74,6 +106,8 @@ impl Queue {
         instance.clone_into(&mut self.instance);
         self.total = mods.len();
         self.done = 0;
+        self.installed = 0;
+        self.failures = 0;
         self.waiting = mods;
         self.panel.follow_profile(profile);
         self.open_next();
@@ -95,22 +129,84 @@ impl Queue {
         }
         let next = self.waiting.remove(0);
         let note = self.note();
-        self.panel
-            .open_archive(&self.instance, &next.archive, &next.name, Some(note));
+        self.current = Some(next.id.clone());
+        self.panel.open_archive(
+            &self.instance,
+            &next.archive,
+            &next.name,
+            Some(note),
+            Some(super::mods_install::ForList {
+                list: next.list,
+                id: next.id,
+                rec: next.rec,
+            }),
+        );
+    }
+
+    /// Takes in what `raul modlist show --json` printed for `list`: the install options it recommends.
+    pub fn take_show(&mut self, list: &str, stdout: &str) {
+        self.recs.insert(list.to_owned(), parse_choices(stdout));
+    }
+
+    /// Takes in what `raul modlist plan --json` printed: the Mods installed with other choices.
+    pub fn take_plan(&mut self, stdout: &str) {
+        self.custom = parse_custom(stdout);
+    }
+
+    /// What `list` recommends for the installer of Mod `id`.
+    pub fn recommended(&self, list: &str, id: &str) -> Option<&Recommended> {
+        self.recs.get(list)?.get(id)
+    }
+
+    /// Whether Mod `id` of the open collection was installed with other choices than recommended.
+    pub fn is_custom(&self, id: &str) -> bool {
+        self.custom.iter().any(|c| c == id)
     }
 
     /// Takes in what the dialog finished; returns whether a Mod was installed, so the page reads the profile again.
     /// After an install the next Mod's options show; a dialog closed without an install ends the queue.
+    /// A Mod that fails is recorded with its reason and the queue goes on with the next one.
     pub fn background(&mut self, cx: &mut PageCx<'_>) -> bool {
         let was_open = self.panel.is_open();
         let installed = self.panel.background(cx).installed.is_some();
         if installed {
-            self.done += 1;
-            self.open_next();
+            self.installed += 1;
+            self.next(cx);
+        } else if self.panel.state.phase == Phase::Failed {
+            let why = self.panel.state.problem.clone().unwrap_or_default();
+            if let Some(id) = self.current.take() {
+                self.failed.push((id, why));
+            }
+            self.failures += 1;
+            self.panel.dismiss();
+            self.next(cx);
         } else if was_open && !self.panel.is_open() {
             self.waiting.clear();
+            self.current = None;
         }
         installed
+    }
+
+    /// Goes on with the next Mod; after the last one, says how the queue went when something failed.
+    fn next(&mut self, cx: &mut PageCx<'_>) {
+        self.done += 1;
+        self.current = None;
+        if self.waiting.is_empty() {
+            if self.failures > 0 {
+                cx.shell.toast(
+                    QUEUE_DONE
+                        .replace("{n}", &self.installed.to_string())
+                        .replace("{m}", &self.failures.to_string()),
+                );
+            }
+        } else {
+            self.open_next();
+        }
+    }
+
+    /// The Mods that failed since the last call, each with why; the page shows them as failed rows.
+    pub fn take_failed(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.failed)
     }
 
     /// Draws the dialog when it shows; a dialog closed by Cancel ends the queue.
@@ -120,7 +216,10 @@ impl Queue {
         }
         let instance = self.instance.clone();
         self.panel.ui(ctx, cx, t, &instance, &Groups::default());
-        if !self.panel.is_open() && self.panel.state.installed.is_none() {
+        if self.panel.take_skipped() {
+            self.done += 1;
+            self.open_next();
+        } else if !self.panel.is_open() && self.panel.state.installed.is_none() {
             self.waiting.clear();
         }
     }

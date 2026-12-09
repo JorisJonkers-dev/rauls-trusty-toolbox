@@ -32,6 +32,11 @@ raul at a collection file of your own.
   your set-up. It takes the order, which Mods are on, their Plugins and, from each Mod's `meta.ini`, the Nexus mod id, file
   id, version and the archive name (whose upload time names the file when the id is missing). A Mod with no Nexus id is
   listed as "by hand" with a note. Only references are written, never a mod file, and the Instance is not changed.
+- `raul modlist install <list> --instance <dir>` installs the Mods whose archives are in the downloads folder, in list
+  order. A Mod whose installer asks questions installs with the collection's recommended choices (`--fomod recommended`,
+  the default) when they still match; otherwise, and for every such Mod with `--fomod ask`, it waits for you
+  (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod with your own answers (ADR-0032).
+  `raul modlist export ... --notes <list>` writes each Mod's installer choices with that collection's notes.
 - `raul modlist fetch beautiful --instance <dir>` prints the download page of each missing Mod; with `--open` the pages
   open in your browser (10 at a time, `--limit` changes that), through the system's opener.
 - `raul modlist pick-up beautiful --instance <dir>` looks once in the download folders (and any `--also <dir>`) for
