@@ -174,3 +174,7 @@ Buttons in one column of a list always have the same width and the same left x: 
 - Placeholders never leak: an unset value reads "Not set" in muted text. `test/text.js` fails on "${", "null", "undefined" or "NaN" in any page.
 - Colour: teal for selection and primary, green for pass or installed, amber for warning or manual, red for failure, neutral for information. The update badge is teal.
 - Profile-dependent pages (Installed, Load order, LOD, Versions, Benchmarks) show the profile name subtly in their context.
+
+## One entry point per action per page
+
+Each action has one entry point on a page, and the in-context one wins over a toolbar button: "New group" is the row at the end of the group list, "Add a collection" is the row at the end of the collection list. A toolbar or tab-bar button repeats nothing that a row already offers.
