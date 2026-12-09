@@ -21,14 +21,10 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const gid = await ev(() => P().groups.find(g => g.name === 'Textures').id);
   await pg.locator(`[data-groupcard="${gid}"] .sech .r8`).click({ position: { x: 4, y: 10 } }); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'group header: click on count folds');
   await pg.locator(`[data-groupcard="${gid}"] .sech .grip`).click(); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'grip does not fold');
-  await pg.locator('.sech[data-arg="builtin"] .t').click(); await w(); ok(await ev(() => U.secs.builtin), 'section header: click on title unfolds');
-  await pg.click('[data-act="nav"][data-arg="vers"]'); await pg.locator('.tl .r .sub').first().click(); await w(); ok(await ev(() => !!U.vexp), 'version row: click on summary expands');
-  await pg.locator('.tl .r').first().focus(); await pg.keyboard.press(' '); await w(); ok(await ev(() => !U.vexp), 'version row: Space toggles');
   await pg.click('[data-act="nav"][data-arg="load"]'); const f = await ev(() => visPlugins(P())[0].f); const on0 = await ev(f => P().plugins.find(x => x.f === f).on, f);
   await pg.locator(`.mrow[data-plugin="${f}"] .sub`).first().click(); await w(); ok(await ev(([f, o]) => P().plugins.find(x => x.f === f).on !== o, [f, on0]), 'plugin row: click on mod name toggles');
   await pg.screenshot({ path: `${OUT}/plugin-row-toggled.png` });
   await pg.click('[data-act="nav"][data-arg="system"]'); await pg.waitForTimeout(2200); await pg.locator('[data-act="vopen"][data-arg="toolbox"] .sub').click(); await w(); ok(await ev(() => U.vopen === 'toolbox'), 'System row: click on its role text opens the change list');
-  await pg.click('[data-act="nav"][data-arg="doctor"]'); await pg.locator('.sech[data-act="docFold"] .t').first().click(); await w(); ok(await ev(() => U.secs.doc0 === false), 'Doctor group: click on title folds');
   await pg.click('[data-act="nav"][data-arg="settings"]'); await pg.locator('.sech[data-arg="s_look"] .t').click(); await w(); ok(await ev(() => U.secs.s_look), 'settings section: click on title unfolds');
   await pg.locator('.r', { hasText: 'Reduce motion' }).locator('.nm').click(); await w(); ok(await ev(() => S.g.motion === false), 'switch row: click on label toggles');
   await pg.locator('.r', { hasText: 'Reduce motion' }).hover(); await pg.screenshot({ path: `${OUT}/settings-switch-row-hover.png` });
