@@ -390,6 +390,27 @@ fn grouped(f: &Fixture, verb: &str, extra: &[&str]) -> Output {
 }
 
 #[test]
+fn a_one_mod_install_lands_the_mod_under_its_groups_separator() {
+    let f = Fixture::new("modlist-install-only-group");
+    make_7z(&f.path("Downloads/Beta.7z"), &[("Beta.esp", b"x")]);
+    make_7z(&f.path("Downloads/Gamma.7z"), &[("Gamma.esp", b"x")]);
+    let out = grouped(&f, "install", &["--only", "beta"]);
+    assert!(out.status.success(), "{out:?}");
+    let groups = groups_of(&f);
+    assert!(
+        groups
+            .iter()
+            .any(|(label, mods)| label == "Fixes" && mods == &["+Beta"]),
+        "Beta sits above the Fixes separator: {groups:?}"
+    );
+    assert!(
+        !modlist_txt(&f).contains("Gamma"),
+        "only the one Mod went in: {}",
+        modlist_txt(&f)
+    );
+}
+
+#[test]
 fn install_puts_the_mods_into_the_collections_groups_and_keeps_a_hand_placed_mod_and_group() {
     let f = Fixture::new("modlist-install-groups");
     let inst = f.path("instance");

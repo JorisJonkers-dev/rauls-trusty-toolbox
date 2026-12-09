@@ -1954,6 +1954,40 @@ group = "animations"
 version = "5.3.0.0"
 source = { type = "nexus", game = "newvegas", mod = 81933, file_name = "Iron Sights Aligned-81933-5-3-1768347575(1).zip" }
 
+[mods.fomod]
+message = "As the Wasteland Survival Guide installs it (docs/ambience): TTW meshes, the Anniversary Anim Pack and NVAO Guns."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Base Animations"
+[[mods.fomod.choices.options]]
+name = "Anniversary Anim Pack"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "kNVSE Animations"
+[[mods.fomod.choices.options]]
+name = "New Vegas Animation Overhaul - Guns"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Weapon Replacers"
+options = []
+
+[[mods.fomod.choices]]
+step = "Iron Sights Aligned Options"
+group = "Additional Patches"
+options = []
+
+[[mods.fomod.choices]]
+step = "New Vegas Animation Overhaul Options"
+group = "Animation Preset"
+[[mods.fomod.choices.options]]
+name = "Vanilla"
+why = "The Wasteland Survival Guide (wastelandsurvival.guide/docs/ambience) ticks this."
+
 [[mods]]
 id = "iron-sights-aligned-mod-support"
 name = "Iron Sights Aligned - Mod Support"
@@ -2062,6 +2096,13 @@ step = "Tactapack"
 group = "Background Visibility"
 [[mods.fomod.choices.options]]
 name = "75%"
+why = "Owner's choice: the same opacity as the base PSRO install (75%, which its installer recommends)."
+
+[[mods.fomod.choices]]
+step = "Mossberg 590 Special Purpose Shotgun"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75% (Recommended)"
 why = "Owner's choice: the same opacity as the base PSRO install (75%, which its installer recommends)."
 
 [[mods]]
