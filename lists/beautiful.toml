@@ -503,12 +503,30 @@ version = "1.5"
 plugins = ["GasTrapPerformanceFix.esp"]
 source = { type = "nexus", game = "newvegas", mod = 88587, file_name = "Gas Trap Performance Fix-88587-1-5-1751841757.zip", uploaded = 1751841757 }
 
+[mods.fomod]
+message = "The installer's recommended form of the fix."
+
+[[mods.fomod.choices]]
+step = "Gas Trap Performance Fix"
+group = "Main File"
+[[mods.fomod.choices.options]]
+name = "Plugin (Recommended)"
+why = "The installer marks this option Recommended."
+
 [[mods]]
 id = "consistent-weapon-mod-descriptions"
 name = "Consistent Weapon Mod Descriptions"
 group = "fixes"
 version = "1.8"
 source = { type = "nexus", game = "newvegas", mod = 85957, file_name = "Consistent Weapon Mod Descriptions-85957-1-8-1747177038.zip", uploaded = 1747177038 }
+
+[mods.fomod]
+message = "The descriptions keep their stat values, as the mod ships them."
+
+[[mods.fomod.choices]]
+step = "Consistent Weapon Mod Descriptions"
+group = "Additional Options"
+options = []
 
 [[mods]]
 id = "slideshow-fov-fix"
@@ -863,6 +881,16 @@ group = "pip-boy"
 version = "5.10"
 source = { type = "nexus", game = "newvegas", mod = 83476, file_name = "Weapon Hotkey Icons-83476-5-10-1710933733.zip", uploaded = 1710933733 }
 
+[mods.fomod]
+message = "The patch for Just Assorted Mods, which this list has."
+
+[[mods.fomod.choices]]
+step = "Weapon Hotkey Icons"
+group = "Compatibility Patches"
+[[mods.fomod.choices.options]]
+name = "Just Assorted Mods Compatibility Patch"
+why = "Just Assorted Mods is in this list; Weapon Hweel is not."
+
 [[mods]]
 id = "map-marker-icons"
 name = "Map Marker Icons"
@@ -953,6 +981,16 @@ name = "TTW Goodies"
 group = "pip-boy"
 version = "1.02"
 source = { type = "nexus", game = "newvegas", mod = 83603, file_name = "TTW Goodies-83603-1-02-1710934520.zip", uploaded = 1710934520 }
+
+[mods.fomod]
+message = "The patch for Weapon Hotkey Icons, which this list has."
+
+[[mods.fomod.choices]]
+step = "Main"
+group = "Patch for Weapon Hotkey Icons"
+[[mods.fomod.choices.options]]
+name = "Install It"
+why = "Weapon Hotkey Icons is in this list."
 
 [[mods]]
 id = "simple-maps-ttw"
@@ -1188,6 +1226,16 @@ version = "1.3"
 plugins = ["Repeatable Quests Rewards Rebalanced.esm"]
 source = { type = "nexus", game = "newvegas", mod = 89893, file_name = "Repeatable Quests Rewards Rebalanced-89893-1-3-1747523749.7z", uploaded = 1747523749 }
 
+[mods.fomod]
+message = "The TTW tweaks."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Tweaks for TTW"
+why = "The list targets Tale of Two Wastelands."
+
 [[mods]]
 id = "better-damage-multipliers"
 name = "Better Damage Multipliers"
@@ -1210,6 +1258,16 @@ group = "movement-travel"
 version = "2b1.5"
 plugins = ["SD_Transporters.esp"]
 source = { type = "nexus", game = "newvegas", mod = 77645, file_name = "SD_Transporters FOMOD-77645-2b1-5-1662748164.zip", uploaded = 1662748164 }
+
+[mods.fomod]
+message = "The TTW version, as the Wasteland Survival Guide installs it (wastelandsurvival.guide/docs/gameplay)."
+
+[[mods.fomod.choices]]
+step = "Installation"
+group = "Choose Your Version"
+[[mods.fomod.choices.options]]
+name = "Tales of Two Wastelands"
+why = "The Wasteland Survival Guide picks the TTW version; The list targets Tale of Two Wastelands."
 
 [[mods]]
 id = "sd-transporters-selling-patch"
@@ -1452,6 +1510,30 @@ group = "major-world-changes"
 version = "1.6.0"
 plugins = ["Lived-In Strip.esm"]
 source = { type = "nexus", game = "newvegas", mod = 91279, file_name = "Lived-In Strip-91279-1-6-0-1770336657.7z", uploaded = 1770336657 }
+
+[mods.fomod]
+message = "The Strip version with the patch for Functional Post Game Ending, which this list has."
+
+[[mods.fomod.choices]]
+step = "Lived-In Strip"
+group = "Main File"
+[[mods.fomod.choices.options]]
+name = "Lived-In Strip"
+why = "Lived-In Casinos is not in this list."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Functional Post-Game Ending"
+why = "Functional Post Game Ending is in this list; the other patched mods are not."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+[[mods.fomod.choices.options]]
+name = "Functional Post-Game Ending"
+why = "Functional Post Game Ending is in this list."
 
 [[mods]]
 id = "the-great-mojave-interior-overhaul"
@@ -1834,6 +1916,23 @@ name = "PSRO - Peripheral Scope Reticle Overhaul"
 group = "weapons-2"
 version = "2.1.7"
 source = { type = "nexus", game = "newvegas", mod = 71781, file_name = "PSRO - Peripheral Scope Reticle Overhaul-71781-2-1-7-1687406457.7z", uploaded = 1687406457 }
+
+[mods.fomod]
+message = "The reticles at the opacity the author recommends."
+
+[[mods.fomod.choices]]
+step = "Status Check"
+group = "Continue?"
+[[mods.fomod.choices.options]]
+name = "Let me in."
+why = "The mod installs nothing without it."
+
+[[mods.fomod.choices]]
+step = "Pick Your Poison"
+group = "Background Visibility"
+[[mods.fomod.choices.options]]
+name = "75% (Recommended)"
+why = "The installer marks this option Recommended."
 
 [[mods]]
 id = "psro-mod-compatibility-compendium"

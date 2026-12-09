@@ -101,7 +101,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   // ---------- installer questions: a mod that waits opens its prompt; recommended options, locks and custom choices ----------
   ok(await has('Waiting for your answers'), 'questions: the summary says mods wait for their options');
   await click(act('mlFilt', 'ready')); ok(await has('Asks questions'), 'questions: a mod that asks says so on its row');
-  ok((await pg.locator(act('mlAsk')).count()) > 0, 'questions: its row offers Choose…');
+  ok((await pg.locator(act('mlAsk')).count()) > 0, 'questions: its row offers Install');
   await click(act('mlAsk')); ok(await has('From the collection') && await has('Use recommended') && await has('Choose myself'), 'the prompt shows the message and both ways');
   ok(await ev(() => U.dlg.use === 'rec'), 'Use recommended is the default');
   await click(act('mlUse', 'mine')); await click(act('mlPromptGo'));

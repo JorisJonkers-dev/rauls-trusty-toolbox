@@ -362,6 +362,11 @@ impl Panel {
         }
     }
 
+    /// Closes the dialog without installing, for a caller that records the failure on show and goes on.
+    pub fn dismiss(&mut self) {
+        self.close();
+    }
+
     /// Whether the Mod on show was skipped at the prompt; true once.
     pub fn take_skipped(&mut self) -> bool {
         std::mem::take(&mut self.skipped)

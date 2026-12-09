@@ -14,6 +14,7 @@ use super::mods_install::Panel;
 use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::mod_groups::Groups;
+use raul_ui_model::pages::mods_install::Phase;
 use raul_ui_model::pages::collection_fomod::{Recommended, parse_choices, parse_custom};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -21,7 +22,7 @@ use std::path::Path;
 crate::texts!(QUEUE_TEXTS {
     CHOICES_ONE = "1 mod needs installer choices";
     CHOICES_N = "{n} mods need installer choices · {i} of {n}";
-    INSTALL_ASKS = "Install…";
+    INSTALL_ASKS = "Install";
     CHOOSE = "Choose…";
     NO_ARCHIVE = "The archive of {name} is not in the downloads folder any more.";
     CUSTOM = "Custom choices";
@@ -30,6 +31,7 @@ crate::texts!(QUEUE_TEXTS {
     ASK_EACH = "Ask me for each";
     ASK_EACH_SUB = "Each mod waits for you, with the recommended options ticked.";
     CONFIRM_OPTIONS = "{n} of these mods have install options the collection recommends.";
+    QUEUE_DONE = "{n} installed, {m} failed";
 });
 
 /// One Mod waiting for its installer choices.
@@ -59,6 +61,14 @@ pub struct Queue {
     recs: BTreeMap<String, BTreeMap<String, Recommended>>,
     /// The Mods of the open collection installed with other choices than it recommends.
     custom: Vec<String>,
+    /// The Mod on show, by id.
+    current: Option<String>,
+    /// The Mods of this queue that went in.
+    installed: usize,
+    /// The Mods that failed and why, not yet taken by the page.
+    failed: Vec<(String, String)>,
+    /// How many of this queue failed.
+    failures: usize,
 }
 
 /// The archive named `file` in the Instance's downloads folder, by name without regard to case.
@@ -95,6 +105,8 @@ impl Queue {
         instance.clone_into(&mut self.instance);
         self.total = mods.len();
         self.done = 0;
+        self.installed = 0;
+        self.failures = 0;
         self.waiting = mods;
         self.panel.follow_profile(profile);
         self.open_next();
@@ -116,6 +128,7 @@ impl Queue {
         }
         let next = self.waiting.remove(0);
         let note = self.note();
+        self.current = Some(next.id.clone());
         self.panel.open_archive(
             &self.instance,
             &next.archive,
@@ -151,16 +164,48 @@ impl Queue {
 
     /// Takes in what the dialog finished; returns whether a Mod was installed, so the page reads the profile again.
     /// After an install the next Mod's options show; a dialog closed without an install ends the queue.
+    /// A Mod that fails is recorded with its reason and the queue goes on with the next one.
     pub fn background(&mut self, cx: &mut PageCx<'_>) -> bool {
         let was_open = self.panel.is_open();
         let installed = self.panel.background(cx).installed.is_some();
         if installed {
-            self.done += 1;
-            self.open_next();
+            self.installed += 1;
+            self.next(cx);
+        } else if self.panel.state.phase == Phase::Failed {
+            let why = self.panel.state.problem.clone().unwrap_or_default();
+            if let Some(id) = self.current.take() {
+                self.failed.push((id, why));
+            }
+            self.failures += 1;
+            self.panel.dismiss();
+            self.next(cx);
         } else if was_open && !self.panel.is_open() {
             self.waiting.clear();
+            self.current = None;
         }
         installed
+    }
+
+    /// Goes on with the next Mod; after the last one, says how the queue went when something failed.
+    fn next(&mut self, cx: &mut PageCx<'_>) {
+        self.done += 1;
+        self.current = None;
+        if self.waiting.is_empty() {
+            if self.failures > 0 {
+                cx.shell.toast(
+                    QUEUE_DONE
+                        .replace("{n}", &self.installed.to_string())
+                        .replace("{m}", &self.failures.to_string()),
+                );
+            }
+        } else {
+            self.open_next();
+        }
+    }
+
+    /// The Mods that failed since the last call, each with why; the page shows them as failed rows.
+    pub fn take_failed(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.failed)
     }
 
     /// Draws the dialog when it shows; a dialog closed by Cancel ends the queue.

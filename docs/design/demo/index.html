@@ -2124,7 +2124,7 @@ function mlRowHTML(L, m, st, p) {
   if (r && r.state === 'running') box = box.replace('<button ', '<button disabled ');
   let act = '', sub = '';
   if (st === 'failed') { act = btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: m.id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mlSkip', arg: m.id }); sub = esc(r.fail && r.fail[m.id] || 'The archive is damaged: it ends too early.'); }
-  else if (st === 'asks') { act = btn('Choose…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id }); sub = mlRec(m).stale ? 'An option the collection recommends is not in this version of the installer.' : 'Its install options wait for you.'; }
+  else if (st === 'asks') { act = btn('Install', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: m.id }); sub = mlRec(m).stale ? 'An option the collection recommends is not in this version of the installer.' : 'Its install options wait for you.'; }
   else if (st === 'missing') {
     const nx = typeof nxRowState === 'function' ? nxRowState(k) : null;
     if (nx) { act = nx.html; }

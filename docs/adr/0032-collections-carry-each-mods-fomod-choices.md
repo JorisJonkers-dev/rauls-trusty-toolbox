@@ -82,3 +82,11 @@ rest by hand in the file.
 
 Nexus collections (ADR-0027) carry FOMOD choices in a manifest the checked GraphQL fields do not include; a Nexus
 collection is saved without them until that is confirmed against the schema.
+
+## The bundled lists
+
+The lists the Toolbox carries hold choices only where a source says what to pick, and each option's `why` names it:
+the guide the list follows (Viva New Vegas, The Best of Times, the Wasteland Survival Guide), the list's own target
+(a TTW list takes an installer's TTW version), another Mod of the list (a compatibility patch is ticked when the Mod it
+patches is in the list), or the installer's own "Recommended" mark. Only step, group and option names enter the list;
+nothing of an archive does. A Mod no source settles is left without choices, and its installer asks the person.

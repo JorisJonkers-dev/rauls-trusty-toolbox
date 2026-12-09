@@ -1544,7 +1544,19 @@ impl ModLists {
 
     /// Takes in what the installer choices dialog finished: a Mod it installed reads the profile again.
     fn take_choices(&mut self, cx: &mut PageCx<'_>) {
-        if self.choices.background(cx) {
+        let installed = self.choices.background(cx);
+        let failed = self.choices.take_failed();
+        if !failed.is_empty() {
+            // A Mod of the queue that failed shows on its row with why; the queue went on with the next one.
+            let left = &mut self.state.overlay.left;
+            for (id, why) in failed {
+                left.asking.retain(|a| *a != id);
+                left.failed.retain(|(f, _)| *f != id);
+                left.failed.push((id, why));
+            }
+            self.rebuild();
+        }
+        if installed {
             self.reload(cx);
         }
     }
