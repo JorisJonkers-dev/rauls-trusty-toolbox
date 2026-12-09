@@ -25,9 +25,12 @@ pub mod fonts;
 pub mod icons;
 pub mod jobs;
 pub mod layout;
+pub mod live;
+pub mod local_time;
 pub mod overlays;
 pub mod pages;
 pub mod picker;
+pub mod play_state;
 pub mod shell;
 pub mod stepper;
 pub mod store;
@@ -88,7 +91,12 @@ pub fn native_options() -> eframe::NativeOptions {
             .with_app_id("dev.jorisjonkers.raul")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([402.0, 480.0]),
-        renderer: eframe::Renderer::Glow,
+        // Metal on macOS and Direct3D on Windows; OpenGL (which software rendering covers) elsewhere.
+        renderer: if cfg!(any(target_os = "macos", target_os = "windows")) {
+            eframe::Renderer::Wgpu
+        } else {
+            eframe::Renderer::Glow
+        },
         ..eframe::NativeOptions::default()
     }
 }
@@ -96,11 +104,14 @@ pub fn native_options() -> eframe::NativeOptions {
 /// Opens the window and returns when it is closed. With [`SMOKE_ENV`] set, it closes itself after a few frames
 /// and says so on standard output.
 pub fn open() -> ExitCode {
+    // Every program the window starts ends with it, even when it is killed (#989).
+    raul_runner::become_owner();
     let smoke = std::env::var_os(SMOKE_ENV).is_some();
     let result = eframe::run_native(
         catalogue::BRAND,
         native_options(),
         Box::new(move |cc| {
+            quit_on_signals(&cc.egui_ctx);
             let mut app = shell::App::new(jobs::Jobs::real());
             app.shell_mut().picker = picker::Picker::native();
             app.shell_mut().home = shell::home();
@@ -130,6 +141,36 @@ pub fn open() -> ExitCode {
             ExitCode::from(raul_cli::FOUND)
         }
     }
+}
+
+/// Set when the process was asked to end: SIGTERM, SIGINT, SIGHUP (a logout), or the console's Ctrl+C on Windows.
+static QUIT_SIGNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How long after a signal the process ends even when the window does not answer (it is stuck): what it started ends
+/// with it ([`raul_runner::exit_with_owner`]).
+const SIGNAL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Whether the process was asked to end by a signal. The window then stops its jobs without asking and closes.
+#[must_use]
+pub fn signalled() -> bool {
+    QUIT_SIGNAL.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Asks the window to quit as a signal would (what the handler does, and what a test does).
+pub fn signal_quit(ctx: &eframe::egui::Context) {
+    QUIT_SIGNAL.store(true, std::sync::atomic::Ordering::SeqCst);
+    ctx.request_repaint();
+}
+
+/// Handles SIGTERM, SIGINT and SIGHUP as a quit, which the window does without asking (#989). Before, the window
+/// ignored them.
+fn quit_on_signals(ctx: &eframe::egui::Context) {
+    let ctx = ctx.clone();
+    let _ = ctrlc::set_handler(move || {
+        signal_quit(&ctx);
+        std::thread::sleep(SIGNAL_DEADLINE);
+        std::process::exit(143);
+    });
 }
 
 #[cfg(test)]

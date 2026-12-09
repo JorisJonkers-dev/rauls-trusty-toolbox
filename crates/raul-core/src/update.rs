@@ -87,6 +87,52 @@ struct GithubRelease {
     body: String,
 }
 
+/// How the game's window is while a benchmark runs (Settings: "Game window" on the Benchmarks page,
+/// `raul bench game --window`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BenchWindow {
+    /// No window: the game draws offscreen.
+    #[serde(rename = "headless")]
+    Headless,
+    /// A window that starts minimized and silent; it can be opened to watch and ignores input.
+    #[default]
+    #[serde(rename = "minimized")]
+    Minimized,
+    /// The whole screen, with a frame rate counter; it ignores input.
+    #[serde(rename = "fullscreen")]
+    FullScreen,
+}
+
+impl BenchWindow {
+    /// Every mode, in the order a control lists them.
+    pub const ALL: [BenchWindow; 3] = [
+        BenchWindow::Headless,
+        BenchWindow::Minimized,
+        BenchWindow::FullScreen,
+    ];
+
+    /// The mode as written in the settings file and on the command line.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            BenchWindow::Headless => "headless",
+            BenchWindow::Minimized => "minimized",
+            BenchWindow::FullScreen => "fullscreen",
+        }
+    }
+
+    /// The mode a word names (`minimised` and `full-screen` too); `None` for anything else.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<BenchWindow> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "headless" => Some(BenchWindow::Headless),
+            "minimized" | "minimised" => Some(BenchWindow::Minimized),
+            "fullscreen" | "full-screen" | "full_screen" => Some(BenchWindow::FullScreen),
+            _ => None,
+        }
+    }
+}
+
 /// The person's settings that the update check needs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -97,6 +143,9 @@ pub struct Settings {
     /// unlocks them from then on. It is the app's own preference, not a LOD setting: Restore defaults keeps it.
     #[serde(default)]
     pub lod_advanced_understood: bool,
+    /// How the game's window is while a benchmark runs; minimized unless the person chose otherwise.
+    #[serde(default)]
+    pub benchmark_window: BenchWindow,
 }
 
 impl Settings {
@@ -136,6 +185,10 @@ impl Settings {
         table.insert(
             "lod_advanced_understood".into(),
             toml::Value::Boolean(self.lod_advanced_understood),
+        );
+        table.insert(
+            "benchmark_window".into(),
+            toml::Value::String(self.benchmark_window.word().to_owned()),
         );
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -229,6 +282,8 @@ pub fn curl_args(url: &str) -> Vec<String> {
         &MAX_LIST_BYTES.to_string(),
         "--header",
         "Accept: application/vnd.github+json",
+        "--header",
+        "User-Agent: raul-toolbox",
         url,
     ]
     .map(str::to_owned)
@@ -247,6 +302,27 @@ pub fn runner() -> Runner {
     .inherit(NETWORK_ENV)
 }
 
+/// Run `curl` for `url` and return its answer, or the plain words of why it failed (the address, the cause and what
+/// to do, not the exit code alone).
+///
+/// # Errors
+/// When `curl` cannot be started, runs too long or writes too much, or ends with a failure.
+pub fn run_curl(
+    runner: &Runner,
+    curl: &Path,
+    url: &str,
+    args: &[std::ffi::OsString],
+) -> Result<raul_runner::Output, String> {
+    let out = runner
+        .run_any(&Call::new("curl", curl, args))
+        .map_err(|e| e.to_string())?;
+    if out.exit_code == 0 {
+        Ok(out)
+    } else {
+        Err(crate::netfail::explain(url, out.exit_code, &out.stderr))
+    }
+}
+
 /// Fetch the release list with `curl` through `runner` and return every release newer than `current`, newest first.
 ///
 /// # Errors
@@ -257,9 +333,7 @@ pub fn check(runner: &Runner, curl: &Path, current: &str) -> Result<Vec<Release>
         .into_iter()
         .map(Into::into)
         .collect();
-    let out = runner
-        .run(&Call::new("curl", curl, &args))
-        .map_err(|e| e.to_string())?;
+    let out = run_curl(runner, curl, RELEASES_URL, &args)?;
     newer_releases(current, &String::from_utf8_lossy(&out.stdout))
 }
 

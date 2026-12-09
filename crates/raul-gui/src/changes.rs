@@ -85,6 +85,8 @@ pub struct Unsaved {
     /// Whether the changes are the Profile's real ones (read from `raul versions`): then Discard, Save and Create
     /// are asked of the Toolbox as [`Request`]s, and a line cannot be undone on its own.
     pub real: bool,
+    /// The changes the bar was dismissed for: the bar stays away until the changes differ from these.
+    dismissed: Option<String>,
     step: Option<Step>,
     folded: Vec<Kind>,
     version_name: String,
@@ -119,6 +121,37 @@ impl Unsaved {
         } else {
             changes
         }
+    }
+
+    /// The changes as one comparable text, to tell whether they are the ones the bar was dismissed for.
+    fn fingerprint(&self) -> String {
+        format!("{:?}", self.changes().sections())
+    }
+
+    /// How many changes are waiting.
+    pub fn pending(&self) -> usize {
+        self.changes().len()
+    }
+
+    /// Puts the bar away until the changes differ from the ones now waiting.
+    pub fn dismiss(&mut self) {
+        self.dismissed = Some(self.fingerprint());
+    }
+
+    /// Whether the bar was dismissed and the changes are still the same.
+    pub fn is_dismissed(&self) -> bool {
+        self.dismissed
+            .as_ref()
+            .is_some_and(|d| *d == self.fingerprint())
+    }
+
+    /// `new`, which the Profile was read as, keeping the dismissal of `old` so that reading the Profile again does
+    /// not bring a dismissed bar back.
+    pub fn keep_dismissal(mut new: Option<Unsaved>, old: Option<&Unsaved>) -> Option<Unsaved> {
+        if let (Some(n), Some(o)) = (new.as_mut(), old) {
+            n.dismissed.clone_from(&o.dismissed);
+        }
+        new
     }
 
     /// Takes the changes the dialog asked for, to be made with `raul versions`.
@@ -272,7 +305,7 @@ pub fn bar(
     let Some(u) = unsaved else {
         return;
     };
-    if u.changes().is_empty() {
+    if u.changes().is_empty() || u.is_dismissed() {
         return;
     }
     let id = egui::Id::unique("changes-bar-width");
@@ -316,11 +349,17 @@ pub fn bar(
             frame
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        // The row is as tall as the button from the start, so the note is centred on the button and
+                        // not on the shorter row it would otherwise begin with.
+                        ui.set_min_height(sizes::ACTION_BAR_BUTTON);
                         ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
                         ui.label(RichText::new(NOTE).color(t.text.color()));
                         if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked()
                         {
                             u.open_list();
+                        }
+                        if widgets::snack_close_button(ui).clicked() {
+                            u.dismiss();
                         }
                     });
                 })
@@ -442,7 +481,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
             });
     }
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         if changes.is_empty() {
             if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
                 *act = Some(Act::Close);
@@ -473,7 +512,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
 fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
     widgets::row_frame(ui, false, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&line.name).color(t.text.color()));
+            crate::widgets::copyable(ui, RichText::new(&line.name).color(t.text.color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 match &line.undo {
                     Some(undo) => {
@@ -490,7 +529,7 @@ fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
                 );
                 if let Some(from) = &line.from {
                     ui.label(RichText::new("→").color(t.muted.color()));
-                    ui.label(RichText::new(from).color(t.muted.color()));
+                    crate::widgets::copyable(ui, RichText::new(from).color(t.muted.color()));
                 }
             });
         });
@@ -509,19 +548,9 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     ui.add_space(4.0);
     let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
     let check = validate_name(&u.version_name, &existing, None);
-    let input = egui::Frame::new()
-        .fill(t.bg.color())
-        .corner_radius(10)
-        .inner_margin(egui::Margin::symmetric(12, 7))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut u.version_name)
-                    .frame(egui::Frame::NONE)
-                    .desired_width(f32::INFINITY)
-                    .char_limit(NAME_MAX),
-            )
-        })
-        .inner;
+    let input = crate::widgets::TextField::new(&mut u.version_name, "")
+        .char_limit(NAME_MAX)
+        .show(ui);
     input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_LABEL));
     if u.focus_name {
         u.focus_name = false;
@@ -533,7 +562,7 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     }
     let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         let accepted = check.is_ok();
         let create = ui.add_enabled_ui(accepted, |ui| {
             widgets::button(ui, ButtonKind::Primary, CREATE)
@@ -600,6 +629,7 @@ mod tests {
         let mut live = u.live.clone();
         live.mods = (0..12).map(|i| row(&format!("Mod {i}"), true)).collect();
         live.lod = vec![("Quality".to_owned(), "High".to_owned())];
+        u.current.lod = vec![("Quality".to_owned(), "Low".to_owned())];
         u.live = live;
         u.open_list();
         let sections = u.changes().sections().len();
@@ -646,6 +676,51 @@ mod tests {
         Unsaved::new("Mine", "", Vec::new(), Snapshot::default(), live)
     }
 
+    /// Draws the dialog in a tall window and checks that its footer ends at the frame's bottom inset, packs to the
+    /// right inset, and leaves no empty band above it.
+    fn assert_footer_fits(mut unsaved: Unsaved, buttons: &[&str], last_text: &str, gap: f32) {
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let frame = crate::dialog::modal_rect(&h.ctx);
+        let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
+        let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
+        assert!((frame.bottom() - 20.0 - bottom).abs() < 1.5, "bottom inset");
+        let right = rects.iter().map(egui::Rect::right).fold(0.0, f32::max);
+        assert!((frame.right() - 22.0 - right).abs() < 1.5, "right inset");
+        assert!(
+            rects.windows(2).all(|w| w[0].right() >= w[1].right()),
+            "the primary button is the rightmost"
+        );
+        let text_bottom = h
+            .query_all_by_label_contains(last_text)
+            .map(|n| n.rect().bottom())
+            .fold(0.0, f32::max);
+        let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
+        assert!(top - text_bottom < gap, "empty band above the footer");
+    }
+
+    #[test]
+    fn the_empty_changes_dialog_is_as_tall_as_its_content() {
+        let mut u = state();
+        u.discard();
+        u.open_list();
+        assert_footer_fits(u, &[CLOSE], NO_CHANGES, 30.0);
+    }
+
+    #[test]
+    fn the_name_step_sits_on_its_footer() {
+        let mut u = state();
+        u.open_name("");
+        // The label, 4 px, the 40 px field and 12 px of space come before the footer.
+        assert_footer_fits(u, &[CREATE, BACK], NAME_LABEL, 70.0);
+    }
+
     #[test]
     fn a_profile_without_a_version_offers_only_a_new_one() {
         let mut unsaved = first_version();
@@ -678,6 +753,26 @@ mod tests {
         assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
         let stays = "stays as it was";
         assert!(h.query_all_by_label_contains(stays).next().is_none());
+    }
+
+    #[test]
+    fn the_name_field_is_the_shared_field_height_and_its_text_is_centred() {
+        let mut unsaved = state();
+        unsaved.open_name("Without flora");
+        let mut h = Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let field = h.get_by_role(egui::accesskit::Role::TextInput).rect();
+        assert!(
+            (field.height() - widgets::FIELD_HEIGHT).abs() < 1.0,
+            "the field is {} high",
+            field.height()
+        );
     }
 
     #[test]
@@ -746,7 +841,7 @@ mod tests {
         );
         // The bar's edges are its margins around the note and the button (18 left, 6 right).
         let left = second - 18.0;
-        let right = h.get_by_label(VIEW).rect().right() + 6.0;
+        let right = h.get_by_label("\u{d7}").rect().right() + 6.0;
         assert!(
             (f32::midpoint(left, right) - area.center().x).abs() <= 1.0,
             "with no action bar the bar is centred by its own width ({left} to {right})"
@@ -757,5 +852,107 @@ mod tests {
             (second - third).abs() <= 0.5,
             "the bar stays where it belongs once its width is known ({second} then {third})"
         );
+        let note = h.get_by_label(NOTE).rect().center().y;
+        let button = h.get_by_label(VIEW).rect().center().y;
+        assert!(
+            (note - button).abs() <= 1.0,
+            "the note is centred on the button's height ({note} and {button})"
+        );
+    }
+
+    /// Draws the bar for `unsaved` in a window and returns the harness.
+    fn bar_harness(unsaved: std::rc::Rc<std::cell::RefCell<Unsaved>>) -> Harness<'static> {
+        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 700.0));
+        Harness::builder()
+            .with_size([900.0, 700.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                bar(
+                    ui,
+                    area,
+                    &crate::theme::DARK,
+                    None,
+                    Some(&mut unsaved.borrow_mut()),
+                    View::Page(PageId::Lod),
+                );
+            })
+    }
+
+    #[test]
+    fn the_cross_hides_the_bar_until_the_changes_differ() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let kept = Rc::new(RefCell::new(state()));
+        let mut h = bar_harness(Rc::clone(&kept));
+        h.run_steps(3);
+        assert!(h.query_by_label(NOTE).is_some());
+        h.get_by_label("\u{d7}").click();
+        h.run_steps(3);
+        assert!(h.query_by_label(NOTE).is_none(), "the bar is put away");
+        // Reading the Profile again with the same changes keeps it away.
+        let again = Unsaved::keep_dismissal(Some(state()), Some(&kept.borrow()));
+        *kept.borrow_mut() = again.expect("a state");
+        h.run_steps(3);
+        assert!(h.query_by_label(NOTE).is_none());
+        // A further change brings it back.
+        kept.borrow_mut().live.mods.push(row("Another mod", true));
+        h.run_steps(3);
+        assert!(h.query_by_label(NOTE).is_some(), "a new change shows it");
+    }
+
+    #[test]
+    fn saving_or_discarding_clears_the_dismissal() {
+        let mut u = state();
+        u.dismiss();
+        assert!(u.is_dismissed());
+        u.discard();
+        assert!(!u.is_dismissed(), "nothing is dismissed without changes");
+        u.live.tale = true;
+        assert!(!u.is_dismissed(), "the changes are new ones");
+    }
+
+    /// A profile whose version holds an enabled mod and a disabled one, with nothing changed.
+    fn kept() -> Unsaved {
+        let current = Snapshot {
+            mods: vec![row("On", true), row("Off", false)],
+            ..Snapshot::default()
+        };
+        Unsaved::new(
+            "Mine",
+            "First",
+            vec!["First".to_owned()],
+            current.clone(),
+            current,
+        )
+    }
+
+    #[test]
+    fn installing_a_mod_that_is_off_shows_no_bar_and_enabling_it_does() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let kept = Rc::new(RefCell::new(kept()));
+        let mut h = bar_harness(Rc::clone(&kept));
+        kept.borrow_mut().live.mods.push(row("New", false));
+        h.run_steps(3);
+        assert_eq!(kept.borrow().pending(), 0);
+        assert!(
+            h.query_by_label(NOTE).is_none(),
+            "a new mod is not a change"
+        );
+        kept.borrow_mut().live.mods[2].enabled = true;
+        h.run_steps(3);
+        assert!(kept.borrow().pending() > 0);
+        assert!(h.query_by_label(NOTE).is_some(), "enabling it is");
+    }
+
+    #[test]
+    fn deleting_an_enabled_mod_is_a_change_and_a_disabled_one_is_not() {
+        let mut off = kept();
+        off.live.mods.retain(|m| m.name != "Off");
+        assert_eq!(off.pending(), 0);
+        let mut on = kept();
+        on.live.mods.retain(|m| m.name != "On");
+        assert_eq!(on.pending(), 1);
     }
 }

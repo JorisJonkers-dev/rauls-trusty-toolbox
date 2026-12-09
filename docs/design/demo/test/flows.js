@@ -87,5 +87,18 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await click(act('mlModToggle', id)); await w(200); ok(await ev(() => P().mods.some(m => m.on)), 'a present mod of a collection is enabled for this profile from its list');
   await click(act('mlAllOn')); await w(400); ok(await ev(() => P().mods.filter(m => m.on).length > 5), 'Enable all enables every present mod');
 
+  // ---------- running jobs: a spinner on the sidebar item and a floating snackbar on every page
+  await started('empty'); await click(act('nav', 'home'));
+  await ev(() => { A.benchGo(""); });
+  ok(await until(() => !!document.querySelector('.toast.job')), 'a running benchmark shows a snackbar on Home');
+  ok(await ev(() => !!document.querySelector('.nav[data-arg="bench"] .jspin')), 'the Benchmarks sidebar item shows a spinner');
+  ok(!(await ev(() => !!document.querySelector('.nav[data-arg="stab"] .jspin'))), 'other sidebar items show none');
+  t = await pg.locator('.toast.job').innerText(); ok(/Benchmark/.test(t) && /%/.test(t) && t.includes('Cancel') && t.includes('Go to'), 'the snackbar shows the job, its progress, Cancel and Go to');
+  await click(act('nav', 'mods')); ok(await ev(() => !!document.querySelector('.toast.job')), 'the snackbar stays on another page');
+  await click('.toast.job [data-act="nav"]'); ok(await ev(() => U.page === 'bench'), 'Go to opens the page of the job');
+  ok(!(await ev(() => !!document.querySelector('.toast.job'))), 'the job\'s own page shows no snackbar: it has the progress and Cancel');
+  await click(act('nav', 'mods')); await click('.toast.job [data-act="jobCancel"]'); await w(200);
+  ok(!(await ev(() => !!document.querySelector('.toast.job') || !!document.querySelector('.jspin'))), 'Cancel ends the job, the snackbar and the spinner');
+
   console.log('errors', errs.length, errs, 'failed', fails.length); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

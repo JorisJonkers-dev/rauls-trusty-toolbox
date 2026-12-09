@@ -466,6 +466,15 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The plugins of the Mods the Profile has and the masters their headers name.
+        id: "modlist-masters",
+        action: Action::Modlist,
+        words: &["masters"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "modlist-export",
         action: Action::Modlist,
         words: &["export"],
@@ -503,7 +512,7 @@ pub const COMMANDS: &[Command] = &[
         id: "modlist-watch",
         action: Action::Modlist,
         words: &["watch"],
-        flags: &["--instance", "--profile", "--once", "--json"],
+        flags: &["--instance", "--profile", "--once", "--fetch", "--json"],
         writes: false,
         awaits: None,
     },
@@ -512,6 +521,16 @@ pub const COMMANDS: &[Command] = &[
         action: Action::Modlist,
         words: &["install"],
         flags: &["--instance", "--profile", "--no-sort", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        // Switches the Mods of a Mod list the Profile has on (or off) as one change, and puts the ones in no group into
+        // the list's own groups on the Installed page.
+        id: "modlist-enable",
+        action: Action::Modlist,
+        words: &["enable"],
+        flags: &["--off", "--instance", "--profile", "--json"],
         writes: true,
         awaits: None,
     },
@@ -864,6 +883,15 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        // The plugins a run leaves out because a master is missing, shown on the LOD page and on Home.
+        id: "lod-masters",
+        action: Action::Lod,
+        words: &["masters"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: false,
+        awaits: None,
+    },
+    Command {
         id: "lod-generate",
         action: Action::Lod,
         words: &["generate"],
@@ -984,11 +1012,12 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
-        // The Stability tests page: the Mojave sweep, then the Capital Wasteland one with Tale of Two Wastelands.
+        // The Stability tests page: the Rapid test (`--suite rapid`), or the Extended one: the Mojave sweep, then the Capital
+        // Wasteland one with Tale of Two Wastelands.
         id: "stability-sweep",
         action: Action::Stability,
         words: &[],
-        flags: &["--instance", "--profile", "--places"],
+        flags: &["--instance", "--profile", "--places", "--suite"],
         writes: false,
         awaits: None,
     },

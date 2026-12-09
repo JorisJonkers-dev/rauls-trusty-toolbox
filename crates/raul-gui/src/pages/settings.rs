@@ -687,9 +687,9 @@ impl Settings {
                     selected: false,
                 }
                 .show(ui, |ui| {
-                    install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
                     let t = theme::display(ui.ctx()).tokens();
-                    super::home::mark(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+                    status_cell(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+                    install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
                 });
                 if install {
                     cx.shell.go_to = Some(View::Flow(Flow::Ttw));
@@ -705,11 +705,11 @@ impl Settings {
                 .show(ui, |ui| {
                     let t = theme::display(ui.ctx()).tokens();
                     if reading {
-                        super::home::mark(ui, &t, Mark::Working, MARK_TTW_READING);
+                        status_cell(ui, &t, Mark::Working, MARK_TTW_READING);
                     } else {
+                        status_cell(ui, &t, Mark::Warning, MARK_TTW_UNKNOWN);
                         again =
                             widgets::small_button(ui, ButtonKind::Ghost, TTW_READ_AGAIN).clicked();
-                        super::home::mark(ui, &t, Mark::Warning, MARK_TTW_UNKNOWN);
                     }
                 });
                 if again {
@@ -1111,6 +1111,33 @@ pub fn set_folds(ctx: &egui::Context, folds: Folds) {
     ctx.data_mut(|d| d.insert_temp(folds_id(), folds));
 }
 
+/// The key of a group's fold: a group is kept per page and profile (and list), named by `scope`.
+fn scoped_key(scope: &str, group: &str) -> String {
+    format!("{scope}\u{1f}{group}")
+}
+
+/// Whether the group `group` of `scope` was left open (`Some(true)`) or folded (`Some(false)`); `None` when the person
+/// has not touched it, so the page's own start applies.
+pub(crate) fn group_fold(ctx: &egui::Context, scope: &str, group: &str) -> Option<bool> {
+    folds(ctx).get(&scoped_key(scope, group)).copied()
+}
+
+/// Every group fold kept for `scope`, by group name.
+pub(crate) fn group_folds(ctx: &egui::Context, scope: &str) -> Folds {
+    let prefix = scoped_key(scope, "");
+    folds(ctx)
+        .into_iter()
+        .filter_map(|(k, v)| k.strip_prefix(&prefix).map(|g| (g.to_owned(), v)))
+        .collect()
+}
+
+/// Remembers that the group `group` of `scope` is `open`, in the window and in the state file.
+pub(crate) fn set_group_fold(ctx: &egui::Context, scope: &str, group: &str, open: bool) {
+    let mut all = folds(ctx);
+    all.insert(scoped_key(scope, group), open);
+    set_folds(ctx, all);
+}
+
 /// A foldable section card (`.sec`): its header folds it on a click, and it starts open. The folds are kept in
 /// the window and saved in the state file.
 pub(crate) fn section(ui: &mut egui::Ui, id: &str, title: &str, body: impl FnOnce(&mut egui::Ui)) {
@@ -1240,6 +1267,15 @@ enum Free {
 /// Free space under this many GB is low (the same line the setup wizard draws).
 const LOW_SPACE_GB: u64 = 20;
 
+/// The room the row's label and hint keep on the left of a path row; the path field fills the rest, so its left edge
+/// and its right edge are the same in every row.
+const PATH_LABEL_ROOM: f32 = 200.0;
+
+/// The id of a path row's field, so a test can find where it was drawn.
+fn path_field_id(label: &str) -> egui::Id {
+    egui::Id::NULL.with("settings-path-field").with(label)
+}
+
 /// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
 /// what leaving the field does are as before. Returns true when the field was left with a change to save.
 fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -> PathAction {
@@ -1287,7 +1323,8 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
         let saving = f.save == Save::Saving;
         let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
             .path()
-            .width((ui.available_width() - 200.0).clamp(80.0, 340.0))
+            .id(path_field_id(row.label))
+            .width((ui.available_width() - PATH_LABEL_ROOM).max(80.0))
             .enabled(!saving)
             .show(ui)
             .accessible_name(row.label);
@@ -1353,9 +1390,9 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         selected: false,
     }
     .show(ui, |ui| {
-        show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
         let t = theme::display(ui.ctx()).tokens();
-        super::home::mark(ui, &t, Mark::Ok, MARK_INSTALLED);
+        status_cell(ui, &t, Mark::Ok, MARK_INSTALLED);
+        show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
     });
     if show {
         // The Mods page opens with the Tale of Two Wastelands row selected.
@@ -1899,7 +1936,9 @@ pub(crate) fn start_job(
     // An action that is converted runs as a typed job in process (`raul_ui_service::direct`); the page reads its
     // answer the same way, so nothing above this call knows the difference.
     let started = match jobs.direct_job(command.id, &rest) {
-        Some(job) if then.is_none() => jobs.start_direct(entry.action, job, entry.writes),
+        Some(job) if then.is_none() => {
+            jobs.start_direct_as(entry.action, job, entry.writes, entry.args(rest))
+        }
         _ => jobs.start_then(entry.action, entry.args(rest), then, entry.writes),
     };
     started.map_err(|e| match e {
@@ -1998,20 +2037,28 @@ impl<P: Copy + PartialEq> Pending<P> {
     }
 }
 
-/// Why a command that ran did not succeed: the last line it wrote to standard error, or its exit code.
+/// How many of the last lines of standard error a failure shows.
+const STDERR_LINES: usize = 20;
+
+/// Why a command that ran did not succeed: the last lines it wrote to standard error (at most 20, each trimmed,
+/// blank ones left out), or its exit code when it wrote none.
 pub(crate) fn failure_of(out: &Output) -> String {
-    out.stderr
+    let mut lines: Vec<&str> = out
+        .stderr
         .lines()
         .rev()
         .map(str::trim)
-        .find(|l| !l.is_empty())
-        .map_or_else(
-            || match out.code {
-                Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
-                None => STOPPED.to_owned(),
-            },
-            str::to_owned,
-        )
+        .filter(|l| !l.is_empty())
+        .take(STDERR_LINES)
+        .collect();
+    lines.reverse();
+    if lines.is_empty() {
+        return match out.code {
+            Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
+            None => STOPPED.to_owned(),
+        };
+    }
+    lines.join("\n")
 }
 
 /// What a finished `raul config` command answered.
@@ -2332,6 +2379,32 @@ fn nexus_fixtures(config: &Config) -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
+        let stderr: String = (1..=30).map(|n| format!("  line {n}  \n\n")).collect();
+        let why = failure_of(&Output {
+            code: Some(1),
+            stdout: String::new(),
+            stderr,
+        });
+        let lines: Vec<&str> = why.lines().collect();
+        assert_eq!(lines.len(), 20, "{why}");
+        assert_eq!(lines[0], "line 11");
+        assert_eq!(lines[19], "line 30");
+    }
+
+    #[test]
+    fn a_failure_without_standard_error_names_the_exit_code_or_the_stop() {
+        let out = |code| Output {
+            code,
+            stdout: String::new(),
+            stderr: " \n".into(),
+        };
+        assert_eq!(failure_of(&out(Some(1))), "raul exited with code 1");
+        assert_eq!(failure_of(&out(None)), STOPPED);
+    }
+
     use crate::jobs::Jobs;
     use crate::shell::App;
     use egui_kittest::Harness;
@@ -2339,6 +2412,49 @@ mod tests {
     use raul_testkit::{covers, ids};
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn every_shared_group_block_folds_on_a_header_click_and_keeps_a_gap_under_its_header() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                section(ui, "t\u{1f}plain", "Plain", |ui| {
+                    ui.label("plain body");
+                });
+                section_counted(ui, "t\u{1f}counted", "Counted", Some(2), |ui| {
+                    ui.label("counted body");
+                });
+                section_tagged(
+                    ui,
+                    "t\u{1f}tagged",
+                    "Tagged",
+                    Some((Tone::Ok, None, "ok")),
+                    |ui| {
+                        ui.label("tagged body");
+                    },
+                );
+            });
+        h.run();
+        for (title, body) in [
+            ("Plain", "plain body"),
+            ("Counted", "counted body"),
+            ("Tagged", "tagged body"),
+        ] {
+            let head = h.get_by_label(title).rect();
+            let first = h.get_by_label(body).rect();
+            assert!(
+                first.top() - head.bottom() >= widgets::sizes::ROWS_GAP - 0.5,
+                "{title}: {head:?} {first:?}"
+            );
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_none(), "{title} did not fold");
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_some(), "{title} did not unfold");
+        }
+    }
 
     /// Answers `raul config set` as the contract does and records every command. The free space and the mod list
     /// are answered too: the page surfaces a failed read of either (B30, B40), so the old silent failures would
@@ -3551,6 +3667,49 @@ mod tests {
         let before = spaces(&exec);
         h.get_by_label(RETRY).click();
         until(&mut h, |_| spaces(&exec) > before);
+    }
+
+    /// Where a game row's path field was drawn, as its box and its text.
+    fn path_field(h: &Harness<'static, App>, label: &str) -> crate::widgets::FieldGeometry {
+        h.ctx
+            .data(|d| d.get_temp(path_field_id(label)))
+            .expect("the path field was drawn")
+    }
+
+    #[test]
+    fn the_game_rows_line_up_on_the_right_and_the_path_field_fills_the_row() {
+        use egui_kittest::kittest::NodeT;
+        let h = window("partial");
+        let fnv = path_field(&h, LABEL_NEW_VEGAS);
+        let fo3 = path_field(&h, LABEL_FALLOUT3);
+        // The fields share both edges, and fill the row up to the label (not a fixed 340 wide).
+        assert!((fnv.field.min.x - fo3.field.min.x).abs() < 0.5);
+        assert!((fnv.field.max.x - fo3.field.max.x).abs() < 0.5);
+        assert!(fnv.field.width() > 400.0, "width {}", fnv.field.width());
+        // The row's controls end at the same x in every row: Browse, and the status column of the TTW row too.
+        let bounds = |label: &str| {
+            h.get_all_by_label(label)
+                .find_map(|n| n.accesskit_node().raw_bounds())
+                .unwrap_or_else(|| panic!("{label} is drawn"))
+        };
+        let right = |label: &str| bounds(label).x1;
+        // The status words start where their column starts, which is the same x when the columns end together.
+        let found = bounds(MARK_FOUND).x0;
+        let ttw = bounds(MARK_NOT_INSTALLED).x0;
+        assert!(
+            (found - ttw).abs() < 1.0,
+            "status columns: {found} and {ttw}"
+        );
+        // The buttons before the status line up with the Find button of the rows above.
+        let find = right(FIND);
+        let install = right(INSTALL_TTW);
+        assert!(
+            (find - install).abs() < 1.0,
+            "Find ends at {find}, Install at {install}"
+        );
+        // The text keeps its padding from the field's edges.
+        assert!(fnv.text.min.x >= fnv.field.min.x + 8.0, "{fnv:?}");
+        assert!(fnv.text.max.x <= fnv.field.max.x - 8.0 + 0.5, "{fnv:?}");
     }
 
     #[test]

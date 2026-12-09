@@ -18,10 +18,12 @@ use nvmod_api::downloads::{InstallRequest, downloads_dir};
 use nvmod_api::install::InstallOutput;
 use nvmod_api::{CancelToken, NoProgress, Outcome};
 use raul_core::context::Context;
+use raul_core::nexus::download::{CurlFetcher, Fetcher};
 use raul_modlist::ModList;
 use raul_modlist::plan::{self, Acquire, NoResolver};
 use raul_modlist::watch::{
-    Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, md5_file,
+    Candidate, Entry, NoLookup, Poller, Verdict, Wanted, classify, download_dirs, is_direct,
+    looks_whole, md5_file, name_of_url,
 };
 use serde_json::json;
 
@@ -150,6 +152,27 @@ fn read_dir(dir: &Path) -> Vec<Entry> {
         .collect()
 }
 
+/// How long a file is given to show it is still being written: its size is read twice this far apart.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// What `dir` holds that is not growing: a browser writes a file in place (`Name.7z`) for a moment before it is
+/// finished, so a file whose size changed between two looks is left for the next look.
+fn read_settled(dir: &Path) -> Vec<Entry> {
+    let first = read_dir(dir);
+    if first.is_empty() {
+        return first;
+    }
+    std::thread::sleep(SETTLE);
+    let second: BTreeMap<PathBuf, u64> = read_dir(dir)
+        .into_iter()
+        .map(|e| (e.path, e.size))
+        .collect();
+    first
+        .into_iter()
+        .filter(|e| second.get(&e.path) == Some(&e.size))
+        .collect()
+}
+
 fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
@@ -179,6 +202,12 @@ pub(crate) fn watch(
             .and_then(|base| std::fs::read_to_string(base.join("user-dirs.dirs")).ok());
         download_dirs(&env_var, user_dirs.as_deref(), Some(staging.clone()))
     };
+    let mut dirs = dirs;
+    for d in &flags.also {
+        if !dirs.contains(d) {
+            dirs.push(d.clone());
+        }
+    }
     if dirs.is_empty() {
         return Err("no download folder is known: pass --downloads <dir>".to_owned());
     }
@@ -217,7 +246,11 @@ pub(crate) fn watch(
     let mut problems = 0_usize;
     loop {
         for d in &dirs {
-            let listing = read_dir(d);
+            let listing = if flags.once {
+                read_settled(d)
+            } else {
+                read_dir(d)
+            };
             let ready = if flags.once {
                 poller.take_all(&listing)
             } else {
@@ -248,10 +281,20 @@ pub(crate) fn watch(
         }
         std::thread::sleep(POLL);
     }
+    if flags.fetch && !wanted.is_empty() {
+        let (got, failed) = fetch_direct(&mut wanted, &staging, &mut *said, &mut report);
+        imported += got;
+        problems += failed;
+    }
     let _ = writeln!(said, "Imported {imported}; {} still wanted.", wanted.len());
     if flags.json {
+        let waiting: Vec<serde_json::Value> = wanted
+            .iter()
+            .map(|w| json!({ "id": w.id, "name": w.name, "file": w.file_name, "page": page_of(w) }))
+            .collect();
         let doc = json!({ "found": report.found, "refused": report.refused, "imported": imported,
-            "wanted": wanted.len() });
+            "wanted": wanted.len(), "fetched": report.fetched, "failed": report.failed,
+            "waiting": waiting });
         let _ = writeln!(
             out,
             "{}",
@@ -270,6 +313,119 @@ pub(crate) fn watch(
 struct Report {
     found: Vec<serde_json::Value>,
     refused: Vec<serde_json::Value>,
+    /// Files downloaded from a direct link (they are in `found` too).
+    fetched: Vec<serde_json::Value>,
+    /// Direct downloads that did not come through.
+    failed: Vec<serde_json::Value>,
+}
+
+/// The page a person gets the file of `w` from: the list's address, or the Nexus files tab of the mod.
+fn page_of(w: &Wanted) -> Option<String> {
+    w.url.clone().or_else(|| {
+        w.nexus
+            .as_ref()
+            .map(|(game, mod_id, file)| plan::nexus_page(game, *mod_id, *file))
+    })
+}
+
+/// Downloads the files whose entry gives a direct address (a GitHub release asset, or an address that ends in an
+/// archive name) with curl into the staging folder, checks each (the list's SHA-256 when it has one, else that it is an
+/// archive and not a page) and takes it off `wanted`. Returns how many came in and how many failed.
+fn fetch_direct(
+    wanted: &mut Vec<Wanted>,
+    staging: &Path,
+    out: &mut dyn Write,
+    report: &mut Report,
+) -> (usize, usize) {
+    let curl = CurlFetcher {
+        curl: PathBuf::from("curl"),
+    };
+    let (mut got, mut failed) = (0, 0);
+    let mut left = Vec::new();
+    for w in std::mem::take(wanted) {
+        let direct = w.url.as_deref().filter(|u| is_direct(u)).map(str::to_owned);
+        let name = direct
+            .as_deref()
+            .and_then(|u| w.file_name.clone().or_else(|| name_of_url(u)));
+        let (Some(url), Some(name)) = (direct, name) else {
+            left.push(w);
+            continue;
+        };
+        if nvmod_core::cancel::requested() {
+            left.push(w);
+            continue;
+        }
+        let _ = writeln!(out, "Downloading {} from {url}.", w.name);
+        match download(&curl, &url, staging, &name, w.sha256.as_deref()) {
+            Ok(()) => {
+                let _ = writeln!(
+                    out,
+                    "{name} is {} (downloaded); staged in {}.",
+                    w.name,
+                    staging.display()
+                );
+                report.found.push(json!({ "file": name, "name": w.name }));
+                report.fetched.push(json!({ "file": name, "name": w.name }));
+                got += 1;
+            }
+            Err(why) => {
+                let _ = writeln!(out, "Could not download {}: {why}", w.name);
+                report
+                    .failed
+                    .push(json!({ "id": w.id, "name": w.name, "why": why }));
+                failed += 1;
+                left.push(w);
+            }
+        }
+    }
+    *wanted = left;
+    (got, failed)
+}
+
+/// Fetches `url` into `staging/name` (through a `.raul-part` file, so a half download is never taken for the file) and
+/// checks it. A file of that name that is already there is taken as downloaded.
+fn download(
+    fetcher: &dyn Fetcher,
+    url: &str,
+    staging: &Path,
+    name: &str,
+    sha256: Option<&str>,
+) -> Result<(), String> {
+    if name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err("the file name is not safe to save under".into());
+    }
+    std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
+    let dest = staging.join(name);
+    if dest.is_file() && looks_whole(&dest) {
+        return Ok(());
+    }
+    let partial = staging.join(format!("{name}.raul-part"));
+    let result = fetcher
+        .fetch(url, &partial)
+        .map_err(|e| e.to_string())
+        .and_then(|()| verify_whole(&partial, sha256));
+    match result {
+        Ok(()) => std::fs::rename(&partial, &dest).map_err(|e| e.to_string()),
+        Err(why) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(why)
+        }
+    }
+}
+
+/// Whether the file at `path` is an intact archive: it has the SHA-256 the list names, when the list names one, and
+/// is an archive by its first bytes.
+fn verify_whole(path: &Path, sha256: Option<&str>) -> Result<(), String> {
+    if !looks_whole(path) {
+        return Err("what came is not an archive (a page, or a damaged file)".into());
+    }
+    if let Some(want) = sha256 {
+        let got = raul_core::selfupdate::verify::hash_file(path).map_err(|e| e.to_string())?;
+        if !got.eq_ignore_ascii_case(want) {
+            return Err(format!("its SHA-256 is {got}, the list says {want}"));
+        }
+    }
+    Ok(())
 }
 
 enum Handled {
@@ -316,8 +472,16 @@ fn handle(
         return Handled::Ignored;
     };
     let name = wanted[pos].name.clone();
-    if let Err(why) = stage(&entry.path, staging, &candidate.name) {
+    // The file is kept under the name the list gives, so the install finds it whatever the browser called it.
+    let kept = wanted[pos]
+        .file_name
+        .clone()
+        .unwrap_or_else(|| candidate.name.clone());
+    if let Err(why) = stage(&entry.path, staging, &kept, wanted[pos].md5.as_deref()) {
         let _ = writeln!(out, "Could not stage {}: {why}", candidate.name);
+        report
+            .refused
+            .push(json!({ "id": id, "file": candidate.name, "why": why }));
         return Handled::Problem;
     }
     let _ = writeln!(
@@ -332,13 +496,7 @@ fn handle(
         .found
         .push(json!({ "file": candidate.name, "name": name }));
     if flags.install {
-        match install(
-            root,
-            staging,
-            &candidate.name,
-            &name,
-            flags.profile.as_deref(),
-        ) {
+        match install(root, staging, &kept, &name, flags.profile.as_deref()) {
             Ok(Some(report)) => {
                 let _ = writeln!(out, "  installed {report}.");
             }
@@ -358,7 +516,9 @@ fn handle(
 }
 
 /// Copy `src` into the staging folder as `name`; a file of that name that is the same size is taken as already there.
-fn stage(src: &Path, staging: &Path, name: &str) -> Result<(), String> {
+/// The copy is checked before it is kept: as big as the original, an archive by its first bytes, and with the md5 the
+/// list names when it names one.
+fn stage(src: &Path, staging: &Path, name: &str, md5: Option<&str>) -> Result<(), String> {
     std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
     let dest = staging.join(name);
     if src == dest {
@@ -373,7 +533,27 @@ fn stage(src: &Path, staging: &Path, name: &str) -> Result<(), String> {
         };
     }
     let partial = staging.join(format!("{name}.raul-part"));
-    std::fs::copy(src, &partial).map_err(|e| e.to_string())?;
+    let copied = std::fs::copy(src, &partial)
+        .map_err(|e| e.to_string())
+        .and_then(|n| {
+            let want = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
+            if n != want {
+                return Err(format!("the copy has {n} bytes of {want}"));
+            }
+            if !looks_whole(&partial) {
+                return Err("the file is not a whole archive".to_owned());
+            }
+            match md5 {
+                Some(want) if !md5_file(&partial).is_ok_and(|got| got == want) => {
+                    Err("the copy does not have the md5 of the list".to_owned())
+                }
+                _ => Ok(()),
+            }
+        });
+    if let Err(why) = copied {
+        let _ = std::fs::remove_file(&partial);
+        return Err(why);
+    }
     std::fs::rename(&partial, &dest).map_err(|e| e.to_string())
 }
 

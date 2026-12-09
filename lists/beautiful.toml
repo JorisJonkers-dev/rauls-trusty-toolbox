@@ -529,14 +529,15 @@ source = { type = "nexus", game = "newvegas", mod = 81003, file_name = "Navmesh 
 id = "mac-ten"
 name = "MAC-TEN"
 group = "optimizations-2"
-version = "83815.14.5"
-source = { type = "nexus", game = "newvegas", mod = 10, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
+version = "14.5"
+source = { type = "nexus", game = "newvegas", mod = 83815, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
 
 [[mods]]
 id = "mac-ten-fo3-ttw"
 name = "MAC-TEN FO3 TTW"
 group = "optimizations-2"
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/90284?tab=files" }
+how = "Download the main file MAC-10 F3 TTW and, from Miscellaneous files, Installer For MAC-10 F3 TTW. Drop the MPI package into the installer's folder and run the installer, then mark it done here."
 
 [[mods]]
 id = "item"
@@ -617,7 +618,8 @@ id = "vanilla-ui-plus-new-vegas"
 name = "Vanilla UI Plus (New Vegas)"
 group = "user-interface"
 version = "8.95.0.0"
-source = { type = "manual", url = "http://moddb.com/mods/vanilla-ui-plus/downloads/vanilla-ui-plus-nv", file_name = "Vanilla_UI_Plus_New_Vegas_8.95.7z", note = "download from the page and pick this file" }
+source = { type = "manual", url = "http://moddb.com/mods/vanilla-ui-plus/downloads/vanilla-ui-plus-nv", file_name = "Vanilla_UI_Plus_New_Vegas_8.95.7z" }
+how = "Download Vanilla UI Plus for New Vegas from the ModDB page (the file is named like Vanilla_UI_Plus_New_Vegas_<version>.7z; a newer version is fine). It is picked up from Downloads."
 
 [[mods]]
 id = "clean-vanilla-hud"
@@ -1129,13 +1131,15 @@ id = "stash-organizer"
 name = "Stash Organizer"
 group = "gameplay-enhancements"
 plugins = ["Stash Organizer.esp"]
-source = { type = "manual", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer-4-3.0.10-2025.11.03-[mod.pub].7z" }
+how = "Download the main file Stash Organizer from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "stash-organizer-ini"
 name = "Stash Organizer INI"
 group = "gameplay-enhancements"
-source = { type = "manual", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://mod.pub/falloutnv/4-stash-organizer", file_name = "Stash Organizer INI-4-3.0.0-2025.04.29-[mod.pub].7z" }
+how = "Download the file Stash Organizer INI from mod.pub. It is picked up from Downloads."
 
 [[mods]]
 id = "home-and-safehouse-tweaks"
@@ -1404,7 +1408,7 @@ name = "Goodies"
 group = "major-world-changes"
 version = "2.4.1.2"
 plugins = ["ExtraGoodies.esp", "Goodies.esp"]
-source = { type = "nexus", game = "newvegas", mod = 91028, file_name = "Goodies-91028-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
+source = { type = "nexus", game = "newvegas", mod = 91038, file_name = "Goodies-91038-2-4-1-2-1772238960.7z", uploaded = 1772238960 }
 
 [[mods]]
 id = "main-goodies-ttw"
@@ -2414,14 +2418,16 @@ source = { type = "nexus", game = "newvegas", mod = 79641, file_name = "TTW - Ro
 id = "t-nmc-ttw-3b-no-roads"
 name = "T NMC TTW 3b no roads"
 group = "beautiful"
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files" }
+how = "A cut of the NMC textures that the list's author made by hand. The Toolbox cannot download it yet: install the NMC texture parts from the Nexus page, and leave this one for later."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance; a cut of a larger Mod; needs a recipe, see docs/adr/0023"
 
 [[mods]]
 id = "t-nmc-nv-pt3"
 name = "T NMC NV Pt3"
 group = "beautiful"
-source = { type = "manual", file_name = "NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM-43135-1-0.7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files", file_name = "NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM-43135-1-0.7z" }
+how = "On the Nexus page, under Main files, download NMCs Textures NV LARGE Pack Part 3 of 3 FOR NMM. It is picked up from Downloads."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
 
 [[mods]]
@@ -2429,14 +2435,16 @@ id = "t-nmc-nv-pt2-no-roads"
 name = "T NMC NV Pt2 no roads"
 group = "beautiful"
 hide = ["Textures/landscape/lod/bouldercityworld/blocks/bouldercityworld.buildings.dds", "Textures/landscape/lod/bouldercityworld/blocks/bouldercityworld.buildings_n.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-2.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x-6.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x2.y7.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y-1.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y-5.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y3.dds", "Textures/landscape/lod/bouldercityworld/diffuse/bouldercityworld.n.level4.x6.y7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-1.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-5.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x-9.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y-3.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y1.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y5.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level4.x3.y9.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level8.x-1.y-7.dds", "Textures/landscape/lod/freesidefortworld/diffuse/freesidefortworld.n.level8.x-1.y1.dds"]
-source = { type = "manual", note = "hand-staged folder, no archive recorded; source unknown" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files" }
+how = "A cut of the NMC textures that the list's author made by hand. The Toolbox cannot download it yet: install the NMC texture parts from the Nexus page, and leave this one for later."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance; a cut of a larger Mod; needs a recipe, see docs/adr/0023"
 
 [[mods]]
 id = "t-nmc-nv-pt1"
 name = "T NMC NV Pt1"
 group = "beautiful"
-source = { type = "manual", file_name = "NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM -43135-1-0.7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
+source = { type = "manual", url = "https://www.nexusmods.com/newvegas/mods/43135?tab=files", file_name = "NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM -43135-1-0.7z" }
+how = "On the Nexus page, under Main files, download NMCs Textures NV LARGE Pack Part 1 of 3 FOR NMM. It is picked up from Downloads."
 note = "staged by hand in the 2026-11 runs from the listed Nexus mod; see open question on provenance"
 
 [[mods]]

@@ -42,8 +42,13 @@ pub enum Reason {
     Mac,
     /// The folder cannot be written by this person.
     ReadOnly,
-    /// An installer (for example the Windows setup) or a development build: not a package raul can replace file by file.
+    /// macOS: the app bundle is in a folder this person cannot change (for example `/Applications` for an account that
+    /// is not an administrator, ADR-0031).
+    BundleReadOnly,
+    /// An installer (for example the Windows setup): not a package raul can replace file by file.
     Other,
+    /// A local development build (`crate::build_info`): it is no release, so no update is offered to it.
+    Development,
 }
 
 impl Reason {
@@ -56,12 +61,17 @@ impl Reason {
                 "This copy was installed by your system's package manager, so the package manager updates it."
             }
             Self::Mac => "On a Mac, download the new version from the release page.",
+            Self::BundleReadOnly => {
+                "Raul's Toolbox cannot change the folder its app is in, so it cannot update itself there. Download the \
+                 new version from the release page, or move the app to a folder you can change."
+            }
             Self::ReadOnly => {
                 "This copy cannot change the folder it is installed in. Download the new version from the release page."
             }
             Self::Other => {
                 "This copy was installed in a way that cannot update itself. Download the new version from the release page."
             }
+            Self::Development => crate::build_info::NO_UPDATES,
         }
     }
 }
@@ -146,6 +156,17 @@ impl Layout {
     }
 }
 
+/// The program to start again after an update, for the program that was running `exe` (with `appimage` set, if it came
+/// from an `AppImage`). Call it before the swap: on Linux `current_exe` follows the file when it is renamed, so after the
+/// swap it can name the previous version. The install's own path does not change. A program that is not an updatable
+/// install is started again from the `AppImage` or `exe` as given.
+#[must_use]
+pub fn restart_program(exe: &Path, appimage: Option<&Path>, os: Os) -> PathBuf {
+    detect(exe, appimage, os)
+        .program()
+        .unwrap_or_else(|| appimage.map_or_else(|| exe.to_path_buf(), Path::to_path_buf))
+}
+
 /// The program inside a macOS app bundle, relative to the bundle's folder.
 pub const BUNDLE_PROGRAM: &str = "Contents/MacOS/raul";
 
@@ -157,6 +178,44 @@ fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let is = |p: &Path, want: &str| p.file_name().is_some_and(|n| n == want);
     (is(macos, "MacOS") && is(contents, "Contents") && app.extension().is_some_and(|e| e == "app"))
         .then(|| app.to_path_buf())
+}
+
+/// How to start raul again after an update: the program and its arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relaunch {
+    /// The program to start.
+    pub program: PathBuf,
+    /// Its arguments.
+    pub args: Vec<String>,
+}
+
+/// The `open` program of macOS, which starts an app bundle through the system.
+pub const MAC_OPEN: &str = "/usr/bin/open";
+
+/// How to start raul again for the program at `exe` (`appimage` is the `APPIMAGE` variable). An `AppImage` is started
+/// as its file, and a program in a macOS app bundle by opening the bundle as a new instance (`open -n`, ADR-0031): the
+/// old instance is still running when it is asked, and the new version should be an app of its own, not a child of
+/// the one that is closing. Anything else is started as the program itself.
+#[must_use]
+pub fn relaunch(exe: &Path, appimage: Option<&Path>, os: Os) -> Relaunch {
+    if let Some(file) = appimage {
+        return Relaunch {
+            program: file.to_path_buf(),
+            args: Vec::new(),
+        };
+    }
+    if os == Os::Mac
+        && let Some(app) = bundle_of(exe)
+    {
+        return Relaunch {
+            program: PathBuf::from(MAC_OPEN),
+            args: vec!["-n".to_owned(), app.to_string_lossy().into_owned()],
+        };
+    }
+    Relaunch {
+        program: exe.to_path_buf(),
+        args: Vec::new(),
+    }
 }
 
 /// Whether a file can be made in `dir` (and then is removed).
@@ -182,7 +241,7 @@ pub fn detect(exe: &Path, appimage: Option<&Path>, os: Os) -> Layout {
                 parent: parent.to_path_buf(),
                 name,
             },
-            Some(_) => Layout::NotHere(Reason::ReadOnly),
+            Some(_) => Layout::NotHere(Reason::BundleReadOnly),
             None => Layout::NotHere(Reason::Mac),
         };
     }
@@ -357,6 +416,7 @@ mod tests {
             Reason::System,
             Reason::Mac,
             Reason::ReadOnly,
+            Reason::BundleReadOnly,
             Reason::Other,
         ] {
             let text = reason.plain();
@@ -366,6 +426,109 @@ mod tests {
             );
         }
         assert_eq!(Layout::NotHere(Reason::Nix).asset("1.0.0"), None);
+    }
+
+    #[test]
+    fn after_a_swap_the_restart_target_is_the_new_binary_not_the_previous_one() {
+        let t = TempDir::new("layout-restart");
+        write_file(t.path(), "raul", b"old");
+        write_file(t.path(), INVENTORY, b"");
+        let exe = t.path().join("raul");
+        // Captured before the swap, while the running program is still at its install path.
+        let target = restart_program(&exe, None, Os::Linux);
+        // The swap: the running file is moved to the previous folder, the new one takes its place.
+        let previous = t.path().join(".raul-update/previous");
+        std::fs::create_dir_all(&previous).unwrap();
+        std::fs::rename(&exe, previous.join("raul")).unwrap();
+        write_file(t.path(), "raul", b"new");
+        assert_eq!(target, exe);
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        // What `current_exe` can answer on Linux after the rename is a different path.
+        assert_ne!(target, previous.join("raul"));
+    }
+
+    #[test]
+    fn a_restart_target_without_an_updatable_install_is_the_running_path_or_the_appimage() {
+        assert_eq!(
+            restart_program(Path::new("/usr/bin/raul"), None, Os::Linux),
+            PathBuf::from("/usr/bin/raul")
+        );
+        assert_eq!(
+            restart_program(
+                Path::new("/usr/bin/raul"),
+                Some(Path::new("/gone/raul.AppImage")),
+                Os::Linux
+            ),
+            PathBuf::from("/gone/raul.AppImage")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_bundle_in_a_folder_that_cannot_be_written_says_so_and_points_to_the_release_page() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = TempDir::new("layout-bundle-readonly");
+        write_file(t.path(), "Raul.app/Contents/MacOS/raul", b"x");
+        std::fs::set_permissions(t.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let l = detect(
+            &t.path().join("Raul.app/Contents/MacOS/raul"),
+            None,
+            Os::Mac,
+        );
+        std::fs::set_permissions(t.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Running as root can write anywhere: then there is nothing to show.
+        if !matches!(l, Layout::Bundle { .. }) {
+            assert_eq!(l, Layout::NotHere(Reason::BundleReadOnly));
+            assert_eq!(l.asset("2.0.0"), None);
+        }
+        let text = Reason::BundleReadOnly.plain();
+        assert!(
+            text.contains("release page") && text.contains("move the app"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn raul_starts_again_as_an_appimage_a_bundle_or_its_own_program() {
+        let bundle = Path::new("/Applications/Raul's tRusty Toolbox.app/Contents/MacOS/raul");
+        assert_eq!(
+            relaunch(bundle, None, Os::Mac),
+            Relaunch {
+                program: PathBuf::from("/usr/bin/open"),
+                args: vec![
+                    "-n".to_owned(),
+                    "/Applications/Raul's tRusty Toolbox.app".to_owned()
+                ],
+            }
+        );
+        // Outside a bundle, on Linux and on Windows the program itself starts, as before.
+        for (exe, os) in [
+            ("/Users/me/raul/raul", Os::Mac),
+            ("/home/me/raul/raul", Os::Linux),
+            ("C:/raul/raul.exe", Os::Windows),
+            ("/x/Raul.app/Contents/MacOS/raul", Os::Linux),
+        ] {
+            assert_eq!(
+                relaunch(Path::new(exe), None, os),
+                Relaunch {
+                    program: PathBuf::from(exe),
+                    args: Vec::new()
+                },
+                "{exe}"
+            );
+        }
+        let image = Path::new("/home/me/raul.AppImage");
+        assert_eq!(
+            relaunch(
+                Path::new("/tmp/.mount_x/usr/bin/raul"),
+                Some(image),
+                Os::Linux
+            ),
+            Relaunch {
+                program: image.to_path_buf(),
+                args: Vec::new()
+            }
+        );
     }
 
     #[cfg(unix)]
