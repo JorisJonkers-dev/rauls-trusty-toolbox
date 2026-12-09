@@ -33,6 +33,7 @@ impl Exec for Quiet {
 fn data(fps: f64, stable: &str) -> ProfileData {
     let mut data = ProfileData::default();
     let result = BenchmarkResult {
+        routes: Vec::new(),
         at_secs: 1,
         avg_fps: fps,
         low1_fps: 30.0,

@@ -325,6 +325,7 @@ mod tests {
 
     fn run(avg: f64) -> raul_ui_service::benchmark::BenchmarkResult {
         raul_ui_service::benchmark::BenchmarkResult {
+            routes: Vec::new(),
             at_secs: 1,
             avg_fps: avg,
             low1_fps: 30.0,
