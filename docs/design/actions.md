@@ -1,0 +1,74 @@
+# Where actions live (proposal)
+
+Status: proposal. Nothing here is in the app yet. The clickable demo shows it for Collections (list and detail),
+Installed and Versions; add `?old` to the demo address to see the same pages with the floating bars as they are today.
+
+The problem: nearly every action became a floating bar or a snackbar, pages do too much, and a player sees many
+modding options at once. The Collections list shows two floating bars together ("You have unsaved changes" and a bar
+with Export profile, Add from Nexus and Import collection) plus the same import buttons again in the page body.
+
+## Rules
+
+1. **Page actions** sit in the page header, top right: one primary button, the rest in a "⋯" overflow menu.
+2. **Group and table actions** sit in that group's (or table's) header, right-aligned, next to its count.
+3. **Row actions** show on hover or focus, or sit in a row "⋯". A row never carries more than one visible button.
+4. **Floating bars** are for transient, app-wide state only. At most ONE at a time. The unsaved-changes bar wins.
+   A run's progress goes in the page, never in a floating bar.
+5. **Toasts** are short confirmations ("Copied", "Installed"). They carry no choice, except Undo.
+6. **Progressive disclosure.** Modding options are behind "Advanced" or a detail view by default. A page shows the one or
+   two things a player needs; everything else is one click away.
+7. **One place per action.** An action that is in the header is not repeated in the body, and not in a bar.
+
+## Audit
+
+Buttons counts are the visible buttons beside the content (floating bar plus header and body call-to-actions).
+
+| Page | Does now | Floating bars | Visible buttons | Moves where |
+|---|---|---|---|---|
+| Home | status rows, Play, "Not tested" card | "unsaved changes" | 3 to 5 | Stays. The untested notice stays one in-page card, no snackbar. |
+| Installed | mod list, groups, install, undo | Undo, New group, Install mod, plus "unsaved changes" | 3 + 2 | Header: **Install mod…** primary; "⋯": New group, Undo. Group header: its own rename, move, delete menu (as now). Unsaved bar stays alone. |
+| Collections list | bundled, Nexus and own lists, import | Export profile, Add from Nexus, Import collection, plus "unsaved changes"; the same two import buttons again in the empty state | 3 + 2 + 2 | Header: **Import collection…** primary; "⋯": Add from Nexus, Export profile. The empty state only says where to import. |
+| Collection detail | header card, banners, run card, tiles, filters, groups, by-hand section, 5 to 8 actions | Cancel or Remove, Open next pages, Look in Downloads, Download, Enable all, Install, plus "unsaved changes" | 6 to 8 + 2 | **Split into tabs**, see below. |
+| Versions | saved points, compare, revert | Create version, plus "unsaved changes" | 1 + 2 | Header: **Create version…** primary (no menu needed). |
+| Side by side | take pictures, compare | Cancel, Take pictures | 2 | Header: Take pictures primary. A running job is a card in the page, with Cancel in the card. |
+| Load order | sort, preview moves | Cancel, Apply N moves | 2 | Apply is the page header primary while a preview is open; Cancel in the preview card. |
+| LOD | build, rebuild, settings | Fine-tune, Cancel, Build/Rebuild, plus "unsaved changes" | 3 + 2 | Header: Build LOD primary; "⋯": Fine-tune. The run is a card in the page. |
+| LOD settings | many tuning controls | Undo restore, Restore defaults, Done | 3 | **Advanced**: reached from the LOD "⋯" only. Header: Done primary; "⋯": Restore defaults, Undo restore. |
+| TTW install | step flow | Cancel or Close, Back, Next | 2 to 3 | A flow, not a page: its own footer (Back, Next), no floating bar. Cancel in the header "⋯". |
+| System | engine, updates | Cancel, Check again, Update all | 2 to 3 | Header: Update all primary; "⋯": Check again. |
+| Doctor | checks | Cancel, Run all checks | 1 to 2 | Header: Run all checks primary. |
+| Stability tests / Benchmarks | runs, results | Test running snack, plus "unsaved changes" | 1 + 2 | Run progress goes into the page. Run is the header primary. |
+| Game settings | game .ini options | "Unsaved settings" (Discard, Save) | 2 | Stays: it is the one transient app-wide state of that page. Most options go behind "Advanced". |
+| Settings | app options | "unsaved changes" | 2 | No page actions. |
+| Setup wizard | steps | step bar (Back, Next) | 2 | Stays: a flow with its own footer. |
+
+Pages that do too much: **Collection detail** (a plan, a run, a by-hand list, filters and eight actions on one page),
+**LOD settings** (every knob at once), **Game settings** (every option at once), **Installed** when a collection is open
+in it. Proposed splits:
+
+- Collection detail becomes tabs (below). LOD settings becomes "Basic" (3 controls) and an "Advanced" fold. Game settings
+  does the same.
+
+## Collection detail as tabs
+
+Overview | To download | Ready | Installed | By hand | Run log
+
+| Tab | Shows | Owns these actions |
+|---|---|---|
+| Overview | summary tiles, the one next step, the last run | none; the header primary is the next step |
+| To download | rows still missing | Open next N pages, Look in Downloads, Download all (table header) |
+| Ready | downloaded files waiting | Install N mods… (table header) |
+| Installed | mods installed from this collection | Enable all (n of N) (table header) |
+| By hand | mods with a manual step, each with its numbered steps | Open page, I have it |
+| Run log | the run card and its per-file outcome | Cancel, Close |
+
+The header has one primary, which is the next step for the collection (Install N mods, else Look in Downloads), and a
+"⋯" with Remove collection. Search is in the tab's table, not the page. Counts sit on the tab labels.
+
+## What changes in the demo
+
+- `?old` in the address shows the floating bars as they are today; the default shows the proposal.
+- Collections list, Collection detail, Installed and Versions use the header primary and "⋯".
+- The floating bar now only shows "unsaved changes" on those pages, never two bars.
+- Collection detail has the tabs above.
+- Other pages in the audit still have their bars in the demo and are the next ones to move.
