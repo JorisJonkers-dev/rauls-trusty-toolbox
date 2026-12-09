@@ -13,8 +13,8 @@ mod common;
 
 use common::{Instance, s};
 use nvmod_testkit::{PluginBuilder, capabilities_json, write_file};
-use raul_ui_service::exec::{Exec, Output};
 use raul_ui_service::dto::SortReport;
+use raul_ui_service::exec::{Exec, Output};
 use raul_ui_service::{CliService, InProcessExec, Service, SortRequest};
 
 /// A runner that must never be asked for anything: the sort calls nvmod's job in process.
