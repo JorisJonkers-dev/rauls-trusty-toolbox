@@ -111,7 +111,7 @@ crate::texts!(TEXTS {
     ML_WATCH_BODY = "A file is used when its name, size and checksum match the collection. Other files are left alone.";
     ML_STOP_WATCHING = "Stop watching";
     ML_NEXUS_TITLE = "Add your Nexus key";
-    ML_NEXUS_BODY = "Premium downloads automatically. Without it you download by hand.";
+    ML_NEXUS_BODY = "Premium downloads automatically. Without it you download manually.";
     ML_NOT_NOW = "Not now";
     ML_ADD_KEY = "Add key…";
     ML_INSTALL = "Install";
@@ -119,7 +119,7 @@ crate::texts!(TEXTS {
     ML_INSTALL_ONE = "Install 1 mod…";
     ML_OPEN_NEXT = "Open next {n} pages";
     ML_LOOK_IN_DOWNLOADS = "Look in Downloads";
-    ML_HAND_TITLE = "Still to do by hand";
+    ML_HAND_TITLE = "Still to do manually";
     ML_HAND_COUNT = "{n} of {m} left";
     ML_HAND_DONE = "Done";
     ML_HAND_FOUND = "Found in Downloads";
@@ -129,7 +129,7 @@ crate::texts!(TEXTS {
     ML_HAND_WHY_SITE = "{site} cannot be downloaded by the Toolbox.";
     ML_HAND_WHY_NONE = "The list names no page to download it from.";
     ML_HAND_FILE = "File: {file}";
-    ML_HAND_NO_SOURCE = "No download is recorded for this one: add it by hand.";
+    ML_HAND_NO_SOURCE = "No download is recorded for this one: add it manually.";
     ML_HAND_WAIT_BOTH = "Download {file} from {site}; it will be picked up from Downloads.";
     ML_HAND_WAIT_FILE = "Download {file}; it will be picked up from Downloads.";
     ML_HAND_WAIT_SITE = "Download this file from {site}; it will be picked up from Downloads.";
@@ -162,7 +162,7 @@ crate::texts!(TEXTS {
     ML_FILL_NONE = "No file was downloaded";
     ML_FILL_STOPPED_SUFFIX = "The run stopped: {why}.";
     ML_FILL_FAILED = "Failed ({n}): {list}.";
-    ML_FILL_BY_HAND = "Left to get by hand ({n}): {list}.";
+    ML_FILL_BY_HAND = "Left to get manually ({n}): {list}.";
     ML_DOWNLOAD_DONE_BODY = "They are in your downloads, ready to install.";
     ML_DONE = "Done";
     ML_SHOW = "Show";
@@ -218,12 +218,12 @@ crate::texts!(TEXTS {
     ML_PICK_ANOTHER = "Pick another";
     ML_IMPORT_FROM_NEXUS = "Import from Nexus…";
     ML_KEY_CHECKING = "Checking your Nexus key";
-    ML_KEY_FREE_TITLE = "Free account: download by hand";
+    ML_KEY_FREE_TITLE = "Free account: manual download";
     ML_KEY_FREE_BODY = "Open a page, download the file, and the Toolbox picks it up.";
     ML_KEY_UNCHECKED_TITLE = "Your key is not checked yet";
     ML_KEY_UNCHECKED_BODY = "Check it in Settings to see whether the account is Premium.";
     ML_KEY_REFUSED_TITLE = "Nexus refused your key";
-    ML_KEY_REFUSED_BODY = "Replace it in Settings. You can still download by hand.";
+    ML_KEY_REFUSED_BODY = "Replace it in Settings. You can still download manually.";
     ML_DOWNLOAD_N = "Download {n} mods";
     ML_DOWNLOAD_ONE = "Download 1 mod";
     ML_DOWNLOADING = "Downloading…";
@@ -5992,7 +5992,7 @@ mod tests {
         assert!(said(&h, "Failed (1): the file is damaged (b.7z)"));
         assert!(said(
             &h,
-            "Left to get by hand (2): no Nexus file is named for it (Gamma, Delta)"
+            "Left to get manually (2): no Nexus file is named for it (Gamma, Delta)"
         ));
         h.get_by_label(ML_CLOSE).click();
         h.run_steps(3);
