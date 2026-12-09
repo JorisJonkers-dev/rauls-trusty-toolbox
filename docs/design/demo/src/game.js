@@ -16,9 +16,18 @@ const GS_FIELDS = [
   { id: 'shadow', card: 'Graphics', label: 'Shadow distance', type: 'range', min: 1, max: 5, def: 3, names: ['', 'Near', 'Short', 'Normal', 'Far', 'Very far'], keys: [['Fallout.ini', 'Display', 'fShadowDistance']], ini: v => [String(v * 1500)] },
   { id: 'aniso', card: 'Graphics', label: 'Texture filtering', help: 'Sharper at steep angles', type: 'seg', opts: ['Off', '4x', '8x', '16x'], def: '8x', keys: [['Fallout.ini', 'Display', 'iMaxAnisotropy']], ini: v => [v === 'Off' ? '1' : v.replace('x', '')] },
   { id: 'fov', card: 'Gameplay', label: 'Field of view', type: 'range', min: 60, max: 110, def: 75, unit: '°', keys: [['FalloutPrefs.ini', 'Display', 'fDefaultFOV']], ini: v => [String(v)] },
-  { id: 'subs', card: 'Gameplay', label: 'Subtitles', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Interface', 'bGeneralSubtitles']], ini: v => [v ? '1' : '0'] },
-  { id: 'vol', card: 'Audio', label: 'Master volume', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fAudioMasterVolume']], ini: v => [(v / 100).toFixed(2)] },
-  { id: 'music', card: 'Audio', label: 'Music', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMusicEnabled']], ini: v => [v ? '1' : '0'] },
+  { id: 'output', card: 'Audio', label: 'Output device', type: 'sel', pending: true, test: true, opts: ['System default', 'Speakers (Realtek)', 'Headphones (USB)', 'HDMI (Monitor)'], def: 'System default', keys: [['FalloutPrefs.ini', 'Audio', 'sOutputDevice']], ini: v => [v] },
+  { id: 'vol', card: 'Audio', label: 'Master', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fAudioMasterVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'music', card: 'Audio', label: 'Music', type: 'range', min: 0, max: 100, def: 60, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fMusicVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'sfx', card: 'Audio', label: 'Effects', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fSFXVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'voice', card: 'Audio', label: 'Voice', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fVoiceVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'radio', card: 'Audio', label: 'Radio', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fRadioVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'foot', card: 'Audio', label: 'Footsteps', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fFootstepVolume']], ini: v => [(v / 100).toFixed(2)] },
+  { id: 'bgmute', card: 'Audio', label: 'Mute in the background', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMuteInBackground']], ini: v => [v ? '1' : '0'] },
+  { id: 'spk', card: 'Audio', label: 'Speaker setup', type: 'sel', pending: true, opts: ['Stereo', 'Headphones', '5.1', '7.1'], def: 'Stereo', keys: [['FalloutPrefs.ini', 'Audio', 'sSpeakerSetup']], ini: v => [v] },
+  { id: 'dyn', card: 'Audio', label: 'Dynamic range', type: 'sel', pending: true, opts: ['Full', 'Night mode'], def: 'Full', keys: [['FalloutPrefs.ini', 'Audio', 'sDynamicRange']], ini: v => [v] },
+  { id: 'subs', card: 'Audio', label: 'Subtitles', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Interface', 'bGeneralSubtitles']], ini: v => [v ? '1' : '0'] },
+  { id: 'subsize', card: 'Audio', label: 'Subtitle size', type: 'sel', opts: ['Small', 'Medium', 'Large'], def: 'Medium', keys: [['FalloutPrefs.ini', 'Interface', 'sSubtitleSize']], ini: v => [v] },
   { id: 'sens', card: 'Controls', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, step: 0.1, def: 5, keys: [['FalloutPrefs.ini', 'Controls', 'fMouseHeadingSensitivity']], ini: v => [(v * 0.0007).toFixed(4)] },
   { id: 'accel', card: 'Controls', label: 'Mouse acceleration', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseAcceleration']], ini: v => [v ? '1' : '0'] },
   { id: 'vsame', card: 'Controls', label: 'Vertical = horizontal', help: 'Same speed up and down', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseVerticalMatch']], ini: v => [v ? '1' : '0'] },
@@ -43,7 +52,8 @@ const gsSaved = () => S.g.gs || (S.g.gs = { res: '1920 × 1080', cap: '60', up: 
 const gsBench = () => U.page === 'bench';
 const bsCfg = p => p.benchSet || (p.benchSet = { custom: false, set: null });
 const bsSet = p => { const c = bsCfg(p); return c.set || (c.set = clone(gsSaved())); };
-const gsG = () => gsBench() ? bsSet(P()) : U.gsDraft || gsSaved();
+let GS_SRC = null;
+const gsG = () => GS_SRC || gsBench() ? bsSet(P()) : U.gsDraft || gsSaved();
 const gsW = () => gsBench() ? bsSet(P()) : U.gsDraft || (U.gsDraft = clone(gsSaved()));
 const gsDone = () => { if (gsBench()) return commit(); if (JSON.stringify(U.gsDraft) === JSON.stringify(gsSaved())) U.gsDraft = null; render(); };
 /* what a benchmark ran with: the custom set, or the game settings; every option with its value, kept with the run */

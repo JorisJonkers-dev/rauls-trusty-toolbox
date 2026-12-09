@@ -36,5 +36,29 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok((await gbar())[0] === false, 'game settings: Revert puts it back');
   await pg.click('[data-act=gsPreset][data-arg=Low]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
   ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
+  /* hybrid choice control */
+  await pg.evaluate(() => { U.gcat = 'Display'; nav('game'); }); await pg.waitForTimeout(250);
+  const hs = '.hsel[data-hsel="gs:win"]', val = () => pg.evaluate(s => [document.querySelector(s + ' b').textContent, !!document.querySelector('.hlist')], hs);
+  const v0 = await val();
+  await pg.click(hs + ' b'); await pg.waitForTimeout(200);
+  ok((await val())[1] === true, 'choice control: a click opens the list');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
+  await pg.focus(hs); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(250);
+  const v1 = await val();
+  ok(v1[0] !== v0[0] && v1[1] === false, `choice control: ArrowRight moves to the next value without opening the list (${v0[0]} to ${v1[0]})`);
+  await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
+  ok((await val())[1] === true, 'choice control: Enter opens the list');
+  await pg.keyboard.press('Escape'); await pg.evaluate(() => { U.hsel = null; U.gsDraft = null; render(); });
+  /* benchmark settings in Same as game, and the route lines */
+  await pg.evaluate(() => { bsCfg(P()).custom = false; nav('bench'); A.ptab('bench:s'); }); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => { const r = document.querySelector('.bsrows'); return !!r && r.hasAttribute('inert') && r.querySelectorAll('.grow').length >= 15; }), 'bench settings: Same as game shows every row, disabled (inert)');
+  await pg.evaluate(() => A.benchSet('custom')); await pg.waitForTimeout(200);
+  ok(await pg.evaluate(() => !document.querySelector('.bsrows').hasAttribute('inert')), 'bench settings: Custom makes them editable');
+  await pg.evaluate(() => { A.benchSet('same'); }); await pg.waitForTimeout(200);
+  await pg.click('[data-act=gsOpen]'); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => U.page === 'game' && !!document.querySelector('.gnav')), 'bench settings: the link opens Game settings');
+  await pg.evaluate(() => { nav('bench'); A.ptab('bench:r'); }); await pg.waitForTimeout(250);
+  const routes = await pg.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; }; return [...document.querySelectorAll('.rmv:not(.empty)')].map(sv => { const pa = sv.querySelectorAll('polyline.rpath'), st = getComputedStyle(pa[0]).stroke, bg = getComputedStyle(sv).backgroundColor, a = lum(st), b = lum(bg); return { one: pa.length === 1, n: +pa[0].dataset.n === pa[0].getAttribute('points').split(' ').length, cr: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) }; }); });
+  ok(routes.length > 0 && routes.every(r => r.one && r.n && r.cr >= 3), 'routes: one path per route, n points, stroke contrast >= 3:1 ' + JSON.stringify(routes.map(r => +r.cr.toFixed(1))));
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();
