@@ -366,6 +366,7 @@ pub fn to_modlist(revision: &CollectionRevision) -> ModList {
                 md5: None,
                 uploaded: None,
             },
+            how: None,
             note: None,
         })
         .collect();

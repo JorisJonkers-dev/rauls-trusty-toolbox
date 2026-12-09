@@ -82,7 +82,8 @@ crate::texts!(TEXTS {
     ML_OPEN_PAGE = "Open page";
     ML_SOURCE_LINK = "Source link";
     ML_OPEN_AGAIN = "Open page again";
-    ML_WAITING_FOR_FILE = "Waiting for the file";
+    ML_WAITING_FOR_FILE = "Watching Downloads…";
+    ML_PICKED_UP = "Picked up {file}";
     ML_FOUND_FILE = "Found the file";
     ML_ANSWER = "Answer…";
     ML_SWITCHED_OFF_WHY = "Disabled: {why}";
@@ -94,7 +95,7 @@ crate::texts!(TEXTS {
     ML_D_IN_LIST = "In the collection";
     ML_D_IN_LIST_VALUE = "No. {pos} of {n} · {group}";
     ML_D_NO_GROUP = "No group";
-    ML_D_NOTE = "Note";
+    ML_D_NOTE = "How";
     ML_D_OFF = "Disabled";
     ML_TTW_TITLE = "{list} requires Tale of Two Wastelands";
     ML_TTW_BODY = "Install TTW first, then install the collection.";
@@ -110,6 +111,21 @@ crate::texts!(TEXTS {
     ML_INSTALL_N = "Install {n} mods…";
     ML_INSTALL_ONE = "Install 1 mod…";
     ML_OPEN_NEXT = "Open next {n} pages";
+    ML_LOOK_IN_DOWNLOADS = "Look in Downloads";
+    ML_HAND_TITLE = "Still to do by hand";
+    ML_HAND_COUNT = "{n} of {m} left";
+    ML_HAND_DONE = "Done";
+    ML_HAND_FOUND = "Found in Downloads";
+    ML_HAND_WAITING = "Waiting";
+    ML_MARK_DONE = "Mark done";
+    ML_NOT_DONE = "Not done";
+    ML_HAND_WHY_SITE = "{site} cannot be downloaded by the Toolbox.";
+    ML_HAND_WHY_NONE = "The list names no page to download it from.";
+    ML_HAND_FILE = "File: {file}";
+    ML_HAND_NO_SOURCE = "No download is recorded for this one: add it by hand.";
+    ML_HAND_WAIT_BOTH = "Download {file} from {site}; it will be picked up from Downloads.";
+    ML_HAND_WAIT_FILE = "Download {file}; it will be picked up from Downloads.";
+    ML_HAND_WAIT_SITE = "Download this file from {site}; it will be picked up from Downloads.";
     ML_CANCEL = "Cancel";
     ML_INSTALLING = "Installing mods";
     ML_INSTALLING_SUB = "{n} mods · you can leave this page";
@@ -284,7 +300,7 @@ crate::errors!(ERRORS {
 
 const INSTALL_DIALOG: &str = "mod-list-install";
 /// Minutes a file is waited for before the wait stops and says so, with Retry.
-const WAIT_MINUTES: u32 = 10;
+const WAIT_MINUTES: u32 = 30;
 /// The same in seconds, on the clock of the shell.
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
 /// The height of the download's status slot: the progress card of the widget, and room around it.
@@ -735,6 +751,13 @@ pub struct ModLists {
     key_failed: Option<f64>,
     /// When the folders are next checked for a change: once a second is enough while a file is waited for.
     marks_due: f64,
+    /// A look in the download folders is asked for now (the page opened, the window came back, the button), and
+    /// whether it also downloads the files that have a direct link.
+    look_asked: bool,
+    look_fetch: bool,
+    /// The list the opening look was made for, and whether the window had the focus at the last frame.
+    looked_for: Option<String>,
+    was_focused: Option<bool>,
     install_job: Option<JobId>,
     /// The install that was asked to stop.
     stop_asked: Option<JobId>,
@@ -1356,7 +1379,8 @@ impl ModLists {
         let moved = self.watch_marks.as_ref() != Some(&Self::folder_marks(cx));
         let now = cx.shell.now;
         let mut changed = false;
-        for (_, name) in &report.found {
+        for (file, name) in &report.found {
+            cx.shell.toast(ML_PICKED_UP.replace("{file}", file));
             if let Some(m) = self
                 .open_doc()
                 .and_then(|d| d.mods.iter().find(|m| m.name == *name))
@@ -1384,10 +1408,13 @@ impl ModLists {
     fn begin_wait(&mut self, id: &str, now: f64) {
         self.wait_list.clone_from(&self.state.open);
         self.state.timed_out.retain(|t| t != id);
-        if !self.state.waiting.iter().any(|w| w == id) {
+        if self.state.waiting.iter().any(|w| w == id) {
+            // Opening the page again extends the wait.
+            self.watch_since.retain(|(w, _)| w != id);
+        } else {
             self.state.waiting.push(id.to_owned());
-            self.watch_since.push((id.to_owned(), now));
         }
+        self.watch_since.push((id.to_owned(), now));
         self.watch_marks = None;
         self.marks_seen = None;
     }
@@ -1482,8 +1509,13 @@ impl ModLists {
                     .replace("{min}", &WAIT_MINUTES.to_string()),
             );
         }
-        if self.state.waiting.is_empty()
-            || !self.waiting_list_is_open()
+        self.note_look_triggers(cx);
+        let asked = self.look_asked;
+        let hunting = model::has_files_to_get(&self.rows);
+        let waiting = !self.state.waiting.is_empty();
+        if (!waiting && !hunting && !asked)
+            || (waiting && !self.waiting_list_is_open())
+            || self.state.open.is_none()
             || self.fixed
             || self.pending.has(Job::Watch)
         {
@@ -1493,26 +1525,186 @@ impl ModLists {
             // Only so that the time-out is seen and the folders are checked; no look is made by it.
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
-        if cx.shell.now < self.marks_due {
-            return;
-        }
-        self.marks_due = cx.shell.now + 1.0;
         let marks = Self::folder_marks(cx);
-        if self.marks_seen.as_ref() != Some(&marks) {
-            self.marks_seen = Some(marks);
-            return;
+        if asked {
+            // Asked for: the command itself leaves a file that is still growing.
+            self.look_asked = false;
+        } else {
+            if cx.shell.now < self.marks_due {
+                return;
+            }
+            self.marks_due = cx.shell.now + 1.0;
+            if self.marks_seen.as_ref() != Some(&marks) {
+                self.marks_seen = Some(marks);
+                return;
+            }
+            if self.watch_marks.as_ref() == Some(&marks) {
+                return;
+            }
         }
-        if self.watch_marks.as_ref() == Some(&marks) {
-            return;
-        }
+        let fetch = std::mem::take(&mut self.look_fetch);
         self.watch_marks = Some(marks);
+        self.wait_list.clone_from(&self.state.open);
         let (Some(id), Some(instance)) = (self.state.open.clone(), cx.shell.instance.clone())
         else {
             return;
         };
-        let command = model::watch_command(&id, &instance, Self::profile(cx).as_deref());
+        let command = model::watch_command(&id, &instance, Self::profile(cx).as_deref(), fetch);
         self.look_round = self.wait_round;
         self.run_read(cx, Job::Watch, &command);
+    }
+
+    /// Every manual action the list still needs, in one place: why it is manual, the page, the file to get, the
+    /// steps, and where it stands (waiting, found in Downloads, done). An entry with no file to look for, or one that
+    /// ends in an installer to run, is marked done by the person; the mark is kept with the page's folds.
+    #[allow(clippy::too_many_lines)] // the section's header and one row of text and buttons per entry
+    fn by_hand_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, list: &str) {
+        let scope = format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
+        let rows: Vec<PlanRow> = self
+            .rows
+            .iter()
+            .filter(|r| {
+                r.item.from == Where::ByHand
+                    && r.item.enabled
+                    && !matches!(r.row, Row::Present | Row::Off)
+            })
+            .cloned()
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        let marked = |ctx: &egui::Context, id: &str| {
+            super::settings::group_fold(ctx, &scope, id) == Some(true)
+        };
+        let left = rows
+            .iter()
+            .filter(|r| !marked(ui.ctx(), &r.item.id))
+            .count();
+        let mut open: Option<PlanRow> = None;
+        let mut mark: Option<(String, bool)> = None;
+        widgets::card(ui, |ui| {
+            let head = widgets::section_header(ui, ML_HAND_TITLE);
+            count_at(
+                ui,
+                t,
+                &head.rect,
+                &ML_HAND_COUNT
+                    .replace("{n}", &left.to_string())
+                    .replace("{m}", &rows.len().to_string()),
+            );
+            for row in &rows {
+                let done = marked(ui.ctx(), &row.item.id);
+                let needs_action = row.item.file.is_none()
+                    || row
+                        .item
+                        .how
+                        .as_deref()
+                        .is_some_and(|h| h.to_lowercase().contains("installer"));
+                widgets::row_frame(ui, false, |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&row.item.name).strong());
+                            let why = match row.page.as_deref().and_then(model::site_of) {
+                                Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
+                                None => ML_HAND_WHY_NONE.to_owned(),
+                            };
+                            let file = row
+                                .item
+                                .file
+                                .as_deref()
+                                .map(|f| ML_HAND_FILE.replace("{file}", f));
+                            let line = [Some(why), file].into_iter().flatten().collect::<Vec<_>>();
+                            ui.label(RichText::new(line.join(" ")).color(t.muted.color()));
+                            if let Some(how) = &row.item.how {
+                                ui.label(RichText::new(how).color(t.muted.color()));
+                            }
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            if done {
+                                if widgets::small_button(ui, ButtonKind::Ghost, ML_NOT_DONE)
+                                    .clicked()
+                                {
+                                    mark = Some((row.item.id.clone(), false));
+                                }
+                                widgets::status_text(ui, Tone::Ok, ML_HAND_DONE);
+                            } else {
+                                if needs_action
+                                    && widgets::small_button(
+                                        ui,
+                                        ButtonKind::Secondary,
+                                        ML_MARK_DONE,
+                                    )
+                                    .clicked()
+                                {
+                                    mark = Some((row.item.id.clone(), true));
+                                }
+                                if row.row == Row::Ready && !needs_action {
+                                    widgets::status_text(ui, Tone::Accent, ML_HAND_FOUND);
+                                } else {
+                                    widgets::status_text(ui, Tone::Warn, ML_HAND_WAITING);
+                                }
+                            }
+                            if row.page.is_some()
+                                && widgets::small_button_icon(
+                                    ui,
+                                    ButtonKind::Quiet,
+                                    Some(Icon::Ext),
+                                    ML_SOURCE_LINK,
+                                )
+                                .clicked()
+                            {
+                                open = Some(row.clone());
+                            }
+                        });
+                    });
+                });
+            }
+        });
+        if let Some(row) = open {
+            self.open_page(cx, ui, &row, row.row == Row::ToDownload);
+        }
+        if let Some((id, on)) = mark {
+            super::settings::set_group_fold(ui.ctx(), &scope, &id, on);
+        }
+    }
+
+    /// Asks for a look in the download folders when the list was just opened, and when the window gets the focus
+    /// back (the file may have been saved while it was away). The look also downloads what has a direct link.
+    fn note_look_triggers(&mut self, cx: &PageCx<'_>) {
+        let focused = cx
+            .repaint
+            .as_ref()
+            .and_then(|ctx| ctx.input(|i| i.viewport().focused));
+        if focused == Some(true) && self.was_focused == Some(false) {
+            self.look_asked = true;
+        }
+        if focused.is_some() {
+            self.was_focused = focused;
+        }
+        if self.state.open.is_some()
+            && self.state.open != self.looked_for
+            && model::has_files_to_get(&self.rows)
+        {
+            self.looked_for.clone_from(&self.state.open);
+            self.look_asked = true;
+            self.look_fetch = true;
+        }
+    }
+
+    /// What a row of a file to get by hand waits for, in words: the file, the site it is on, and that Downloads is
+    /// looked in. `None` when the list names neither (the row then shows the list's own note).
+    fn hand_wait_words(row: &PlanRow) -> Option<String> {
+        let site = row.page.as_deref().and_then(model::site_of);
+        let file = row.item.file.as_deref();
+        let words = match (file, site) {
+            (Some(file), Some(site)) => ML_HAND_WAIT_BOTH
+                .replace("{file}", file)
+                .replace("{site}", &site),
+            (Some(file), None) => ML_HAND_WAIT_FILE.replace("{file}", file),
+            (None, Some(site)) => ML_HAND_WAIT_SITE.replace("{site}", &site),
+            (None, None) => return None,
+        };
+        Some(words)
     }
 
     fn ask_install(&mut self, cx: &mut PageCx<'_>, counts: &Counts) {
@@ -1947,6 +2139,19 @@ impl ModLists {
                     .shell
                     .toast(ML_PAGES_OPENED.replace("{n}", &n.to_string())),
             }
+        }
+        if model::has_files_to_get(&self.rows)
+            && widgets::bar_button(
+                ui,
+                !self.pending.has(Job::Watch),
+                ButtonKind::Ghost,
+                Some(Icon::Dl),
+                ML_LOOK_IN_DOWNLOADS,
+            )
+            .clicked()
+        {
+            self.look_asked = true;
+            self.look_fetch = true;
         }
     }
 
@@ -2500,6 +2705,7 @@ impl ModLists {
             }
         }
         self.download_status(ui, cx, t, &counts);
+        self.by_hand_section(ui, cx, t, &doc.id);
         filter_bar(ui, t, &mut self.view, &counts);
         self.groups(ui, cx, t, &doc);
         // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
@@ -2840,9 +3046,9 @@ impl ModLists {
         }
         let top = ui.cursor().top();
         if let Fetch::Running { job, stopping, .. } = self.download {
-            let (phase, fraction) = cx.jobs.table().get(job).map_or_else(
-                || (String::new(), None),
-                |j| (j.phase.clone(), j.progress_fraction()),
+            let (phase, fraction, counts) = cx.jobs.table().get(job).map_or_else(
+                || (String::new(), None, None),
+                |j| (j.phase.clone(), j.progress_fraction(), j.counts()),
             );
             let step = if phase.is_empty() {
                 FILL_STARTING.to_owned()
@@ -2852,7 +3058,14 @@ impl ModLists {
                 phase
             };
             widgets::card(ui, |ui| {
-                widgets::job_progress_timed(ui, ("fill", job), fraction, &step, None);
+                widgets::job_progress_timed_counted(
+                    ui,
+                    ("fill", job),
+                    fraction,
+                    &step,
+                    None,
+                    counts,
+                );
             });
         }
         let _ = (running, t);
@@ -2969,7 +3182,7 @@ impl ModLists {
                     }
                 }
                 Event::Open => {
-                    let watch = row.item.from != Where::ByHand && row.row == Row::ToDownload;
+                    let watch = row.row == Row::ToDownload;
                     self.open_page(cx, ui, &row, watch);
                 }
                 Event::Switch(on) => {
@@ -3506,7 +3719,12 @@ fn plan_row(
             {
                 event = Some(Event::Open);
             }
-            sub.clone_from(&row.item.note);
+            sub = row
+                .item
+                .how
+                .clone()
+                .or_else(|| ModLists::hand_wait_words(row))
+                .or_else(|| Some(ML_HAND_NO_SOURCE.to_owned()));
         } else if row.page.is_some()
             && widgets::small_button_icon(
                 &mut trailing,
@@ -3713,7 +3931,7 @@ fn fact_lines(row: &PlanRow, view: &RowView) -> Vec<(String, String)> {
             .replace("{n}", &view.list_len.to_string())
             .replace("{group}", &group),
     ));
-    if let Some(n) = &row.item.note {
+    if let Some(n) = &row.item.how {
         out.push((ML_D_NOTE.to_owned(), n.clone()));
     }
     if !row.item.enabled
@@ -3839,7 +4057,7 @@ fn fixture_doc() -> ListDoc {
                 )),
                 _ => None,
             },
-            note: note.map(str::to_owned),
+            how: note.map(str::to_owned),
         });
     };
     add(
@@ -4152,7 +4370,7 @@ mod tests {
         "mods":[
           {"id":"alpha","name":"Alpha","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":1,"file":2,"file_name":"alpha.7z","size":2000000}},
           {"id":"beta","name":"Beta","group":"g","enabled":true,"source":{"type":"nexus","game":"newvegas","mod":3,"file_name":"beta.7z"}},
-          {"id":"gamma","name":"Gamma","group":"g","enabled":false,"why_off":"Replaced","source":{"type":"manual","url":"https://example.org/gamma","file_name":"gamma.7z"},"note":"Ask the author."}
+          {"id":"gamma","name":"Gamma","group":"g","enabled":false,"why_off":"Replaced","source":{"type":"manual","url":"https://example.org/gamma","file_name":"gamma.7z"},"how":"Ask the author.","note":"maintainer only"}
         ]}"#;
     const PLAN: &str = r#"{"list":"tiny","name":"Tiny","counts":{},"items":[
           {"position":1,"id":"alpha","name":"Alpha","group":"g","state":"missing","acquire":{"how":"nexus","page":"https://www.nexusmods.com/newvegas/mods/1?tab=files&file_id=2"}},
@@ -4222,6 +4440,12 @@ mod tests {
         moved: AtomicBool,
         /// `raul sort` would change nothing.
         sorted: AtomicBool,
+        /// Gamma, a by-hand mod, is wanted and not in the Profile.
+        gamma_wanted: AtomicBool,
+        /// Gamma's file has come into the Downloads folder: the watch takes it in.
+        gamma_found: AtomicBool,
+        /// The look the page makes by itself (with `--fetch`) finds the files that came, not nothing.
+        fetch_finds: AtomicBool,
     }
 
     impl Canned {
@@ -4240,6 +4464,9 @@ mod tests {
                 all_in: AtomicBool::new(false),
                 moved: AtomicBool::new(false),
                 sorted: AtomicBool::new(false),
+                gamma_wanted: AtomicBool::new(false),
+                gamma_found: AtomicBool::new(false),
+                fetch_finds: AtomicBool::new(false),
             }
         }
     }
@@ -4304,10 +4531,20 @@ mod tests {
                 },
                 Some("nexus") => ok(NEXUS_CHECK),
                 Some("show") => ok(&self.show.lock().unwrap()),
+                Some("plan") if self.gamma_wanted.load(Ordering::SeqCst) => ok(&PLAN.replace(
+                    r#""id":"gamma","name":"Gamma","group":"g","state":"skipped","acquire":null"#,
+                    r#""id":"gamma","name":"Gamma","group":"g","state":"missing","acquire":{"how":"link","url":"https://example.org/gamma"}"#,
+                )),
                 Some("plan") if self.moved.load(Ordering::SeqCst) => {
                     ok(&PLAN.replacen(r#""state":"missing""#, r#""state":"present""#, 1))
                 }
                 Some("plan") => ok(PLAN),
+                Some("watch")
+                    if args.iter().any(|a| a == "--fetch")
+                        && !self.fetch_finds.load(Ordering::SeqCst) =>
+                {
+                    ok(r#"{"found":[],"refused":[],"imported":0,"wanted":1}"#)
+                }
                 Some("watch") if self.unread.load(Ordering::SeqCst) => ok("not a watch report"),
                 Some("watch") if self.all_in.load(Ordering::SeqCst) => {
                     ok(r#"{"found":[],"refused":[],"imported":0,"wanted":0}"#)
@@ -4320,16 +4557,28 @@ mod tests {
                 ),
                 Some("watch") => {
                     self.found.store(true, Ordering::SeqCst);
-                    ok(
-                        r#"{"found":[{"file":"alpha.7z","name":"Alpha"}],"refused":[],"imported":1,"wanted":1}"#,
-                    )
+                    let gamma = if self.gamma_found.load(Ordering::SeqCst) {
+                        r#",{"file":"gamma.7z","name":"Gamma"}"#
+                    } else {
+                        ""
+                    };
+                    ok(&format!(
+                        r#"{{"found":[{{"file":"alpha.7z","name":"Alpha"}}{gamma}],"refused":[],"imported":1,"wanted":1}}"#
+                    ))
                 }
                 Some("install") if args.iter().any(|a| a == "--dry-run") => {
-                    let steps = if found {
+                    let gamma = if self.gamma_found.load(Ordering::SeqCst) {
+                        r#",{"id":"gamma","name":"Gamma","archive":"gamma.7z","result":"would-install"}"#
+                    } else {
+                        ""
+                    };
+                    let alpha = if found {
                         r#"{"id":"alpha","name":"Alpha","archive":"alpha.7z","result":"would-install"}"#
                     } else {
                         ""
                     };
+                    let steps = format!("{alpha}{gamma}");
+                    let steps = steps.trim_start_matches(',');
                     ok(&format!(
                         r#"{{"list":"tiny","profile":"Default","dry_run":true,"present":0,"steps":[{steps}],"missing":[],"elsewhere":[]}}"#
                     ))
@@ -4503,9 +4752,9 @@ mod tests {
             page.expire_waits(1000.0 + WAIT_FOR - 1.0),
             Vec::<String>::new()
         );
-        // A wait for a mod that is waited for already does not start again: the first time it began stays.
+        // Opening the page of a mod that is waited for already extends the wait: it counts from the last open.
         page.begin_wait("alpha", 2000.0);
-        assert_eq!(page.watch_since, [("alpha".to_owned(), 1000.0)]);
+        assert_eq!(page.watch_since, [("alpha".to_owned(), 2000.0)]);
     }
 
     #[test]
@@ -5117,7 +5366,7 @@ mod tests {
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| c.starts_with("modlist watch"))
+            .filter(|c| c.starts_with("modlist watch") && !c.contains("--fetch"))
             .count()
     }
 
@@ -5125,7 +5374,7 @@ mod tests {
     fn a_wait_for_a_file_that_never_comes_runs_out_says_so_and_retry_waits_again() {
         let exec = Arc::new(Canned::new(ok("{}")));
         exec.never.store(true, Ordering::SeqCst);
-        // A quarter second of simulated time a frame: the clicks need short frames, and ten minutes take 2400 of them.
+        // A quarter second of simulated time a frame: the clicks need short frames, and the wait takes thousands of them.
         let mut h = harness_stepping(&exec, 1280.0, KEY_NONE, 0.25);
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
@@ -5133,7 +5382,7 @@ mod tests {
         assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
         let first = looks(&exec);
         assert_eq!(first, 1, "the folders are looked at once to start");
-        h.run_steps(2400);
+        h.run_steps((WAIT_MINUTES as usize) * 240 + 40);
         settle(&mut h);
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none(), "the wait stops");
         assert!(
@@ -5141,7 +5390,7 @@ mod tests {
             "the row says it ran out"
         );
         assert!(
-            h.query_by_label_contains("No file came in for 10 minutes")
+            h.query_by_label_contains(&format!("No file came in for {WAIT_MINUTES} minutes"))
                 .is_some()
         );
         assert_eq!(
@@ -5303,7 +5552,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
-        h.run_steps(2400);
+        h.run_steps((WAIT_MINUTES as usize) * 240 + 40);
         settle(&mut h);
         assert!(h.query_by_label(ML_NOT_FOUND_YET).is_some());
         // The wait for another mod looks again, and that look takes in the file of the one that ran out.
@@ -5353,6 +5602,100 @@ mod tests {
             "the file the watch took in is ready to install"
         );
         assert!(h.query_by_label(ML_INSTALL_ONE).is_some());
+    }
+
+    #[test]
+    fn a_list_opened_looks_in_downloads_by_itself_and_the_button_looks_again() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.fetch_finds.store(true, Ordering::SeqCst);
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        let looks = |exec: &Canned| {
+            exec.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.contains("modlist watch tiny") && c.contains("--fetch"))
+                .count()
+        };
+        assert_eq!(
+            looks(&exec),
+            1,
+            "the page looked when it opened, and fetched"
+        );
+        assert!(
+            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            "a file that was in Downloads turns its row Ready without a click"
+        );
+        h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
+        settle(&mut h);
+        assert_eq!(looks(&exec), 2, "the button looks again");
+    }
+
+    #[test]
+    fn by_hand_entries_are_listed_in_one_place_with_their_steps_and_a_mark_done_that_stays() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown.replace(r#","file_name":"gamma.7z""#, "");
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_HAND_TITLE).is_some());
+        assert!(
+            h.query_by_label_contains("example.org cannot be downloaded")
+                .is_some()
+        );
+        assert!(
+            h.query_all_by_label_contains("Ask the author.").count() >= 1,
+            "the user-facing steps are shown"
+        );
+        assert!(
+            h.query_by_label_contains("maintainer only").is_none(),
+            "a maintainer's note never is"
+        );
+        assert!(h.query_by_label(ML_HAND_WAITING).is_some());
+        h.get_by_label(ML_MARK_DONE).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(ML_HAND_DONE).is_some());
+        assert!(h.query_by_label(ML_NOT_DONE).is_some());
+        h.get_by_label(ML_NOT_DONE).click();
+        h.run_steps(3);
+        assert!(h.query_by_label(ML_MARK_DONE).is_some());
+    }
+
+    #[test]
+    fn opening_a_by_hand_page_watches_downloads_and_the_file_that_comes_makes_the_row_ready() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        exec.gamma_wanted.store(true, Ordering::SeqCst);
+        let shown = LIST.replace(
+            r#""enabled":false,"why_off":"Replaced""#,
+            r#""enabled":true"#,
+        );
+        *exec.show.lock().unwrap() = shown;
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        let ready = |h: &Harness<'static, App>| h.query_all_by_label(ML_IN_DOWNLOADS).count();
+        let before = ready(&h);
+        h.get_all_by_label(ML_SOURCE_LINK).next().unwrap().click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label(ML_WATCH_TITLE).is_some(),
+            "opening a by-hand link starts the watch of Downloads"
+        );
+        assert!(h.query_all_by_label(ML_WAITING_FOR_FILE).count() >= 1);
+        exec.gamma_found.store(true, Ordering::SeqCst);
+        exec.fetch_finds.store(true, Ordering::SeqCst);
+        h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
+        settle(&mut h);
+        assert_eq!(before, 0);
+        assert_eq!(
+            ready(&h),
+            2,
+            "the file that came turned its row Ready, beside Alpha's"
+        );
     }
 
     #[test]
@@ -6239,7 +6582,15 @@ mod tests {
         );
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
         assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_none());
-        assert!(!called(&exec, "modlist watch other"));
+        assert!(
+            !exec
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| { c.contains("modlist watch other") && !c.contains("--fetch") }),
+            "no wait of the first list is carried over (the look at the opening is not one)"
+        );
     }
 
     #[test]
