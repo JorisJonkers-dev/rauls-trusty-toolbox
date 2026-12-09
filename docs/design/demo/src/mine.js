@@ -36,11 +36,12 @@ function benchV3() {
 
 /* Versions: a timeline whose dots sit on the row's centre line; fps and size in fixed columns; Restore, Compare, Delete on every row */
 function versionsV3(p) {
+  { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
   const rows = vs.map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
-    return `<div class="vrow ${cur ? 'cur' : ''} ${st}"><span class="vdot"></span><div class="vn"><div class="nm">${esc(vName(v))}${cur ? tag('Current', 'acc') : ''}</div><div class="sub">${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on</div></div><span class="vf n">${b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>'}</span><span class="vs">${chip(st)}</span><span class="vz n muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span><span class="va">${cur ? '' : btn(later ? 'Use' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'trash', act: 'vDelete', arg: v.id, title: 'Delete this version…', aria: 'Delete this version' })}</span></div>`;
+    return `<div class="vrow ${cur ? 'cur' : ''} ${st}"><span class="vdot"></span><div class="vn"><div class="nm">${esc(vName(v))}${cur ? tag('Current', 'acc') : ''}</div><div class="sub">${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on</div></div><span class="vf n">${b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>'}</span><span class="vs">${chip(st)}</span><span class="vz n muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span><span class="va">${cur ? '' : btn(later ? 'Use' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span></div>`;
   }).join('');
   return `<div class="vlist"><div class="vrow vh"><span></span><span>Version</span><span class="n">Speed</span><span>Stability</span><span class="n">Size</span><span></span></div>${rows}</div>`;
 }
@@ -50,9 +51,9 @@ PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);
 /* Doctor: one checklist, problems first, each with its fix */
 PAGES.doctor = () => {
   const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun, j = J.doctor;
-  const rank = { fail: 0, warn: 1, ok: 2 };
+  const rank = { fail: 0, warn: 1, info: 2, ok: 3 };
   const items = keys.map((k, i) => ({ k, i, v: it[k] })).map(x => ({ ...x, done: ran && (!j || x.i < Math.floor(j.p * keys.length)), cur: j && x.i === Math.floor(j.p * keys.length) }));
-  const list = j || !ran ? items : items.slice().sort((a, b) => (rank[a.v.st] ?? 3) - (rank[b.v.st] ?? 3) || a.i - b.i);
+  const list = j || !ran ? items : items.slice().sort((a, b) => (rank[a.v.st] ?? 4) - (rank[b.v.st] ?? 4) || a.i - b.i);
   const f = items.filter(x => x.done && x.v.st === 'fail').length, w = items.filter(x => x.done && x.v.st === 'warn').length;
   const sum = j ? stt('run', `Checking ${Math.min(keys.length, Math.floor(j.p * keys.length) + 1)} of ${keys.length}`) : !ran ? '<span class="muted">Not run yet</span>' : f ? stt('fail', plural(f, 'problem')) + (w ? stt('warn', plural(w, 'warning')) : '') : w ? stt('warn', plural(w, 'warning')) : stt('ok', 'All good');
   const run = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run again' : 'Run all checks', { k: ran ? 'sec' : 'primary', icon: 'refresh', act: 'docRun', arg: '' });
@@ -86,3 +87,9 @@ document.addEventListener('mouseover', ev => {
   el.dataset.tipx = cx - w / 2 < 8 ? 'l' : cx + w / 2 > vw - 8 ? 'r' : '';
   el.dataset.tipy = r.top < 56 ? 'b' : '';
 }, true);
+
+/* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
+function stabHist(p) {
+  const rows = histOf(p, 'stab', p.stab.slice().reverse());
+  return `${histFilter(p, 'stab')}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl">${short(benchNm(p, r), 34)}${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+}

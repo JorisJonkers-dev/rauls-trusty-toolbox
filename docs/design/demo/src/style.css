@@ -848,7 +848,7 @@ body{line-height:1.35}
 .vrow .va{display:flex;gap:4px;justify-content:flex-end}
 .dwrap{max-width:760px}
 .dsum{display:flex;gap:16px;align-items:center;padding:4px 8px 12px}
-.drow2{display:grid;grid-template-columns:minmax(0,1fr) 200px 96px;gap:12px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.drow2{display:grid;grid-template-columns:minmax(0,1fr) 180px 130px;gap:12px;align-items:center;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line)}
 .drow2 .da{display:flex;justify-content:flex-end}
 .pchips{display:flex;gap:12px;align-items:center;margin:0 0 12px;min-width:0}
 .pchips .places.strip{flex:1;padding-bottom:0}
@@ -883,3 +883,4 @@ body{line-height:1.35}
 .profsw:hover{background:var(--hover)}
 .profsw .pav{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-weight:750}
 .profsw .pnm{display:flex;flex-direction:column;min-width:0;flex:1}.profsw .pnm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.profsw .pnm small{color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btr.sth{grid-template-columns:24px 64px minmax(0,1fr) 90px 72px 100px}
