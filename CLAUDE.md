@@ -16,9 +16,10 @@ detached submodule HEADs.
 - The plan is [`docs/PLAN.md`](docs/PLAN.md). Read it before changing structure.
 - The GUI's design standard is [`docs/design/`](docs/design/README.md): its clickable demo is the golden standard for
   all design work. Change the demo first, then the app.
-- Components under `components/` are git submodules. A change to a component is a pull request
-  in that component's repository, then a pointer bump here. Never commit on a detached
-  submodule HEAD.
+- `components/nv-rs` and `components/ttwright-rs` are git submodules. A change to one of them is a
+  pull request in that component's repository, then a pointer bump here. Never commit on a detached
+  submodule HEAD. nvmod, lodwright and loot-rs are ordinary crates of this workspace once ADR-0033
+  lands (until then they are submodules too); a change to them is one pull request here.
 - No game data, mod archives or Windows binaries enter this repository. Fixtures are synthetic.
 - Terms follow `GLOSSARY.md`; decisions are in `docs/adr`. New source files carry
   `SPDX-License-Identifier: GPL-3.0-only`.
