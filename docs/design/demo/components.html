@@ -1330,6 +1330,8 @@ body{line-height:1.35}
 .mrow,.mrow:hover,.mrow.open,.mrow .r,.mrow .r.click,.mrow .r.click:hover,.pl-row,.dlist .lrow{border-radius:0!important}
 .mrow,.pl-row,.mrow .r,.lrow{transition:background-color .15s}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
+/* the floating bar keeps its own 36px height: an icon button in it matches the others */
+.abar .btn.icon{width:36px;height:36px}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -3860,10 +3862,10 @@ function nxStatus(L, c) {
   const start = active && r.i === 0 && r.stage === 'dl' && r.p === 0 ? `<div class="card sunk" role="status"><b>Starting…</b> <span class="muted">Looking up files on Nexus (1 of ${r.queue.length})</span></div>` : '';
   return `<div class="nxslot" style="min-height:96px;margin-bottom:12px">${active ? (start || nxCard(L, r)) : ''}</div>`;
 }
-/* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
+/* how a download run stands, under the tabs: the header keeps only buttons, so the progress, Pause and Cancel live on this card */
 function nxResult(L) {
   const r = nxState().run;
-  if (!r || r.list !== L.id || r.state === 'running' || r.state === 'paused') return '';
+  if (!r || r.list !== L.id) return '';
   return nxCard(L, r);
 }
 /* the card of a download run, over the list */

@@ -86,10 +86,10 @@ function nxStatus(L, c) {
   const start = active && r.i === 0 && r.stage === 'dl' && r.p === 0 ? `<div class="card sunk" role="status"><b>Starting…</b> <span class="muted">Looking up files on Nexus (1 of ${r.queue.length})</span></div>` : '';
   return `<div class="nxslot" style="min-height:96px;margin-bottom:12px">${active ? (start || nxCard(L, r)) : ''}</div>`;
 }
-/* how a download run stands, under the list: the running run is in the action bar, so the rows never move when a run starts or ends */
+/* how a download run stands, under the tabs: the header keeps only buttons, so the progress, Pause and Cancel live on this card */
 function nxResult(L) {
   const r = nxState().run;
-  if (!r || r.list !== L.id || r.state === 'running' || r.state === 'paused') return '';
+  if (!r || r.list !== L.id) return '';
   return nxCard(L, r);
 }
 /* the card of a download run, over the list */

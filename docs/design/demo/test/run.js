@@ -80,12 +80,12 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('modToggle', 'tt')); await shot('installed-changes-bar');
   ok((await text()).includes('You have unsaved changes') && (await text()).includes('View changes'), 'a change shows the changes bar');
   await ev(() => A.undo('')); await w(200); ok(await ev(() => P().mods.find(m => m.id === 'tt').on), 'undo puts the mod back');
-  await pg.fill('[data-in="q"]', 'tex'); await shot('installed-search'); await pg.fill('[data-in="q"]', '');
-  await click(act('filt', 'off')); await shot('installed-disabled-filter'); await click(act('filt', 'all'));
+  await pg.fill('[data-in="fbq"]', 'tex'); await shot('installed-search'); await pg.fill('[data-in="fbq"]', '');
+  await click('[data-act="fbf"][data-arg="inst|off"]'); await shot('installed-disabled-filter'); await click('[data-act="fbf"][data-arg="inst|all"]');
   // group menu, rename, new group, drag
   const gid = await pg.locator('[data-act="grpMenu"]').first().getAttribute('data-arg');
   await click(`[data-act="grpMenu"][data-arg="${gid}"]`); await shot('installed-group-menu'); await click('.menu [data-act="grpRename"]'); await pg.fill('#nameIn', 'Bug fixes'); await click(act('nameOk'));
-  await click(act('newGroup')); await pg.fill('#nameIn', 'Characters 2'); await shot('installed-new-group'); await click(act('nameOk'));
+  await ev(() => A.newGroup()); await w(150); await pg.fill('#nameIn', 'Characters 2'); await shot('installed-new-group'); await click(act('nameOk'));
   const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dgid = await ev(() => P().groups.find(x => x.name === 'Characters 2').id); const dst = pg.locator(`[data-dslot="${dgid}"], [data-groupcard="${dgid}"]`).first();
   await src.evaluate(e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(100);
   const sb = await src.boundingBox();
@@ -182,7 +182,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // ---- Collections, the Nexus key, import and export, the extras: pictures 90 up (the pictures above keep their numbers)
   await pg.emulateMedia({ reducedMotion: 'no-preference' });
   const pic = name => shot(name);
-  const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
+  const scen = async k => { await ev(k => { A.scen(k); render(); }, k); await w(100); };
   const ready = async o => { await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await w(200); await ev(o => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'empty', far: 'later', q: 'balanced' }; S.g.bseed = 1; A.wizFinish(); U.toasts = []; P().name = 'Mine'; U.page = 'colls'; UM.open = o.open ? 'beautiful' : null; if (!o.noTtw) P().ttwOn = true; commit(); }, o || {}); await w(250); };
   const install = async () => { await click(act('mlInstall')); await pg.keyboard.press('Enter'); };
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
@@ -191,7 +191,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok(cardsN.length === 5 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
   await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('collection-needs-ttw');
   await ready(); await pic('collections-choose');
-  await click(act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
+  await click('.crow' + act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
   await pic('collection-plan-to-download'); await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
   await pg.waitForFunction(() => { const r = mlRun(); return r && r.state === 'done'; }, null, { timeout: 90000 }); await w(150); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
@@ -218,10 +218,10 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await scen('nxNoRing'); await saveKey('Example account'); await pic('nexus-private-file'); await removeKey(); await scen('nxNoRing');
   await scen('nxEnv'); await pic('nexus-environment'); await scen('nxEnv');
   await ready({ open: true }); await pic('collection-key-prompt'); await click(act('nxKeyDlg')); await pg.keyboard.type(keyText); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await pg.keyboard.press('Enter'); await w(150);
-  await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await w(1500); await pic('collection-download-running'); await ev(() => A.nxPause()); await w(100); await ev(() => A.nxCancel()); await w(100);
-  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxBad'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('damaged', 12000); await pic('collection-download-damaged'); await ev(() => A.nxPause()); await w(100); await ev(() => A.nxCancel()); await w(100); await scen('nxBad');
-  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Nexus limit reached', 15000); await pic('collection-download-limit'); await ev(() => A.nxCancel()); await w(100); await scen('nxLimit');
-  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Your Premium ended', 15000); await pic('collection-download-premium-ended'); await ev(() => A.nxCancel()); await w(100); await scen('nxEnd');
+  await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await w(1500); await pic('collection-download-running'); await click(act('nxPause')); await click(act('nxCancel'));
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await scen('nxBad'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('damaged', 12000); await pic('collection-download-damaged'); await click(act('nxPause')); await click(act('nxCancel')); await scen('nxBad');
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await scen('nxLimit'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Nexus limit reached', 15000); await pic('collection-download-limit'); await ev(() => A.nxCancel()); await w(100); await scen('nxLimit');
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Your Premium ended', 15000); await pic('collection-download-premium-ended'); await ev(() => A.nxCancel()); await w(100); await scen('nxEnd');
   // import and export
   await ready(); await click(act('mlImport')); await pic('import-pick');
   const tryFile = async (name, expect, shotName) => { await ev(n => { const i = ML_FILES.findIndex(f => f.name === n); U.dlg.step = 'pick'; U.dlg.sel = i; render(); }, name); await w(80); await click(act('mlCheck')); await waitText(expect, 4000); if (shotName) await pic(shotName); };
