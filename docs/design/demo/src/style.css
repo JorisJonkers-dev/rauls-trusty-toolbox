@@ -969,3 +969,11 @@ body{line-height:1.35}
 .ndot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:auto;flex:none}
 .ndot.warn{background:var(--warn)}.ndot.err{background:var(--err)}
 .utabs .ndot{margin-left:6px;vertical-align:1px}.nav .jspin+.ndot{margin-left:8px}
+
+/* locRow: status icon | label and path with a pencil | fixed actions track */
+.loc{grid-template-columns:24px minmax(0,1fr) 112px;gap:12px}
+.loc .lsi{display:inline-flex;justify-content:center;align-items:center;width:24px}
+.loc .lpl{display:flex;align-items:center;gap:6px;min-width:0}
+.loc .lpl .lp{display:block;flex:0 1 auto;min-width:0}
+.loc .lpen{opacity:.45;flex:none}.loc:hover .lpen,.loc .lpen:focus-visible{opacity:1}
+.loc .la{width:112px;justify-content:flex-end}

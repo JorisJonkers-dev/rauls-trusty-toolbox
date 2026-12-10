@@ -31,7 +31,17 @@ function headActions(bar) {
 }
 /* one row for every location: the label with its path under it, a status, and icon actions; a path that cannot be edited is plain text, never an input */
 const midTrunc = (t, n = 56) => t.length <= n ? t : t.slice(0, Math.ceil((n - 1) / 2)) + '…' + t.slice(-Math.floor((n - 1) / 2));
-const locRow = (label, path, status, actions, help = '', none = 'Not set') => (path = path && !/\bnull\b|\bundefined\b/.test(path) ? path : '', `<div class="loc"><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div>${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : '<div class="lp muted">' + none + '</div>'}</div><span class="ls">${status}</span><span class="la">${actions}</span></div>`);
+/* a location: status icon in front (no status text), label · qualifier, the path in mono with a pencil to change it, quiet actions at the end */
+const locRow = (label, path, status, actions, help = '', none = 'Not set') => {
+  path = path && !/\bnull\b|\bundefined\b/.test(path) ? path : '';
+  const sm = /class="stt (\w+)"/.exec(status || ''), kc = sm ? sm[1] : '', why = (status || '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+  const lead = kc === 'okc' ? ['ok', 'okc', 'Found'] : kc === 'errc' ? ['err', 'errc', 'Not found'] : kc === 'warnc' ? ['warn', 'warnc', 'Check this'] : kc === 'accc' ? ['refresh', 'accc', 'Looking'] : !status ? ['ok', 'okc', 'Set'] : ['off', 'muted', 'Not checked'];
+  const tip = `${lead[2]}${why && why !== lead[2] ? ': ' + why : ''}`;
+  const pm = /<button[^>]*data-act="pickFolder"[^>]*>[\s\S]*?<\/button>/.exec(actions || ''), parg = pm ? (/data-arg="([^"]*)"/.exec(pm[0]) || [0, ''])[1] : null;
+  if (pm) actions = actions.replace(pm[0], '');
+  const pen = parg === null ? '' : path ? btn('', { k: 'ghost', cls: 'icon sm lpen', icon: 'edit', act: 'pickFolder', arg: parg, title: 'Change the folder', aria: `Change the folder for ${label}` }) : btn('Choose…', { k: 'ghost', cls: 'sm', act: 'pickFolder', arg: parg });
+  return `<div class="loc"><span class="lsi ${lead[1]}" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${ic(lead[0], 18, kc === 'accc' ? 'spin' : '')}</span><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div><div class="lpl">${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : `<span class="lp muted">${none}</span>`}${pen}</div></div><span class="la">${actions}</span></div>`;
+};
 function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
@@ -596,8 +606,8 @@ PAGES.settings = () => {
   const row = (label, help, ctl) => `<div class="r${swRow(ctl)}" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
   const pathRow = (label, help, path, ok, kind, okText) => locRow(label, path, J['find:' + kind] ? stt('run', 'Looking…') : ok === true ? stt('ok', okText || 'Found') : ok === 'warn' ? stt('warn', okText) : stt('fail', okText || 'Not found'), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }) + (kind !== 'store' ? btn('', { k: 'ghost', cls: 'icon', icon: 'search', act: 'findFolder', arg: kind, busy: !!J['find:' + kind], title: 'Find' }) : ''), help);
   const sec = (key, title, body, extra = '') => `<div class="sec">${sech(title, extra, { fold: o[key] !== false, click: ['secS', key], plain: title })}${o[key] !== false ? `<div class="rows">${body}</div>` : ''}</div>`;
-  if (o.s_game === undefined) Object.assign(o, { s_game: true, s_store: true, s_look: false, s_upd: false, adv: false });
-  const ttwRow = locRow('Tale of Two Wastelands', gp.ttwInstalled && gp.storePath ? `${gp.storePath}\\instance\\ttw` : '', gp.ttwInstalled ? stt('ok', 'Installed') : stt('wait', 'Not installed'), btn('', { k: 'ghost', cls: 'icon', icon: gp.ttwInstalled ? 'mods' : 'plus', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '', title: gp.ttwInstalled ? 'Show in Installed' : 'Install…' }), '', 'Not installed');
+  if (o.s_game === undefined) Object.assign(o, { s_game: true, s_store: true, s_look: true, s_upd: true, adv: true });
+  const ttwRow = locRow('Tale of Two Wastelands', gp.ttwInstalled && gp.storePath ? `${gp.storePath}\\instance\\ttw` : '', gp.ttwInstalled ? stt('ok', 'Installed') : stt('warn', 'Not installed'), btn('', { k: 'ghost', cls: 'icon', icon: gp.ttwInstalled ? 'mods' : 'plus', act: gp.ttwInstalled ? 'nav' : 'ttwStart', arg: gp.ttwInstalled ? 'mods' : '', title: gp.ttwInstalled ? 'Show in Installed' : 'Install…' }), '', 'Not installed');
   return pageWrap('settings', hdr('settings', 'Settings', 'Changes save as you go') +
     sec('s_game', 'Game installations', pathRow('Fallout: New Vegas', 'Required', gp.gamePath, gameOk(), 'fnv', gameOk() ? 'Found' : gp.gamePath && !gp.scen.game ? 'No game here' : 'Not found') + pathRow('Fallout 3', 'For TTW', gp.fo3Path, gp.fo3Path && !gp.scen.fo3 ? true : false, 'fo3') + ttwRow) +
     sec('s_store', 'Toolbox storage', pathRow('Storage folder', 'Mods, LOD and backups live here', gp.storePath, storeLow() ? 'warn' : true, 'store', storeLow() ? `${gp.storeFree} GB free, low on space` : `${gp.storeFree} GB free`) + locRow('Download cache', `${gp.storePath}\\instance\\downloads`, '', btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'browse:cache', title: 'Open folder' }), 'Downloaded archives wait here')) +

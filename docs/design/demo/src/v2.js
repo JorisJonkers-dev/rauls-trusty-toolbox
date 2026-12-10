@@ -129,8 +129,8 @@ function sysTabs(html) {
   const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
   const mlRow = `<div class="mrow">${listRow({ icon: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', cols: [`<span class="ver">${ml ? 'Updating…' : old}</span>`], cw: '170px', aw: '260px', action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }), chevron: true })}</div>`;
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
-  const fr = (ico, n, path, note) => listRow({ icon: ic(ico, 16), name: n, cols: [`<span class="mono muted" title="${esc(path || '')}">${esc(path || 'Not set')}</span>`, `<span class="muted">${note}</span>`], cw: 'minmax(0,2fr) 120px', noact: true });
-  const folders = `<div class="dlist">${fr('folder', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'Found' : 'Not found')}${fr('folder', 'Fallout 3', g.fo3Path, g.fo3Path ? 'Found' : 'Optional')}${fr('archive', 'Toolbox storage', g.storePath, `${g.storeFree} GB free`)}</div>`;
+  const fr = (kind, n, path, st, note) => locRow(n, path, stt(st, note), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }), '', 'Not set');
+  const folders = `<div class="rows">${fr('fnv', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'ok' : 'fail', g.gameOk ? 'Found' : 'Not found')}${fr('fo3', 'Fallout 3', g.fo3Path, g.fo3Path ? 'ok' : 'warn', g.fo3Path ? 'Found' : 'Optional')}${fr('store', 'Toolbox storage', g.storePath, 'ok', `${g.storeFree} GB free`)}</div>`;
   return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
 }
 function techDlg(wrap) {
