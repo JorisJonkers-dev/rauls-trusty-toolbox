@@ -45,18 +45,18 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => P().name === 'Beautiful' && P().mods.length === 0), 'Beautiful starts with no mods until the collection installs, and keeps its name');
   ok((await pg.locator(act('mlInstall') + ':not([disabled])').count()) === 0, 'Install is not offered while TTW is not installed');
   await crop('plan-needs-ttw');
-  await click(act('mlBack')); ok(await has('Add a collection'), 'back goes to the lists');
+  await click(act('mlBack')); ok(await has('Install a collection'), 'back goes to the lists');
 
   // ---------- choose ----------
   await ready();
-  ok(await has('Add a collection') && await has('332 mods'), 'choose: the list of collections and the add row');
+  ok(await has('Install a collection') && await has('332 mods'), 'choose: the list of collections and the add row');
   ok(await ev(() => document.querySelector('.nav.on').textContent.trim().startsWith('Collections') && !document.querySelector('[role=tablist]')), 'Collections is a page of its own');
   await crop('choose-lists');
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('collections'); await w(100); ok(await has('Collections'), 'the palette finds Collections'); await pg.keyboard.press('Escape');
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('import'); await w(100); ok(await has('Import a collection'), 'the palette finds the import'); await pg.keyboard.press('Escape');
   await pg.locator(act('mlOpen', 'beautiful')).focus(); await pg.keyboard.press('Enter'); await w(200);
   ok(await has('To download') && await ev(() => document.activeElement.dataset.k === 'mlback'), 'Enter on the row opens the plan and focuses Back');
-  await pg.keyboard.press('Enter'); await w(150); ok(await has('Add a collection') && await ev(() => document.activeElement.dataset.k === 'mll:beautiful'), 'Back returns the focus to the list row');
+  await pg.keyboard.press('Enter'); await w(150); ok(await has('Install a collection') && await ev(() => document.activeElement.dataset.k === 'mll:beautiful'), 'Back returns the focus to the list row');
 
   /* STALE: the sections below test the pre-redesign plan page (flat plan, chips, old install bar). They still run with LISTS_ALL=1 and need porting to the tabbed collection page. */
   if (process.env.LISTS_ALL) {
@@ -318,7 +318,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   try {
   // ---------- state, reset, old state ----------
   await ready(); await ev(() => { const s = JSON.parse(localStorage.getItem(KEY)); delete s.g.ml; delete s.g.addons; localStorage.setItem(KEY, JSON.stringify(s)); }); await pg.reload(); await w(300);
-  await ev(() => { U.page = 'colls'; render(); }); await w(100); ok(await has('Add a collection') && await ev(() => P().name === 'Mine'), 'a saved state from before this change (no list state) still loads');
+  await ev(() => { U.page = 'colls'; render(); }); await w(100); ok(await has('Install a collection') && await ev(() => P().name === 'Mine'), 'a saved state from before this change (no list state) still loads');
   await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await waitText('mods installed', 25000);
   await pg.reload(); await w(300); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(100); ok(await has('Present') && (await ev(() => S.g.ml.run.state)) === 'done' && await ev(() => P().mods.some(m => m.id.startsWith('ml-'))), 'the state survives a reload, with the mods the list installed');
   await ev(() => { A.doReset(); }); await w(300); ok(await ev(() => !S.g.ml && S.wiz.step === 0 && !MLT && !J.mlrun && !Object.keys(UM.wait).length && !NX.phase), 'Start setup again clears the list state');

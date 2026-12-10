@@ -5,7 +5,7 @@ const path = require('path');
 const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
 const LISTS = ['colls', 'coll-dl', 'coll-rd', 'coll-in', 'mods', 'vers', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
 const STEPS = [
-  ['colls', 'UM.open = null; U.secs.addcoll = true; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
+  ['colls', 'UM.open = null; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
   ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
   ['mods', 'UM.open = null; S.g.ttwInstalled = true; U.secs.ttwgrp = true; nav("mods")'], ['vers', 'nav("vers")'], ['bench', 'nav("bench")'], ['bench-h', 'A.ptab("bench:h")'], ['load', 'nav("load")'], ['far', 'nav("far"); A.ptab("far:p")'],
   ['stab-p', 'nav("stab"); A.ptab("stab:p")'], ['stab-h', 'A.ptab("stab:h")'], ['system', 'nav("system"); S.g.scen.dev = false'], ['sys-f', 'A.ptab("system:f")'], ['doctor', 'S.g.docRun = Date.now(); S.g.scen.docSample = true; nav("doctor")'], ['settings', 'U.secs.s_store = true; nav("settings")'], ['game', 'U.gcat = "Display"; nav("game")']
@@ -46,13 +46,6 @@ const STEPS = [
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);
   const jc = await pg.evaluate(() => { const c = document.querySelector('.pcard .jp'); if (!c) return null; const mid = e => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; }; const bar = c.querySelector('.pb'); const lab = document.createRange(); lab.selectNodeContents(c.querySelector('.jps')); const lr = lab.getBoundingClientRect(); return { l: Math.abs((lr.left + lr.right) / 2 - mid(bar)), p: Math.abs(mid(c.querySelector('.jpp')) - mid(bar)) }; });
   ok(jc && jc.l <= 2 && jc.p <= 2, `Overview card uses jbar with label and percent centred on the bar (${jc ? jc.l.toFixed(1) + ', ' + jc.p.toFixed(1) : 'missing'})`);
-  /* the Add a collection panel opens in place and never overflows sideways, at 1280 and 900 */
-  for (const w of [1280, 900]) {
-    await pg.setViewportSize({ width: w, height: 800 });
-    await pg.evaluate('UM.open = null; U.secs.addcoll = false; nav("colls"); A.mlCatalog()'); await pg.waitForTimeout(300);
-    const ov = await pg.evaluate(() => { const m = document.querySelector('.mscroll'), a = document.querySelector('.addrow'); return { open: a && a.getAttribute('aria-expanded'), over: m.scrollWidth - m.clientWidth, panel: !!document.querySelector('#acp'), terms: /Terms:|Proposed, not bundled/.test(m.innerText) }; });
-    ok(ov.open === 'true' && ov.panel && ov.over <= 1 && !ov.terms, `add-a-collection panel at ${w}: open, no horizontal overflow (${ov.over}), no internal notes`);
-  }
   await pg.setViewportSize({ width: 1366, height: 768 });
   /* one source for every number: the tab counts, the legend and the headline agree */
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);

@@ -222,7 +222,7 @@ function mlChoose(p) {
   }
   const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Requires TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
   const mine = MLS().mine;
-  abar(btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }) + btn('Add from Nexus…', { k: 'ghost', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
+  abar(btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }) + btn('Install from Nexus…', { k: 'ghost', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
   return pageWrap('mods-lists', collHead() + nxcCard() + mlRunBanner(p) + `<div class="sec">${sech('Bundled with the Toolbox', '1', { fold: U.secs.mlBundled !== false, click: ['secS', 'mlBundled'], plain: 'Bundled with the Toolbox' })}${U.secs.mlBundled !== false ? `<div class="rows">${row(mlBeautiful())}</div>` : ''}</div>${mine.some(l => l.nexus) ? `<div class="sec">${sech('From Nexus', String(mine.filter(l => l.nexus).length), { fold: U.secs.mlNexus !== false, click: ['secS', 'mlNexus'], plain: 'From Nexus' })}${U.secs.mlNexus !== false ? `<div class="rows">${mine.filter(l => l.nexus).map(row).join('')}</div>` : ''}</div>` : ''}
     <div class="sec">${sech('My collections', String(mine.filter(l => !l.nexus).length), { fold: U.secs.mlMine !== false, click: ['secS', 'mlMine'], plain: 'My collections' })}${U.secs.mlMine !== false ? `<div class="rows">${mine.some(l => !l.nexus) ? mine.filter(l => !l.nexus).map(row).join('') : `<div class="empty">No collections of your own yet. Import one from the header.</div>`}</div>` : ''}</div>`);
 }
@@ -393,9 +393,13 @@ function mlQs(m) { const h = hash(m.id); const a = { t: 'Texture size', kind: 'o
 function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
-    const have = new Set(mlAll().map(l => l.id)), card = c => `<div class="card" style="margin:0"><div class="nm" style="font-weight:650">${esc(c.name)}</div><div class="sub" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em">${esc(c.desc)}</div><div class="bar" style="margin:8px 0">${tag(plural(c.mods, 'mod'))}${tag(c.gb + ' GB')}${c.ttw ? tag('Requires TTW', 'warn', 'ttw') : ''}</div>${c.terms ? `<div class="muted" style="font-size:.8rem;margin-bottom:8px">Terms: ${esc(c.terms)}</div>` : ''}<div style="display:flex;justify-content:flex-end">${have.has(c.id) ? stt('ok', 'Added') : c.proposed ? tag('Proposed, not bundled yet') : btn('Add', { k: 'primary', cls: 'sm', act: 'mlCatAdd', arg: c.id })}</div></div>`;
-    const sec = (t, h) => `<div class="sech"><span class="t">${t}</span></div>${h}`;
-    return wrap('Add a collection', `<div style="max-height:62vh;overflow:auto;padding:2px">${sec('Bundled with the Toolbox', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px">${ML_CATALOG.map(card).join('')}</div>`)}${sec('From Nexus', `<div class="bar" style="margin:0 0 18px"><span class="muted" style="flex:1">A collection link or its slug</span>${btn('Add from Nexus…', { k: 'sec', icon: 'link', act: 'nxcOpen', arg: '' })}</div>`)}${sec('From a file', `<div class="bar" style="margin:0 0 6px"><span class="muted" style="flex:1">A collection file you were given</span>${btn('Import a file…', { k: 'sec', icon: 'plus', act: 'mlImport', arg: '' })}</div>`)}</div>`, btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }), 'xl');
+    const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
+    const pc = (icon, title, desc, meta, act, cls = '') => `<div class="pcard ${cls}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${act}</span></span></div>`;
+    const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
+    return `<div class="dlg catalog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="chead"><h2 id="dlgT">Install a collection</h2>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close', aria: 'Close' })}</div>
+      <p class="muted cintro">Bundled collections come with the Toolbox. Installing one sets it up fully.</p>
+      <div class="gh2">Bundled with the Toolbox</div><div class="pcards">${cards}</div>
+      <div class="gh2">From Nexus or a file</div><div class="pcards">${pc('link', 'From Nexus', 'Paste the link of a collection from Nexus Mods.', 'Link or slug', btn('Install…', { k: 'sec', cls: 'sm', act: 'nxcOpen', arg: '' }))}${pc('archive', 'From a file', 'A collection file you were given. You see it before anything changes.', 'TOML file', btn('Choose file…', { k: 'sec', cls: 'sm', act: 'mlImport', arg: '' }))}</div></div>`;
   }
   if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
     return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Questions</dt><dd>${asks} ask install options. They wait for you.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
@@ -422,8 +426,8 @@ function mlHooks(A, IN) {
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
     mlShowOff: () => { UM.showOff = !UM.showOff; R(); },
     mlGrpDl: a => { const L = mlGet(UM.open), n = L.mods.filter(m => (m.g || '') === a && m.src !== 'manual').length; toast(`Downloading the missing files of this group`); },
-    mlCatalog: () => { U.secs.addcoll = !addCollOpen(); render(); },
-    mlCatAdd: a => { U.dlg = null; toast('Added ' + a + ' (the demo only has Beautiful)'); R(); },
+    mlCatalog: () => openDlg({ t: 'ml', k: 'catalog' }),
+    mlCatAdd: a => { S.g.catInst = [...(S.g.catInst || []), a]; const c = ML_CATALOG.find(x => x.id === a); toast('Installed ' + (c ? c.name : a)); R(); },
     mlTab: a => { UM.tab = a; UM.filt = ML_TAB_FILT[a] || 'all'; UM.q = ''; R(); },
     mlFilt: a => { UM.filt = a; if (a === 'missing' || a === 'ready') UM.q = ''; R(); },
     mlClear: () => { UM.q = ''; UM.filt = 'all'; R(); },
@@ -480,16 +484,7 @@ function mlWatch(L, m) {
   }, 1700));
 }
 
-/* Add a collection: one quiet row at the end of the list that opens a panel in place */
+/* Install a collection: one quiet row at the end of the list; it opens the catalog modal */
 function addColl() {
-  const o = addCollOpen(), have = new Set(mlAll().map(l => l.id));
-  const cat = ML_CATALOG.filter(c => !c.proposed).map(c => listRow({ icon: `<span class="accc" style="display:inline-flex">${ic('box', 16)}</span>`, name: esc(c.name), sub: esc(c.desc), cols: [`<span class="muted">${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}</span>`], cw: '190px', action: have.has(c.id) ? stt('ok', 'Added') : btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'mlCatAdd', arg: c.id }) })).join('');
-  const sg = ML_CATALOG.find(c => !c.proposed && !have.has(c.id));
-  /* one quiet suggestion under the add row while the panel is folded */
-  const sug = sg ? listRow({ icon: `<span class="muted" style="display:inline-flex">${ic('box', 16)}</span>`, name: `<span class="muted">Suggested · </span>${esc(sg.name)}`, sub: esc(sg.desc), cols: [`<span class="muted">${plural(sg.mods, 'mod')}</span>`], cw: '190px', action: btn('Add', { k: 'ghost', cls: 'sm', icon: 'plus', act: 'mlCatAdd', arg: sg.id }) }) : '';
-  const panel = `<div class="acp" id="acp"><div class="gh2">Bundled</div><div class="acl">${cat}</div><div class="gh2">From Nexus</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('link', 16)}</span><input class="inp" style="width:100%" placeholder="Paste a collection link" aria-label="Collection link" data-in="nxcLink" data-k="in:nxcLink"><span class="acm"></span><span class="aca">${btn('Add', { k: 'sec', cls: 'sm', act: 'nxcOpen', arg: '' })}</span></div><div class="gh2">From a file</div><div class="acr"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="muted">A collection file you were given</span><span class="acm"></span><span class="aca">${btn('Choose file…', { k: 'sec', cls: 'sm', act: 'mlImport', arg: '' })}</span></div></div>`;
-  return `<div class="addc"><div class="sech click addrow" role="button" tabindex="0" aria-expanded="${o}" aria-controls="acp" data-act="mlCatalog" data-arg="" data-k="addcoll"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="t">Add a collection</span>${fold(o, 'mlCatalog', '', (o ? 'Fold' : 'Unfold') + ' Add a collection')}</div>${o ? panel : sug}</div>`;
+  return `<div class="addc"><div class="sech click addrow" role="button" tabindex="0" aria-haspopup="dialog" data-act="mlCatalog" data-arg="" data-k="addcoll"><span class="muted" style="display:inline-flex">${ic('plus', 16)}</span><span class="t">Install a collection</span></div></div>`;
 }
-
-/* a short list shows the catalog open until the person folds it */
-function addCollOpen() { return U.secs.addcoll === undefined ? mlAll().length <= 1 : !!U.secs.addcoll; }

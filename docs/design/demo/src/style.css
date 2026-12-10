@@ -944,3 +944,23 @@ body{line-height:1.35}
 .mscroll .dslot.dt{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);font-weight:600}
 .mscroll .sech.dt{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px}
 .mscroll .dslot{height:45px;min-height:0;padding:0}
+
+/* catalog rows: one fixed action track, status and button the same width, meta right-aligned */
+.lrow.cat .la{justify-content:stretch}.lrow.cat .la .btn,.lrow.cat .la .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
+.lrow.cat .lc.cm,.lrow .cmeta{text-align:right;font-variant-numeric:tabular-nums;display:block;width:100%}
+.lrow.cat .lc{text-align:right}
+.acr{grid-template-columns:24px minmax(0,1fr) 210px 128px 24px}
+.lrow.cat .la .btn,.acr .aca .btn{background:transparent;border:1px solid var(--line);color:var(--text);height:32px;box-sizing:border-box}
+.lrow.cat .la .btn:hover,.acr .aca .btn:hover{background:var(--hover)}
+.lrow.cat .la .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);border:1px solid transparent}
+
+/* the catalog modal: wizard cards (.pcards/.pcard), near full width, airy */
+.dlg.catalog{width:min(92vw,1200px);max-width:none;padding:28px 32px 32px;max-height:88vh;overflow:auto}
+.dlg.catalog .chead{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.dlg.catalog .chead h2{margin:0}
+.dlg.catalog .cintro{margin:0 0 20px}.dlg.catalog .gh2{margin:24px 0 12px;padding:0}
+.dlg.catalog .pcards{gap:16px}.dlg.catalog .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
+.dlg.catalog .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
+.dlg.catalog .pcard .pa{width:128px;display:flex}.dlg.catalog .pcard .pa .btn,.dlg.catalog .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
+.dlg.catalog .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}.dlg.catalog .pcard .pa .btn:hover{background:var(--hover)}
+.dlg.catalog .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.dlg.catalog .pcard:hover{background:var(--raise2)}

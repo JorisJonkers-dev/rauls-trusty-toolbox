@@ -77,7 +77,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   ok(await ev(() => !!S.g.modsLater), 'finishing with the mods left marks the setup as still to finish'); ok((await text()).includes('Mods'), 'Home lists the Mods check');
 
   // ---------- Add from Nexus and enabling a collection's mods
-  await started('empty'); await click(act('nav', 'colls')); t = await text(); ok(t.includes('Add a collection'), 'Collections offers Add a collection (bundled, from Nexus, from a file)');
+  await started('empty'); await click(act('nav', 'colls')); t = await text(); ok(t.includes('Install a collection'), 'Collections offers Install a collection (bundled, from Nexus, from a file)');
   await click(act('nxcOpen')); await click(act('nxcSample')); await click(act('nxcCheck')); ok(await until(() => document.querySelector('.dlg').innerText.includes('Add it as')), 'Add from Nexus checks the link and offers to add it');
   t = await pg.locator('.dlg').innerText(); ok(t.includes('New profile') && /Add to /.test(t), 'a collection can go into a new profile or the current one');
   await click(act('nxcGo')); ok(await until(() => S.profiles.some(p => p.name === 'Wasteland reborn'), null, 60000), 'the collection becomes a new profile, downloaded, installed, sorted, with LOD');
