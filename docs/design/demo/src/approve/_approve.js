@@ -20,18 +20,19 @@ const apCell = (d, o, c) => {
   return `<div class="apcfg" data-cfg="${esc(c)}"><div class="apcl">${esc(c)}</div><div class="apcv">${w && f ? AP.fit(h, w) : h}</div></div>`;
 };
 const apOption = (d, o, i) => {
-  const k = AP_KEYS[i], cur = AP.st[d.id] && AP.st[d.id].choice, on = cur === k, dim = cur && !on;
+  const k = o.key || AP_KEYS[i], cur = d.decided || (AP.st[d.id] && AP.st[d.id].choice), on = cur === k, dim = cur && !on;
   return `<div class="apopt ${on ? 'on' : ''} ${dim ? 'dim' : ''}" data-opt="${k}"><div class="aph"><b>Option ${k}</b><span class="muted">${esc(o.name)}</span>${on ? `<span class="apok">${ic('ok', 16)}Approved</span>` : ''}</div>
     <div class="apcfgs">${d.configs.map(c => apCell(d, o, c)).join('')}</div>
-    <div class="apf">${btn(on ? 'Approved' : 'Approve this', { k: on ? 'primary' : 'sec', icon: on ? 'ok' : undefined, act: 'apPick', arg: `${d.id}|${k}`, key: `ap:${d.id}:${k}`, aria: `${on ? 'Withdraw approval of' : 'Approve'} option ${k} for ${d.title}` })}</div></div>`;
+    <div class="apf">${d.decided ? `<span class="apok">${ic('ok', 16)}Approved by the owner${d.decidedNote ? ': ' + esc(d.decidedNote) : ''}</span>` : btn(on ? 'Approved' : 'Approve this', { k: on ? 'primary' : 'sec', icon: on ? 'ok' : undefined, act: 'apPick', arg: `${d.id}|${k}`, key: `ap:${d.id}:${k}`, aria: `${on ? 'Withdraw approval of' : 'Approve'} option ${k} for ${d.title}` })}</div></div>`;
 };
 const apSection = d => `<section class="apsec" id="${d.id}" data-decision="${d.id}"><h2>${esc(d.title)}</h2><p class="muted apuse">${esc(d.use)}</p>
   <div class="apopts ${d.layout}" style="--apn:${d.options.length}">${d.options.map((o, i) => apOption(d, o, i)).join('')}</div>
   <label class="apnote"><span>Note</span><textarea class="inp" rows="2" data-apnote="${d.id}" data-k="apnote:${d.id}" placeholder="Anything to change in the chosen option"></textarea></label></section>`;
-const apDone = () => AP.list.filter(d => AP.st[d.id] && AP.st[d.id].choice).length;
+const apChoice = d => d.decided || (AP.st[d.id] && AP.st[d.id].choice) || '';
+const apDone = () => AP.list.filter(apChoice).length;
 function approveHTML() {
   const n = apDone(), m = AP.list.length;
-  const nav = AP.list.map(d => { const c = AP.st[d.id] && AP.st[d.id].choice; return `<a href="#${d.id}" data-act="galGo" data-arg="${d.id}" data-k="apnav:${d.id}" class="${c ? 'done' : ''}">${c ? ic('ok', 14) : '<i class="apdot"></i>'}<span>${esc(d.title)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('');
+  const nav = AP.list.map(d => { const c = apChoice(d); return `<a href="#${d.id}" data-act="galGo" data-arg="${d.id}" data-k="apnav:${d.id}" class="${c ? 'done' : ''}">${c ? ic('ok', 14) : '<i class="apdot"></i>'}<span>${esc(d.title)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('');
   const store = AP.dbState === 'db' ? '<span class="muted">Saved for the owner</span>' : AP.dbState === 'waiting' ? '<span class="muted">Connecting…</span>' : `<span class="muted">Saved in this browser</span>${btn('Copy choices', { k: 'sec', cls: 'sm', icon: 'copy', act: 'apCopy', arg: '', key: 'apcopy' })}`;
   const skipped = AP.skipped.length ? `<section class="apsec apskip"><h2>Pages with one version</h2><p class="muted">These pages draw the same with and without the proposal, so there is nothing to choose: ${AP.skipped.map(esc).join(', ')}.</p></section>` : '';
   return `<div class="gtop"><h1>Raul's Toolbox: approve one version of each thing</h1><span class="approg" data-k="approg">${n} of ${m} decided</span>${store}</div>
@@ -51,7 +52,7 @@ draw = function approveDraw() {
 /* ----- saving: the artifact db when there is one, this browser otherwise; one write at a time, never on load ----- */
 const AP_LS = 'raul-approvals';
 const apLocal = () => { try { return JSON.parse(localStorage.getItem(AP_LS) || '{}'); } catch (e) { return {}; } };
-const apClean = (id, v) => { const d = AP.list.find(x => x.id === id); if (!d || !v || typeof v !== 'object') return null; const k = typeof v.choice === 'string' && AP_KEYS.slice(0, d.options.length).includes(v.choice) ? v.choice : ''; return { choice: k, note: typeof v.note === 'string' ? v.note.slice(0, 4000) : '', at: typeof v.at === 'string' ? v.at : '' }; };
+const apClean = (id, v) => { const d = AP.list.find(x => x.id === id); if (!d || !v || typeof v !== 'object') return null; const keys = d.options.map((o, i) => o.key || AP_KEYS[i]), k = typeof v.choice === 'string' && keys.includes(v.choice) ? v.choice : ''; return { choice: k, note: typeof v.note === 'string' ? v.note.slice(0, 4000) : '', at: typeof v.at === 'string' ? v.at : '' }; };
 let apQueue = Promise.resolve();
 function apSave(id) {
   const v = { choice: AP.st[id].choice || '', note: AP.st[id].note || '', at: new Date().toISOString() }; AP.st[id].at = v.at;
@@ -60,7 +61,7 @@ function apSave(id) {
 }
 A.apPick = a => { const [id, k] = a.split('|'); const s = AP.st[id] || (AP.st[id] = { choice: '', note: '' }); s.choice = s.choice === k ? '' : k; apSave(id); render(); };
 A.apCopy = () => {
-  const txt = AP.list.map(d => { const s = AP.st[d.id] || {}, i = AP_KEYS.indexOf(s.choice || '?'); return `${d.id}: ${s.choice ? `Option ${s.choice} (${d.options[i].name})` : 'not decided'}${s.note ? ` | note: ${s.note.replace(/\s+/g, ' ')}` : ''}`; }).join('\n');
+  const txt = AP.list.map(d => { const s = { ...(AP.st[d.id] || {}), choice: apChoice(d) }, o = d.options.find((x, i) => (x.key || AP_KEYS[i]) === s.choice); return `${d.id}: ${o ? `Option ${s.choice} (${o.name})${d.decided ? ', approved' : ''}` : 'not decided'}${s.note ? ` | note: ${s.note.replace(/\s+/g, ' ')}` : ''}`; }).join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Choices copied'), () => toast('Copy is blocked here'));
 };
 document.addEventListener('focusout', e => {

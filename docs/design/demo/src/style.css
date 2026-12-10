@@ -1350,3 +1350,9 @@ body{line-height:1.35}
 .mrow .sub{color:var(--muted);font-size:.86rem}
 .mrow{background:transparent;border-bottom:1px solid var(--line)}
 .mrow:hover{background:var(--hover)}.mrow.open{background:var(--sel)}
+/* the Run button with its settings: one accent button in two halves, a thin divider between them; filled wherever it sits, the quiet tab-row and header styles included */
+.pacts.split.run{gap:0;display:inline-flex}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn{background:var(--accent)!important;color:var(--on-accent)!important;border:0!important;box-shadow:none!important;height:32px!important;padding:0 12px!important;margin:0!important;border-radius:var(--btn-r) 0 0 var(--btn-r)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:last-child{width:32px!important;padding:0!important;border-radius:0 var(--btn-r) var(--btn-r) 0!important;border-left:1px solid color-mix(in srgb,var(--on-accent) 28%,transparent)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:hover:not(:disabled){background:#5DE3D5!important;color:var(--on-accent)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:disabled{opacity:.5}

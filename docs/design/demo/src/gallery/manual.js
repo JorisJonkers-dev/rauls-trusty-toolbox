@@ -20,5 +20,6 @@ G.section('Manual download wizard', [
   { label: 'step 3: done, with skipped mods listed', wide: true, block: true, html: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }), opts: 'mdwDlg: done' },
   { label: 'batch (5 at a time): nothing opened yet', wide: true, block: true, html: () => mdwGal({ batch: 5, i: 0 }), opts: 'w.batch = 5' },
   { label: 'batch (5 at a time): waiting, found, wrong file, skipped', wide: true, block: true, html: () => mdwGal({ batch: 5, i: 0, states: { 0: 'found', 1: 'waiting', 2: 'wrong', 3: 'skipped', 4: 'done' } }), opts: 'row states' },
+  { label: 'install card without Premium: the Download N manually entry opens this wizard', wide: true, block: true, html: () => G.with((S) => { MLS().add = { list: 'beautiful', pid: S.active, stage: 'dl', state: 'hand', hand: true, p: 0 }; }, () => nxcCard()), opts: "nxcCard(), state 'hand'" },
   { label: 'entry: the count chip and the one wizard button', wide: true, block: true, html: () => { const L = mlBeautiful(); return mdwBar(L, mlCounts(L, P())); }, opts: 'mdwBar(L, c)' }
 ]);

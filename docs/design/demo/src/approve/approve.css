@@ -41,3 +41,4 @@
 #app.gal.ap{grid-template-columns:280px minmax(0,1fr)}
 .apcv .utabs,.apcv .phdr,.apcv .fbar{position:static!important;top:auto!important}
 .apcv .utabs{margin:0!important}
+.apopts.rows.one .apcfgs{grid-template-columns:minmax(0,1fr)}

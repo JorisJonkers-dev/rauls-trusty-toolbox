@@ -1358,6 +1358,12 @@ body{line-height:1.35}
 .mrow .sub{color:var(--muted);font-size:.86rem}
 .mrow{background:transparent;border-bottom:1px solid var(--line)}
 .mrow:hover{background:var(--hover)}.mrow.open{background:var(--sel)}
+/* the Run button with its settings: one accent button in two halves, a thin divider between them; filled wherever it sits, the quiet tab-row and header styles included */
+.pacts.split.run{gap:0;display:inline-flex}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn{background:var(--accent)!important;color:var(--on-accent)!important;border:0!important;box-shadow:none!important;height:32px!important;padding:0 12px!important;margin:0!important;border-radius:var(--btn-r) 0 0 var(--btn-r)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:last-child{width:32px!important;padding:0!important;border-radius:0 var(--btn-r) var(--btn-r) 0!important;border-left:1px solid color-mix(in srgb,var(--on-accent) 28%,transparent)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:hover:not(:disabled){background:#5DE3D5!important;color:var(--on-accent)!important}
+:is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:disabled{opacity:.5}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -1471,6 +1477,7 @@ html,body{height:100%;overflow:hidden}
 #app.gal.ap{grid-template-columns:280px minmax(0,1fr)}
 .apcv .utabs,.apcv .phdr,.apcv .fbar{position:static!important;top:auto!important}
 .apcv .utabs{margin:0!important}
+.apopts.rows.one .apcfgs{grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
@@ -1688,6 +1695,9 @@ const ACTIONS = {
 /* abtn(verb, o): the action button. Icon always, busy = spinner + "Verbing…" (animated dots), disabled while running. */
 const abtn = (verb, o = {}) => btn(o.label, { k: verb === 'delete' ? 'danger' : verb === 'install' ? 'primary' : 'sec', ...o, verb });
 const btn = (label, o = {}) => { if (o.verb) { const v = ACTIONS[o.verb]; o = { ...o, icon: o.icon || v[0] }; label = o.busy ? v[2] : (label === undefined || label === null ? v[1] : label); o.dis = o.dis || o.busy; } if (o.busy && label) label = String(label).replace(/[….]+$/, '') + '<span class="dots" aria-hidden="true"></span>'; return `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`; };
+/* runSplit(o): the Run button with its settings. Both halves are one primary button in the accent colour, a thin divider between
+   them; the left half runs, the caret opens the run's settings menu (the page menu 'pact', anchored at pmenu:<menu>). */
+const runSplit = o => `<span class="pacts split run">${btn(o.label || 'Run', { k: 'primary', icon: o.icon || 'play', act: o.act, arg: o.arg || '', dis: o.dis, busy: o.busy, title: o.title })}${btn('', { k: 'primary', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: o.menu, key: 'pmenu:' + o.menu, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:' + o.menu), title: o.menuTitle || 'Settings of the run', dis: o.busy })}</span>`;
 /* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
 const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
 /* notice(kind, text, { act, details, dlgActs }): the one-line banner. Secondary actions (dlgActs) sit in the Details dialog. An icon, one short sentence (an ellipsis, the full text on hover), at most one
@@ -2706,7 +2716,7 @@ const short = (t, n = 28) => `<span class="nmx" title="${esc(t)}">${esc(t.length
 function benchPage2() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v, cur: v === bw })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v })), { sep: 1 }, { label: 'Your game settings never change', icon: 'info', act: 'noop', arg: '', dis: 1 }];
-  const split = T.jb ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : undefined })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: `Game window: ${bw === 'head' ? 'headless' : bw === 'min' ? 'minimized' : 'full screen'}; settings: ${bc.custom ? 'custom' : 'same as game'}` })}</span>`;
+  const split = T.jb ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'bench:' + p.id }) : runSplit({ label: 'Run benchmark', act: 'benchGo', dis: T.noMod, title: T.noMod ? T.noModWhy : undefined, menu: 'bw', menuTitle: `Game window: ${bw === 'head' ? 'headless' : bw === 'min' ? 'minimized' : 'full screen'}; settings: ${bc.custom ? 'custom' : 'same as game'}` });
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const head = last ? `<div class="card"><div class="muted">${short(benchNm(p, last), 40)} · ${fdate(last.t)}</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">${delta === null ? `${last.avg} fps on average` : delta === 0 ? `Same speed as ${fdate(prev.t)}: ${last.avg} fps` : `${Math.abs(delta)} % ${delta > 0 ? 'faster' : 'slower'} than ${fdate(prev.t)}: ${last.avg} fps${last.low >= prev.low ? ', no more stutter' : ', more stutter'}`}</div></div>` : T.tiles;
   const hist = p.bench.slice(-5).reverse().map((r, i) => `<div class="r" style="min-height:44px"><span class="muted" style="flex:0 0 70px">${fdate(r.t)}</span><span style="flex:1;min-width:0">${short(benchNm(p, r))}</span><span style="flex:0 0 90px"><b>${r.avg}</b> fps</span><span style="flex:0 0 120px" class="muted">1 % low ${r.low}</span>${i === 0 ? tag('Latest', 'acc') : ''}</div>`).join('');
@@ -2987,7 +2997,7 @@ PAGES.far = () => {
     : `<div style="font-size:1.25rem;font-weight:700;margin-bottom:4px">${stt(sx[0], sx[1])}</div><div class="muted" style="margin-bottom:10px">${sx[2]}</div><div class="bar" style="margin:0">${b ? tag(`Built ${ago(b.t)}`, '', 'clock') + tag(`${b.size} GB`, '', 'box') + tag(QUAL[b.q] ? QUAL[b.q][0] : 'Custom') : ''}</div>${b ? `<div style="margin-top:10px">${btn('Manage in Installed', { k: 'ghost', cls: 'sm manage', icon: 'mods', act: 'lodManage', arg: '' })}</div>` : ''}`;
   const q = p.far.q;
   const det = U.secs.details;
-  const rbtn = (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : btn(st === 'never' ? 'Build LOD' : 'Rebuild', { k: st === 'ok' ? 'sec' : 'primary', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', arg: '' }));
+  const rbtn = (j ? btn('Cancel…', { k: 'sec', act: 'farCancel', arg: '' }) : runSplit({ label: st === 'never' ? 'Build LOD' : 'Rebuild', icon: st === 'never' ? 'play' : 'refresh', act: 'farBuild', menu: 'lodrun', menuTitle: 'LOD settings' }));
   const rightB = j ? right : right.replace(/<\/div>\s*$/, `<span style="margin-left:auto">${rbtn}</span></div>`);
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${rightB}</div></div>
@@ -3045,9 +3055,9 @@ PAGES.system = () => {
   const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : U.updErr ? stt('warn', 'The update check could not finish') : isDev() ? stt('info', 'Development build') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
   let top = '';
   if (chk) top = notice('acc', 'Checking for updates…', { icon: 'refresh', cls: 'spin' });
-  else if (up) { const k = Math.min(3, Math.floor(up.p * 4)); top = jobCard({ kind: 'refresh', title: `Updating to ${TB().nw}`, j: up, meta: [`Step ${k + 1} of 4`, ['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][k]] }); }
+  else if (up) { const k = Math.min(3, Math.floor(up.p * 4)); top = jobCard({ kind: 'refresh', title: `Updating to ${TB().nw}`, j: up, bar: { kind: 'build', step: `Step ${k + 1} of 4 · ${['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][k]}` } }); }
   else if (U.updErr) top = `${notice('err', `The download stopped`, { icon: 'err', details: `The server didn't answer. Your current version is untouched.`, copy: 'update' })}`;
-  if (J.engup) { const k = Math.min(3, Math.floor(J.engup.p * 4)); top += jobCard({ kind: 'refresh', title: `Updating the engine to ${engNw()}`, j: J.engup, meta: [`Step ${k + 1} of 4`, ['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][k], `The game keeps running on ${S.g.engine} until the next start`] }); }
+  if (J.engup) { const k = Math.min(3, Math.floor(J.engup.p * 4)); top += jobCard({ kind: 'refresh', title: `Updating the engine to ${engNw()}`, j: J.engup, bar: { kind: 'build', step: `Step ${k + 1} of 4 · ${['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][k]}` }, more: `<div class="muted" style="margin-top:6px">The game keeps running on ${S.g.engine} until the next start.</div>` }); }
   else if (U.engErr) top += `${notice('err', `The engine update stopped`, { icon: 'err', details: `${S.g.engine} is still in use and untouched.`, acts: `${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}` })}`;
   if (!top && !PROP() && (avail || engUpd())) top = `${notice('info', `Update available`, { icon: 'dl', details: `${updLine()}` })}`;
   if (isDev() && !chk && !up && !J.engup) top += `${notice('info', `Updates come from elsewhere`, { icon: 'info', details: `${DEV_WHY}` })}`;
@@ -3291,7 +3301,7 @@ function menuHTML() {
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
-  if (m.id === 'pact') items.push(...(U.pactItems || []));
+  if (m.id === 'pact') items.push(...(m.anchor === 'pmenu:lodrun' ? [{ head: 'Build' }, { label: 'LOD settings…', icon: 'sliders', act: 'nav', arg: 'farset' }] : U.pactItems || []));
   if (m.id === 'pic') {
     const [w, k] = m.arg.split(':');
     if (k === 'p') { const sel = picPick(w); S.profiles.forEach(x => items.push({ label: x.name, icon: x.id === sel.pr.id ? 'check' : 'user', act: 'picSet', arg: `${w}:p:${x.id}`, cur: x.id === sel.pr.id })); }
@@ -4082,10 +4092,10 @@ const nxcRowEnd = L => tag(`Revision ${L.nexus.rev}`) + (L.nexus.latest > L.nexu
 function nxcCard() {
   const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
   if (a.state === 'done') return `${notice('ok', `${esc(L.name)} is in ${esc(p.name)}`, { icon: 'ok', details: `Installed, sorted, and the LOD is built with the default settings.`, acts: `${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}` })}`;
-  const idx = NXC_STAGES.indexOf(a.stage), names = [a.hand ? 'Manual download' : 'Download', 'Install', 'Sort the load order', 'Build the LOD'];
-  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', `${nxcHere(L)[0]} of ${nxcHere(L)[1]} here`) : stt('warn', 'Paused')}</span></div>`).join('');
-  const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Show the collection', { k: 'sec', act: 'mlOpen', arg: L.id }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
-  return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
+  const idx = NXC_STAGES.indexOf(a.stage), names = ['Download', 'Install', 'Sort the load order', 'Build the LOD'];
+  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', 'Waiting for the files') : stt('warn', 'Paused')}</span></div>`).join('');
+  const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
+  return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div>${a.state === 'hand' ? `<div style="margin-top:10px">${mdwBar(L, mlCounts(L, p), 'nxcManual')}</div>` : ''}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
   const p = P();
@@ -5396,7 +5406,7 @@ const sparkSvg = (vals, runs) => {
 function benchV2() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v }))];
-  const run = T.jb ? btn('', { k: 'ghost', cls: 'icon', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id, title: 'Cancel the run' }) : `<span class="pacts">${btn('', { k: 'primary', cls: 'icon', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: 'Run the benchmark' })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
+  const run = T.jb ? btn('', { k: 'ghost', cls: 'icon', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id, title: 'Cancel the run' }) : runSplit({ act: 'benchGo', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark', menu: 'bw', menuTitle: 'Window and settings of the run' });
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="hero"><div><span class="big">${last.avg}</span><span class="unit">fps</span> ${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div>${sparkSvg(p.bench.slice(-12).map(r => r.avg), p.bench.slice(-12))}<div class="stats"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>` : '<div class="hero muted">No run yet. Press play.</div>';
   const hist = p.bench.slice(-8).reverse().map((r, i) => row({ lead: `<span class="muted">${fdate(r.t)}</span>`, lw: '90px', name: short(benchNm(p, r), 34), tags: i === 0 ? tag('Latest', 'acc') : '', tw: '90px', meta: [`<b>${r.avg}</b>`, `<span class="muted">${r.low} low</span>`], mw: ['64px', '84px'] })).join('');
@@ -5410,7 +5420,7 @@ A.logPanel = () => { U.logPanel = !U.logPanel; render(); };
 function stabV2() {
   const p = P(), nprob = stabPlaces(p).filter(x => x.issue || x.h > 1).length, T = testParts(p), js = J['stab:' + p.id], last = p.stab[p.stab.length - 1], stn = stableNow(p), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, errs = log.filter(l => l.k === 'err').length;
   U.pactItems = Object.entries(STAB_SUITES).map(([k, v]) => ({ label: `${v.name} · about ${v.mins} min`, icon: k === 'ext' ? 'shield' : 'bolt', act: 'stabRun', arg: k, note: k === 'ext' ? 'Every location, then travel and reload' : 'A quick pass over key locations' }));
-  const run = js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run', { k: 'primary', icon: 'play', act: 'pmenu', arg: 'sr', key: 'pmenu:sr', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:sr'), title: 'Choose Rapid or Extended' });
+  const run = js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : runSplit({ act: 'stabRun', arg: U.stabSuite || 'rapid', title: `Run the ${STAB_SUITES[U.stabSuite || 'rapid'].name} test`, menu: 'sr', menuTitle: 'Choose Rapid or Extended' });
   const logBtn = btn(errs || warns ? `Log · ${plural(errs + warns, errs ? 'problem' : 'warning')}` : 'Log', { k: 'ghost', icon: 'term', act: 'ptab', arg: 'stab:l', title: 'Log of this run', key: 'logpanel' });
   const hero = js ? (() => { const N = STAB_SUITES[js.suite || 'ext'].places, at = Math.min(N, Math.floor(js.p * N) + 1), h = Math.floor(js.p * 3); js.total = N; js.hitch = h; return `<div class="hero" role="status" style="display:block">${jbar(js, js.p < .9 ? `Loading location ${at} of ${N} · ${PLACES[at % PLACES.length][1]}` : 'Saving and reloading', '', [['ok', Math.max(0, Math.floor(js.p * N) - h), 'loaded', 'ok'], ['warn', h, 'hitches', 'warn'], ['x', 0, 'failed', 'err']])}</div>`; })()
     : `<div class="hero"><span class="${stn && !nprob ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn && !nprob ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? (nprob ? 'Stable with warnings' : 'Stable') : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}${stn && nprob ? ` · ${plural(nprob, 'location')} with problems` : ''}</div>` : ''}</div></div>`;
@@ -5803,7 +5813,7 @@ function benchAxis(p) {
 function benchV3() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v }))];
-  const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts split">${btn('Run', { k: 'sec', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark' })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
+  const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : runSplit({ act: 'benchGo', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark', menu: 'bw', menuTitle: 'Window and settings of the run' });
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
   const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
@@ -5980,10 +5990,10 @@ function mdwDlg(d, wrap) {
   return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
-const mdwBar = (L, c) => {
+const mdwBar = (L, c, act = 'mdwOpen') => {
   const w = UM.mw[L.id], rest = w ? w.ids.filter(id => !['done', 'skipped'].includes(w.st[id])) : mdwIds(L, 'rest').filter(id => c.st.get(id) !== 'ready' && c.st.get(id) !== 'present');
   const total = w ? w.ids.length : rest.length; if (!total) return '';
-  return `<div class="mdwbar">${cntOf(total - rest.length, total, 'manual', { warn: rest.length > 0 })}${rest.length ? btn(w && w.ids.length !== rest.length ? `Continue, ${rest.length} left` : `Download ${rest.length} manually`, { k: 'sec', icon: 'hand', act: 'mdwOpen', arg: 'rest' }) : ''}</div>`;
+  return `<div class="mdwbar">${cntOf(total - rest.length, total, 'manual', { warn: rest.length > 0 })}${rest.length ? btn(w && w.ids.length !== rest.length ? `Continue, ${rest.length} left` : `Download ${rest.length} manually`, { k: 'sec', icon: 'hand', act, arg: 'rest' }) : ''}</div>`;
 };
 const mdwSet = (L, id, st) => { const w = UM.mw[L.id]; w.st[id] = st; if (st === 'done') MLS().dl[L.id + ':' + id] = 'ready'; };
 /* a batch is complete when every mod in it is done or skipped: then the next one starts */
@@ -5991,6 +6001,8 @@ const mdwAfter = L => { const w = UM.mw[L.id]; if (mdwBatchIds(w).every(id => md
 const mdwFirst = L => { const w = UM.mw[L.id], i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
 const mdwAdvance = L => { const w = UM.mw[L.id], open = id => !['done', 'skipped'].includes(w.st[id]); let i = w.ids.findIndex((id, k) => k >= w.i + (w.batch || 1) && open(id)); if (i < 0) i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
 Object.assign(A, {
+  /* the install card without Premium: its entry opens the manual download wizard of that collection */
+  nxcManual: () => { const a = MLS().add; if (!a) return; UM.open = a.list; A.mdwOpen('rest'); },
   mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
   mdwStart: () => { mdwFirst(mlGet(UM.open)); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
@@ -6134,7 +6146,7 @@ G.section('Buttons', [
   { label: 'compact (28)', html: () => btn('Install', { k: 'sec', cls: 'sm' }) + btn('Download (86)', { k: 'sec', cls: 'sm', icon: 'dl' }) + btn('Show missing', { k: 'ghost', cls: 'sm' }) },
   { label: 'icon only', html: () => btn('', { k: 'ghost', cls: 'icon', icon: 'more', title: 'More actions' }) + btn('', { k: 'sec', cls: 'icon', icon: 'folder', title: 'Browse' }) + btn('', { k: 'ghost', cls: 'icon sm', icon: 'dl', title: 'Download' }) + btn('', { k: 'ghost', cls: 'icon', icon: 'x', dis: true }) },
   { label: 'loading', html: () => btn('Finding…', { k: 'ghost', icon: 'search', busy: true }) + btn('Loading…', { k: 'sec', busy: true, icon: 'refresh' }) },
-  { label: 'split (Run with a dropdown)', html: () => `<span class="pacts split">${btn('Run', { k: 'sec', verb: 'run' })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', title: 'Window and settings of the run' })}</span>` },
+  { label: 'Run with its settings (runSplit): idle, running, disabled', html: () => runSplit({ act: 'noop', menu: 'gal-run', menuTitle: 'Window and settings of the run' }) + runSplit({ busy: true, menu: 'gal-run2' }) + runSplit({ dis: true, title: 'No mods enabled', menu: 'gal-run3' }), opts: "runSplit({ label, icon, act, arg, dis, busy, title, menu, menuTitle })", note: 'One accent button in two halves with a thin divider. The left half runs, the caret opens the run settings. Used on Benchmarks, Stability tests and LOD.' },
   { label: 'tab-bar action', block: true, html: () => `<div class="utabs" style="position:static;margin:0"><button type="button" role="tab" aria-selected="true">Updates</button><button type="button" role="tab" aria-selected="false">Folders</button><span class="tabact">${btn('Update all', { k: 'primary', icon: 'dl' })}</span></div>` }
 ], { group: 'Basics', desc: 'One button system: radius 8, height 32 (28 compact), padding 14 (10), gap 8. Variants never mix sizes.' });
 
@@ -6151,6 +6163,11 @@ function galCrow(id, on) {
   } finally { [L.name, L.desc] = keep; }
 }
 const galCat = (...ix) => `<div class="pcards">${ix.map(i => { const c = ML_CATALOG[i]; return catCard({ icon: 'box', title: esc(c.name), desc: esc(c.desc), meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, action: i === 0 ? status('ok', 'Installed') : btn(null, { verb: 'install', k: 'sec' }), done: i === 0 }); }).join('')}</div>`;
+/* the approved job card (cb882b69): header row with the kind icon, title, state and one action, then the bar with its left, centre and right labels */
+const galJob = st => jobCard({ kind: 'dl', title: 'Downloading Beautiful', state: st, j: { p: { idle: 0, running: .4, paused: .4, failed: .55, done: 1 }[st], total: 40, start: Date.now() - 95000, tot: 240 },
+    stateText: st === 'failed' ? 'Key removed' : null,
+    bar: st === 'idle' ? { kind: 'download', left: '40 files', centre: '', right: '9.6 GB · starts when the install before it ends' } : st === 'done' ? { kind: 'download', left: '40 of 40 files', right: '9.6 GB · checked' } : { kind: 'download', item: 'Frontier Signs', left: undefined, right: s => ['3.8 of 9.6 GB', st === 'running' ? '12 MB/s' : '', s.etaText].filter(Boolean).join(' · ') },
+    act: st === 'running' ? btn('Cancel', { k: 'ghost' }) : st === 'paused' ? btn('Resume', { k: 'sec', icon: 'play' }) : st === 'failed' ? btn('Details', { k: 'ghost' }) : '' });
 G.section('Cards and banners', [
   { label: 'collection card: enabled, installed', wide: true, block: true, html: () => galCrow('beautiful', true), opts: 'icon | name, one description line, one meta line | state | switch + one action', note: 'Every text is one line: an ellipsis, the full text on hover. The whole card opens the collection; the switch enables or disables its mods.' },
   { label: 'collection card: disabled', wide: true, block: true, html: () => galCrow('beautiful', false) },
@@ -6165,10 +6182,7 @@ G.section('Cards and banners', [
   { label: 'notice: error, long sentence in a narrow space', wide: true, block: true, html: () => `<div style="max-width:420px">${notice('err', 'Not enough space to go on: Frontier Signs requires 2.4 GB and 0.8 GB are free', { act: btn('Free up space…', { k: 'sec' }), details: 'Free some space on the storage drive, then try again. 17 of 40 are installed.' })}</div>` },
   { label: 'notice: success', wide: true, block: true, html: () => notice('ok', '40 files downloaded and checked', { act: btn('Install…', { k: 'sec', icon: 'dl' }) }) },
   { label: 'Details dialog (from a notice)', wide: true, block: true, note: 'The title is the notice’s sentence up to its colon. Secondary actions (Discard, Done) live here, next to Copy details and Open log.', html: () => { notice('err', 'The Nexus key was removed: 28 files are left to download', { id: 'galn', details: '12 of 40 are downloaded. For the rest, open each mod page and download the file yourself; the Toolbox picks it up from your Downloads folder.', copy: 'nxend' }); return galDlg({ t: 'notice', id: 'galn' }); } },
-  ...['idle', 'running', 'paused', 'failed', 'done'].map(st => ({ label: `job card: ${st}`, wide: true, block: true, html: () => jobCard({ kind: 'dl', title: 'Downloading Beautiful', state: st, j: { p: { idle: 0, running: .4, paused: .4, failed: .55, done: 1 }[st], total: 40, start: Date.now() - 95000, tot: 240 },
-    stateText: st === 'failed' ? 'Key removed' : null,
-    bar: st === 'idle' ? { kind: 'download', left: '40 files', centre: '', right: '9.6 GB · starts when the install before it ends' } : st === 'done' ? { kind: 'download', left: '40 of 40 files', right: '9.6 GB · checked' } : { kind: 'download', item: 'Frontier Signs', left: undefined, right: s => ['3.8 of 9.6 GB', st === 'running' ? '12 MB/s' : '', s.etaText].filter(Boolean).join(' · ') },
-    act: st === 'running' ? btn('Cancel', { k: 'ghost' }) : st === 'paused' ? btn('Resume', { k: 'sec', icon: 'play' }) : st === 'failed' ? btn('Details', { k: 'ghost' }) : '' }), opts: st === 'idle' ? "jobCard({ kind, title, state, stateText?, j, bar: { kind, left, centre, right, item, size, step }, act?, more? })" : undefined, oneOff: st === 'running' ? 'Collections (download and install runs)' : undefined }))
+  ...['idle', 'running', 'paused', 'failed', 'done'].map(st => ({ label: `job card: ${st}`, wide: true, block: true, html: () => galJob(st), opts: st === 'idle' ? "jobCard({ kind, title, state, stateText?, j, bar: { kind, left, centre, right, item, size, step }, act?, more? })" : undefined, oneOff: st === 'running' ? 'Collections (download and install runs)' : undefined }))
 ], { group: 'Containers' });
 G.section('Dialogs', [
   { label: 'small confirm', block: true, html: () => galDlg({ t: 'confirm', title: 'Stop the LOD build?', text: 'The LOD you had stays in place.', ok: 'Stop build', act: 'noop', arg: '' }) },
@@ -6285,6 +6299,7 @@ G.section('Manual download wizard', [
   { label: 'step 3: done, with skipped mods listed', wide: true, block: true, html: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }), opts: 'mdwDlg: done' },
   { label: 'batch (5 at a time): nothing opened yet', wide: true, block: true, html: () => mdwGal({ batch: 5, i: 0 }), opts: 'w.batch = 5' },
   { label: 'batch (5 at a time): waiting, found, wrong file, skipped', wide: true, block: true, html: () => mdwGal({ batch: 5, i: 0, states: { 0: 'found', 1: 'waiting', 2: 'wrong', 3: 'skipped', 4: 'done' } }), opts: 'row states' },
+  { label: 'install card without Premium: the Download N manually entry opens this wizard', wide: true, block: true, html: () => G.with((S) => { MLS().add = { list: 'beautiful', pid: S.active, stage: 'dl', state: 'hand', hand: true, p: 0 }; }, () => nxcCard()), opts: "nxcCard(), state 'hand'" },
   { label: 'entry: the count chip and the one wizard button', wide: true, block: true, html: () => { const L = mlBeautiful(); return mdwBar(L, mlCounts(L, P())); }, opts: 'mdwBar(L, c)' }
 ]);
 
@@ -6506,18 +6521,19 @@ const apCell = (d, o, c) => {
   return `<div class="apcfg" data-cfg="${esc(c)}"><div class="apcl">${esc(c)}</div><div class="apcv">${w && f ? AP.fit(h, w) : h}</div></div>`;
 };
 const apOption = (d, o, i) => {
-  const k = AP_KEYS[i], cur = AP.st[d.id] && AP.st[d.id].choice, on = cur === k, dim = cur && !on;
+  const k = o.key || AP_KEYS[i], cur = d.decided || (AP.st[d.id] && AP.st[d.id].choice), on = cur === k, dim = cur && !on;
   return `<div class="apopt ${on ? 'on' : ''} ${dim ? 'dim' : ''}" data-opt="${k}"><div class="aph"><b>Option ${k}</b><span class="muted">${esc(o.name)}</span>${on ? `<span class="apok">${ic('ok', 16)}Approved</span>` : ''}</div>
     <div class="apcfgs">${d.configs.map(c => apCell(d, o, c)).join('')}</div>
-    <div class="apf">${btn(on ? 'Approved' : 'Approve this', { k: on ? 'primary' : 'sec', icon: on ? 'ok' : undefined, act: 'apPick', arg: `${d.id}|${k}`, key: `ap:${d.id}:${k}`, aria: `${on ? 'Withdraw approval of' : 'Approve'} option ${k} for ${d.title}` })}</div></div>`;
+    <div class="apf">${d.decided ? `<span class="apok">${ic('ok', 16)}Approved by the owner${d.decidedNote ? ': ' + esc(d.decidedNote) : ''}</span>` : btn(on ? 'Approved' : 'Approve this', { k: on ? 'primary' : 'sec', icon: on ? 'ok' : undefined, act: 'apPick', arg: `${d.id}|${k}`, key: `ap:${d.id}:${k}`, aria: `${on ? 'Withdraw approval of' : 'Approve'} option ${k} for ${d.title}` })}</div></div>`;
 };
 const apSection = d => `<section class="apsec" id="${d.id}" data-decision="${d.id}"><h2>${esc(d.title)}</h2><p class="muted apuse">${esc(d.use)}</p>
   <div class="apopts ${d.layout}" style="--apn:${d.options.length}">${d.options.map((o, i) => apOption(d, o, i)).join('')}</div>
   <label class="apnote"><span>Note</span><textarea class="inp" rows="2" data-apnote="${d.id}" data-k="apnote:${d.id}" placeholder="Anything to change in the chosen option"></textarea></label></section>`;
-const apDone = () => AP.list.filter(d => AP.st[d.id] && AP.st[d.id].choice).length;
+const apChoice = d => d.decided || (AP.st[d.id] && AP.st[d.id].choice) || '';
+const apDone = () => AP.list.filter(apChoice).length;
 function approveHTML() {
   const n = apDone(), m = AP.list.length;
-  const nav = AP.list.map(d => { const c = AP.st[d.id] && AP.st[d.id].choice; return `<a href="#${d.id}" data-act="galGo" data-arg="${d.id}" data-k="apnav:${d.id}" class="${c ? 'done' : ''}">${c ? ic('ok', 14) : '<i class="apdot"></i>'}<span>${esc(d.title)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('');
+  const nav = AP.list.map(d => { const c = apChoice(d); return `<a href="#${d.id}" data-act="galGo" data-arg="${d.id}" data-k="apnav:${d.id}" class="${c ? 'done' : ''}">${c ? ic('ok', 14) : '<i class="apdot"></i>'}<span>${esc(d.title)}</span>${c ? `<b>${c}</b>` : ''}</a>`; }).join('');
   const store = AP.dbState === 'db' ? '<span class="muted">Saved for the owner</span>' : AP.dbState === 'waiting' ? '<span class="muted">Connecting…</span>' : `<span class="muted">Saved in this browser</span>${btn('Copy choices', { k: 'sec', cls: 'sm', icon: 'copy', act: 'apCopy', arg: '', key: 'apcopy' })}`;
   const skipped = AP.skipped.length ? `<section class="apsec apskip"><h2>Pages with one version</h2><p class="muted">These pages draw the same with and without the proposal, so there is nothing to choose: ${AP.skipped.map(esc).join(', ')}.</p></section>` : '';
   return `<div class="gtop"><h1>Raul's Toolbox: approve one version of each thing</h1><span class="approg" data-k="approg">${n} of ${m} decided</span>${store}</div>
@@ -6537,7 +6553,7 @@ draw = function approveDraw() {
 /* ----- saving: the artifact db when there is one, this browser otherwise; one write at a time, never on load ----- */
 const AP_LS = 'raul-approvals';
 const apLocal = () => { try { return JSON.parse(localStorage.getItem(AP_LS) || '{}'); } catch (e) { return {}; } };
-const apClean = (id, v) => { const d = AP.list.find(x => x.id === id); if (!d || !v || typeof v !== 'object') return null; const k = typeof v.choice === 'string' && AP_KEYS.slice(0, d.options.length).includes(v.choice) ? v.choice : ''; return { choice: k, note: typeof v.note === 'string' ? v.note.slice(0, 4000) : '', at: typeof v.at === 'string' ? v.at : '' }; };
+const apClean = (id, v) => { const d = AP.list.find(x => x.id === id); if (!d || !v || typeof v !== 'object') return null; const keys = d.options.map((o, i) => o.key || AP_KEYS[i]), k = typeof v.choice === 'string' && keys.includes(v.choice) ? v.choice : ''; return { choice: k, note: typeof v.note === 'string' ? v.note.slice(0, 4000) : '', at: typeof v.at === 'string' ? v.at : '' }; };
 let apQueue = Promise.resolve();
 function apSave(id) {
   const v = { choice: AP.st[id].choice || '', note: AP.st[id].note || '', at: new Date().toISOString() }; AP.st[id].at = v.at;
@@ -6546,7 +6562,7 @@ function apSave(id) {
 }
 A.apPick = a => { const [id, k] = a.split('|'); const s = AP.st[id] || (AP.st[id] = { choice: '', note: '' }); s.choice = s.choice === k ? '' : k; apSave(id); render(); };
 A.apCopy = () => {
-  const txt = AP.list.map(d => { const s = AP.st[d.id] || {}, i = AP_KEYS.indexOf(s.choice || '?'); return `${d.id}: ${s.choice ? `Option ${s.choice} (${d.options[i].name})` : 'not decided'}${s.note ? ` | note: ${s.note.replace(/\s+/g, ' ')}` : ''}`; }).join('\n');
+  const txt = AP.list.map(d => { const s = { ...(AP.st[d.id] || {}), choice: apChoice(d) }, o = d.options.find((x, i) => (x.key || AP_KEYS[i]) === s.choice); return `${d.id}: ${o ? `Option ${s.choice} (${o.name})${d.decided ? ', approved' : ''}` : 'not decided'}${s.note ? ` | note: ${s.note.replace(/\s+/g, ' ')}` : ''}`; }).join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Choices copied'), () => toast('Copy is blocked here'));
 };
 document.addEventListener('focusout', e => {
@@ -6661,14 +6677,11 @@ const apGrp = id => `[data-groupcard="${id}"]`;
     'long text': { icon: 'box', title: AP_LONG, desc: AP_LONG + '. ' + AP_LONG, meta: '1,204 mods · 120.4 GB · Requires TTW', p: .2, label: AP_LONG, value: '1,204', act: () => btn('Open', { k: 'sec', act: 'noop', arg: '' }), state: 'paused' }
   };
   const C = [...Object.keys(CONTENT), AP_NARROW];
-  const each = f => Object.fromEntries(C.map(c => [c, () => f(CONTENT[c === AP_NARROW ? 'collection content' : c])]));
-  /* the collection row is the list row (row()), drawn from the same fields */
-  const crow = c => lrowsOf(row({ lead: ic(c.icon, 20), name: esc(c.title), sub: c.desc ? esc(c.desc) : '', meta: [`<span class="muted">${esc(c.meta)}</span>`], mw: ['230px'], bar: `<div class="cbar">${jbar({ p: c.p, total: 100, segs: [['ok', Math.round(c.p * 100)]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${esc(c.value)}</span></div>`, bw: '200px', acts: c.act(), aw: '110px' }));
-  AP.add({ id: 'card-shell', title: 'Card shell', use: 'The box around a self-contained item: a collection, a catalog entry, a running job, a number. One shell for all, or deliberately different ones.', configs: C, layout: 'rows', fit: c => c === AP_NARROW ? 860 : 640, options: [
-    { name: 'Collection row (row)', r: each(crow) },
-    { name: 'Catalog card (catCard)', r: each(c => `<div class="pcards" style="grid-template-columns:1fr">${catCard({ icon: c.icon, title: esc(c.title), desc: esc(c.desc), meta: esc(c.meta), action: c.act() })}</div>`) },
-    { name: 'Job card (jobCard)', r: each(c => jobCard({ kind: c.icon, title: c.title, state: c.state, j: { p: c.p, total: 100, start: Date.now() - 95000 }, act: c.act(), more: c.desc ? `<div class="muted" style="margin-top:6px">${esc(c.desc)}</div>` : '' })) },
-    { name: 'Stat tile (statTile)', r: each(c => statTiles([[esc(c.label), esc(c.value)], ['', esc(c.meta)]])) }
+  /* approved: the job card shell. The job content is the gallery's own job card (galJob), at the gallery's width, untouched */
+  const asJob = c => jobCard({ kind: c.icon, title: c.title, state: c.state, j: { p: c.p, total: 100, start: Date.now() - 95000 }, bar: { kind: 'build', step: c.meta }, act: c.act(), more: c.desc ? `<div class="muted" style="margin-top:6px">${esc(c.desc)}</div>` : '' });
+  const r = Object.fromEntries(C.map(c => [c, () => c === 'job content' ? galJob('running') : asJob(CONTENT[c === AP_NARROW ? 'collection content' : c])]));
+  AP.add({ id: 'card-shell', title: 'Card shell', use: 'The box around a self-contained item: a collection, a catalog entry, a running job, a number.', configs: C, layout: 'rows one', fit: c => c === AP_NARROW ? 860 : 1000, decided: 'C', decidedNote: 'the job card shell; the job card itself stays exactly as in the gallery', options: [
+    { key: 'C', name: 'Job card (jobCard)', r }
   ] });
 }
 
@@ -6737,12 +6750,10 @@ const apGrp = id => `[data-groupcard="${id}"]`;
     { name: 'Trailing the field it acts on (field trail)', r: { 'one action': () => fl('ap-hf1', a1()), 'two actions': () => fl('ap-hf2', a2()), 'disabled action': () => fl('ap-hf3', a3()), [AP_NARROW]: () => fl('ap-hf4', a2()) } }
   ] });
   const R = ['idle', 'running', 'disabled', 'next to other actions'];
-  const split = o => `<span class="pacts split">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'noop', arg: '', ...o })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', title: 'Window and settings of the run', dis: o && o.dis })}</span>`;
-  const one = o => `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'noop', arg: '', ...o })}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', title: 'Window and settings of the run' })}</span>`;
   const next = h => `<span style="display:inline-flex;gap:8px">${btn('Export', { k: 'ghost', icon: 'dl', act: 'noop', arg: '' })}${h}</span>`;
-  AP.add({ id: 'run-button', title: 'Run button with its settings', use: 'Starting a benchmark or a stability run, with the window and settings of the run one click away.', configs: R, options: [
-    { name: 'Split button (Run and a dropdown)', r: { idle: () => split(), running: () => split({ busy: true }), disabled: () => split({ dis: true, title: 'No mods enabled' }), 'next to other actions': () => next(split()) } },
-    { name: 'Single button and a ⋮ menu', r: { idle: () => one(), running: () => one({ busy: true }), disabled: () => one({ dis: true, title: 'No mods enabled' }), 'next to other actions': () => next(one()) } }
+  const rs = o => runSplit({ label: 'Run benchmark', act: 'noop', menu: 'ap-run-' + (o && o.n || 0), menuTitle: 'Window and settings of the run', ...o });
+  AP.add({ id: 'run-button', title: 'Run button with its settings', use: 'Starting a benchmark, a stability run or a LOD build, with the settings of the run one click away.', configs: R, decided: 'A', decidedNote: 'one accent colour, a thin divider', options: [
+    { key: 'A', name: 'Split button (runSplit)', r: { idle: () => rs(), running: () => rs({ busy: true, n: 1 }), disabled: () => rs({ dis: true, title: 'No mods enabled', n: 2 }), 'next to other actions': () => next(rs({ n: 3 })) } }
   ] });
 }
 
@@ -6761,13 +6772,11 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   ] });
 }
 
-/* 11. the manual download stage */
+/* 11. the manual download stage: approved B, the install card shows the entry that opens the manual download wizard */
 {
   const C = ['entry point', 'waiting for a file', 'part done', 'finished'];
-  const card = (stage, state, p) => G.with((S, U) => { MLS().add = { list: 'beautiful', pid: S.active, stage, state, hand: true, p: p || 0 }; }, () => nxcCard());
-  AP.add({ id: 'manual-download-stage', title: 'Manual download without Nexus Premium', use: 'How a person without Premium gets each file of a collection into the Toolbox.', configs: C, layout: 'rows', fit: 900, options: [
-    { name: 'A stage of the install card (nxcCard)', r: { 'entry point': () => card('dl', 'hand'), 'part done': () => card('dl', 'hand'), finished: () => card('install', 'running', .2) } },
-    { name: 'The manual download wizard', r: { 'entry point': () => { const L = mlBeautiful(); return mdwBar(L, mlCounts(L, P())); }, 'waiting for a file': () => mdwGal({ i: 2, done: 2, state: 'waiting' }), 'part done': () => mdwGal({ i: 5, done: 5 }), finished: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }) } }
+  AP.add({ id: 'manual-download-stage', title: 'Manual download without Nexus Premium', use: 'How a person without Premium gets each file of a collection into the Toolbox.', configs: C, layout: 'rows', fit: 900, decided: 'B', decidedNote: 'the install card has no stage of its own', options: [
+    { key: 'B', name: 'The manual download wizard', r: { 'entry point': () => G.with((S, U) => { MLS().add = { list: 'beautiful', pid: S.active, stage: 'dl', state: 'hand', hand: true, p: 0 }; }, () => nxcCard()), 'waiting for a file': () => mdwGal({ i: 2, done: 2, state: 'waiting' }), 'part done': () => mdwGal({ i: 5, done: 5 }), finished: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }) } }
   ] });
 }
 

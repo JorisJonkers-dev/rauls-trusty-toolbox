@@ -87,14 +87,11 @@ const apGrp = id => `[data-groupcard="${id}"]`;
     'long text': { icon: 'box', title: AP_LONG, desc: AP_LONG + '. ' + AP_LONG, meta: '1,204 mods · 120.4 GB · Requires TTW', p: .2, label: AP_LONG, value: '1,204', act: () => btn('Open', { k: 'sec', act: 'noop', arg: '' }), state: 'paused' }
   };
   const C = [...Object.keys(CONTENT), AP_NARROW];
-  const each = f => Object.fromEntries(C.map(c => [c, () => f(CONTENT[c === AP_NARROW ? 'collection content' : c])]));
-  /* the collection row is the list row (row()), drawn from the same fields */
-  const crow = c => lrowsOf(row({ lead: ic(c.icon, 20), name: esc(c.title), sub: c.desc ? esc(c.desc) : '', meta: [`<span class="muted">${esc(c.meta)}</span>`], mw: ['230px'], bar: `<div class="cbar">${jbar({ p: c.p, total: 100, segs: [['ok', Math.round(c.p * 100)]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${esc(c.value)}</span></div>`, bw: '200px', acts: c.act(), aw: '110px' }));
-  AP.add({ id: 'card-shell', title: 'Card shell', use: 'The box around a self-contained item: a collection, a catalog entry, a running job, a number. One shell for all, or deliberately different ones.', configs: C, layout: 'rows', fit: c => c === AP_NARROW ? 860 : 640, options: [
-    { name: 'Collection row (row)', r: each(crow) },
-    { name: 'Catalog card (catCard)', r: each(c => `<div class="pcards" style="grid-template-columns:1fr">${catCard({ icon: c.icon, title: esc(c.title), desc: esc(c.desc), meta: esc(c.meta), action: c.act() })}</div>`) },
-    { name: 'Job card (jobCard)', r: each(c => jobCard({ kind: c.icon, title: c.title, state: c.state, j: { p: c.p, total: 100, start: Date.now() - 95000 }, act: c.act(), more: c.desc ? `<div class="muted" style="margin-top:6px">${esc(c.desc)}</div>` : '' })) },
-    { name: 'Stat tile (statTile)', r: each(c => statTiles([[esc(c.label), esc(c.value)], ['', esc(c.meta)]])) }
+  /* approved: the job card shell. The job content is the gallery's own job card (galJob), at the gallery's width, untouched */
+  const asJob = c => jobCard({ kind: c.icon, title: c.title, state: c.state, j: { p: c.p, total: 100, start: Date.now() - 95000 }, bar: { kind: 'build', step: c.meta }, act: c.act(), more: c.desc ? `<div class="muted" style="margin-top:6px">${esc(c.desc)}</div>` : '' });
+  const r = Object.fromEntries(C.map(c => [c, () => c === 'job content' ? galJob('running') : asJob(CONTENT[c === AP_NARROW ? 'collection content' : c])]));
+  AP.add({ id: 'card-shell', title: 'Card shell', use: 'The box around a self-contained item: a collection, a catalog entry, a running job, a number.', configs: C, layout: 'rows one', fit: c => c === AP_NARROW ? 860 : 1000, decided: 'C', decidedNote: 'the job card shell; the job card itself stays exactly as in the gallery', options: [
+    { key: 'C', name: 'Job card (jobCard)', r }
   ] });
 }
 
@@ -163,12 +160,10 @@ const apGrp = id => `[data-groupcard="${id}"]`;
     { name: 'Trailing the field it acts on (field trail)', r: { 'one action': () => fl('ap-hf1', a1()), 'two actions': () => fl('ap-hf2', a2()), 'disabled action': () => fl('ap-hf3', a3()), [AP_NARROW]: () => fl('ap-hf4', a2()) } }
   ] });
   const R = ['idle', 'running', 'disabled', 'next to other actions'];
-  const split = o => `<span class="pacts split">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'noop', arg: '', ...o })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', title: 'Window and settings of the run', dis: o && o.dis })}</span>`;
-  const one = o => `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'noop', arg: '', ...o })}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', title: 'Window and settings of the run' })}</span>`;
   const next = h => `<span style="display:inline-flex;gap:8px">${btn('Export', { k: 'ghost', icon: 'dl', act: 'noop', arg: '' })}${h}</span>`;
-  AP.add({ id: 'run-button', title: 'Run button with its settings', use: 'Starting a benchmark or a stability run, with the window and settings of the run one click away.', configs: R, options: [
-    { name: 'Split button (Run and a dropdown)', r: { idle: () => split(), running: () => split({ busy: true }), disabled: () => split({ dis: true, title: 'No mods enabled' }), 'next to other actions': () => next(split()) } },
-    { name: 'Single button and a ⋮ menu', r: { idle: () => one(), running: () => one({ busy: true }), disabled: () => one({ dis: true, title: 'No mods enabled' }), 'next to other actions': () => next(one()) } }
+  const rs = o => runSplit({ label: 'Run benchmark', act: 'noop', menu: 'ap-run-' + (o && o.n || 0), menuTitle: 'Window and settings of the run', ...o });
+  AP.add({ id: 'run-button', title: 'Run button with its settings', use: 'Starting a benchmark, a stability run or a LOD build, with the settings of the run one click away.', configs: R, decided: 'A', decidedNote: 'one accent colour, a thin divider', options: [
+    { key: 'A', name: 'Split button (runSplit)', r: { idle: () => rs(), running: () => rs({ busy: true, n: 1 }), disabled: () => rs({ dis: true, title: 'No mods enabled', n: 2 }), 'next to other actions': () => next(rs({ n: 3 })) } }
   ] });
 }
 
@@ -187,12 +182,10 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   ] });
 }
 
-/* 11. the manual download stage */
+/* 11. the manual download stage: approved B, the install card shows the entry that opens the manual download wizard */
 {
   const C = ['entry point', 'waiting for a file', 'part done', 'finished'];
-  const card = (stage, state, p) => G.with((S, U) => { MLS().add = { list: 'beautiful', pid: S.active, stage, state, hand: true, p: p || 0 }; }, () => nxcCard());
-  AP.add({ id: 'manual-download-stage', title: 'Manual download without Nexus Premium', use: 'How a person without Premium gets each file of a collection into the Toolbox.', configs: C, layout: 'rows', fit: 900, options: [
-    { name: 'A stage of the install card (nxcCard)', r: { 'entry point': () => card('dl', 'hand'), 'part done': () => card('dl', 'hand'), finished: () => card('install', 'running', .2) } },
-    { name: 'The manual download wizard', r: { 'entry point': () => { const L = mlBeautiful(); return mdwBar(L, mlCounts(L, P())); }, 'waiting for a file': () => mdwGal({ i: 2, done: 2, state: 'waiting' }), 'part done': () => mdwGal({ i: 5, done: 5 }), finished: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }) } }
+  AP.add({ id: 'manual-download-stage', title: 'Manual download without Nexus Premium', use: 'How a person without Premium gets each file of a collection into the Toolbox.', configs: C, layout: 'rows', fit: 900, decided: 'B', decidedNote: 'the install card has no stage of its own', options: [
+    { key: 'B', name: 'The manual download wizard', r: { 'entry point': () => G.with((S, U) => { MLS().add = { list: 'beautiful', pid: S.active, stage: 'dl', state: 'hand', hand: true, p: 0 }; }, () => nxcCard()), 'waiting for a file': () => mdwGal({ i: 2, done: 2, state: 'waiting' }), 'part done': () => mdwGal({ i: 5, done: 5 }), finished: () => mdwGal({ step: 'done', done: 10, skip: [10, 11] }) } }
   ] });
 }

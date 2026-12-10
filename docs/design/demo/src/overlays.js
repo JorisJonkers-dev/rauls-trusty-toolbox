@@ -42,7 +42,7 @@ function menuHTML() {
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
-  if (m.id === 'pact') items.push(...(U.pactItems || []));
+  if (m.id === 'pact') items.push(...(m.anchor === 'pmenu:lodrun' ? [{ head: 'Build' }, { label: 'LOD settings…', icon: 'sliders', act: 'nav', arg: 'farset' }] : U.pactItems || []));
   if (m.id === 'pic') {
     const [w, k] = m.arg.split(':');
     if (k === 'p') { const sel = picPick(w); S.profiles.forEach(x => items.push({ label: x.name, icon: x.id === sel.pr.id ? 'check' : 'user', act: 'picSet', arg: `${w}:p:${x.id}`, cur: x.id === sel.pr.id })); }
