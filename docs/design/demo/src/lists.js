@@ -394,7 +394,7 @@ function mlRunCard(L, p, r, c) {
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
   if (r.state === 'running') return jobCard({ kind: 'box', title: `Installing ${L.name}`, stateText: r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods',
     j: Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }),
-    meta: [r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, c.failed ? `${c.failed} failed` : '', c.asks ? `${c.asks} waiting for you` : ''] });
+    bar: { kind: 'install', left: r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [c.asks ? `${c.asks} waiting for you` : '', s.etaText].filter(Boolean).join(' · ') } });
   if (r.state === 'stopped') return notice('warn', `Install stopped at ${r.i} of ${N}`, { act: btn('Resume', { k: 'sec', icon: 'play', act: 'mlResume', arg: '' }), details: `${esc(r.reason || 'You stopped it')}. The mods installed so far stay.`, dlgActs: btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' }) });
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];

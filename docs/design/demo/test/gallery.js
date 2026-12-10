@@ -7,7 +7,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   for (const W of [1280, 1100]) {
     const pg = await b.newPage({ viewport: { width: W, height: 900 } }); pg.on('pageerror', e => errs.push(e.message));
     await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(500);
-    const n = await pg.evaluate(() => ({ secs: document.querySelectorAll('.gsec').length, vars: document.querySelectorAll('.gvar').length, empty: [...document.querySelectorAll('.gvar .gv')].filter(e => !e.textContent.trim() && !e.querySelector('svg,input,.pb,.sbar,.sw')).length, over: [...document.querySelectorAll('.gvar')].filter(e => e.scrollWidth > e.clientWidth + 1).length }));
+    const n = await pg.evaluate(() => ({ secs: document.querySelectorAll('.gsec').length, vars: document.querySelectorAll('.gvar').length, empty: [...document.querySelectorAll('.gvar .gv')].filter(e => !e.textContent.trim() && !e.querySelector('svg,input,.pb,.sw')).length, over: [...document.querySelectorAll('.gvar')].filter(e => e.scrollWidth > e.clientWidth + 1).length }));
     ok(n.secs >= 8 && n.vars >= 50, `${W}: ${n.secs} sections, ${n.vars} variants`);
     ok(n.empty === 0, `${W}: no empty variant`);
     ok(n.over === 0, `${W}: no variant card overflows`);
@@ -40,7 +40,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(400);
     await pg.evaluate(() => A.galBarGo()); await pg.waitForTimeout(2600);
     const t = await pg.evaluate(() => document.querySelector('[data-xbar="gal-live"]').textContent);
-    ok(/left/.test(t) && /elapsed/.test(t), 'xbar live: elapsed and an estimated ETA appear after updates'); await pg.close(); }
+    ok(/left|almost|estimating/.test(t) && /Mod \d+ of 60/.test(t), 'xbar live: item and time left appear after updates'); await pg.close(); }
   { const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); pg.on('pageerror', e => errs.push(e.message));
     await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(400);
     ok(!(await pg.evaluate(() => /Mod sites?\b/.test(document.body.innerText))), 'no row or list says "Mod site"');

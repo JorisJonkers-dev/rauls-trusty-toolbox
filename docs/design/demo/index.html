@@ -569,9 +569,6 @@ body{line-height:1.35}
 .phdr>h1{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phdr>.st{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phdr>.btn.primary,.phdr .pacts,.phdr>.btn{flex-shrink:0}
-.sbar{display:flex;height:8px;border-radius:4px;background:var(--sel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:0}
-.sbar.big{height:14px;border-radius:7px}
-.sbar i{display:block;height:100%}
 .hero .legend,.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
 .lg{display:inline-flex;align-items:center;gap:6px}
 .lg b{font-variant-numeric:tabular-nums}
@@ -609,9 +606,6 @@ body{line-height:1.35}
 .inp{background:var(--raise2);border:1px solid var(--line)}
 .pcard{display:flex;flex-direction:column;gap:10px;align-items:stretch}
 .pcard .ph{display:flex;justify-content:space-between;align-items:center}
-.sbar{position:relative;background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
-.sbar.big{height:20px;border-radius:10px}
-.sbar .sl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;color:var(--text);text-shadow:0 0 3px #000,0 0 6px #000;font-variant-numeric:tabular-nums}
 .pcard .legend{justify-content:center;margin-top:2px}
 /* centred column on wide windows: the bars stay full width, their content follows the column */
 .main{container-type:inline-size}
@@ -1113,14 +1107,13 @@ body{line-height:1.35}
 .sec.grp.coll:not(:has(>.rows))>.sech{border-radius:8px}
 .sec.grp.coll>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sec.grp.coll .gbar{display:flex;align-items:center;gap:10px;min-width:0}
-.sec.grp.coll .gbar .sbar{flex:1;min-width:0}
+.sec.grp.coll .gbar .pb{flex:1;min-width:0}
 .sec.grp.coll .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .sec.grp.coll .gact{display:flex;justify-content:flex-end}
 .sec.grp.coll .gact .btn{white-space:nowrap}
 .mrow.coll>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
 
 /* review: plain progress for pending work, collapsed empty columns, visible handles, a lock where a header cannot be switched */
-.sec.grp.coll .gbar .sbar{background:var(--sel)}
 .rows.nohit .mrow.coll>.r{grid-template-columns:34px minmax(0,1fr) 110px 28px 130px!important}
 .rows.nohit .mrow.coll .hit{display:none}
 .mscroll .mrow .grip,.mscroll .sec.grp:not(.coll)>.sech .grip[data-grip]{opacity:.5;transition:opacity .12s}
@@ -1161,16 +1154,6 @@ body{line-height:1.35}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
 .sec.grp.coll .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
 
-/* xbar: the shared progress bar */
-.xbar{display:flex;flex-direction:column;gap:6px;width:100%}
-.xbar .xh{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.xbar .xl{font-weight:600}
-.xbar .xm{color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums;display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.xbar .xm b{color:var(--text)}.xbar .xd{opacity:.5}
-.xbar .sbar.big{height:10px;border-radius:5px}
-.xbar .xlg{display:inline-flex;gap:12px;font-size:.78rem;color:var(--muted)}
-.xbar .xlg span{display:inline-flex;align-items:center;gap:5px}.xbar .xlg i{width:8px;height:8px;border-radius:50%;display:inline-block}
-.stt.iconly{gap:0}
 
 /* long dropdown: a searchable popover with grouped, two-line items */
 .hlist.pop{min-width:300px;max-width:420px;max-height:340px;overflow:auto}
@@ -1203,12 +1186,6 @@ body{line-height:1.35}
 .mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}
 
-.xbar .sbar{background:var(--sel)}
-.xbar .sbar.incomplete{background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
-.xbar.bare .sbar.big{height:8px;border-radius:4px}
-.xbar .sbar.ind{position:relative}.xbar .sbar.ind i{position:absolute;width:30%;background:var(--accent);animation:slide 1.2s ease-in-out infinite}
-.xbar .sbar i{transition:width .35s ease}
-.xbar .jpn{display:flex;gap:16px;justify-content:center;color:var(--muted);font-size:.84rem}
 
 /* Installed: ... name | tags | version | switch | menu | chevron. The switch slot exists on every row. */
 .mscroll .sec.grp:not(.coll) .mrow>.r .swc{display:flex;justify-content:center;align-items:center}
@@ -1257,9 +1234,6 @@ body{line-height:1.35}
 .jcard .jt{flex:1;min-width:0;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jcard .jh>.stt{flex:none;white-space:nowrap}
 .jcard .ja{flex:none;display:flex;gap:8px}
-.jcard .pb{height:8px;margin:0}
-.jcard .jm{display:block;font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jcard .jm span+span::before{content:"·";margin:0 8px}
 .jcard.st-failed .jk{background:color-mix(in srgb,var(--err) 16%,var(--raise2));color:var(--err)}
 .jcard.st-done .jk{background:color-mix(in srgb,var(--ok) 16%,var(--raise2));color:var(--ok)}
 .jcard.st-paused .jk,.jcard.st-idle .jk{background:var(--raise2);color:var(--muted)}
@@ -1335,6 +1309,15 @@ body{line-height:1.35}
 .fbar .fbn{align-self:center;margin-left:8px}
 .fbar .segc+.hsel,.fbar .hsel+.hsel{margin-left:0}
 .fbar.compact{flex-wrap:wrap}
+
+/* one bar look (the job bar): label slots left | centre | right under it */
+.jpr{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:12px}
+.jpr .jl{text-align:left;overflow:hidden;text-overflow:ellipsis}.jpr .jr{overflow:hidden;text-overflow:ellipsis}
+.jpr .jpt{font-family:inherit;font-size:.82rem}
+.jpr .jpp{min-width:3ch;text-align:center;font-variant-numeric:tabular-nums}
+.pb.seg .s-there{background:var(--info)}
+.xlg{display:flex;justify-content:center;gap:14px;font-size:.78rem;color:var(--muted)}.xlg span{display:inline-flex;align-items:center;gap:5px}.xlg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.jp.xbar{width:100%}
 </style>
 </head>
 <body>
@@ -1963,20 +1946,35 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-/* the one renderer behind xbar, jbar, pbar and segbar. b: { label, noun, total, done, skipped, failed | segs: [[kind, n]], meta, still, bare, elapsed, eta, pct, counts, incomplete, big, ind } */
+/* THE bar renderer (xbar, jbar, pbar, segbar and the job card all come through here, one look): the label above (optional), the segmented bar, and under it three
+   slots, left | centre | right. Each slot is optional and is text or a function of the state: { n, T, pct, done, skipped, failed, elapsed, eta, elapsedText, etaText, item, size, step }.
+   The centre is the percentage unless given. A kind sets sensible defaults for the left and right slot:
+     time      elapsed | percent | time left           (the default, as before)
+     download  File N of M · item | percent | bytes done of total · time left
+     install   Mod N of M · item  | percent | time left
+     build     the step           | percent | time left
+   b: { label, kind, left, centre, right, item, size, step, total, done, skipped, failed | segs, pct, elapsed, eta, still, bare, ind, counts, incomplete } */
+const XPRE = {
+  time: { left: s => s.elapsedText, right: s => s.etaClock },
+  download: { left: s => `File ${Math.min(s.n + 1, s.T)} of ${s.T}${s.item ? ' · ' + s.item : ''}`, right: s => [s.size, s.etaText].filter(Boolean).join(' · ') },
+  install: { left: s => `Mod ${Math.min(s.n + 1, s.T)} of ${s.T}${s.item ? ' · ' + s.item : ''}`, right: s => s.etaText },
+  build: { left: s => s.step || '', right: s => s.etaText }
+};
 function xbarHTML(b, id = '') {
-  const T = Math.max(1, b.total), segs = b.segs || [['ok', b.done || 0], ['skip', b.skipped || 0], ['fail', b.failed || 0]], n = b.segs ? segs.filter(s => s[0] !== 'miss').reduce((a, s) => a + s[1], 0) : (b.done || 0) + (b.skipped || 0) + (b.failed || 0);
+  const T = Math.max(1, b.total || 100), segs = b.segs || [['ok', b.done || 0], ['skip', b.skipped || 0], ['fail', b.failed || 0]], n = b.segs ? segs.filter(s => s[0] !== 'miss').reduce((a, s) => a + s[1], 0) : (b.done || 0) + (b.skipped || 0) + (b.failed || 0);
   const pct = b.pct != null ? b.pct : Math.round(n / T * 100), now = b.now || Date.now(), el = b.elapsed != null ? b.elapsed : (now - (b.start || now)) / 1000;
-  const rate = b.o && b.o.rate != null ? b.o.rate : b.rate, eta = b.eta !== undefined ? b.eta : (rate && n < T ? (T - n) / rate : null);
-  const kind = k => ({ hitch: 'skip', miss: 'skip' }[k] || k), seg = ([k, v, l]) => v > 0 ? `<i class="s-${k}" style="width:${Math.max(v / T * 100, .6).toFixed(2)}%;background:${SEGC[kind(k)] || 'var(--accent)'}" title="${l || ''}${l ? ': ' + v : ''}"></i>` : '';
+  const rate = b.o && b.o.rate != null ? b.o.rate : b.rate, eta = b.eta !== undefined ? b.eta : (rate && n < T ? (T - n) / rate : null), still = b.still && b.elapsed == null;
+  const etaText = still ? '' : eta == null ? 'estimating' : eta <= 1 ? 'almost done' : `${fmtT(eta)} left`, etaClock = still ? '' : eta == null ? 'estimating' : eta <= 1 ? 'almost done' : '-' + clockT(Math.ceil(eta));
+  const st = { n, T, pct, done: b.done || 0, skipped: b.skipped || 0, failed: b.failed || 0, elapsed: el, eta, elapsedText: still ? '' : clockT(el), etaText, etaClock, item: b.item || '', size: b.size || '', step: b.step || '' };
+  const pre = XPRE[b.kind || 'time'], slot = (v, d) => { const x = v !== undefined ? v : d; return typeof x === 'function' ? x(st) : x || ''; };
+  const L = slot(b.left, pre.left), C = slot(b.centre, `${pct} %`), R = slot(b.right, pre.right);
   const sk = (segs.find(s => s[0] === 'skip' || s[0] === 'hitch') || [0, 0])[1], fl = (segs.find(s => s[0] === 'fail') || [0, 0])[1];
-  const meta = b.meta || ['count', 'pct', 'elapsed', 'eta'], still = b.still && b.elapsed == null;
-  const parts = { count: `<b>${n}</b> of ${T}${b.noun ? ' ' + b.noun : ''}`, pct: `${pct} %`, elapsed: still ? '' : `${fmtT(el)} elapsed`, eta: eta != null && !still ? (eta <= 1 ? 'almost done' : `${fmtT(eta)} left`) : '' };
-  const legend = sk || fl ? `<span class="xlg">${sk ? `<span><i style="background:var(--warn)"></i>skipped ${sk}</span>` : ''}${fl ? `<span><i style="background:var(--err)"></i>failed ${fl}</span>` : ''}</span>` : '';
+  const kind = k => ({ skip: 'hitch', done: 'ok' }[k] || k), seg = ([k, v, l]) => v > 0 ? `<i class="s-${kind(k)}" style="width:${Math.max(v / T * 100, .6).toFixed(2)}%" title="${l || ''}${l ? ': ' + v : ''}"></i>` : '';
+  const bar = `<div class="pb seg ${b.incomplete ? 'incomplete' : ''} ${b.ind ? 'ind' : ''} ${b.cls || ''}" ${b.bare && id ? `data-xbar="${esc(id)}"` : ''} role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${b.ind ? '<i></i>' : segs.map(seg).join('')}</div>`;
+  if (b.bare) return bar;
+  const legend = sk || fl ? `<div class="xlg">${sk ? `<span><i style="background:var(--warn)"></i>skipped ${sk}</span>` : ''}${fl ? `<span><i style="background:var(--err)"></i>failed ${fl}</span>` : ''}</div>` : '';
   const counts = b.counts ? `<div class="jpn">${b.counts.map(([i, c, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${c}</b> ${l}</span>`).join('')}</div>` : '';
-  const track = `<div class="sbar big ${b.incomplete ? 'incomplete' : ''} ${b.ind ? 'ind' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${b.ind ? '<i></i>' : segs.map(seg).join('')}</div>`;
-  if (b.bare) return `<div class="xbar bare" ${id ? `data-xbar="${esc(id)}"` : ''}>${track}</div>`;
-  return `<div class="xbar" ${id ? `data-xbar="${esc(id)}"` : ''}><div class="xh"><span class="xl">${b.label || ''}</span><span class="xm">${meta.map(k => parts[k]).filter(Boolean).join('<span class="xd">·</span>')}</span></div>${track}${legend}${counts}</div>`;
+  return `<div class="jp xbar" ${id ? `data-xbar="${esc(id)}"` : ''}>${b.label ? `<div class="jps">${b.label}</div>` : ''}${bar}${L || C || R ? `<div class="jpr"><span class="jpt jl">${L}</span><b class="jpp">${C}</b><span class="jpt jr">${R}</span></div>` : ''}${legend}${counts}</div>`;
 }
 /* jbar(job, label, cls, counts, opts): the job bar, now a thin adapter over the shared bar */
 function jbar(j, step, cls = '', counts = null, opts = {}) {
@@ -1984,7 +1982,7 @@ function jbar(j, step, cls = '', counts = null, opts = {}) {
   let segs, T;
   if (j.segs) { segs = j.segs; T = Math.max(1, tot); }
   else { const wf = Math.min(100, nf / Math.max(1, tot) * 100), wh = Math.min(100 - wf, nh / Math.max(1, tot) * 100); segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; T = 100; }
-  return xbarHTML({ label: step, total: T, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: !!opts.still, bare: !!opts.bare, counts, incomplete: opts.incomplete, meta: ['pct', 'elapsed', 'eta'], start: Date.now() });
+  return xbarHTML({ label: step, total: T, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: !!opts.still, bare: !!opts.bare, counts, incomplete: opts.incomplete, cls, kind: 'time', start: Date.now(), ...(opts.slots || {}) });
 }
 /* pbar(p, kind): a plain bar. kind: warn | err | ind */
 const pbar = (p, cls = '') => xbarHTML({ total: 100, bare: true, ind: /ind/.test(cls), segs: [[/err/.test(cls) ? 'fail' : /warn/.test(cls) ? 'skip' : 'ready', Math.max(2, Math.round(p * 100))]] });
@@ -1995,10 +1993,12 @@ const segbar = (parts, total) => xbarHTML({ total: Math.max(1, total), bare: tru
    bar under it at full width, then one muted line of meta and time left. States: idle, running, paused, failed, done. */
 const JOBST = { idle: ['wait', 'Waiting'], running: ['run', 'Running'], paused: ['off', 'Paused'], failed: ['err', 'Failed'], done: ['ok', 'Done'] };
 function jobCard(o) {
+  /* o: { kind (icon), title, state, stateText, act, more, j (job: p, start, total, failed, skipped), bar: { kind: download | install | build | time, left, centre, right, item, size, step } } */
   const st = o.state || 'running', [k, t] = JOBST[st], j = o.j || { p: 0, start: Date.now() };
-  const e = st === 'running' ? jobEta(j) : null, left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : clockT(Math.ceil(e.left)) + ' left';
-  const meta = [...(o.meta || []), left].filter(Boolean).map(x => `<span>${x}</span>`).join('');
-  return `<div class="card sunk jcard st-${st}" role="status" aria-label="${esc(o.title)}: ${t}"><div class="jh"><span class="jk">${ic(o.kind || 'box', 18)}</span><b class="jt" title="${esc(o.title)}">${esc(o.title)}</b>${status(k, o.stateText || t)}${o.act ? `<span class="ja">${o.act}</span>` : ''}</div>${jbar(j, '', st === 'failed' ? 'bad' : '', null, { bare: true, still: true })}<div class="jm muted">${meta}</div>${o.more || ''}</div>`;
+  const e = st === 'running' ? jobEta(j) : null, tot = j.total || 100, pp = Math.round(j.p * 100), nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0);
+  const segs = [['ok', Math.max(0, Math.round(j.p * tot) - nf - nh)], ['hitch', nh], ['fail', nf]];
+  const bar = xbarHTML({ total: tot, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: st !== 'running', cls: st === 'failed' ? 'bad' : '', kind: 'time', ...(o.bar || {}) });
+  return `<div class="card sunk jcard st-${st}" role="status" aria-label="${esc(o.title)}: ${t}"><div class="jh"><span class="jk">${ic(o.kind || 'box', 18)}</span><b class="jt" title="${esc(o.title)}">${esc(o.title)}</b>${status(k, o.stateText || t)}${o.act ? `<span class="ja">${o.act}</span>` : ''}</div>${bar}${o.more || ''}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
@@ -3572,7 +3572,7 @@ function mlRunCard(L, p, r, c) {
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
   if (r.state === 'running') return jobCard({ kind: 'box', title: `Installing ${L.name}`, stateText: r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods',
     j: Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }),
-    meta: [r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, c.failed ? `${c.failed} failed` : '', c.asks ? `${c.asks} waiting for you` : ''] });
+    bar: { kind: 'install', left: r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [c.asks ? `${c.asks} waiting for you` : '', s.etaText].filter(Boolean).join(' · ') } });
   if (r.state === 'stopped') return notice('warn', `Install stopped at ${r.i} of ${N}`, { act: btn('Resume', { k: 'sec', icon: 'play', act: 'mlResume', arg: '' }), details: `${esc(r.reason || 'You stopped it')}. The mods installed so far stay.`, dlgActs: btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' }) });
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];
@@ -3792,7 +3792,7 @@ function nxCard(L, r) {
     const pb = Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) });
     const queued = r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('');
     return jobCard({ kind: 'dl', title: `Downloading ${L.name}`, state: r.state === 'paused' ? 'paused' : 'running', stateText: r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : r.stage === 'check' ? 'Checking' : r.stage === 'bad' ? 'File damaged, downloading again' : null, j: pb,
-      meta: [`File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, `${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : ''],
+      bar: { kind: 'download', left: `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [`${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : '', s.etaText].filter(Boolean).join(' · ') },
       act: r.state === 'running' ? btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping }) : '',
       more: queued ? `<div class="rows jq">${queued}</div>` : '' });
   }

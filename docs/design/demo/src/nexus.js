@@ -101,7 +101,7 @@ function nxCard(L, r) {
     const pb = Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) });
     const queued = r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('');
     return jobCard({ kind: 'dl', title: `Downloading ${L.name}`, state: r.state === 'paused' ? 'paused' : 'running', stateText: r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : r.stage === 'check' ? 'Checking' : r.stage === 'bad' ? 'File damaged, downloading again' : null, j: pb,
-      meta: [`File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, `${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : ''],
+      bar: { kind: 'download', left: `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [`${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : '', s.etaText].filter(Boolean).join(' · ') },
       act: r.state === 'running' ? btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping }) : '',
       more: queued ? `<div class="rows jq">${queued}</div>` : '' });
   }

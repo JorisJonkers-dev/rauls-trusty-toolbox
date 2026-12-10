@@ -42,14 +42,14 @@ const STEPS = [
     const cmp = await pg.evaluate(() => { const v = window.__cmp || 0; window.__cmp = 0; return v; });
     ok(!bad.length && (cmp > 0 || !LISTS.includes(name)), `${name}: ${cmp} columns compared, aligned ${bad.join('; ')}`);
   }
-  /* the Overview card is the shared bar: label at the left edge of the bar, percent and times at the right edge */
+  /* the Overview card is the shared bar (the job-bar look): its label and percent are centred on the bar */
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);
-  const jc = await pg.evaluate(() => { const c = document.querySelector('.pcard .xbar'); if (!c) return null; const bar = c.querySelector('.sbar').getBoundingClientRect(), l = c.querySelector('.xl').getBoundingClientRect(), m = c.querySelector('.xm').getBoundingClientRect(); return { l: Math.abs(l.left - bar.left), r: Math.abs(m.right - bar.right) }; });
-  ok(jc && jc.l <= 2 && jc.r <= 2, `Overview card uses the shared bar: label and numbers sit on the bar edges (${jc ? jc.l.toFixed(1) + ', ' + jc.r.toFixed(1) : 'missing'})`);
+  const jc = await pg.evaluate(() => { const c = document.querySelector('.pcard .jp'); if (!c) return null; const mid = e => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; }; const bar = c.querySelector('.pb'); const lab = document.createRange(); lab.selectNodeContents(c.querySelector('.jps')); const lr = lab.getBoundingClientRect(); return { l: Math.abs((lr.left + lr.right) / 2 - mid(bar)), p: Math.abs(mid(c.querySelector('.jpp')) - mid(bar)) }; });
+  ok(jc && jc.l <= 2 && jc.p <= 2, `Overview card uses the shared bar with label and percent centred on it (${jc ? jc.l.toFixed(1) + ', ' + jc.p.toFixed(1) : 'missing'})`);
   await pg.setViewportSize({ width: 1366, height: 768 });
   /* one source for every number: the tab counts, the legend and the headline agree */
   await pg.evaluate('nav("colls"); A.mlOpen("beautiful"); A.mlTab("ov")'); await pg.waitForTimeout(300);
-  const cn = await pg.evaluate(() => { const nums = [...document.querySelectorAll('.pcard .jpn span b')].map(b => +b.textContent), tabs = Object.fromEntries([...document.querySelectorAll('.utabs button')].map(b => [b.innerText.replace(/\d+/g, '').trim(), +(b.querySelector('.cnt') || {}).textContent || 0])), head = (document.querySelector('.pcard .xl') || {}).innerText || ''; const m = /(\d+) of (\d+) installed · (\d+) remaining/.exec(head) || []; return { nums, tabs, inst: +m[1], tot: +m[2], rem: +m[3] }; });
+  const cn = await pg.evaluate(() => { const nums = [...document.querySelectorAll('.pcard .jpn span b')].map(b => +b.textContent), tabs = Object.fromEntries([...document.querySelectorAll('.utabs button')].map(b => [b.innerText.replace(/\d+/g, '').trim(), +(b.querySelector('.cnt') || {}).textContent || 0])), head = (document.querySelector('.pcard .jps') || {}).innerText || ''; const m = /(\d+) of (\d+) installed · (\d+) remaining/.exec(head) || []; return { nums, tabs, inst: +m[1], tot: +m[2], rem: +m[3] }; });
   ok(cn.nums.length === 4 && cn.nums[0] === cn.inst && cn.nums[1] === cn.tabs['Not installed'] && cn.nums[2] === cn.tabs['To download'] && cn.nums[3] === cn.tabs['Manual'] && cn.tot - cn.inst === cn.rem && cn.nums.reduce((x, y) => x + y, 0) <= cn.tot, `counts agree: legend ${JSON.stringify(cn.nums)}, tabs ${JSON.stringify(cn.tabs)}, headline ${cn.inst}/${cn.tot}/${cn.rem}`);
   /* hover highlight fills the row from divider to divider */
   await pg.evaluate('nav("system"); A.ptab("system:u")'); await pg.waitForFunction(() => !J.check, null, { timeout: 15000 }); await pg.waitForTimeout(300);
@@ -70,7 +70,7 @@ const STEPS = [
   ok(over === 0, 'hover actions do not overlap other text in the row');
   /* Collections: one rich card-row per collection, 88-110px tall, no options menu, no Export profile */
   await pg.evaluate('UM.open = null; nav("colls")'); await pg.waitForTimeout(300);
-  const cr = await pg.evaluate(() => { const r = [...document.querySelectorAll('.crow')]; return { n: r.length, h: r.map(e => Math.round(e.getBoundingClientRect().height)), ico: r.every(e => e.querySelector('.cico')), act: r.every(e => e.querySelector('.cact .btn')), jbar: r.some(e => e.querySelector('.sbar') || e.querySelector('.okc')), menu: !!document.querySelector('[data-act=pmenu]'), exp: /Export profile/.test(document.body.innerText) }; });
+  const cr = await pg.evaluate(() => { const r = [...document.querySelectorAll('.crow')]; return { n: r.length, h: r.map(e => Math.round(e.getBoundingClientRect().height)), ico: r.every(e => e.querySelector('.cico')), act: r.every(e => e.querySelector('.cact .btn')), jbar: r.some(e => e.querySelector('.pb') || e.querySelector('.okc')), menu: !!document.querySelector('[data-act=pmenu]'), exp: /Export profile/.test(document.body.innerText) }; });
   ok(cr.n >= 1 && cr.h.every(h => h >= 88 && h <= 110), `collections: card-rows ${cr.h} tall`);
   ok(cr.ico && cr.act && cr.jbar, 'collections: icon, progress or installed state, and a primary action on each card');
   ok(!cr.menu && !cr.exp, 'collections: no options menu and no Export profile');
