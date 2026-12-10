@@ -1161,9 +1161,14 @@ html,body{height:100%;overflow:hidden}
 .gal .gvar>.gv{padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0}
 .gal .gvar>.gv.block{display:block}
 .gal .gvar>.gv .mscroll{overflow:visible;height:auto;padding:0!important;width:100%}
-.gal .gvar>.gv .mscroll .pg{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
+.gal .gvar>.gv .mscroll .pg{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
 .gal .gvar>.gv.block .mscroll .pg{display:block}
 .gal .gvar>.gnote{padding:0 14px 12px;color:var(--muted);font-size:.82rem}
+.gal .gdlg{position:relative;display:flex;justify-content:center;padding:8px;background:rgba(0,0,0,.35);border-radius:10px;width:100%}
+.gal .gdlg .dlg{position:static;transform:none;margin:0;max-width:100%}
+.gal .gvar>.gv .toasts{position:static}
+.gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg>*{margin-top:0}
 </style>
 </head>
 <body>
@@ -5383,14 +5388,14 @@ A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.s
      G.section(name, variants, { group, desc, wide })     variants: [{ label, html: string | () => string, opts?, note?, wide?, block?, oneOff? }]
    html is a function when the markup depends on live state: it is called on every draw. */
 const G = { secs: [], width: 1280, names: false, theme: 'dark' };
-G.section = (name, variants, o = {}) => { G.secs.push({ name, variants, group: o.group || 'Components', desc: o.desc || '', id: 'g-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }); };
+G.section = (name, variants, o = {}) => { G.secs.push({ name, variants, group: o.group || 'Components', desc: o.desc || '', min: o.min || '', id: 'g-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }); };
 const gv = v => `<div class="gvar ${v.wide ? 'wide' : ''}" data-variant="${esc(v.label)}"><div class="gl"><b>${esc(v.label)}</b>${v.oneOff ? `<span class="gone">one-off, used on ${esc(v.oneOff)}</span>` : ''}</div>${v.opts ? `<div class="gopt">${esc(v.opts)}</div>` : ''}<div class="gv ${v.block ? 'block' : ''}"><div class="mscroll"><div class="pg">${typeof v.html === 'function' ? v.html() : v.html}</div></div></div>${v.note ? `<div class="gnote">${v.note}</div>` : ''}</div>`;
 function galleryHTML() {
   const groups = [...new Set(G.secs.map(s => s.group))];
   const nav = groups.map(g => `<div class="gh">${esc(g)}</div>${G.secs.filter(s => s.group === g).map(s => `<a data-act="galGo" data-arg="${s.id}" data-k="gnav:${s.id}">${esc(s.name)}</a>`).join('')}`).join('');
-  const secs = G.secs.map(s => `<section class="gsec" id="${s.id}"><h2>${esc(s.name)}</h2>${s.desc ? `<p class="gdesc">${s.desc}</p>` : ''}<div class="gvars">${s.variants.map(gv).join('')}</div></section>`).join('');
+  const secs = G.secs.map(s => `<section class="gsec" id="${s.id}"><h2>${esc(s.name)}</h2>${s.desc ? `<p class="gdesc">${s.desc}</p>` : ''}<div class="gvars" ${s.min ? `style="--gmin:${s.min}"` : ''}>${s.variants.map(gv).join('')}</div></section>`).join('');
   const tog = (on, act, t) => `<button type="button" class="btn ${on ? 'sec' : 'ghost'} sm" data-act="${act}" data-arg="" data-k="${act}">${t}</button>`;
-  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${tog(G.width === 1280, 'galW1280', '1280')}${tog(G.width === 1100, 'galW1100', '1100')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>`;
+  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${tog(G.width === 1280, 'galW1280', '1280')}${tog(G.width === 1100, 'galW1100', '1100')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>${overlays()}`;
 }
 /* the gallery draws instead of the app: the same morph, the same state, the same event handlers */
 draw = function galleryDraw() {
@@ -5404,9 +5409,12 @@ A.galGo = id => { const e = document.getElementById(id); if (e) e.scrollIntoView
 A.galW1280 = () => { G.width = 1280; render(); }; A.galW1100 = () => { G.width = 1100; render(); };
 A.galNames = () => { G.names = !G.names; render(); };
 A.galTheme = () => { G.theme = G.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = G.theme === 'light' ? 'light' : ''; render(); };
+/* a dialog drawn in place: the real dialog function with a fixed state */
+const galDlg = d => { const o = U.dlg; U.dlg = d; try { return `<div class="gdlg">${dlgHTML()}</div>`; } finally { U.dlg = o; } };
 /* a real profile and a real collection to render with, saved nowhere */
 store.save = () => {};
 { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); S.g.ttwInstalled = true; U.toasts = []; }
+{ const p = P(); if (!p.groups.some(g => g.id === 'gal-empty')) p.groups.push({ id: 'gal-empty', name: 'Empty group (drop target)', open: true }); }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 G.section('Buttons', [
@@ -5420,6 +5428,103 @@ G.section('Buttons', [
   { label: 'split (Run ▾)', html: () => `<span class="pacts split">${btn('Run', { k: 'sec', icon: 'play' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', title: 'Window and settings of the run' })}</span>` },
   { label: 'tab-bar action', block: true, html: () => `<div class="utabs" style="position:static;margin:0"><button type="button" role="tab" aria-selected="true">Updates</button><button type="button" role="tab" aria-selected="false">Folders</button><span class="tabact">${btn('Update all', { k: 'primary', icon: 'dl' })}</span></div>` }
 ], { group: 'Basics', desc: 'One button system: radius 8, height 32 (28 compact), padding 14 (10), gap 8. Variants never mix sizes.' });
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+const gban = (k, ic1, t, s, acts = '') => `<div class="banner ${k}" role="note" style="width:100%"><span class="bi">${ic(ic1, 22)}</span><div><div class="bt">${t}</div><div class="bs">${s}</div></div>${acts ? `<div class="ba">${acts}</div>` : ''}</div>`;
+G.section('Cards and banners', [
+  { label: 'collection card (crow)', wide: true, block: true, html: () => PAGES.colls(), oneOff: 'Collections', opts: 'PAGES.colls: icon | name, description, meta | progress + attention | action', note: 'The whole card opens the collection. Below it: the "Install a collection" row.' },
+  { label: 'catalog card (pcard)', block: true, html: () => `<div class="pcards"><div class="pcard"><span class="pt"><span class="muted" style="display:inline-flex">${ic('box', 18)}</span>Beautiful</span><span class="pd">Tale of Two Wastelands with textures, light and weather turned up.</span><span class="pf"><span class="tag" style="align-self:flex-start">332 mods · 47.3 GB · TTW</span><span class="pa">${btn('Install', { k: 'sec', cls: 'sm' })}</span></span></div><div class="pcard done"><span class="pt"><span class="muted" style="display:inline-flex">${ic('box', 18)}</span>Essentials</span><span class="pd">Only the bug fixes and the stability mods.</span><span class="pf"><span class="tag" style="align-self:flex-start">38 mods · 0.4 GB</span><span class="pa">${tag('Installed', 'ok', 'ok')}</span></span></div></div>`, note: 'Markup is inline in the catalog dialog; no helper yet.' },
+  { label: 'stat tile', block: true, html: () => `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">74 fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">47 fps</div></div><div class="stile"><div class="sl">To download</div><div class="sv warnc">287</div></div></div>`, note: 'Markup is inline in several pages; no helper yet.' },
+  { label: 'banner: info', block: true, html: () => gban('info', 'info', 'Watching your Downloads folder', 'A file is used when its name, size and checksum match.', btn('Stop watching', { k: 'ghost', cls: 'sm' })), note: 'No banner helper: markup repeated per page.' },
+  { label: 'banner: warning', block: true, html: () => gban('warn', 'warn', 'Nexus limit reached', 'The Toolbox continues at 14:32, in about 38 min.', btn('Check again', { k: 'primary', cls: 'sm' })) },
+  { label: 'banner: error', block: true, html: () => gban('err', 'err', 'The key was removed', '12 of 40 are downloaded. For the rest, open each page and download manually.') },
+  { label: 'banner: success', block: true, html: () => gban('ok', 'ok', '40 files downloaded and checked', 'They are in your downloads, ready to install.') },
+  { label: 'card (sunk): running job', block: true, html: () => `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Downloading</b><span class="muted">12 MB/s</span></div>${jbar({ p: .4, total: 100, start: Date.now() - 12000 }, 'Frontier Signs (12 of 40)')}</div>`, oneOff: 'Collections, Benchmarks, Stability' }
+], { group: 'Containers' });
+G.section('Dialogs', [
+  { label: 'small confirm', block: true, html: () => galDlg({ t: 'confirm', title: 'Stop the LOD build?', text: 'The LOD you had stays in place.', ok: 'Stop build', act: 'noop', arg: '' }) },
+  { label: 'confirm, danger', block: true, html: () => galDlg({ t: 'confirm', title: 'Delete “Beautiful”?', text: 'This removes the profile and its versions.', ok: 'Delete', act: 'noop', arg: '', danger: true }) },
+  { label: 'name dialog', block: true, html: () => galDlg({ t: 'name', title: 'Rename the group', v: 'Fixes', ok: 'Rename', kind: 'grpRename', extra: '' }) },
+  { label: 'key modal (Nexus)', block: true, html: () => galDlg({ t: 'ml', k: 'key' }) },
+  { label: 'Connect Nexus to download', block: true, html: () => galDlg({ t: 'ml', k: 'dlkey', scope: 'all' }) },
+  { label: 'catalog (full width)', wide: true, block: true, html: () => galDlg({ t: 'ml', k: 'catalog' }) },
+  { label: 'open live', html: () => btn('Open the catalog', { k: 'sec', act: 'mlCatalog', arg: '' }) + btn('Open a confirm', { k: 'sec', act: 'farCancel', arg: '' }), note: 'The real scrim, focus handling and Escape.' }
+], { group: 'Containers', min: '500px' });
+G.section('Filter bar, paginator, tooltip, toast', [
+  { label: 'filter bar: search + chips + count', wide: true, block: true, html: () => fbar('gal-f1', { ph: 'Search mods', chips: [['all', 'All', 15], ['on', 'Enabled', 10], ['off', 'Disabled', 5]], count: [15, 15], noun: 'mod' }) },
+  { label: 'filter bar: sort only (compact)', block: true, html: () => `<div style="width:260px">${fbar('gal-f2', { search: false, compact: true, sort: [['name', 'Name'], ['state', 'State']] })}</div>` },
+  { label: 'filter bar: dropdown filters + sort + count', wide: true, block: true, html: () => fbar('gal-f3', { search: false, sels: [['p', 'Profile', [['all', 'All profiles'], ['b', 'Beautiful']]], ['v', 'Version', [['all', 'All versions'], ['v1', 'Wasteland Flora Overhaul enabled', 'current'], ['v0', 'First version']]]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [60, 60], noun: 'run' }) },
+  { label: 'filter bar: search only', block: true, html: () => fbar('gal-f4', { ph: 'Search the log', label: 'Search the log' }) },
+  { label: 'paginator: first page', wide: true, block: true, html: () => pager('gal-p1', 140, 25).html },
+  { label: 'paginator: middle (ellipsis)', wide: true, block: true, html: () => { U.pg = U.pg || {}; (U.pg['gal-p2'] = U.pg['gal-p2'] || { p: 4, n: 25 }); return pager('gal-p2', 400, 25).html; } },
+  { label: 'tooltip', html: () => `<button type="button" class="btn sec" data-tip="A short helpful hint">Hover me</button><button type="button" class="btn sec" data-tip="Clips inside the window at the left edge" data-tipx="l">Left edge</button>` },
+  { label: 'toast (live)', html: () => btn('Show a toast', { k: 'sec', act: 'galToast', arg: '' }) + btn('Toast with Undo', { k: 'sec', act: 'galToastU', arg: '' }) }
+], { group: 'Containers' });
+A.galToast = () => toast('Saved. You can undo this.'); A.galToastU = () => toast('Mod disabled', true);
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+const GI = G.i = { sel: 'Balanced', long: 'Beautiful · Wasteland Flora Overhaul enabled', ck: true };
+G.section('Inputs', [
+  { label: 'text field', html: () => `<input class="inp" placeholder="Profile name" style="width:240px"><input class="inp" value="Beautiful" style="width:240px"><input class="inp" type="password" placeholder="Paste your key" style="width:240px">` },
+  { label: 'search field', html: () => srch('Search', 'Search mods', '', 'fbq', 'gal:s1', 'data-fb="gal-s"') + srch('Search', 'Search mods', 'texture', 'fbq', 'gal:s2', 'data-fb="gal-s"'), opts: "srch(label, placeholder, value, inName, key)" },
+  { label: 'toggle (switch)', html: () => sw(true, 'noop', 'a', 'On') + sw(false, 'noop', 'b', 'Off') + sw(true, 'noop', 'c', 'On, disabled', true) + sw(false, 'noop', 'd', 'Off, disabled', true), opts: 'sw(on, act, arg, label, dis)' },
+  { label: 'checkbox', html: () => cbx(true, 'noop', 'a', 'On') + cbx(false, 'noop', 'b', 'Off') + cbx('mixed', 'noop', 'c', 'Mixed') + `<button type="button" class="cb" role="checkbox" aria-checked="true" disabled aria-label="Disabled"></button>` + `<span class="muted" title="Always enabled" style="display:inline-flex">${ic('lock', 16)}</span>`, opts: "cbx(on | 'mixed', act, arg, label); the last two: disabled, locked", note: 'Locked rows show the lock icon in the checkbox slot.' },
+  { label: 'segmented control', html: () => seg([['all', 'All'], ['on', 'Enabled'], ['off', 'Disabled']], 'on', 'noop', 'Filter') },
+  { label: 'dropdown (hsel), closed', html: () => hsel('gal:a', ['Performance', 'Balanced', 'High'], GI.sel, l => { GI.sel = l; render(); }, 'Preset'), opts: 'hsel(key, opts, current, set, label)', note: 'Click to open; the arrows step.' },
+  { label: 'dropdown, long items + current chip', html: () => hsel('gal:b', [{ t: 'All versions' }, { t: 'Wasteland Flora Overhaul enabled', chip: 'current' }, { t: 'First version' }, { t: 'A very long version name that has to truncate instead of wrapping onto two lines for sure', chip: '' }], GI.long, l => { GI.long = l; render(); }, 'Version') },
+  { label: 'dropdown, disabled', html: () => hsel('gal:c', ['Balanced'], 'Balanced', () => {}, 'Preset', true) },
+  { label: 'path row (locRow): found / missing / looking', block: true, html: () => `<div class="rows">${locRow('Fallout: New Vegas', 'C:\\Games\\FNV', stt('ok', 'Found'), btn('Change', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fnv' }))}${locRow('Fallout 3', '', stt('fail', 'Not found'), btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }))}${locRow('Storage', 'D:\\RaulsToolbox', stt('run', 'Looking…'), '')}${locRow('Optional', '', '', btn('Choose…', { k: 'ghost', act: 'pickFolder', arg: 'x' }), '', 'Not set')}</div>`, opts: 'locRow(label, path, status, actions)' },
+  { label: 'overflow menu (⋮), live', html: () => { U.pactItems = [{ head: 'Group' }, { label: 'Enable all', icon: 'check', act: 'noop', arg: '' }, { label: 'Disable all', icon: 'off', act: 'noop', arg: '' }, { label: 'Rename…', icon: 'edit', act: 'noop', arg: '' }, { sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'noop', arg: '', danger: 1 }, { label: 'Not available', icon: 'off', act: 'noop', arg: '', dis: 1 }]; return btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'gal', key: 'pmenu:gal', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:gal'), title: 'More actions' }); }, note: 'Click: the real menu with a danger item and a disabled item.' }
+], { group: 'Basics', desc: 'Fields, switches, checkboxes, dropdowns and path rows.' });
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The list system. Today three row grids exist side by side (A Installed, B collection, C lrow); each is shown live so the owner can pick one and merge the others into it. */
+const withTab = (tab, fn) => { const o = [UM.open, UM.tab]; UM.open = 'beautiful'; UM.tab = tab; try { return fn(); } finally { [UM.open, UM.tab] = o; } };
+const grow = (o = {}) => listRow({ icon: o.icon === undefined ? `<span class="okc" style="display:inline-flex">${ic('ok', 16)}</span>` : o.icon, name: o.name || 'Iron Sights Aligned', sub: o.sub === undefined ? 'Fixes the reticle on the stock sights' : o.sub, cols: o.cols || [`<span class="muted">3.4</span>`], cw: o.cw === undefined ? '90px' : o.cw, aw: o.aw, action: o.action || '', chevron: !!o.chev, open: o.open, cls: o.cls || '', attrs: o.attrs || '', noact: o.noact });
+const lrowsOf = (...rows) => `<div class="dlist" style="width:100%">${rows.join('')}</div>`;
+G.section('Lists: row grids', [
+  { label: 'A. Installed row (.mrow, 8 tracks) + group header band', wide: true, block: true, html: () => modList(P()), opts: 'modList(p): grip | index | checkbox | name | tags | version | menu | chevron', note: 'Live: drag a row by its handle within a group, onto another group, onto the empty group, or onto a folded group header. Click a header to fold. The filter bar is the real one.' },
+  { label: 'B. Collection rows + group header with progress (To download)', wide: true, block: true, html: () => withTab('dl', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp calm">').slice(0, 3).join('<div class="sec grp calm">')), opts: 'mlRowHTML: number | name | source | status icon | action', note: 'Header: name | bar | count | action (shared tracks).' },
+  { label: 'B2. Collection rows (Installed tab, with checkbox column)', wide: true, block: true, html: () => withTab('in', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp calm">').slice(0, 3).join('<div class="sec grp calm">')) },
+  { label: 'C. lrow (generic): plain', wide: true, block: true, html: () => lrowsOf(grow(), grow({ name: 'PSRO', sub: '', cols: [] }), grow({ name: 'With a status and an action', cols: [`<span class="muted">0.5.0 → 0.6.0</span>`], action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl' }) })), opts: 'listRow({ icon, name, sub, cols, action, chevron, open, cls })' },
+  { label: 'C. lrow: expandable (collapsed / expanded), live', wide: true, block: true, html: () => lrowsOf(...['gal-x1', 'gal-x2'].map((k, i) => { const o = U.vopen === k; return `<div class="mrow ${o ? 'open' : ''}">${grow({ name: i ? 'Expanded row' : 'Collapsed row', cols: [`<span class="ver">0.5.0</span>`], chev: true, open: o, cls: 'click', attrs: `role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${k}" data-k="vopen:${k}"` })}${o ? `<div class="mdet" style="display:block;padding-left:48px"><div class="muted" style="margin:4px 0">What’s new</div><div style="padding:3px 0">Fix · the reticle sits on the stock sights</div></div>` : ''}</div>`; })), note: 'Click to expand. The chevron turns; no row without detail has a chevron.' },
+  { label: 'C. lrow: states', wide: true, block: true, html: () => lrowsOf(grow({ name: 'Default' }), grow({ name: 'Hover (move the pointer here)', cls: 'click' }), grow({ name: 'Selected', cls: 'on click' }), grow({ name: 'Disabled', cls: 'dis', cols: [`<span class="muted">off</span>`] }), grow({ name: 'Warning', icon: `<span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span>`, sub: 'Needs a master that is not installed' }), grow({ name: 'Error', icon: `<span class="errc" style="display:inline-flex">${ic('err', 16)}</span>`, sub: 'The file is damaged' })) },
+  { label: 'Rows: hairline vs raised', wide: true, block: true, html: () => `<div class="dlist">${grow({ name: 'Hairline rows (dlist)' })}${grow({ name: 'Hairline rows (dlist)' })}</div><div style="height:12px"></div><div class="rows">${grow({ name: 'Raised rows (rows)' })}${grow({ name: 'Raised rows (rows)' })}</div>` },
+  { label: 'Plugins list (load order)', wide: true, block: true, oneOff: 'Load order', html: () => PAGES.load(), opts: 'PAGES.load: handle | index | checkbox | name + masters | tags', note: 'A fourth row grid: candidate to merge into A.' }
+], { group: 'Lists', desc: 'The core list system: row grids, groups, expandable rows, drag and drop.' });
+
+G.section('Lists: groups and states', [
+  { label: 'Group header A (Installed band)', wide: true, block: true, html: () => `<div class="sec grp" style="width:100%"><div class="sech click" data-act="noop" data-arg=""><span class="grip" data-grip="group">${ic('grip', 16)}</span><button type="button" class="t" data-act="noop" data-arg="">Textures</button><span class="r8"><span class="gcnt">3</span>${cbx('mixed', 'noop', 'g', 'All in Textures')}${btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', title: 'More actions' })}</span>${fold(true, 'noop', 'g', 'Fold Textures')}</div></div>`, opts: 'tri-state checkbox, count, ⋮ menu, fold' },
+  { label: 'Group header B (collection, with bar and action)', wide: true, block: true, html: () => withTab('dl', () => { const s = mlPlanParts(P(), mlBeautiful()).secs; return s.slice(0, s.indexOf('<div class="rows')) + '</div></div>'; }) },
+  { label: 'Group header C (plain section header)', block: true, oneOff: 'most pages', html: () => `<div class="sec" style="width:100%">${sech('Your plugins', '24')}</div>` },
+  { label: 'Empty group (drop slot)', block: true, html: () => `<div class="sec grp" style="width:100%"><div class="sech"><span class="grip">${ic('grip', 16)}</span><button type="button" class="t">Empty group</button><span class="r8"><span class="gcnt">0</span></span>${fold(true, 'noop', 'e', 'Fold')}</div><div class="rows"><div class="empty dslot" data-dslot="gal-empty-static">Drag a mod here</div></div></div>`, note: 'The live version is the last group in list A: drop a mod on it.' },
+  { label: 'Empty state', block: true, html: () => `<div class="empty">No mods match “zzz”. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'noop', arg: '' })}</div>` },
+  { label: 'Loading state', block: true, html: () => `<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">${ic('refresh', 16, 'spin')}Loading…</div>` },
+  { label: 'Filter bar + list + paginator', wide: true, block: true, html: () => { const f = fbGet('gal-l', { s: 'name' }), all = Array.from({ length: 60 }, (_, i) => ({ n: 'Mod ' + (i + 1), s: i % 3 ? 'on' : 'off' })).filter(r => (f.f === 'all' || r.s === f.f) && fbHit(f.q, r.n)), pg = pager('gal-l', all.length, 10); return fbar('gal-l', { ph: 'Search mods', chips: [['all', 'All', 60], ['on', 'Enabled', 40], ['off', 'Disabled', 20]], sort: [['name', 'Name'], ['state', 'State']], count: [all.length, 60], noun: 'mod' }) + `<div class="dlist">${all.slice(pg.a, pg.b).map(r => grow({ name: r.n, sub: '', cols: [tag(r.s === 'on' ? 'Enabled' : 'Disabled', r.s === 'on' ? 'ok' : '')] })).join('')}</div>` + pg.html; }, opts: 'fbar(key, {...}) + pager(key, total)' }
+], { group: 'Lists' });
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+const gj = (p, o = {}) => ({ p, total: 100, start: Date.now() - 12000, tot: 40, ...o });
+G.section('Progress', [
+  { label: 'jbar: idle / 0 %', block: true, html: () => jbar(gj(0), 'Not started', '', null, { still: true }) },
+  { label: 'jbar: running (elapsed, percent, left)', block: true, html: () => jbar(gj(.42), 'Step 2 of 5 · Terrain'), opts: 'jbar(job, stepText, cls, counts, opts)' },
+  { label: 'jbar: N of M with counts', block: true, html: () => jbar(gj(.6, { segs: [['ok', 54], ['hitch', 6]] }), '<b>54</b> of 100 installed', '', [['ok', 54, 'Installed', 'ok'], ['box', 40, 'Not installed']], { still: true }) },
+  { label: 'jbar: done', block: true, html: () => jbar(gj(1), 'Done', '', null, { still: true }) },
+  { label: 'jbar: incomplete (hatched remainder = finished but missing)', block: true, html: () => jbar({ p: .92, total: 148, segs: [['ok', 136]] }, '', '', null, { bare: true, still: true, incomplete: true }), opts: 'opts.incomplete', note: 'Hatching is only for finished-but-missing. Pending work is a plain bar.' },
+  { label: 'jbar: failed share', block: true, html: () => jbar(gj(.7, { failed: 12 }), '<b>58</b> of 100 · 12 failed', '', null, { still: true }) },
+  { label: 'jbar: bare (in lists)', block: true, html: () => jbar({ p: .5, total: 100, segs: [['ok', 50]] }, '', '', null, { bare: true, still: true }) },
+  { label: 'simple bar (pbar)', block: true, html: () => pbar(.3) + `<div style="height:8px"></div>` + pbar(.8, 'warn') + `<div style="height:8px"></div>` + pbar(0, 'ind'), opts: "pbar(p, 'warn' | 'ind')" },
+  { label: 'segment bar (group header)', block: true, oneOff: 'collection group headers', html: () => segbar([['ok', 30, 'Installed'], ['ready', 20, 'Not installed'], ['fail', 4, 'Failed']], 90) }
+], { group: 'Basics', desc: 'One progress component (jbar) with variants; pbar and segbar are simpler relatives that could merge into it.' });
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+G.section('Status', [
+  { label: 'attention dots', html: () => ndot([{ sev: 'warn', text: 'A warning' }]) + ndot([{ sev: 'err', text: 'A problem' }]) + ndot([]) + '<span class="muted">(none renders nothing)</span>', opts: "ndot([{ sev: 'warn' | 'err', text }])" },
+  { label: 'tags / pills', html: () => ['', 'ok', 'warn', 'err', 'info', 'acc'].map(k => tag(k || 'neutral', k)).join('') + tag('Bundle', '', 'pin') + tag('Requires TTW', 'warn', 'ttw') + tag('Premium', 'ok', 'star'), opts: "tag(text, kind, icon?)" },
+  { label: 'status text (stt)', html: () => ['ok', 'warn', 'fail', 'info', 'off', 'run', 'wait'].map(k => stt(k, k)).join(''), opts: 'stt(kind, text)' },
+  { label: 'leading status icons', html: () => `<span class="okc" style="display:inline-flex">${ic('ok', 18)}</span><span class="warnc" style="display:inline-flex">${ic('warn', 18)}</span><span class="errc" style="display:inline-flex">${ic('err', 18)}</span><span class="accc" style="display:inline-flex">${ic('refresh', 18, 'spin')}</span><span class="muted" style="display:inline-flex">${ic('clock', 18)}</span><span class="warnc" style="display:inline-flex">${ic('hand', 18)}</span>`, note: 'ok, warn, err, running, waiting, manual action.' },
+  { label: 'count chip', html: () => `<span class="chip">142 GB free</span><span class="cnt">12</span>`, oneOff: 'tab counts, header chips' }
+], { group: 'Basics' });
 
 </script>
 </body>
