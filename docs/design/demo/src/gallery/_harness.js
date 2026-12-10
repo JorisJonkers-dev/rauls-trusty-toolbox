@@ -29,7 +29,6 @@ draw = function galleryDraw() {
   const t = document.createElement('div'); t.innerHTML = galleryHTML(); morph(root, t);
   document.documentElement.dataset.motion = '1';
   document.querySelectorAll('[data-val]').forEach(el => { if (el !== document.activeElement && el.value !== el.dataset.val) el.value = el.dataset.val; });
-  if (typeof placeMenu === 'function') placeMenu();
   if (typeof moveActions === 'function') moveActions();
   galFit();
   if (!G.started) { G.started = true; const h = location.hash.slice(1), e = h && document.getElementById(h); if (e) e.scrollIntoView({ block: 'start' }); }
@@ -69,11 +68,33 @@ G.strip = (html, o = {}) => `<div class="ghost gapp gstrip" style="${o.style || 
 G.notes = (extra, fn) => { const o = NOTES; NOTES = () => [...o(), ...extra]; try { return fn(); } finally { NOTES = o; } };
 /* scale windows to their cell; an open menu is position:fixed inside a transformed host, so place it under its anchor */
 function galFit() {
-  const place = (host, s) => { const m = host.querySelector('.menu'), a = m && host.querySelector('[aria-expanded="true"][data-k]'); if (!m || !a) return; const hr = host.getBoundingClientRect(), r = a.getBoundingClientRect(); m.style.left = Math.max(8, (r.left - hr.left) / s) + 'px'; m.style.top = ((r.bottom - hr.top) / s + 6) + 'px'; };
+  const place = (host, s) => {
+    const m = host.querySelector('.menu'); if (!m) return;
+    const k = U.menu && U.menu.anchor, a = k && host.querySelector(`[data-k="${CSS.escape(k)}"]`), own = G.menuHost;
+    if (!a || own !== host) { m.style.display = 'none'; return; }
+    m.style.display = '';
+    /* position:fixed is relative to a transformed host, to the viewport otherwise */
+    const tf = getComputedStyle(host).transform !== 'none', hr = tf ? host.getBoundingClientRect() : { left: 0, top: 0 }, sc = tf ? s : 1, r = a.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight, hw = tf ? host.offsetWidth : innerWidth, hh = tf ? host.offsetHeight : innerHeight;
+    let left = U.menu.alignLeft ? (r.left - hr.left) / sc : (r.right - hr.left) / sc - mw; left = Math.max(8, Math.min(left, hw - mw - 8));
+    let top = (r.bottom - hr.top) / sc + 6; if (!host.classList.contains('gstrip') && top + mh > hh - 8) top = Math.max(8, (r.top - hr.top) / sc - mh - 6);
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    if (U.menu.fresh) { U.menu.fresh = false; const f = m.querySelector('.mi:not(:disabled)'); if (f) f.focus({ preventScroll: true }); }
+  };
   document.querySelectorAll('.gal .gmock').forEach(m => { const w = +m.dataset.w, win = m.firstElementChild, s = Math.min(1, m.clientWidth / w); win.style.transform = `scale(${s})`; m.style.height = Math.ceil(win.offsetHeight * s) + 'px'; place(win, s); });
-  document.querySelectorAll('.gal .ghost').forEach(h => place(h, 1));
+  document.querySelectorAll('.gal .gstrip').forEach(h => place(h, 1));
+  /* a menu opened from a plain gallery cell: fixed to the page, under the clicked button, right-aligned, flipped at the edges */
+  const pm = document.querySelector('.gal > .menu'), pa = G.menuAnchor && document.contains(G.menuAnchor) ? G.menuAnchor : (U.menu && document.querySelector(`.gal [data-k="${CSS.escape(U.menu.anchor)}"]`));
+  if (pm && pa && !G.menuHost) {
+    const r = pa.getBoundingClientRect(), mw = pm.offsetWidth, mh = pm.offsetHeight;
+    let left = U.menu.alignLeft ? r.left : r.right - mw; left = Math.max(8, Math.min(left, innerWidth - mw - 8));
+    let top = r.bottom + 6; if (top + mh > innerHeight - 8) top = Math.max(8, r.top - mh - 6);
+    pm.style.left = left + 'px'; pm.style.top = top + 'px';
+    if (U.menu.fresh) { U.menu.fresh = false; const f = pm.querySelector('.mi:not(:disabled)'); if (f) f.focus({ preventScroll: true }); }
+  } else if (pm && G.menuHost) pm.style.display = 'none';
 }
 addEventListener('resize', galFit);
+/* the menu belongs to the window or strip that was clicked, not to every copy of the same button */
+document.addEventListener('pointerdown', e => { G.menuHost = e.target.closest('.gal .gmock > .win, .gal .gstrip'); G.menuAnchor = e.target.closest('[data-k]'); }, true);
 /* a dialog drawn in place: the real dialog function with a fixed state */
 const galDlg = d => { const o = U.dlg; U.dlg = d; try { return `<div class="gdlg">${dlgHTML()}</div>`; } finally { U.dlg = o; } };
 /* a real profile and a real collection to render with, saved nowhere */

@@ -1333,3 +1333,17 @@ body{line-height:1.35}
 .pl-hmid .pl-chipslot{order:2;flex:none;width:170px;display:flex;justify-content:flex-end}
 .sec.grp.coll .gbar{justify-content:flex-end}
 .sec.grp.coll .gbar .pl-chipslot{order:0;width:170px;flex:none;display:flex;justify-content:flex-end}
+
+/* one chip edge for every list: 274px in from the header's right padding edge (chip slot, action slot and trailing columns included) */
+.mscroll .sec.grp:not(.coll)>.sech .gcnt{margin-right:142px}
+.sec.grp.coll .gbar{margin-right:40px}
+.mrow .ver .stt{white-space:nowrap}
+
+/* the chip, bar and action slots of a group header sit at one fixed offset from the header's right edge, so every list lines up */
+.pl-head{position:relative}
+.pl-head .pl-hmid{position:absolute;right:140px;top:0;bottom:0;width:440px;margin:0;grid-column:auto!important}
+.pl-head .pl-hmid .pb,.pl-head .pl-hmid .jp{min-width:60px}
+
+/* an open menu keeps its trigger visible and marked, whatever the pointer or focus does */
+.mrow[data-plugin] .end .btn[aria-expanded=true],.tl .mrow .end .btn[aria-expanded=true]{opacity:1}
+.btn[aria-expanded=true],.ib[aria-expanded=true]{background:var(--hover)}
