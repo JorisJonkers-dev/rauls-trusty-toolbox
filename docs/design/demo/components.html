@@ -964,12 +964,12 @@ body{line-height:1.35}
 .dlg.catalog{width:min(92vw,1200px);max-width:none;padding:28px 32px 32px;max-height:88vh;overflow:auto}
 .dlg.catalog .chead{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.dlg.catalog .chead h2{margin:0}
 .dlg.catalog .cintro{margin:0 0 20px}.dlg.catalog .gh2{margin:24px 0 12px;padding:0}
-.dlg.catalog .pcards{gap:16px}.dlg.catalog .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
-.dlg.catalog .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
-.dlg.catalog .pcard .pa{width:128px;display:flex}.dlg.catalog .pcard .pa .btn,.dlg.catalog .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
-.dlg.catalog .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}.dlg.catalog .pcard .pa .btn:hover{background:var(--hover)}
-.dlg.catalog .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
-.dlg.catalog .pcard:hover{background:var(--raise2)}
+:is(.dlg.catalog,.catgrid) .pcards{gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}:is(.dlg.catalog,.catgrid) .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
+:is(.dlg.catalog,.catgrid) .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
+:is(.dlg.catalog,.catgrid) .pcard .pa{width:128px;display:flex}:is(.dlg.catalog,.catgrid) .pcard .pa .btn,:is(.dlg.catalog,.catgrid) .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
+:is(.dlg.catalog,.catgrid) .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}:is(.dlg.catalog,.catgrid) .pcard .pa .btn:hover{background:var(--hover)}
+:is(.dlg.catalog,.catgrid) .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+:is(.dlg.catalog,.catgrid) .pcard:hover{background:var(--raise2)}
 
 /* attention is a dot, not a number: amber needs attention, red is critical */
 .ndot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:auto;flex:none}
@@ -1250,6 +1250,54 @@ body{line-height:1.35}
 .fldw.mt{margin-top:12px}.fldw.nomb{margin-bottom:0}
 .fldw{width:100%}.gal .gv .fldw{flex:1 1 100%}
 .mscroll .sec.grp:not(.coll) .mrow>.r .swc{align-self:stretch;min-height:44px}
+/* collection card, trimmed: icon, name, one description line, one meta line, the state, one action; nothing wraps */
+.crow{grid-template-columns:48px minmax(0,1fr) minmax(160px,220px) auto;min-height:80px;padding:12px 16px}
+.crow .cico{width:48px;height:48px}
+.crow .cinfo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.crow .cinfo>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crow .cnm{font-size:1.05rem}
+.crow .cmeta{display:block;margin-top:0}
+
+/* the job card: one row (kind icon, title, state, one action), the bar at full width, one muted meta line */
+.jcard{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.jcard .jh{display:flex;align-items:center;gap:10px;min-width:0;min-height:var(--hsm)}
+.jcard .jk{width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent)}
+.jcard .jt{flex:1;min-width:0;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jcard .jh>.stt{flex:none;white-space:nowrap}
+.jcard .ja{flex:none;display:flex;gap:8px}
+.jcard .pb{height:8px;margin:0}
+.jcard .jm{display:block;font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jcard .jm span+span::before{content:"·";margin:0 8px}
+.jcard.st-failed .jk{background:color-mix(in srgb,var(--err) 16%,var(--raise2));color:var(--err)}
+.jcard.st-done .jk{background:color-mix(in srgb,var(--ok) 16%,var(--raise2));color:var(--ok)}
+.jcard.st-paused .jk,.jcard.st-idle .jk{background:var(--raise2);color:var(--muted)}
+.jcard .jq{margin:0}
+/* the collection card switch, and the Enable dialog's two choices */
+.crow .cact{display:flex;align-items:center;gap:12px}
+.crow .csw{display:inline-flex}
+.copts{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.copt{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:10px;background:var(--raise2);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
+.copt:hover{background:var(--hover)}
+.copt[aria-checked=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--raise2))}
+.copt>span:last-child{display:flex;flex-direction:column;gap:2px}
+.copt .muted{font-size:.85rem}
+.copt .rd{width:16px;height:16px;flex:none;margin-top:2px;border-radius:50%;border:2px solid var(--muted)}
+.copt[aria-checked=true] .rd{border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--raise2);background:var(--accent)}
+.jcard.st-failed .pb i.s-ok{background:var(--err)}.jcard.st-paused .pb i.s-ok,.jcard.st-idle .pb i.s-ok{background:var(--muted)}
+
+/* notice: the one-line banner (icon, one sentence, Details, at most one action) */
+.notice{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 8px 6px 14px;margin-bottom:12px;border-radius:10px;background:var(--raise);border-left:3px solid var(--line);min-width:0}
+.notice>svg{flex:none}
+.notice.info{border-left-color:var(--info)}.notice.info>svg{color:var(--info)}
+.notice.warn{border-left-color:var(--warn)}.notice.warn>svg{color:var(--warn)}
+.notice.err{border-left-color:var(--err)}.notice.err>svg{color:var(--err)}
+.notice.ok{border-left-color:var(--ok)}.notice.ok>svg{color:var(--ok)}
+.notice.acc{border-left-color:var(--accent)}.notice.acc>svg{color:var(--accent)}
+.notice .nt{flex:1 1 0;min-width:10ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.notice .lnk{flex:none;background:none;border:0;padding:0 4px;font:inherit;font-weight:600;cursor:pointer}
+.notice .na{flex:none;display:flex}
+.notice .na .btn{height:var(--hsm)}
+.ndet{color:var(--muted);user-select:text;line-height:1.5}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -1537,6 +1585,14 @@ const abtn = (verb, o = {}) => btn(o.label, { k: verb === 'delete' ? 'danger' : 
 const btn = (label, o = {}) => { if (o.verb) { const v = ACTIONS[o.verb]; o = { ...o, icon: o.icon || v[0] }; label = o.busy ? v[2] : (label === undefined || label === null ? v[1] : label); o.dis = o.dis || o.busy; } if (o.busy && label) label = String(label).replace(/[….]+$/, '') + '<span class="dots" aria-hidden="true"></span>'; return `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`; };
 /* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
 const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
+/* notice(kind, text, { act, details, dlgActs }): the one-line banner. Secondary actions (dlgActs) sit in the Details dialog. An icon, one short sentence (an ellipsis, the full text on hover), at most one
+   action, and a "Details" link when there is more to say: the details open in a dialog with Copy details and Open log. kind: info | warn | err | ok */
+const NOTICE_IC = { info: 'info', warn: 'warn', err: 'err', ok: 'ok', acc: 'refresh' };
+const NOTICES = {};
+function notice(kind, text, o = {}) {
+  const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], body: o.details, copy: o.copy, acts: o.dlgActs || '' };
+  return `<div class="notice ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, kind === 'acc' ? 'spin' : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
+}
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
 const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
 const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
@@ -1960,6 +2016,16 @@ const pbar = (p, cls = '') => xbarHTML({ total: 100, bare: true, ind: /ind/.test
 /* segbar(parts, total, big): segments for a group header */
 const segbar = (parts, total) => xbarHTML({ total: Math.max(1, total), bare: true, segs: parts });
 
+/* The job card: what a long job is for, and how far it is. One row (kind icon, title, state on the right, at most one action), the
+   bar under it at full width, then one muted line of meta and time left. States: idle, running, paused, failed, done. */
+const JOBST = { idle: ['wait', 'Waiting'], running: ['run', 'Running'], paused: ['off', 'Paused'], failed: ['err', 'Failed'], done: ['ok', 'Done'] };
+function jobCard(o) {
+  const st = o.state || 'running', [k, t] = JOBST[st], j = o.j || { p: 0, start: Date.now() };
+  const e = st === 'running' ? jobEta(j) : null, left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : clockT(Math.ceil(e.left)) + ' left';
+  const meta = [...(o.meta || []), left].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  return `<div class="card sunk jcard st-${st}" role="status" aria-label="${esc(o.title)}: ${t}"><div class="jh"><span class="jk">${ic(o.kind || 'box', 18)}</span><b class="jt" title="${esc(o.title)}">${esc(o.title)}</b>${status(k, o.stateText || t)}${o.act ? `<span class="ja">${o.act}</span>` : ''}</div>${jbar(j, '', st === 'failed' ? 'bad' : '', null, { bare: true, still: true })}<div class="jm muted">${meta}</div>${o.more || ''}</div>`;
+}
+
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
 const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
@@ -2302,7 +2368,7 @@ function histTrack() {
   }
   HIST.moving = false;
 }
-const histGo = l => { HIST.moving = true; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
+const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
 function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -2312,7 +2378,7 @@ function topHTML() {
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
-  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
+  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', key: 'histback', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
   <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;
@@ -3041,6 +3107,11 @@ function dlgHTML() {
     return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
   if (d.t === 'changed') return changedDlg(wrap);
+  if (d.t === 'notice') { const n = NOTICES[d.id] || { title: 'Details', body: '' }; return wrap(n.title, `<div class="ndet">${n.body}</div>`, (n.copy ? cdBtn(n.copy) : '') + (n.acts || '') + btn('Close', { k: n.acts ? 'ghost' : 'primary', act: 'dlgClose', arg: '', key: 'dlgok' })); }
+  if (d.t === 'collOn') {
+    const L = mlGet(d.id), opt = (v, t, x) => `<button type="button" class="copt" role="radio" aria-checked="${d.mode === v}" data-act="collMode" data-arg="${v}" data-k="collMode:${v}"><span class="rd" aria-hidden="true"></span><span><b>${t}</b><span class="muted">${x}</span></span></button>`;
+    return wrap(`Enable ${esc(L.name)}`, `<div class="copts" role="radiogroup" aria-label="How to enable">${opt('only', 'Only this collection', 'The mods of the other collections are turned off. Your own extra mods are turned off too.')}${opt('top', 'Add on top of what you have', 'Your current mods stay on. Where two mods change the same thing, the load order decides which one wins.')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Enable', { k: 'primary', act: 'collOnGo', arg: '', key: 'dlgok' }));
+  }
   if (d.t === 'tech') return techDlg(wrap);
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
@@ -3216,6 +3287,11 @@ function mlStat(L, m, have) {
 }
 /* the profile's own mod that a present collection mod is */
 const mlProfMod = (p, m) => p.mods.find(x => CAT[x.id] && CAT[x.id].name.toLowerCase() === m.name.toLowerCase());
+/* a collection is enabled when the mods of it that are installed in this profile are on: true, false, or 'mixed' */
+function mlCollOn(L, p) {
+  const pms = L.mods.map(m => mlProfMod(p, m)).filter(Boolean); if (!pms.length) return null;
+  const n = pms.filter(m => m.on).length; return n === pms.length ? true : n ? 'mixed' : false;
+}
 function mlCounts(L, p) {
   const have = mlHave(p), c = { present: 0, ready: 0, missing: 0, built: 0, off: 0, failed: 0, asks: 0, all: L.mods.length, st: new Map() };
   L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else if (s !== 'off') c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
@@ -3334,12 +3410,12 @@ function mlChoose(p) {
   if (ROWS_V2()) {
     const all = mlAll(), row = L => {
       const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
-      const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, need = mlNeedsTtw(L, p);
-      const src = L.bundled ? 'Bundled' : L.nexus ? 'Nexus' : 'File', when = L.bundled ? `Updated with Toolbox ${TB().cur}` : L.t ? `Added ${ago(L.t)}` : 'Added earlier';
-      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '–', need ? 'Requires TTW' : L.ttw ? 'TTW installed' : 'No TTW needed', when, src].map(x => `<span>${esc(x)}</span>`).join('');
+      const need = mlNeedsTtw(L, p);
+      /* the card: icon, name, one line of description, one meta line, the state, one action; every text is one line with an ellipsis and its full text on hover */
+      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
       const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
-      const att = hand ? `<span class="warnc cs" title="${hand} mods need a file you download yourself">${ic('hand', 15)}${hand} ${hand === 1 ? 'needs' : 'need'} manual action</span>` : '';
-      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}"><span class="cico">${ic('box', 30)}</span><div class="cinfo"><div class="cnm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div><div class="cmeta muted">${meta}</div></div><div class="cstate">${state}${att}</div><span class="cact">${btn(done || !c.present ? 'Open' : 'Continue install', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
+      const one = (cls, txt) => `<div class="${cls}" title="${esc(txt)}">${esc(txt)}</div>`;
+      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlCard" data-arg="${esc(L.id)}" data-k="mlc:${esc(L.id)}" aria-label="${esc(L.name)}"><span class="cico">${ic('box', 26)}</span><div class="cinfo">${one('cnm', L.name)}${L.desc ? one('sub', L.desc) : ''}${one('cmeta muted', meta)}</div><div class="cstate">${state}</div><span class="cact">${(on => on === null ? '' : `<span class="csw">${sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`)}</span>`)(mlCollOn(L, p))}${btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
     };
     return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="crows">${all.map(row).join('')}</div>` : '') + addColl());
   }
@@ -3500,11 +3576,13 @@ function mlHandSection(L, c) {
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
-  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }), r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}</div>`;
-  if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Install stopped at ${r.i} of ${N}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The mods installed so far stay.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'mlResume', arg: '' })}</div></div>`;
+  if (r.state === 'running') return jobCard({ kind: 'box', title: `Installing ${L.name}`, stateText: r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods',
+    j: Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }),
+    meta: [r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, c.failed ? `${c.failed} failed` : '', c.asks ? `${c.asks} waiting for you` : ''] });
+  if (r.state === 'stopped') return notice('warn', `Install stopped at ${r.i} of ${N}`, { act: btn('Resume', { k: 'sec', icon: 'play', act: 'mlResume', arg: '' }), details: `${esc(r.reason || 'You stopped it')}. The mods installed so far stay.`, dlgActs: btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' }) });
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];
-    return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${why[0]}</div><div class="bs">${why[1]}</div></div><div class="ba">${cdBtn('ml' + e.kind)}${e.kind === 'disk' ? btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' }) : ''}${btn('Try again', { k: 'primary', act: 'mlResume', arg: '' })}</div></div>`;
+    return notice('err', why[0], { act: btn('Try again', { k: 'sec', act: 'mlResume', arg: '' }), details: why[1], copy: 'ml' + e.kind, dlgActs: e.kind === 'disk' ? btn('Free up space…', { k: 'ghost', act: 'cleanCache', arg: '' }) : '' });
   }
   const v = Object.values(r.done), ok = v.filter(x => x === 'ok').length, fl = v.filter(x => x === 'failed').length, as = v.filter(x => x === 'asks').length, off = L.mods.filter(m => !m.on && r.done[m.id] === 'ok').length;
   const row = (n, t, b) => `<div class="r"><span class="nm">${n}</span><span class="end">${t}${b || ''}</span></div>`;
@@ -3540,8 +3618,8 @@ function mlDlg(d, wrap) {
 function mlHooks(A, IN) {
   const R = () => render();
   Object.assign(A, {
-    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; UM.tab = 'ov'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
-    mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mll:' + id; U.scrollTop = true; R(); },
+    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; UM.tab = 'ov'; U.focus = 'histback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
+    mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mlc:' + id; U.scrollTop = true; R(); },
     mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a), k = mlGk(L, a); if (UM.q || UM.filt !== 'all') { UM.gf[k] = UM.gf[k] === false; return R(); } UM.g[k] = UM.g[k] === undefined ? i !== 0 : !UM.g[k]; R(); },
     mlInstallOne: a => { if (mlRun() && mlRun().state === 'running') return; const L = mlGet(UM.open), m = L.mods.find(x => x.id === a); if (!m) return; mlAdd(L, m, S.active); toast(`Installed ${m.name}`); recordVersion(P()); commit(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
@@ -3559,7 +3637,7 @@ function mlHooks(A, IN) {
     /* an install takes a moment to stop: the page says so until it has */
     mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running' || r.stopping) return; r.stopping = true; mlStop(); render(); setTimeout(() => { if (!S.g.ml || S.g.ml.run !== r) return; r.stopping = false; r.state = 'stopped'; r.reason = 'You cancelled it'; const p = prof(r.pid); if (p) recordVersion(p); commit(); }, 100); },
     mlResume: () => { const r = mlRun(); if (!r) return; r.stopping = false; if (U.run) { r.state = 'error'; r.err = { kind: 'busy' }; return commit(); } if (r.err && r.err.kind === 'disk' && S.g.scen.mlDisk) { r.state = 'error'; return commit(); } r.state = 'running'; r.err = null; mlKick(); commit(); },
-    mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'mlback'; } commit(); },
+    mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'histback'; } commit(); },
     mlRetry: a => { const r = mlRun(); if (!r) return; const L = mlGet(r.list), ids = a ? [a] : Object.keys(r.done).filter(k => r.done[k] === 'failed'); ids.forEach(id => { const m = L.mods.find(x => x.id === id); mlAdd(L, m, r.pid); r.done[id] = 'ok'; r.retried[id] = 1; }); toast(`Installed ${plural(ids.length, 'mod')}`); commit(); },
     mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; commit(); },
     mlAsk: a => { const r = mlRun(), L = mlGet(UM.open), c = mlCounts(L, P()); const ids = a ? [a] : L.mods.filter(m => c.st.get(m.id) === 'asks' || (c.st.get(m.id) === 'ready' && m.q)).map(m => m.id); if (!ids.length) return; openDlg({ t: 'ml', k: 'ask', list: UM.open, ids, page: 0, ch: { 'Texture size': '2k', Extras: [] } }); },
@@ -3572,6 +3650,11 @@ function mlHooks(A, IN) {
     mlHandDone: a => { UM.hand[UM.open + ':' + a] = true; toast('Marked done'); R(); },
     mlHandUndo: a => { delete UM.hand[UM.open + ':' + a]; R(); },
     mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { const w = UM.wait[k]; if (w === 'waiting' || (w && w.timeout)) { mlDropTimers(k); delete UM.wait[k]; } }); toast('Stopped watching. Open the page again to wait for the file.'); R(); },
+    mlCard: a => A.mlOpen(a),
+    /* the card switch: disabling asks nothing (Undo in the toast); enabling asks whether this collection is the only one or comes on top */
+    mlCollSw: a => { const p = P(), L = mlGet(a), on = mlCollOn(L, p); if (on === true) { const t = `Disabled ${L.name}`; change(t, q => L.mods.forEach(m => { const pm = mlProfMod(q, m); if (pm) pm.on = false; }), { toast: false }); toast(t, true); } else { U.dlg = { t: 'collOn', id: a, mode: 'only' }; U.focus = 'dlgok'; R(); } },
+    collMode: a => { U.dlg.mode = a; R(); },
+    collOnGo: () => { const d = U.dlg, L = mlGet(d.id), t = `Enabled ${L.name}${d.mode === 'only' ? ' only' : ''}`; U.dlg = null; change(t, q => { const mine = new Set(L.mods.map(m => mlProfMod(q, m)).filter(Boolean).map(m => m.id)); q.mods.forEach(m => { if (mine.has(m.id)) m.on = true; else if (d.mode === 'only') m.on = false; }); }, { toast: false }); toast(t, true); },
     mlRemove: a => openDlg({ t: 'ml', k: 'remove', list: a, name: mlGet(a).name }),
     mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; commit(); },
     mlGoLists: () => { mlDropWaits(UM.open); UM.open = null; nav('colls'); }
@@ -3584,7 +3667,7 @@ function mlAnswered(d, L, m, ok) {
   const r = mlRun(); const id = d.ids.shift();
   if (ok) { mlAdd(L, m, r ? r.pid : S.active); if (r) { r.done[id] = 'ok'; } else { /* no run: install straight away */ } MLS().dl[L.id + ':' + id] = 'ready'; }
   if (d.ids.length) { d.page = 0; d.ch = { 'Texture size': '2k', Extras: [] }; U.dlgFresh = true; return commit(); }
-  U.dlg = null; U.focus = 'mlback'; toast(ok ? 'Installed with your choices' : 'Skipped. It stays staged.'); const p = P(); recordVersion(p); commit();
+  U.dlg = null; U.focus = 'histback'; toast(ok ? 'Installed with your choices' : 'Skipped. It stays staged.'); const p = P(); recordVersion(p); commit();
 }
 /* only a web link is opened; anything else is said, and nothing is waited for */
 const mlBadLink = m => { const link = m.url || m.page; return !!link && !/^https?:\/\//.test(link); };
@@ -3711,11 +3794,19 @@ function nxCard(L, r) {
   const N = r.queue.length, cur = L.mods.find(m => m.id === r.queue[r.i]), tot = r.queue.reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0), done = r.queue.slice(0, r.i).reduce((a, id) => a + (L.mods.find(m => m.id === id).size || 0), 0) + (cur ? cur.size * r.p : 0);
   const speed = cur ? 9 + (hash(cur.id) % 12) : 0, leftMin = Math.max(1, Math.round((tot - done) / Math.max(1, speed) / 60));
   const stage = r.stage === 'check' ? 'Checking the file' : r.stage === 'bad' ? 'The file was damaged. Downloading it again' : 'Downloading';
-  if (r.state === 'running' || r.state === 'paused') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(r.state === 'paused' ? 'stop' : 'refresh', 18, r.state === 'paused' ? 'muted' : 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : stage}</b><span class="muted">${r.state === 'running' ? `${speed} MB/s · ` : ''}${mlSz(done)} of ${mlSz(tot)}</span></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) }), `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}<div class="rows" style="margin-top:10px">${r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('')}</div>${r.state === 'running' ? `<div class="cca">${btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping })}</div>` : ''}</div>`;
-  if (r.state === 'limit') return `<div class="banner warn" role="alert"><span class="bi">${ic('clock', 22)}</span><div><div class="bt">Nexus limit reached</div><div class="bs">The Toolbox continues at ${ftime(r.until)}, in about ${hm((r.until - Date.now()) / 60000)}. ${r.i} of ${N} are downloaded.</div></div><div class="ba">${btn('Check again', { k: 'primary', act: 'nxResume', arg: '' })}</div></div>`;
-  if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">${r.cancelled ? 'Download stopped' : `Download stopped at ${r.i} of ${N}`}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The files so far stay in your downloads.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'nxResume', arg: '' })}</div></div>`;
-  if (r.state === 'error') return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}</div><div class="bs">${r.i} of ${N} are downloaded. For the rest, open each page and download manually. The Toolbox picks the file up.</div></div><div class="ba">${cdBtn('nxend')}${btn('Got it', { k: 'primary', act: 'nxCancel', arg: '' })}</div></div>`;
-  return `<div class="banner ok" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(N, 'file')} downloaded and checked</div><div class="bs">They are in your downloads, ready to install.${(h => h ? ` ${plural(h, 'mod')} left to get manually: no Nexus file is named for ${h === 1 ? 'it' : 'them'}.` : '')(L.mods.filter(m => m.src !== 'nexus' && !r.queue.includes(m.id)).length)}</div></div><div class="ba">${btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' })}${btn('Install…', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' })}</div></div>`;
+  if (r.state === 'running' || r.state === 'paused') {
+    const pb = Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) });
+    const queued = r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('');
+    return jobCard({ kind: 'dl', title: `Downloading ${L.name}`, state: r.state === 'paused' ? 'paused' : 'running', stateText: r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : r.stage === 'check' ? 'Checking' : r.stage === 'bad' ? 'File damaged, downloading again' : null, j: pb,
+      meta: [`File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, `${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : ''],
+      act: r.state === 'running' ? btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping }) : '',
+      more: queued ? `<div class="rows jq">${queued}</div>` : '' });
+  }
+  if (r.state === 'limit') return notice('warn', `Nexus limit reached: the Toolbox continues at ${ftime(r.until)}`, { icon: 'clock', act: btn('Check again', { k: 'sec', act: 'nxResume', arg: '' }), details: `Nexus allows a set number of downloads per hour. The Toolbox goes on by itself in about ${hm((r.until - Date.now()) / 60000)}. ${r.i} of ${N} are downloaded.` });
+  if (r.state === 'stopped') return notice('warn', r.cancelled ? 'Download stopped' : `Download stopped at ${r.i} of ${N}`, { act: btn('Resume', { k: 'sec', icon: 'play', act: 'nxResume', arg: '' }), details: `${esc(r.reason || 'You stopped it')}. The files so far stay in your downloads.`, dlgActs: btn('Discard', { k: 'ghost', act: 'nxCancel', arg: '' }) });
+  if (r.state === 'error') return notice('err', `${r.err.kind === 'key' ? 'The key was removed' : 'Your Premium ended'}: ${N - r.i} files are left to download`, { act: btn('Got it', { k: 'sec', act: 'nxCancel', arg: '' }), details: `${r.i} of ${N} are downloaded. For the rest, open each page and download manually. The Toolbox picks the file up.`, copy: 'nxend' });
+  const left = L.mods.filter(m => m.src !== 'nexus' && !r.queue.includes(m.id)).length;
+  return notice('ok', `${plural(N, 'file')} downloaded and checked`, { act: btn('Install…', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '' }), details: `They are in your downloads, ready to install.${left ? ` ${plural(left, 'mod')} left to get manually: no Nexus file is named for ${left === 1 ? 'it' : 'them'}.` : ''}`, dlgActs: btn('Done', { k: 'ghost', act: 'nxCancel', arg: '' }) });
 }
 function nxRowState(k) {
   const n = nxState(), r = n.run; if (!r || !k.startsWith(r.list + ':')) return null;
@@ -3758,7 +3849,7 @@ function nxHooks(A, IN) {
     nxResume: () => { const r = nxState().run; if (!r) return; if (r.state === 'limit' && S.g.scen.nxLimit) { r.until = Date.now() + 38 * 60000; return commit(); } r.state = 'running'; r.cancelled = false; r.reason = ''; nxKick(); commit(); },
     /* a download takes a moment to stop: the card says so until it has */
     nxStopRun: () => { const r = nxState().run; if (!r || r.state !== 'running' || r.stopping) return; r.stopping = true; nxStop(); render(); setTimeout(() => { if (nxState().run !== r) return; r.stopping = false; r.state = 'stopped'; r.cancelled = true; r.reason = 'You cancelled it'; commit(); }, 100); },
-    nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'mlback'; commit(); }
+    nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'histback'; commit(); }
   });
 }
 function mlDlgMore(d, wrap) {
@@ -3996,7 +4087,7 @@ function mlSave(d, open) {
   M.mine.push(L); U.dlg = null; U.focus = null;
   /* imported from the Mods step of setup: the step takes the collection and stays in setup */
   if (!S.wiz.done && S.wiz.step === 6) { S.wiz.mlList = L.id; UM.open = L.id; UM.q = ''; UM.filt = 'all'; commit(); return; }
-  if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
+  if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'histback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }
 const mlNoId = p => p.mods.filter(m => ['war', 'tld'].includes(m.id));
@@ -4854,7 +4945,7 @@ A.scenHistory = () => { const now = Date.now(); const ids = S.profiles.map(p => 
 A.scenTtwUpd = () => { S.g.ttwUpdate = true; toast('TTW reports an update'); commit(); };
 
 /* dispatch */
-function run(act, arg, el, ev) { if (A[act]) A[act](arg, el, ev); }
+function run(act, arg, el, ev) { if (U.dlg && U.dlg.t === 'notice' && el && el.closest && el.closest('.dlg') && !/^(dlgClose|copyDetails|openLog|noop)$/.test(act)) U.dlg = null; /* an action in a notice's Details dialog closes it */ if (A[act]) A[act](arg, el, ev); }
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
   if (U.menu && !ev.target.closest('.menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }
@@ -5431,6 +5522,8 @@ A.histFwd = () => { if (!HIST.fwd.length) return; HIST.back.push(HIST.cur); hist
 document.addEventListener('keydown', ev => { if (!ev.altKey || !S.wiz.done || /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return; if (ev.key === 'ArrowLeft') { ev.preventDefault(); A.histBack(); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); A.histFwd(); } });
 document.addEventListener('mouseup', ev => { if (!S.wiz.done) return; if (ev.button === 3) { ev.preventDefault(); A.histBack(); } else if (ev.button === 4) { ev.preventDefault(); A.histFwd(); } });
 
+A.noticeMore = id => { U.dlg = { t: 'notice', id }; U.focus = 'dlgok'; render(); };
+
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== the one filter bar and the one paginator (docs/design/actions.md) =====
    fbar(key, { ph, chips, sels, sort, count, search }) draws: search field, filter chips, dropdown filters, a sort select and a result count.
@@ -5712,16 +5805,36 @@ G.section('Buttons', [
 ], { group: 'Basics', desc: 'One button system: radius 8, height 32 (28 compact), padding 14 (10), gap 8. Variants never mix sizes.' });
 
 /* SPDX-License-Identifier: GPL-3.0-only */
-const gban = banner;
+/* one collection card from the live page, with its switch forced to a state */
+function galCrow(id, on) {
+  const L = mlGet(id), keep = [L.name, L.desc];
+  try {
+    return G.with((S, U) => {
+      U.page = 'colls'; UM.open = null; const p = P();
+      if (on === 'part') { L.name = 'Beautiful: the full Tale of Two Wastelands look, with every texture pack'; L.desc = 'Tale of Two Wastelands with textures, light and weather turned up, and the night sky from the Capital Wasteland.'; }
+      L.mods.forEach((m, i) => { const pm = mlProfMod(p, m); if (pm) pm.on = on === 'part' ? i % 2 === 0 : !!on; });
+    }, () => { const h = PAGES.colls(), a = h.indexOf('<div class="crow'); if (a < 0) return h; let d = 0; const re = /<div\b|<\/div>/g; re.lastIndex = a; let m; while ((m = re.exec(h))) { d += m[0] === '</div>' ? -1 : 1; if (!d) return `<div class="crows">${h.slice(a, m.index + 6)}</div>`; } return h; });
+  } finally { [L.name, L.desc] = keep; }
+}
+const galCat = (...ix) => `<div class="pcards">${ix.map(i => { const c = ML_CATALOG[i]; return catCard({ icon: 'box', title: esc(c.name), desc: esc(c.desc), meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, action: i === 0 ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm' }), done: i === 0 }); }).join('')}</div>`;
 G.section('Cards and banners', [
-  { label: 'collection card (crow)', wide: true, block: true, html: () => PAGES.colls(), oneOff: 'Collections', opts: 'PAGES.colls: icon | name, description, meta | progress + attention | action', note: 'The whole card opens the collection. Below it: the "Install a collection" row.' },
-  { label: 'catalog card (catCard)', block: true, html: () => `<div class="pcards">${catCard({ title: 'Beautiful', desc: 'Tale of Two Wastelands with textures, light and weather turned up.', meta: '332 mods · 47.3 GB · TTW', action: btn('Install', { k: 'sec', cls: 'sm' }) })}${catCard({ title: 'Essentials', desc: 'Only the bug fixes and the stability mods.', meta: '38 mods · 0.4 GB', action: tag('Installed', 'ok', 'ok'), done: true })}</div>`, opts: 'catCard({ icon, title, desc, meta, action, done })' },
+  { label: 'collection card: enabled, installed', wide: true, block: true, html: () => galCrow('beautiful', true), opts: 'icon | name, one description line, one meta line | state | switch + one action', note: 'Every text is one line: an ellipsis, the full text on hover. The whole card opens the collection; the switch enables or disables its mods.' },
+  { label: 'collection card: disabled', wide: true, block: true, html: () => galCrow('beautiful', false) },
+  { label: 'collection card: partly installed, long name and description', wide: true, block: true, html: () => galCrow('beautiful', 'part') },
+  { label: 'Enable dialog (from the switch)', block: true, html: () => galDlg({ t: 'collOn', id: 'beautiful', mode: 'only' }), note: 'Disabling asks nothing: the toast has Undo.' },
+  { label: 'catalog card, real size', wide: true, block: true, html: () => `<div class="catgrid" style="max-width:420px">${galCat(0)}</div>`, opts: 'catCard({ icon, title, desc, meta, action, done })' },
+  { label: 'catalog cards, as the catalog modal lays them out', wide: true, block: true, html: () => `<div class="catgrid">${galCat(0, 1, 2)}</div>`, note: 'The modal’s grid: as many 300 px columns as fit, three at full width.' },
   { label: 'stat tiles (statTiles)', wide: true, block: true, html: () => statTiles([['Average', '74 fps', 'okc'], ['1 % low', '47 fps'], ['To download', '287', 'warnc'], ['Failed', '2', 'errc']]), opts: "statTiles([[label, value, cls]])" },
-  { label: 'banner: info', block: true, opts: "banner(kind, icon, title, text, actions)", html: () => gban('info', 'info', 'Watching your Downloads folder', 'A file is used when its name, size and checksum match.', btn('Stop watching', { k: 'ghost', cls: 'sm' })) },
-  { label: 'banner: warning', block: true, html: () => gban('warn', 'warn', 'Nexus limit reached', 'The Toolbox continues at 14:32, in about 38 min.', btn('Check again', { k: 'primary', cls: 'sm' })) },
-  { label: 'banner: error', block: true, html: () => gban('err', 'err', 'The key was removed', '12 of 40 are downloaded. For the rest, open each page and download manually.') },
-  { label: 'banner: success', block: true, html: () => gban('ok', 'ok', '40 files downloaded and checked', 'They are in your downloads, ready to install.') },
-  { label: 'card (sunk): running job', block: true, html: () => `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Downloading</b><span class="muted">12 MB/s</span></div>${jbar({ p: .4, total: 100, start: Date.now() - 12000 }, 'Frontier Signs (12 of 40)')}</div>`, oneOff: 'Collections, Benchmarks, Stability' }
+  { label: 'notice: info', wide: true, block: true, opts: 'notice(kind, text, { act?, details?, title?, copy? })', html: () => notice('info', 'Watching your Downloads folder for the files you get yourself', { act: btn('Stop watching', { k: 'ghost' }), details: 'A file is used when its name, size and checksum match the one the collection names. Files that do not match are left where they are.' }), note: 'One line: icon, one short sentence, Details, at most one action. The sentence ends in an ellipsis when it does not fit; hover shows it all.' },
+  { label: 'notice: warning', wide: true, block: true, html: () => notice('warn', 'Nexus limit reached: the Toolbox continues at 14:32', { act: btn('Check again', { k: 'sec' }), details: 'Nexus allows a set number of downloads per hour. The Toolbox waits and goes on by itself, in about 38 min. 12 of 40 are downloaded.' }) },
+  { label: 'notice: error', wide: true, block: true, html: () => notice('err', 'The Nexus key was removed: 28 files are left to download', { act: btn('Download manually', { k: 'sec' }), details: '12 of 40 are downloaded. For the rest, open each mod page and download the file yourself; the Toolbox picks it up from your Downloads folder.', copy: 'nxend' }) },
+  { label: 'notice: error, long sentence in a narrow space', wide: true, block: true, html: () => `<div style="max-width:420px">${notice('err', 'Not enough space to go on: Frontier Signs requires 2.4 GB and 0.8 GB are free', { act: btn('Free up space…', { k: 'sec' }), details: 'Free some space on the storage drive, then try again. 17 of 40 are installed.' })}</div>` },
+  { label: 'notice: success', wide: true, block: true, html: () => notice('ok', '40 files downloaded and checked', { act: btn('Install…', { k: 'sec', icon: 'dl' }) }) },
+  { label: 'Details dialog (from a notice)', wide: true, block: true, note: 'The title is the notice’s sentence up to its colon. Secondary actions (Discard, Done) live here, next to Copy details and Open log.', html: () => { notice('err', 'The Nexus key was removed: 28 files are left to download', { id: 'galn', details: '12 of 40 are downloaded. For the rest, open each mod page and download the file yourself; the Toolbox picks it up from your Downloads folder.', copy: 'nxend' }); return galDlg({ t: 'notice', id: 'galn' }); } },
+  ...['idle', 'running', 'paused', 'failed', 'done'].map(st => ({ label: `job card: ${st}`, wide: true, block: true, html: () => jobCard({ kind: 'dl', title: 'Downloading Beautiful', state: st, j: { p: { idle: 0, running: .4, paused: .4, failed: .55, done: 1 }[st], total: 40, start: Date.now() - 95000, tot: 240 },
+    stateText: st === 'failed' ? 'Key removed' : null,
+    meta: st === 'idle' ? ['40 files', '9.6 GB', 'Starts when the install before it ends'] : st === 'done' ? ['40 of 40 files', '9.6 GB', 'Checked'] : ['File 17 of 40 · Frontier Signs', '3.8 of 9.6 GB', st === 'running' ? '12 MB/s' : ''],
+    act: st === 'running' ? btn('Cancel', { k: 'ghost' }) : st === 'paused' ? btn('Resume', { k: 'sec', icon: 'play' }) : st === 'failed' ? btn('Details', { k: 'ghost' }) : '' }), opts: st === 'idle' ? "jobCard({ kind, title, state, stateText?, j, meta: [..], act?, more? })" : undefined, oneOff: st === 'running' ? 'Collections (download and install runs)' : undefined }))
 ], { group: 'Containers' });
 G.section('Dialogs', [
   { label: 'small confirm', block: true, html: () => galDlg({ t: 'confirm', title: 'Stop the LOD build?', text: 'The LOD you had stays in place.', ok: 'Stop build', act: 'noop', arg: '' }) },

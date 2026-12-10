@@ -31,6 +31,14 @@ const abtn = (verb, o = {}) => btn(o.label, { k: verb === 'delete' ? 'danger' : 
 const btn = (label, o = {}) => { if (o.verb) { const v = ACTIONS[o.verb]; o = { ...o, icon: o.icon || v[0] }; label = o.busy ? v[2] : (label === undefined || label === null ? v[1] : label); o.dis = o.dis || o.busy; } if (o.busy && label) label = String(label).replace(/[….]+$/, '') + '<span class="dots" aria-hidden="true"></span>'; return `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`; };
 /* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
 const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
+/* notice(kind, text, { act, details, dlgActs }): the one-line banner. Secondary actions (dlgActs) sit in the Details dialog. An icon, one short sentence (an ellipsis, the full text on hover), at most one
+   action, and a "Details" link when there is more to say: the details open in a dialog with Copy details and Open log. kind: info | warn | err | ok */
+const NOTICE_IC = { info: 'info', warn: 'warn', err: 'err', ok: 'ok', acc: 'refresh' };
+const NOTICES = {};
+function notice(kind, text, o = {}) {
+  const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], body: o.details, copy: o.copy, acts: o.dlgActs || '' };
+  return `<div class="notice ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, kind === 'acc' ? 'spin' : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
+}
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
 const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
 const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
@@ -453,6 +461,16 @@ function jbar(j, step, cls = '', counts = null, opts = {}) {
 const pbar = (p, cls = '') => xbarHTML({ total: 100, bare: true, ind: /ind/.test(cls), segs: [[/err/.test(cls) ? 'fail' : /warn/.test(cls) ? 'skip' : 'ready', Math.max(2, Math.round(p * 100))]] });
 /* segbar(parts, total, big): segments for a group header */
 const segbar = (parts, total) => xbarHTML({ total: Math.max(1, total), bare: true, segs: parts });
+
+/* The job card: what a long job is for, and how far it is. One row (kind icon, title, state on the right, at most one action), the
+   bar under it at full width, then one muted line of meta and time left. States: idle, running, paused, failed, done. */
+const JOBST = { idle: ['wait', 'Waiting'], running: ['run', 'Running'], paused: ['off', 'Paused'], failed: ['err', 'Failed'], done: ['ok', 'Done'] };
+function jobCard(o) {
+  const st = o.state || 'running', [k, t] = JOBST[st], j = o.j || { p: 0, start: Date.now() };
+  const e = st === 'running' ? jobEta(j) : null, left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : clockT(Math.ceil(e.left)) + ' left';
+  const meta = [...(o.meta || []), left].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  return `<div class="card sunk jcard st-${st}" role="status" aria-label="${esc(o.title)}: ${t}"><div class="jh"><span class="jk">${ic(o.kind || 'box', 18)}</span><b class="jt" title="${esc(o.title)}">${esc(o.title)}</b>${status(k, o.stateText || t)}${o.act ? `<span class="ja">${o.act}</span>` : ''}</div>${jbar(j, '', st === 'failed' ? 'bad' : '', null, { bare: true, still: true })}<div class="jm muted">${meta}</div>${o.more || ''}</div>`;
+}
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */

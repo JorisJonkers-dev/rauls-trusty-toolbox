@@ -123,7 +123,7 @@ function mlSave(d, open) {
   M.mine.push(L); U.dlg = null; U.focus = null;
   /* imported from the Mods step of setup: the step takes the collection and stays in setup */
   if (!S.wiz.done && S.wiz.step === 6) { S.wiz.mlList = L.id; UM.open = L.id; UM.q = ''; UM.filt = 'all'; commit(); return; }
-  if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
+  if (open) { UM.open = L.id; UM.q = ''; UM.filt = 'all'; U.focus = 'histback'; nav('colls'); } else if (UM.open === null && U.page === 'colls') U.focus = 'mll:' + L.id;
   commit();
 }
 const mlNoId = p => p.mods.filter(m => ['war', 'tld'].includes(m.id));

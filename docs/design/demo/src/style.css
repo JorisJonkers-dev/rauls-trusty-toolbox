@@ -956,12 +956,12 @@ body{line-height:1.35}
 .dlg.catalog{width:min(92vw,1200px);max-width:none;padding:28px 32px 32px;max-height:88vh;overflow:auto}
 .dlg.catalog .chead{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.dlg.catalog .chead h2{margin:0}
 .dlg.catalog .cintro{margin:0 0 20px}.dlg.catalog .gh2{margin:24px 0 12px;padding:0}
-.dlg.catalog .pcards{gap:16px}.dlg.catalog .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
-.dlg.catalog .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
-.dlg.catalog .pcard .pa{width:128px;display:flex}.dlg.catalog .pcard .pa .btn,.dlg.catalog .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
-.dlg.catalog .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}.dlg.catalog .pcard .pa .btn:hover{background:var(--hover)}
-.dlg.catalog .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
-.dlg.catalog .pcard:hover{background:var(--raise2)}
+:is(.dlg.catalog,.catgrid) .pcards{gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}:is(.dlg.catalog,.catgrid) .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
+:is(.dlg.catalog,.catgrid) .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
+:is(.dlg.catalog,.catgrid) .pcard .pa{width:128px;display:flex}:is(.dlg.catalog,.catgrid) .pcard .pa .btn,:is(.dlg.catalog,.catgrid) .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
+:is(.dlg.catalog,.catgrid) .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}:is(.dlg.catalog,.catgrid) .pcard .pa .btn:hover{background:var(--hover)}
+:is(.dlg.catalog,.catgrid) .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+:is(.dlg.catalog,.catgrid) .pcard:hover{background:var(--raise2)}
 
 /* attention is a dot, not a number: amber needs attention, red is critical */
 .ndot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:auto;flex:none}
@@ -1242,3 +1242,51 @@ body{line-height:1.35}
 .fldw.mt{margin-top:12px}.fldw.nomb{margin-bottom:0}
 .fldw{width:100%}.gal .gv .fldw{flex:1 1 100%}
 .mscroll .sec.grp:not(.coll) .mrow>.r .swc{align-self:stretch;min-height:44px}
+/* collection card, trimmed: icon, name, one description line, one meta line, the state, one action; nothing wraps */
+.crow{grid-template-columns:48px minmax(0,1fr) minmax(160px,220px) auto;min-height:80px;padding:12px 16px}
+.crow .cico{width:48px;height:48px}
+.crow .cinfo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.crow .cinfo>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crow .cnm{font-size:1.05rem}
+.crow .cmeta{display:block;margin-top:0}
+
+/* the job card: one row (kind icon, title, state, one action), the bar at full width, one muted meta line */
+.jcard{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.jcard .jh{display:flex;align-items:center;gap:10px;min-width:0;min-height:var(--hsm)}
+.jcard .jk{width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent)}
+.jcard .jt{flex:1;min-width:0;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jcard .jh>.stt{flex:none;white-space:nowrap}
+.jcard .ja{flex:none;display:flex;gap:8px}
+.jcard .pb{height:8px;margin:0}
+.jcard .jm{display:block;font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jcard .jm span+span::before{content:"·";margin:0 8px}
+.jcard.st-failed .jk{background:color-mix(in srgb,var(--err) 16%,var(--raise2));color:var(--err)}
+.jcard.st-done .jk{background:color-mix(in srgb,var(--ok) 16%,var(--raise2));color:var(--ok)}
+.jcard.st-paused .jk,.jcard.st-idle .jk{background:var(--raise2);color:var(--muted)}
+.jcard .jq{margin:0}
+/* the collection card switch, and the Enable dialog's two choices */
+.crow .cact{display:flex;align-items:center;gap:12px}
+.crow .csw{display:inline-flex}
+.copts{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.copt{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:10px;background:var(--raise2);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
+.copt:hover{background:var(--hover)}
+.copt[aria-checked=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--raise2))}
+.copt>span:last-child{display:flex;flex-direction:column;gap:2px}
+.copt .muted{font-size:.85rem}
+.copt .rd{width:16px;height:16px;flex:none;margin-top:2px;border-radius:50%;border:2px solid var(--muted)}
+.copt[aria-checked=true] .rd{border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--raise2);background:var(--accent)}
+.jcard.st-failed .pb i.s-ok{background:var(--err)}.jcard.st-paused .pb i.s-ok,.jcard.st-idle .pb i.s-ok{background:var(--muted)}
+
+/* notice: the one-line banner (icon, one sentence, Details, at most one action) */
+.notice{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 8px 6px 14px;margin-bottom:12px;border-radius:10px;background:var(--raise);border-left:3px solid var(--line);min-width:0}
+.notice>svg{flex:none}
+.notice.info{border-left-color:var(--info)}.notice.info>svg{color:var(--info)}
+.notice.warn{border-left-color:var(--warn)}.notice.warn>svg{color:var(--warn)}
+.notice.err{border-left-color:var(--err)}.notice.err>svg{color:var(--err)}
+.notice.ok{border-left-color:var(--ok)}.notice.ok>svg{color:var(--ok)}
+.notice.acc{border-left-color:var(--accent)}.notice.acc>svg{color:var(--accent)}
+.notice .nt{flex:1 1 0;min-width:10ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.notice .lnk{flex:none;background:none;border:0;padding:0 4px;font:inherit;font-weight:600;cursor:pointer}
+.notice .na{flex:none;display:flex}
+.notice .na .btn{height:var(--hsm)}
+.ndet{color:var(--muted);user-select:text;line-height:1.5}

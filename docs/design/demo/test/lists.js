@@ -17,6 +17,8 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const click = async (sel, o) => { await pg.locator(sel).first().click(o); await w(130); };
   const text = () => pg.locator('#app').innerText();
   const has = async t => (await text()).toLowerCase().includes(t.toLowerCase());
+  /* a notice keeps its details behind Details: open it, read the text, close it */
+  const details = async () => { await pg.locator('[data-act=noticeMore]').first().click(); await w(150); const t = await pg.locator('.dlg').innerText(); await click(act('dlgClose')); await w(100); return t; };
   const waitText = (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.toLowerCase().includes(t.toLowerCase()) || [...document.querySelectorAll('.lsi')].some(e => (e.title || '').toLowerCase().includes(t.toLowerCase())), t, { timeout: ms });
   const crop = async name => { await w(260); await pg.locator('#win').screenshot({ path: `${OUT}/${String(++nn).padStart(2, '0')}-${name}.png` }); };
   const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
@@ -55,8 +57,8 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('collections'); await w(100); ok(await has('Collections'), 'the palette finds Collections'); await pg.keyboard.press('Escape');
   await pg.keyboard.press('Control+k'); await w(150); await pg.keyboard.type('import'); await w(100); ok(await has('Import a collection'), 'the palette finds the import'); await pg.keyboard.press('Escape');
   await pg.locator(act('mlOpen', 'beautiful')).focus(); await pg.keyboard.press('Enter'); await w(200);
-  ok(await has('To download') && await ev(() => document.activeElement.dataset.k === 'mlback'), 'Enter on the row opens the plan and focuses Back');
-  await pg.keyboard.press('Enter'); await w(150); ok(await has('Install a collection') && await ev(() => document.activeElement.dataset.k === 'mll:beautiful'), 'Back returns the focus to the list row');
+  ok(await has('To download') && await ev(() => document.activeElement.dataset.k === 'histback'), 'Enter on the row opens the plan and focuses Back');
+  await pg.keyboard.press('Enter'); await w(150); ok(await has('Install a collection') && await ev(() => document.activeElement.dataset.k === 'mlc:beautiful'), 'Back returns the focus to the list row');
 
   /* STALE: the sections below test the pre-redesign plan page (flat plan, chips, old install bar). They still run with LISTS_ALL=1 and need porting to the tabbed collection page. */
   if (process.env.LISTS_ALL) {
@@ -143,7 +145,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   // ---------- errors ----------
   await ready(); await openBeautiful();
   await scen('mlDisk'); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await waitText('Not enough space to go on', 8000);
-  ok(await has('Free up space') && await has('Try again') && await has('Copy details') && await has('3 of 28'), 'error: disk full stops with its numbers and buttons');
+  ok(await has('Try again') && await (async () => { const t = await details(); return /Free up space/.test(t) && /Copy details/.test(t) && /3 of 28/.test(t); })(), 'error: disk full stops with its numbers and buttons (the rest behind Details)');
   await crop('error-disk'); await scen('mlDisk'); await click(act('mlResume')); await waitText('mods installed', 25000); ok(true, 'Try again goes on after space is freed');
   await ready(); await openBeautiful(); await scen('mlFail'); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await waitText('mods installed', 25000);
   ok(await has('Failed') && await has('Retry all'), 'error: a failed mod does not stop the run and can be retried'); await click(act('mlFilt', 'ready'));
@@ -160,7 +162,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => { A.mlCancel(); return document.querySelector('#app').innerText.includes('Stopping…') && document.querySelector('[data-act="mlCancel"]').disabled; }), 'cancel is acknowledged with Stopping…');
   await waitText('Install stopped at', 3000);
   await ready(); await openBeautiful(); await click(act('mlInstall')); await pg.keyboard.press('Enter'); await w(1500); await click(act('mlCancel'));
-  ok(await has('Install stopped at') && await has('You cancelled it') && await has('Resume'), 'cancel: a stopped run can be resumed'); await crop('stopped');
+  ok(await has('Install stopped at') && await has('Resume') && /You cancelled it/.test(await details()), 'cancel: a stopped run can be resumed'); await crop('stopped');
   const stoppedAt = await ev(() => S.g.ml.run.i);
   await pg.reload(); await w(300); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(150);
   ok((await has('Install stopped at')) && (await ev(() => S.g.ml.run.i)) === stoppedAt, 'it survives a reload');
@@ -228,16 +230,16 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await ev(() => { UM.filt = 'all'; render(); }); await w(100); ok(await ev(g => !!document.querySelector(`[data-act="mlFold"][data-arg="${g}"][aria-expanded="false"]`), g0), 'with no filter the fold kept before wins'); await click(act('mlFold', g0));
   await click(act('nxGoDl')); await w(900); ok(await has('Downloading') && /MB\/s/.test(await text()) && /of \d+ of|\d+ of 20/.test(await text()) && /min left|h/.test(await text()), 'automatic download: queue, speed, size and time left');
   await crop('download-running'); await click(act('nxPause')); ok(await has('Paused'), 'it can be paused'); await crop('download-paused'); await click(act('nxResume')); await w(600); ok(await has('Downloading'), 'and resumed');
-  await waitText('downloaded and checked', 40000); await crop('download-done'); ok(true, 'the run ends with a summary'); await click(act('nxCancel'));
+  await waitText('downloaded and checked', 40000); await crop('download-done'); ok(true, 'the run ends with a summary'); await pg.locator('[data-act=noticeMore]').first().click(); await w(150); await click(act('nxCancel'));
   await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await w(100);
   await scen('nxBad'); await click(act('nxGoDl')); await waitText('damaged', 12000); ok(true, 'a damaged file is downloaded again'); await crop('download-damaged'); await waitText('downloaded and checked', 40000); await click(act('nxCancel')); await scen('nxBad');
-  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await click(act('nxGoDl')); await waitText('Nexus limit reached', 15000); ok(await has('continues at'), 'request limit: it says when it goes on'); await crop('download-limit'); await click(act('nxCancel')); await scen('nxLimit');
-  await ev(() => { S.g.ml.dl = null; commit(); }); await ev(() => { S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await click(act('nxGoDl')); await waitText('Your Premium ended', 15000); ok(await has('download by hand'), 'Premium ending during a run stops it and says what to do'); await crop('download-premium-ended'); await click(act('nxCancel')); await scen('nxEnd');
+  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await click(act('nxGoDl')); await waitText('Nexus limit reached', 15000); ok(await has('continues at'), 'request limit: it says when it goes on'); await crop('download-limit'); await ev(() => A.nxCancel()); await scen('nxLimit');
+  await ev(() => { S.g.ml.dl = null; commit(); }); await ev(() => { S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await click(act('nxGoDl')); await waitText('Your Premium ended', 15000); ok(/download manually/.test(await details()), 'Premium ending during a run stops it and says what to do'); await crop('download-premium-ended'); await click(act('nxCancel')); await scen('nxEnd');
   await ev(() => { S.g.ml.dl = null; S.g.ml.nx.check = 'premium'; commit(); }); await click(act('nxGoDl')); await w(1200); await click(act('nav', 'settings')); await ev(() => { U.secs.s_nexus = true; render(); }); await w(100); await click(act('nxRemove')); await pg.keyboard.press('Enter'); await w(200);
   await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(150); ok(await has('The key was removed'), 'removing the key during a run stops it'); await crop('download-key-removed'); await click(act('nxCancel'));
   await ev(() => { S.g.ml.dl = null; commit(); }); await ev(() => { const n = S.g.ml.nx; n.key = true; n.check = 'premium'; n.user = 'Example account'; n.left = { h: 450, d: 19400 }; commit(); }); await w(100);
   await click(act('nxGoDl')); await w(1100); await pg.reload(); await w(300); await ev(() => { U.page = 'colls'; UM.open = 'beautiful'; render(); }); await w(100);
-  ok(await has('Download stopped at') && await has('Toolbox was closed'), 'a download that was running at a restart comes back as stopped'); await crop('download-resume'); await click(act('nxResume')); await w(600); ok(await has('Downloading'), 'and resumes'); await click(act('nxPause')); await click(act('nxCancel'));
+  ok(await has('Download stopped at') && /Toolbox was closed/.test(await details()), 'a download that was running at a restart comes back as stopped'); await crop('download-resume'); await click(act('nxResume')); await w(600); ok(await has('Downloading'), 'and resumes'); await click(act('nxPause')); await click(act('nxCancel'));
   await ev(() => { S.g.ml.nx.check = 'free'; commit(); }); await w(100); ok(await has('Free account: download by hand') && await pg.locator(act('nxGoDl')).count() === 0, 'Free: one clear path, open the page and download by hand'); await crop('plan-free');
 
 

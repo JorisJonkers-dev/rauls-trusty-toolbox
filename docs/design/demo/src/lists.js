@@ -100,6 +100,11 @@ function mlStat(L, m, have) {
 }
 /* the profile's own mod that a present collection mod is */
 const mlProfMod = (p, m) => p.mods.find(x => CAT[x.id] && CAT[x.id].name.toLowerCase() === m.name.toLowerCase());
+/* a collection is enabled when the mods of it that are installed in this profile are on: true, false, or 'mixed' */
+function mlCollOn(L, p) {
+  const pms = L.mods.map(m => mlProfMod(p, m)).filter(Boolean); if (!pms.length) return null;
+  const n = pms.filter(m => m.on).length; return n === pms.length ? true : n ? 'mixed' : false;
+}
 function mlCounts(L, p) {
   const have = mlHave(p), c = { present: 0, ready: 0, missing: 0, built: 0, off: 0, failed: 0, asks: 0, all: L.mods.length, st: new Map() };
   L.mods.forEach(m => { const s = mlStat(L, m, have); c.st.set(m.id, s); if (s === 'ready' || s === 'failed' || s === 'asks') c.ready++; else if (s !== 'off') c[s]++; if (s === 'failed') c.failed++; if (s === 'asks') c.asks++; if (!m.on && s !== 'present') c.off++; });
@@ -218,12 +223,12 @@ function mlChoose(p) {
   if (ROWS_V2()) {
     const all = mlAll(), row = L => {
       const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
-      const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, need = mlNeedsTtw(L, p);
-      const src = L.bundled ? 'Bundled' : L.nexus ? 'Nexus' : 'File', when = L.bundled ? `Updated with Toolbox ${TB().cur}` : L.t ? `Added ${ago(L.t)}` : 'Added earlier';
-      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '–', need ? 'Requires TTW' : L.ttw ? 'TTW installed' : 'No TTW needed', when, src].map(x => `<span>${esc(x)}</span>`).join('');
+      const need = mlNeedsTtw(L, p);
+      /* the card: icon, name, one line of description, one meta line, the state, one action; every text is one line with an ellipsis and its full text on hover */
+      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
       const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
-      const att = hand ? `<span class="warnc cs" title="${hand} mods need a file you download yourself">${ic('hand', 15)}${hand} ${hand === 1 ? 'needs' : 'need'} manual action</span>` : '';
-      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}"><span class="cico">${ic('box', 30)}</span><div class="cinfo"><div class="cnm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div><div class="cmeta muted">${meta}</div></div><div class="cstate">${state}${att}</div><span class="cact">${btn(done || !c.present ? 'Open' : 'Continue install', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
+      const one = (cls, txt) => `<div class="${cls}" title="${esc(txt)}">${esc(txt)}</div>`;
+      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlCard" data-arg="${esc(L.id)}" data-k="mlc:${esc(L.id)}" aria-label="${esc(L.name)}"><span class="cico">${ic('box', 26)}</span><div class="cinfo">${one('cnm', L.name)}${L.desc ? one('sub', L.desc) : ''}${one('cmeta muted', meta)}</div><div class="cstate">${state}</div><span class="cact">${(on => on === null ? '' : `<span class="csw">${sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`)}</span>`)(mlCollOn(L, p))}${btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
     };
     return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="crows">${all.map(row).join('')}</div>` : '') + addColl());
   }
@@ -384,11 +389,13 @@ function mlHandSection(L, c) {
 function mlRunCard(L, p, r, c) {
   if (!r) return '';
   const N = r.queue.length, cur = r.state === 'running' && r.i < N ? L.mods.find(m => m.id === r.queue[r.i]) : null, left = Math.max(1, Math.round((N - r.i) * 0.5));
-  if (r.state === 'running') return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic('refresh', 18, 'spin accc')}<b>${r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods'}</b></div>${jbar(Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }), r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + cur.name : ''}`)}</div>`;
-  if (r.state === 'stopped') return `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">Install stopped at ${r.i} of ${N}</div><div class="bs">${esc(r.reason || 'You stopped it')}. The mods installed so far stay.</div></div><div class="ba">${btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' })}${btn('Resume', { k: 'primary', icon: 'play', act: 'mlResume', arg: '' })}</div></div>`;
+  if (r.state === 'running') return jobCard({ kind: 'box', title: `Installing ${L.name}`, stateText: r.stopping ? 'Stopping…' : r.stage === 'sort' ? 'Sorting the plugins' : 'Installing mods',
+    j: Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: r.stage === 'sort' ? 1 : r.i / Math.max(1, N), total: N, failed: c.failed, skipped: c.asks }),
+    meta: [r.stage === 'sort' ? 'The last step' : `Mod ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, c.failed ? `${c.failed} failed` : '', c.asks ? `${c.asks} waiting for you` : ''] });
+  if (r.state === 'stopped') return notice('warn', `Install stopped at ${r.i} of ${N}`, { act: btn('Resume', { k: 'sec', icon: 'play', act: 'mlResume', arg: '' }), details: `${esc(r.reason || 'You stopped it')}. The mods installed so far stay.`, dlgActs: btn('Discard', { k: 'ghost', act: 'mlDiscard', arg: '' }) });
   if (r.state === 'error') {
     const e = r.err || {}, why = e.kind === 'disk' ? [`Not enough space to go on`, `${esc(e.mod)} requires ${e.need} and ${e.free} are free. Free some space on the storage drive. ${r.i} of ${N} are installed.`] : [`The Instance is in use`, 'Close the game or the other Toolbox window, then try again.'];
-    return `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${why[0]}</div><div class="bs">${why[1]}</div></div><div class="ba">${cdBtn('ml' + e.kind)}${e.kind === 'disk' ? btn('Free up space…', { k: 'sec', act: 'cleanCache', arg: '' }) : ''}${btn('Try again', { k: 'primary', act: 'mlResume', arg: '' })}</div></div>`;
+    return notice('err', why[0], { act: btn('Try again', { k: 'sec', act: 'mlResume', arg: '' }), details: why[1], copy: 'ml' + e.kind, dlgActs: e.kind === 'disk' ? btn('Free up space…', { k: 'ghost', act: 'cleanCache', arg: '' }) : '' });
   }
   const v = Object.values(r.done), ok = v.filter(x => x === 'ok').length, fl = v.filter(x => x === 'failed').length, as = v.filter(x => x === 'asks').length, off = L.mods.filter(m => !m.on && r.done[m.id] === 'ok').length;
   const row = (n, t, b) => `<div class="r"><span class="nm">${n}</span><span class="end">${t}${b || ''}</span></div>`;
@@ -424,8 +431,8 @@ function mlDlg(d, wrap) {
 function mlHooks(A, IN) {
   const R = () => render();
   Object.assign(A, {
-    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; UM.tab = 'ov'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
-    mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mll:' + id; U.scrollTop = true; R(); },
+    mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; UM.tab = 'ov'; U.focus = 'histback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
+    mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mlc:' + id; U.scrollTop = true; R(); },
     mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a), k = mlGk(L, a); if (UM.q || UM.filt !== 'all') { UM.gf[k] = UM.gf[k] === false; return R(); } UM.g[k] = UM.g[k] === undefined ? i !== 0 : !UM.g[k]; R(); },
     mlInstallOne: a => { if (mlRun() && mlRun().state === 'running') return; const L = mlGet(UM.open), m = L.mods.find(x => x.id === a); if (!m) return; mlAdd(L, m, S.active); toast(`Installed ${m.name}`); recordVersion(P()); commit(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
@@ -443,7 +450,7 @@ function mlHooks(A, IN) {
     /* an install takes a moment to stop: the page says so until it has */
     mlCancel: () => { const r = mlRun(); if (!r || r.state !== 'running' || r.stopping) return; r.stopping = true; mlStop(); render(); setTimeout(() => { if (!S.g.ml || S.g.ml.run !== r) return; r.stopping = false; r.state = 'stopped'; r.reason = 'You cancelled it'; const p = prof(r.pid); if (p) recordVersion(p); commit(); }, 100); },
     mlResume: () => { const r = mlRun(); if (!r) return; r.stopping = false; if (U.run) { r.state = 'error'; r.err = { kind: 'busy' }; return commit(); } if (r.err && r.err.kind === 'disk' && S.g.scen.mlDisk) { r.state = 'error'; return commit(); } r.state = 'running'; r.err = null; mlKick(); commit(); },
-    mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'mlback'; } commit(); },
+    mlDiscard: () => { const r = mlRun(); if (r && r.state !== 'running') { S.g.ml.run = null; U.focus = 'histback'; } commit(); },
     mlRetry: a => { const r = mlRun(); if (!r) return; const L = mlGet(r.list), ids = a ? [a] : Object.keys(r.done).filter(k => r.done[k] === 'failed'); ids.forEach(id => { const m = L.mods.find(x => x.id === id); mlAdd(L, m, r.pid); r.done[id] = 'ok'; r.retried[id] = 1; }); toast(`Installed ${plural(ids.length, 'mod')}`); commit(); },
     mlSkip: a => { const r = mlRun(); if (!r) return; r.done[a] = 'skipped'; commit(); },
     mlAsk: a => { const r = mlRun(), L = mlGet(UM.open), c = mlCounts(L, P()); const ids = a ? [a] : L.mods.filter(m => c.st.get(m.id) === 'asks' || (c.st.get(m.id) === 'ready' && m.q)).map(m => m.id); if (!ids.length) return; openDlg({ t: 'ml', k: 'ask', list: UM.open, ids, page: 0, ch: { 'Texture size': '2k', Extras: [] } }); },
@@ -456,6 +463,11 @@ function mlHooks(A, IN) {
     mlHandDone: a => { UM.hand[UM.open + ':' + a] = true; toast('Marked done'); R(); },
     mlHandUndo: a => { delete UM.hand[UM.open + ':' + a]; R(); },
     mlUnwatch: () => { Object.keys(UM.wait).forEach(k => { const w = UM.wait[k]; if (w === 'waiting' || (w && w.timeout)) { mlDropTimers(k); delete UM.wait[k]; } }); toast('Stopped watching. Open the page again to wait for the file.'); R(); },
+    mlCard: a => A.mlOpen(a),
+    /* the card switch: disabling asks nothing (Undo in the toast); enabling asks whether this collection is the only one or comes on top */
+    mlCollSw: a => { const p = P(), L = mlGet(a), on = mlCollOn(L, p); if (on === true) { const t = `Disabled ${L.name}`; change(t, q => L.mods.forEach(m => { const pm = mlProfMod(q, m); if (pm) pm.on = false; }), { toast: false }); toast(t, true); } else { U.dlg = { t: 'collOn', id: a, mode: 'only' }; U.focus = 'dlgok'; R(); } },
+    collMode: a => { U.dlg.mode = a; R(); },
+    collOnGo: () => { const d = U.dlg, L = mlGet(d.id), t = `Enabled ${L.name}${d.mode === 'only' ? ' only' : ''}`; U.dlg = null; change(t, q => { const mine = new Set(L.mods.map(m => mlProfMod(q, m)).filter(Boolean).map(m => m.id)); q.mods.forEach(m => { if (mine.has(m.id)) m.on = true; else if (d.mode === 'only') m.on = false; }); }, { toast: false }); toast(t, true); },
     mlRemove: a => openDlg({ t: 'ml', k: 'remove', list: a, name: mlGet(a).name }),
     mlRemoveOk: a => { const M = MLS(); M.mine = M.mine.filter(l => l.id !== a); if (UM.open === a) UM.open = null; U.dlg = null; U.focus = null; commit(); },
     mlGoLists: () => { mlDropWaits(UM.open); UM.open = null; nav('colls'); }
@@ -468,7 +480,7 @@ function mlAnswered(d, L, m, ok) {
   const r = mlRun(); const id = d.ids.shift();
   if (ok) { mlAdd(L, m, r ? r.pid : S.active); if (r) { r.done[id] = 'ok'; } else { /* no run: install straight away */ } MLS().dl[L.id + ':' + id] = 'ready'; }
   if (d.ids.length) { d.page = 0; d.ch = { 'Texture size': '2k', Extras: [] }; U.dlgFresh = true; return commit(); }
-  U.dlg = null; U.focus = 'mlback'; toast(ok ? 'Installed with your choices' : 'Skipped. It stays staged.'); const p = P(); recordVersion(p); commit();
+  U.dlg = null; U.focus = 'histback'; toast(ok ? 'Installed with your choices' : 'Skipped. It stays staged.'); const p = P(); recordVersion(p); commit();
 }
 /* only a web link is opened; anything else is said, and nothing is waited for */
 const mlBadLink = m => { const link = m.url || m.page; return !!link && !/^https?:\/\//.test(link); };

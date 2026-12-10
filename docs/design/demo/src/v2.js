@@ -312,3 +312,5 @@ A.histFwd = () => { if (!HIST.fwd.length) return; HIST.back.push(HIST.cur); hist
 /* history keys: Alt+Left and Alt+Right, and the mouse's back and forward buttons */
 document.addEventListener('keydown', ev => { if (!ev.altKey || !S.wiz.done || /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return; if (ev.key === 'ArrowLeft') { ev.preventDefault(); A.histBack(); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); A.histFwd(); } });
 document.addEventListener('mouseup', ev => { if (!S.wiz.done) return; if (ev.button === 3) { ev.preventDefault(); A.histBack(); } else if (ev.button === 4) { ev.preventDefault(); A.histFwd(); } });
+
+A.noticeMore = id => { U.dlg = { t: 'notice', id }; U.focus = 'dlgok'; render(); };

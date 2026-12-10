@@ -117,7 +117,7 @@ function histTrack() {
   }
   HIST.moving = false;
 }
-const histGo = l => { HIST.moving = true; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
+const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
 function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -127,7 +127,7 @@ function topHTML() {
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
-  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
+  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', key: 'histback', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
   <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;

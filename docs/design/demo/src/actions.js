@@ -340,7 +340,7 @@ A.scenHistory = () => { const now = Date.now(); const ids = S.profiles.map(p => 
 A.scenTtwUpd = () => { S.g.ttwUpdate = true; toast('TTW reports an update'); commit(); };
 
 /* dispatch */
-function run(act, arg, el, ev) { if (A[act]) A[act](arg, el, ev); }
+function run(act, arg, el, ev) { if (U.dlg && U.dlg.t === 'notice' && el && el.closest && el.closest('.dlg') && !/^(dlgClose|copyDetails|openLog|noop)$/.test(act)) U.dlg = null; /* an action in a notice's Details dialog closes it */ if (A[act]) A[act](arg, el, ev); }
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
   if (U.menu && !ev.target.closest('.menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }

@@ -1,14 +1,34 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-const gban = banner;
+/* one collection card from the live page, with its switch forced to a state */
+function galCrow(id, on) {
+  const L = mlGet(id), keep = [L.name, L.desc];
+  try {
+    return G.with((S, U) => {
+      U.page = 'colls'; UM.open = null; const p = P();
+      if (on === 'part') { L.name = 'Beautiful: the full Tale of Two Wastelands look, with every texture pack'; L.desc = 'Tale of Two Wastelands with textures, light and weather turned up, and the night sky from the Capital Wasteland.'; }
+      L.mods.forEach((m, i) => { const pm = mlProfMod(p, m); if (pm) pm.on = on === 'part' ? i % 2 === 0 : !!on; });
+    }, () => { const h = PAGES.colls(), a = h.indexOf('<div class="crow'); if (a < 0) return h; let d = 0; const re = /<div\b|<\/div>/g; re.lastIndex = a; let m; while ((m = re.exec(h))) { d += m[0] === '</div>' ? -1 : 1; if (!d) return `<div class="crows">${h.slice(a, m.index + 6)}</div>`; } return h; });
+  } finally { [L.name, L.desc] = keep; }
+}
+const galCat = (...ix) => `<div class="pcards">${ix.map(i => { const c = ML_CATALOG[i]; return catCard({ icon: 'box', title: esc(c.name), desc: esc(c.desc), meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, action: i === 0 ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm' }), done: i === 0 }); }).join('')}</div>`;
 G.section('Cards and banners', [
-  { label: 'collection card (crow)', wide: true, block: true, html: () => PAGES.colls(), oneOff: 'Collections', opts: 'PAGES.colls: icon | name, description, meta | progress + attention | action', note: 'The whole card opens the collection. Below it: the "Install a collection" row.' },
-  { label: 'catalog card (catCard)', block: true, html: () => `<div class="pcards">${catCard({ title: 'Beautiful', desc: 'Tale of Two Wastelands with textures, light and weather turned up.', meta: '332 mods · 47.3 GB · TTW', action: btn('Install', { k: 'sec', cls: 'sm' }) })}${catCard({ title: 'Essentials', desc: 'Only the bug fixes and the stability mods.', meta: '38 mods · 0.4 GB', action: tag('Installed', 'ok', 'ok'), done: true })}</div>`, opts: 'catCard({ icon, title, desc, meta, action, done })' },
+  { label: 'collection card: enabled, installed', wide: true, block: true, html: () => galCrow('beautiful', true), opts: 'icon | name, one description line, one meta line | state | switch + one action', note: 'Every text is one line: an ellipsis, the full text on hover. The whole card opens the collection; the switch enables or disables its mods.' },
+  { label: 'collection card: disabled', wide: true, block: true, html: () => galCrow('beautiful', false) },
+  { label: 'collection card: partly installed, long name and description', wide: true, block: true, html: () => galCrow('beautiful', 'part') },
+  { label: 'Enable dialog (from the switch)', block: true, html: () => galDlg({ t: 'collOn', id: 'beautiful', mode: 'only' }), note: 'Disabling asks nothing: the toast has Undo.' },
+  { label: 'catalog card, real size', wide: true, block: true, html: () => `<div class="catgrid" style="max-width:420px">${galCat(0)}</div>`, opts: 'catCard({ icon, title, desc, meta, action, done })' },
+  { label: 'catalog cards, as the catalog modal lays them out', wide: true, block: true, html: () => `<div class="catgrid">${galCat(0, 1, 2)}</div>`, note: 'The modal’s grid: as many 300 px columns as fit, three at full width.' },
   { label: 'stat tiles (statTiles)', wide: true, block: true, html: () => statTiles([['Average', '74 fps', 'okc'], ['1 % low', '47 fps'], ['To download', '287', 'warnc'], ['Failed', '2', 'errc']]), opts: "statTiles([[label, value, cls]])" },
-  { label: 'banner: info', block: true, opts: "banner(kind, icon, title, text, actions)", html: () => gban('info', 'info', 'Watching your Downloads folder', 'A file is used when its name, size and checksum match.', btn('Stop watching', { k: 'ghost', cls: 'sm' })) },
-  { label: 'banner: warning', block: true, html: () => gban('warn', 'warn', 'Nexus limit reached', 'The Toolbox continues at 14:32, in about 38 min.', btn('Check again', { k: 'primary', cls: 'sm' })) },
-  { label: 'banner: error', block: true, html: () => gban('err', 'err', 'The key was removed', '12 of 40 are downloaded. For the rest, open each page and download manually.') },
-  { label: 'banner: success', block: true, html: () => gban('ok', 'ok', '40 files downloaded and checked', 'They are in your downloads, ready to install.') },
-  { label: 'card (sunk): running job', block: true, html: () => `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>Downloading</b><span class="muted">12 MB/s</span></div>${jbar({ p: .4, total: 100, start: Date.now() - 12000 }, 'Frontier Signs (12 of 40)')}</div>`, oneOff: 'Collections, Benchmarks, Stability' }
+  { label: 'notice: info', wide: true, block: true, opts: 'notice(kind, text, { act?, details?, title?, copy? })', html: () => notice('info', 'Watching your Downloads folder for the files you get yourself', { act: btn('Stop watching', { k: 'ghost' }), details: 'A file is used when its name, size and checksum match the one the collection names. Files that do not match are left where they are.' }), note: 'One line: icon, one short sentence, Details, at most one action. The sentence ends in an ellipsis when it does not fit; hover shows it all.' },
+  { label: 'notice: warning', wide: true, block: true, html: () => notice('warn', 'Nexus limit reached: the Toolbox continues at 14:32', { act: btn('Check again', { k: 'sec' }), details: 'Nexus allows a set number of downloads per hour. The Toolbox waits and goes on by itself, in about 38 min. 12 of 40 are downloaded.' }) },
+  { label: 'notice: error', wide: true, block: true, html: () => notice('err', 'The Nexus key was removed: 28 files are left to download', { act: btn('Download manually', { k: 'sec' }), details: '12 of 40 are downloaded. For the rest, open each mod page and download the file yourself; the Toolbox picks it up from your Downloads folder.', copy: 'nxend' }) },
+  { label: 'notice: error, long sentence in a narrow space', wide: true, block: true, html: () => `<div style="max-width:420px">${notice('err', 'Not enough space to go on: Frontier Signs requires 2.4 GB and 0.8 GB are free', { act: btn('Free up space…', { k: 'sec' }), details: 'Free some space on the storage drive, then try again. 17 of 40 are installed.' })}</div>` },
+  { label: 'notice: success', wide: true, block: true, html: () => notice('ok', '40 files downloaded and checked', { act: btn('Install…', { k: 'sec', icon: 'dl' }) }) },
+  { label: 'Details dialog (from a notice)', wide: true, block: true, note: 'The title is the notice’s sentence up to its colon. Secondary actions (Discard, Done) live here, next to Copy details and Open log.', html: () => { notice('err', 'The Nexus key was removed: 28 files are left to download', { id: 'galn', details: '12 of 40 are downloaded. For the rest, open each mod page and download the file yourself; the Toolbox picks it up from your Downloads folder.', copy: 'nxend' }); return galDlg({ t: 'notice', id: 'galn' }); } },
+  ...['idle', 'running', 'paused', 'failed', 'done'].map(st => ({ label: `job card: ${st}`, wide: true, block: true, html: () => jobCard({ kind: 'dl', title: 'Downloading Beautiful', state: st, j: { p: { idle: 0, running: .4, paused: .4, failed: .55, done: 1 }[st], total: 40, start: Date.now() - 95000, tot: 240 },
+    stateText: st === 'failed' ? 'Key removed' : null,
+    meta: st === 'idle' ? ['40 files', '9.6 GB', 'Starts when the install before it ends'] : st === 'done' ? ['40 of 40 files', '9.6 GB', 'Checked'] : ['File 17 of 40 · Frontier Signs', '3.8 of 9.6 GB', st === 'running' ? '12 MB/s' : ''],
+    act: st === 'running' ? btn('Cancel', { k: 'ghost' }) : st === 'paused' ? btn('Resume', { k: 'sec', icon: 'play' }) : st === 'failed' ? btn('Details', { k: 'ghost' }) : '' }), opts: st === 'idle' ? "jobCard({ kind, title, state, stateText?, j, meta: [..], act?, more? })" : undefined, oneOff: st === 'running' ? 'Collections (download and install runs)' : undefined }))
 ], { group: 'Containers' });
 G.section('Dialogs', [
   { label: 'small confirm', block: true, html: () => galDlg({ t: 'confirm', title: 'Stop the LOD build?', text: 'The LOD you had stays in place.', ok: 'Stop build', act: 'noop', arg: '' }) },
