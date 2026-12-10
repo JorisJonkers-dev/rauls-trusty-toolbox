@@ -99,7 +99,7 @@ U.ptab = U.ptab || {};
 A.ptab = a => { const i = a.indexOf(':'); U.ptab[a.slice(0, i)] = a.slice(i + 1); render(); };
 const utabs = (key, tabs) => {
   const cur = tabs.some(t => t[0] === U.ptab[key]) ? U.ptab[key] : tabs[0][0];
-  return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
+  return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}${ndot(NOTES().filter(x => x.tab === key + ':' + id))}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
 };
 const TABLAB = { far: ['Build', 'Plugins'], farset: ['Settings', 'Advanced'], settings: ['General', 'More'], system: ['Updates', 'Versions'] };
 calmFold = function (html, keep, key, title) {
@@ -166,7 +166,7 @@ stabV2 = (function (o) { return function () {
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
   const lg = `<div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);
-  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Locations', pl.length, places], ['l', 'Log', warns, lg], ['h', 'History', p.stab.length, hist]]) + '</div>');
+  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Locations', pl.length, places], ['l', 'Log', 0, lg], ['h', 'History', p.stab.length, hist]]) + '</div>');
 }; })(stabV2);
 
 /* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
@@ -244,7 +244,7 @@ function farTabs2(html) {
   const lo = lodLeftOut(p), inc = p.plugins ? p.plugins.length : 0;
   const plugins = `<div class="bar"><span class="okc" style="display:inline-flex;gap:6px;align-items:center">${ic('ok', 16)}<b>${Math.max(0, p.mods.filter(m => m.on).length)}</b> mods included</span>${lo.length ? `<span class="warnc" style="display:inline-flex;gap:6px;align-items:center">${ic('warn', 16)}<b>${lo.length}</b> left out</span>` : ''}</div>` + (lo.length ? `<div class="dlist">${lo.map(x => `<div class="drow" style="grid-template-columns:24px minmax(0,1fr) minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x[0])}">${esc(x[0])}</span><span class="muted">needs ${esc(x[1])}, which is not installed</span></div>`).join('')}</div>` : '<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">' + ic('ok', 16) + 'Every plugin is in the build.</div>');
   const b = p.far.built, hist = b ? `<div class="dlist">${listRow({ icon: `<span class="okc" style="display:inline-flex">${ic('ok', 16)}</span>`, name: `${(QUAL[b.q] || ['Custom'])[0]} · ${b.n} mods`, sub: ago(b.t), cols: [`<span class="muted">${b.size} GB</span>`, curChip(p, { vid: p.cur })], cw: '90px 90px', noact: true })}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No build yet.</div>';
-  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('')], ['s', 'Settings', 0, settings], ['p', 'Plugins', lo.length, plugins], ['h', 'History', b ? 1 : 0, hist]])}</div>`;
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('')], ['s', 'Settings', 0, settings], ['p', 'Plugins', 0, plugins], ['h', 'History', b ? 1 : 0, hist]])}</div>`;
 }
 
 /* a sample finished run, shown when the scenario is on, so the Run log can be reviewed populated */

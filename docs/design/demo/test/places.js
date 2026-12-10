@@ -10,7 +10,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'vplus', far: 'built', q: 'high' }; A.wizFinish(); U.toasts = []; U.page = 'mods'; render(); });
   const ev = (f, a) => pg.evaluate(f, a); const w = (n = 200) => pg.waitForTimeout(n);
-  const badge = id => ev(id => { const e = document.querySelector(`.nav[data-arg="${id}"] .bdg`); return e ? [e.textContent, e.className] : null; }, id);
+  const badge = id => ev(id => { const e = document.querySelector(`.nav[data-arg="${id}"] .ndot`); return e ? [e.className, e.className] : null; }, id);
   await w();
   // badges
   ok(!(await badge('load')) && !(await badge('far')) && !(await badge('mods')), 'clean profile: no Load order, LOD or Installed badge');

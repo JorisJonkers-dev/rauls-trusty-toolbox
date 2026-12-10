@@ -964,3 +964,8 @@ body{line-height:1.35}
 .dlg.catalog .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}.dlg.catalog .pcard .pa .btn:hover{background:var(--hover)}
 .dlg.catalog .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
 .dlg.catalog .pcard:hover{background:var(--raise2)}
+
+/* attention is a dot, not a number: amber needs attention, red is critical */
+.ndot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:auto;flex:none}
+.ndot.warn{background:var(--warn)}.ndot.err{background:var(--err)}
+.utabs .ndot{margin-left:6px;vertical-align:1px}.nav .jspin+.ndot{margin-left:8px}

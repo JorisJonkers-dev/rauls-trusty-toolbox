@@ -102,11 +102,35 @@ function topHTML() {
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;
 }
+/* ONE store for everything that asks for attention. Sidebar dots, tab dots and any list read from it; nothing counts on its own.
+   sev: 'warn' (needs attention: amber) or 'err' (critical: red). nav: the page it belongs to; tab: 'page:tab' when it belongs to a tab. */
+function NOTES() {
+  const p = P(), L = [], add = (nav, sev, text, tab) => L.push({ nav, sev, text, tab: tab || '' });
+  if (p.pending) add('vers', 'warn', 'You have unsaved changes');
+  missingMasters(p).forEach(m => add('load', 'err', `${m[0]} requires ${m[1]}, which is missing`));
+  const ooo = outOfOrder(p); if (ooo) add('load', 'warn', `${plural(ooo, 'plugin')} out of order`);
+  if (!stableNow(p)) add('load', 'warn', 'A change has not been tested');
+  if (!stableNow(p) && p.mods.some(m => m.on)) add('stab', 'warn', 'This version is not tested yet');
+  const fs = farState(p); if (fs === 'never' || fs.startsWith('stale')) add('far', 'warn', fs === 'never' ? 'LOD is not built' : 'LOD is out of date');
+  lodLeftOut(p).forEach(x => add('far', 'warn', 'A plugin is left out of LOD', 'far:p'));
+  p.mods.filter(m => modAttention(m, p)).forEach(m => add('mods', missingMasters(p).length ? 'err' : 'warn', `${(CAT[m.id] || { name: m.id }).name} needs attention`));
+  if (p.ttwOn && !S.g.ttwInstalled) add('mods', 'warn', 'Tale of Two Wastelands is not installed');
+  if (updAvail()) add('system', 'warn', 'An update is available');
+  if (S.g.docRun) { const it = docItems(p); DOC.flatMap(g => g[1]).forEach(k => { const v = it[k]; if (v.st === 'fail') add('doctor', 'err', `${v.n}: ${v.t}`); else if (v.st === 'warn') add('doctor', 'warn', `${v.n}: ${v.t}`); }); }
+  const lg = testLog(p), le = lg.filter(l => l.k === 'err' || l.k === 'fail').length, lw = lg.filter(l => l.k === 'warn').length;
+  if (le) add('stab', 'err', 'The stability log has errors', 'stab:l'); else if (lw) add('stab', 'warn', 'The stability log has warnings', 'stab:l');
+  return L;
+}
+/* the dot for a set of notes: the worst severity wins; the tooltip says why */
+function ndot(list) {
+  if (!list.length) return '';
+  const sev = list.some(n => n.sev === 'err') ? 'err' : 'warn', n = list.length, why = `${n} ${sev === 'err' ? (n === 1 ? 'problem' : 'problems') : (n === 1 ? 'warning' : 'warnings')}: ${list.map(x => x.text).join('; ')}`;
+  return `<span class="ndot ${sev}" role="img" title="${esc(why)}" aria-label="${esc(why)}"></span>`;
+}
 function sideHTML() {
   const doc = docSummary();
   const p = P(), mm = missingMasters(p).length, ooo = outOfOrder(p), unt = stableNow(p) ? 0 : 1, fs = farState(p), att = p.mods.filter(m => modAttention(m, p)).length + (p.ttwOn && !S.g.ttwInstalled ? 1 : 0);
-  const b = (n, k, t) => n ? `<span class="bdg ${k}" title="${t}" aria-label="${t}">${n}</span>` : '';
-  const bdg = { vers: p.pending ? b(1, 'warn', 'You have unsaved changes') : '', load: b(mm + ooo + unt, mm ? 'err' : 'warn', [mm && plural(mm, 'missing master'), ooo && `${ooo} out of order`, unt && 'untested change'].filter(Boolean).join(', ')), stab: !stableNow(p) && p.mods.some(m => m.on) ? b(1, 'warn', 'Not tested yet') : '', far: fs === 'never' || fs.startsWith('stale') ? b(1, 'warn', fs === 'never' ? 'LOD not built' : 'LOD out of date') : '', mods: b(att, mm ? 'err' : 'warn', plural(att, 'mod') + (att === 1 ? ' needs' : ' need') + ' attention'), system: updAvail() ? `<span class="bdg upd" title="Update available">${ic('up', 13)}</span>` : '', doctor: doc ? `<span class="bdg ${doc[0]}" title="${doc[1]}">${doc[2]}</span>` : '' };
+  const NT = NOTES(), bdg = new Proxy({}, { get: (_, id) => ndot(NT.filter(n => n.nav === id)) });
   const busyNav = new Set(runningJobs().map(j => j.nav));
   return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
 }
