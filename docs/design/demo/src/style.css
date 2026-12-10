@@ -1079,3 +1079,32 @@ body{line-height:1.35}
 .gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
 .gset .hsel[aria-disabled=true] .car{visibility:hidden}
 .gl .tag.pend{height:20px;padding:0 8px;margin-left:8px;font-size:.78rem;font-weight:500;background:var(--raise2);color:var(--muted);vertical-align:1px}
+
+/* Collections: one rich card-row per collection, full width */
+.crows{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.crow{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(180px,260px) auto;gap:16px;align-items:center;min-height:96px;padding:14px 16px;background:var(--raise);border-radius:12px;cursor:pointer}
+.crow:hover{background:var(--hover)}
+.crow .cico{width:64px;height:64px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent)}
+.crow .cnm{font-size:1.15rem;font-weight:700}
+.crow .cmeta{display:flex;flex-wrap:wrap;gap:4px 0;margin-top:4px;font-size:.85rem}
+.crow .cmeta span+span::before{content:"·";margin:0 8px}
+.crow .cstate{display:flex;flex-direction:column;gap:6px;min-width:0}
+.crow .cs{display:inline-flex;gap:6px;align-items:center;font-size:.9rem}
+.crow .cbar .pb{height:8px}.crow .cn{font-size:.85rem;font-variant-numeric:tabular-nums}
+.addc .addrow{min-height:56px}
+
+/* room under the content only where a floating action bar needs it: a page that fits gets no scrollbar */
+.mscroll{padding-bottom:var(--pad)!important}
+.mscroll.withbar{padding-bottom:72px!important}
+
+/* the shared dropdown menu: as wide as its trigger, grows to the longest item up to 360px, then truncates; the selected row is highlighted in full with a check */
+.hlist{right:auto;min-width:100%;width:max-content;max-width:360px;padding:4px 0}
+.hlist li{padding:0 10px;gap:8px;white-space:nowrap}
+.hlist li .ht{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hlist li .hchip{font-style:normal;font-size:.75rem;line-height:18px;padding:0 8px;border-radius:999px;background:var(--raise2);color:var(--muted)}
+.hlist li.on .hchip{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent)}
+.hlist li .hck{display:inline-flex;width:16px;color:var(--accent)}
+.hlist li.on{background:var(--sel)}
+.hsel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar .hsel{min-width:170px;max-width:260px}
+.fbar.compact .hsel{flex:1 1 0;min-width:0;max-width:none}

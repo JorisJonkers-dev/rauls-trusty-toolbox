@@ -3,22 +3,28 @@
    fbar(key, { ph, chips, sels, sort, count, search }) draws: search field, filter chips, dropdown filters, a sort select and a result count.
    Every part is optional: sort-only mode is fbar(key, { search: false, sort: [...] }). The state lives in U.fb[key] = { q, f, s, x }.
    pager(key, total) returns { a, b, html } for rows.slice(a, b). Its state lives in U.pg[key] = { p, n }. */
-const fbGet = (key, d = {}) => { U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; if (s.s === undefined) s.s = d.s || ''; if (!s.x) s.x = { ...(d.x || {}) }; return s; };
+/* some lists keep their search and filter in a state object the rest of the demo reads (U.q, UM.filt ...): the bar binds to it */
+const FB_BIND = { inst: () => [U, 'q', 'filt'], ml: () => [UM, 'q', 'filt'], load: () => [U, 'lq', 'lfilt'], log: () => [U, 'logQ', 'logF'], rl: () => [U, 'rlq', 'rlf'] };
+const fbGet = (key, d = {}) => {
+  U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.s === undefined) s.s = d.s || ''; if (!s.x) s.x = { ...(d.x || {}) };
+  if (FB_BIND[key]) { const [o, qk, fk] = FB_BIND[key](); if (!s.bound) { Object.defineProperty(s, 'q', { get: () => o[qk] || '', set: v => { o[qk] = v; }, enumerable: true }); Object.defineProperty(s, 'f', { get: () => o[fk] || 'all', set: v => { o[fk] = v; }, enumerable: true }); s.bound = true; } return s; }
+  if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; return s;
+};
 const fbSet = (key, patch) => { const s = fbGet(key); Object.assign(s, patch); if (U.pg && U.pg[key]) U.pg[key].p = 0; render(); };
 /* o.chips: [[value, label, count?]]; o.sels: [[id, label, [[value, label]]]]; o.sort: [[value, label]]; o.count: [shown, total] */
 function fbar(key, o = {}) {
   const s = fbGet(key, { s: o.sort && o.sort[0] ? o.sort[0][0] : '' });
   const search = o.search === false ? '' : srch(o.label || 'Search', o.ph || 'Search', s.q, 'fbq', 'fb:' + key, `data-fb="${esc(key)}"`);
   const chips = o.chips ? `<div class="segc" role="group" aria-label="Filter">${o.chips.map(([v, t, n]) => `<button type="button" aria-pressed="${v === s.f}" data-act="fbf" data-arg="${esc(key)}|${esc(v)}" data-k="fbf:${esc(key)}:${esc(v)}">${t}${n === undefined ? '' : ` <b>${n}</b>`}</button>`).join('')}</div>` : '';
-  const sels = (o.sels || []).map(([id, l, opts]) => `<select class="inp fbsel" data-in="fbx" data-fb="${esc(key)}" data-xk="${esc(id)}" data-k="fbx:${esc(key)}:${esc(id)}" aria-label="${esc(l)}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(s.x[id] === undefined ? opts[0][0] : s.x[id]) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`).join('');
-  const sort = o.sort ? `<select class="inp fbsel fbsort" data-in="fbs" data-fb="${esc(key)}" data-k="fbs:${esc(key)}" aria-label="Sort">${o.sort.map(([v, t]) => `<option value="${esc(v)}"${v === s.s ? ' selected' : ''}>Sort: ${esc(t)}</option>`).join('')}</select>` : '';
+  /* the shared dropdown (hsel): opts [[value, label, chip?]] */
+  const dd = (id, label, opts, cur) => { const c = opts.find(x => String(x[0]) === String(cur)) || opts[0]; return hsel(`fb:${key}:${id}`, opts.map(x => ({ t: x[1], chip: x[2] })), c[1], l => { const x = opts.find(y => y[1] === l); if (!x) return; if (id === '_sort') fbSet(key, { s: x[0] }); else { s.x[id] = x[0]; fbSet(key, {}); } }, label); };
+  const sels = (o.sels || []).map(([id, l, opts]) => dd(id, l, opts, s.x[id] === undefined ? opts[0][0] : s.x[id])).join('');
+  const sort = o.sort ? dd('_sort', 'Sort', o.sort.map(([v, t]) => [v, 'Sort: ' + t]), s.s) : '';
   const cnt = o.count ? `<span class="fbn muted" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
   return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${sort}${cnt}</div>`;
 }
 A.fbf = a => { const [k, v] = a.split('|'); fbSet(k, { f: v }); };
 IN.fbq = (v, el) => { fbGet(el.dataset.fb).q = v; if (U.pg && U.pg[el.dataset.fb]) U.pg[el.dataset.fb].p = 0; render(); };
-IN.fbs = (v, el) => fbSet(el.dataset.fb, { s: v });
-IN.fbx = (v, el) => { fbGet(el.dataset.fb).x[el.dataset.xk] = v; fbSet(el.dataset.fb, {}); };
 /* the text match every list uses */
 const fbHit = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q.toLowerCase());
 

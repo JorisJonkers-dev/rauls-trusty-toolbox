@@ -25,6 +25,14 @@ const STEPS = [['home', 'nav("home")'], ['bench', 'nav("bench")'], ['stab', 'nav
         return [...new Set(out)].slice(0, 6);
       });
       ok(!bad.length, `${W} ${name}: nothing overflows ${bad.join(' | ')}`);
+      /* open dropdown menus: item text never wraps and every item sits inside its menu */
+      const keys = await pg.evaluate(() => [...document.querySelectorAll('.hsel[data-hsel]')].map(e => e.dataset.hsel).slice(0, 4));
+      for (const k of keys) {
+        await pg.evaluate(k => { A.hselOpen(k); }, k); await pg.waitForTimeout(120);
+        const mb = await pg.evaluate(() => { const l = document.querySelector('.hlist'); if (!l) return []; const lr = l.getBoundingClientRect(), out = []; for (const li of l.querySelectorAll('li')) { const r = li.getBoundingClientRect(); if (r.height > 36) out.push('wraps: ' + li.textContent.trim().slice(0, 30)); if (r.right > lr.right + 1 || r.left < lr.left - 1) out.push('outside: ' + li.textContent.trim().slice(0, 30)); } if (lr.width > 362) out.push('menu wider than 360: ' + Math.round(lr.width)); const tr = l.parentElement.getBoundingClientRect(); if (lr.width < tr.width - 1) out.push('menu narrower than its trigger'); return out; });
+        ok(!mb.length, `${W} ${name}: open menu ${k} fits ${mb.join(' | ')}`);
+        await pg.evaluate(() => { U.hsel = null; render(); });
+      }
       if (name === 'catalog' || name === 'install' || name === 'profile-menu') await pg.evaluate(() => { U.dlg = null; U.menu = null; render(); });
     }
     await pg.close();

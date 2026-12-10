@@ -195,3 +195,14 @@ One set of tokens in `demo/src/style.css` (last block, "THE BUTTON SYSTEM"); `de
 - **Padding:** 14 px default, 10 px compact, icon gap 6 px. No control has less than 10 px at the sides.
 - **Spacing:** buttons next to each other are at least 8 px apart; the only exceptions are the parts of a split button and a segmented control, which touch on purpose.
 - **Variants:** primary (solid teal, one per page), secondary (quiet fill), ghost (text), danger (red text). Tabs are not buttons: they are an underlined row with no radius.
+
+## Filter bar, paginator, tab bar and menus
+
+- **One filter bar** (`fbar(key, opts)` in `demo/src/filterbar.js`): a search field, filter chips with counts, dropdown filters, a sort and a result count, in that order. Every part is optional; a sort-only bar (`search: false`) is used in narrow columns (Installer choices). Used by Installed, Load order, the collection tabs and Run log, the History lists (Benchmarks, Stability) and Versions. The bar is `.fbar[data-fbar=key]`; chips are `.segc` buttons with `data-act="fbf"`; the count is `.fbn`. Lists that other code reads (Installed `U.q`/`U.filt`, collection `UM.q`/`UM.filt`, Load order, Log) bind the bar to that state through `FB_BIND`.
+- **Dropdowns** are the shared `hsel`: the menu is as wide as its trigger, grows to its longest item up to 360 px, then truncates with a tooltip. It never wraps. The selected row is highlighted in full with a check; a marker such as "current" is a small chip, not text. History lists have a Profile select and a Version select.
+- **One paginator** (`pager(key, total)` returns `{a, b, html}`): "1-25 of 140", Prev, page numbers with ellipses, Next, and a page-size select (10, 25, 50, 100). It is hidden when the list has 10 rows or fewer. Used on History lists, Run log and Versions. A filter change returns to page 1. Markup is `nav.pager[data-pager=key]`.
+- **Tab bar:** the selected tab's underline sits on the separator line (the bar draws its line as an inset shadow, so there is no gap). The bar sits a little higher than before. The action area `.tabact` is stretched to the bar, vertically centred, with no extra padding, so the right edge is the same on every page.
+- **Overflow menus** use the vertical dots (`more` icon, tooltip "More actions"), never the horizontal ones.
+- **Top bar** carries the brand, the profile switcher, search and Play. The engine version lives on System.
+- **No needless scrollbar:** the page area reserves room for the floating action bar only when the page has one (`.mscroll.withbar`). `demo/test/noscroll.js` checks every page at 1280x860.
+- **Collections** are rich card-rows (`.crow`, 88-110 px): icon, name, description, a meta line, installed progress (or "Installed") with an attention chip, and one primary action. The install call to action appears only on Overview (the next-step card) and Not installed.

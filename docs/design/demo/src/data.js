@@ -58,7 +58,7 @@ const SEED = [
   { id: 'vplus', name: 'Vanilla+', blurb: 'The base game with fixes and a few light touches.', on: ['yup', 'nvac', 'nvtf', 'lrf', 'fco', 'nsk'], open: ['Fixes'], ttw: false, q: 'balanced', stable: true, swap: [],
     bench: [61, 63, 62, 64, 65] },
   { id: 'beaut', name: 'Beautiful', blurb: 'Textures, light and weather turned up.', on: ['yup', 'nvac', 'nvtf', 'nmc', 'ojo', 'wrp', 'ilo', 'nsk', 'fco', 'wfo'], open: ['Textures', 'Light and sky', 'Ungrouped'], ttw: false, q: 'high', stable: true, swap: [],
-    bench: [68, 70, 66, 71, 74] },
+    bench: [...Array.from({ length: 55 }, (_, i) => 62 + ((i * 7) % 11) + Math.floor(i / 14)), 68, 70, 66, 71, 74] },
   { id: 'hard', name: 'Hardcore', blurb: 'Both wastelands, tougher rules, fewer caps.', on: ['yup', 'nvac', 'nvtf', 'jsue', 'wmx', 'b42', 'tt'], open: ['Gameplay'], ttw: true, q: 'performance', stable: false, swap: [[1, 3], [5, 6]],
     bench: [58, 57, 59] }
 ];
