@@ -12,4 +12,15 @@ cd "$(dirname "$0")"
   for f in icons data core art pages wizard overlays lists nexus import extras game actions calm v2 filterbar mine; do cat "src/$f.js"; printf '\n'; done
   printf '</script>\n</body>\n</html>\n'
 } > index.html
+# the component gallery: the same CSS and the same component code, plus the gallery harness and its sections
+{
+  printf '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Raul'"'"'s Toolbox: components</title>\n<style>\n'
+  cat src/style.css src/gallery/gallery.css
+  printf '</style>\n</head>\n<body>\n<div hidden><span id="tbi"></span><div id="win"></div></div><div id="app"></div>\n<script>\n"use strict";\n'
+  for f in icons data core art pages wizard overlays lists nexus import extras game actions calm v2 filterbar mine; do cat "src/$f.js"; printf '\n'; done
+  cat src/gallery/_harness.js; printf '\n'
+  for f in src/gallery/*.js; do case "$f" in */_harness.js) ;; *) cat "$f"; printf '\n';; esac; done
+  printf '</script>\n</body>\n</html>\n'
+} > components.html
+echo "built components.html ($(wc -c < components.html) bytes)"
 echo "built index.html ($(wc -c < index.html) bytes)"
