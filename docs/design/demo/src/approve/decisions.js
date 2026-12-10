@@ -13,49 +13,12 @@ const apCatName = (id, name, fn) => { const c = CAT[id], o = c && c.name; if (c)
 const apColl = (tab, sel = '.sec.grp.coll', n = 1) => withTab(tab, () => AP.pick(mlPlanParts(P(), mlBeautiful()).secs, sel, n));
 const apGrp = id => `[data-groupcard="${id}"]`;
 
-/* 1. list rows */
+/* 1. list rows: decided, option A (the Installed row). The one row() is shown as every page uses it. */
 {
-  const C = ['plain', 'enabled and disabled', 'draggable and drag-disabled', 'expandable, one open', 'with a bar', 'locked group', 'empty group', 'long name', AP_NARROW];
-  const instRows = setup => apMods(p => { apOnlyG0(p).open = true; if (setup) setup(p); }, '[data-groupcard]');
-  const pl = (cols, groups, head = {}) => `<div style="width:100%">${plList({ cols, groups, head })}</div>`;
-  const R = (...n) => plRows(...n);
-  AP.add({ id: 'list-rows', title: 'List rows', use: 'The row every list of mods, plugins, collection entries and updates is built from.', configs: C, layout: 'rows', fit: apFit(), options: [
-    { name: 'Installed rows (.mrow)', r: {
-      plain: () => instRows(),
-      'enabled and disabled': () => instRows(p => { apG0mods(p)[1].on = false; }),
-      'draggable and drag-disabled': () => instRows() + apMods((p, U) => { U.secs.managed = true; }, '.g-managed'),
-      'expandable, one open': () => G.with((S, U) => { U.open = { [apG0mods(P())[0].id]: true }; }, () => instRows()),
-      'locked group': () => apMods((p, U) => { U.secs.managed = true; }, '.g-managed'),
-      'empty group': () => apMods(null, apGrp('gal-empty')),
-      'long name': () => { const p = P(), id = apG0mods(p)[0].id; return apCatName(id, AP_LONG, () => instRows()); },
-      [AP_NARROW]: () => instRows()
-    } },
-    { name: 'Collection rows (To download, and B2 Installed with switches)', r: {
-      plain: () => apColl('dl'),
-      'enabled and disabled': () => apColl('in'),
-      'with a bar': () => apColl('dl'),
-      [AP_NARROW]: () => apColl('dl')
-    } },
-    { name: 'Generic rows (lrow)', r: {
-      plain: () => lrowsOf(grow(), grow({ name: 'PSRO', sub: '' }), grow({ name: 'JIP LN NVSE', sub: '' })),
-      'enabled and disabled': () => lrowsOf(grow({ name: 'Enabled' }), grow({ name: 'Disabled', cls: 'dis', cols: ['<span class="muted">off</span>'] })),
-      'expandable, one open': () => lrowsOf(`<div class="mrow">${grow({ name: 'Collapsed row', chev: true, open: false, cls: 'click' })}</div>`, `<div class="mrow open">${grow({ name: 'Expanded row', chev: true, open: true, cls: 'click' })}<div class="mdet" style="display:block;padding-left:48px"><div class="muted">What’s new</div><div>Fix · the reticle sits on the stock sights</div></div></div>`),
-      'with a bar': () => lrowsOf(grow({ name: 'Core fixes', sub: '', cw: '200px', cols: [segbar([['ok', 12, 'Installed'], ['ready', 8, 'Not installed']], 20)] })),
-      'long name': () => lrowsOf(grow({ name: AP_LONG })),
-      [AP_NARROW]: () => lrowsOf(grow(), grow({ name: 'PSRO', sub: '' }))
-    } },
-    { name: 'One list (plRow, proposed)', r: {
-      plain: () => pl(PLCOLS, [{ name: 'Fixes', rows: R('Unofficial Patch', 'Iron Sights Aligned', 'PSRO').map(r => ({ ...r, on: true, locked: false })) }]),
-      'enabled and disabled': () => pl(PLCOLS, [{ name: 'Fixes', rows: R('Enabled', 'Disabled') }], { toggleable: true }),
-      'draggable and drag-disabled': () => pl(PLCOLS, [{ name: 'Draggable', rows: R('Unofficial Patch') }], { draggable: true }) + pl(PLCOLS, [{ name: 'Fixed position', rows: R('FalloutNV.esm') }], { dragDisabled: true }),
-      'expandable, one open': () => pl(PLCOLS, [{ name: 'Fixes', rows: R('Unofficial Patch', 'Iron Sights Aligned') }], { expandable: true }),
-      'with a bar': () => pl(['ico', 'name', 'bar', 'act', 'chev'], [{ name: 'Core fixes', bar: [['ok', 12, 'Installed'], ['ready', 8, 'Not installed']], rows: R('Unofficial Patch', 'Iron Sights Aligned') }], { bar: true }),
-      'locked group': () => pl(PLCOLS, [{ name: 'Built into the engine', rows: R('xNVSE', 'JIP LN', 'Engine fixes').map(r => ({ ...r, on: true, locked: true })) }], { dragDisabled: true, toggleable: true }),
-      'empty group': () => pl(PLCOLS, [{ name: 'Empty group', count: 0, rows: [] }], { draggable: true }),
-      'long name': () => pl(PLCOLS, [{ name: 'Fixes', rows: R(AP_LONG, 'PSRO') }]),
-      [AP_NARROW]: () => pl(PLCOLS, [{ name: 'Fixes', rows: R('Unofficial Patch', 'Iron Sights Aligned', 'PSRO') }], { draggable: true, toggleable: true })
-    } }
-  ] });
+  AP.add({ id: 'list-rows', title: 'List rows', use: 'The row every list of mods, plugins, collection entries, versions, updates, checks and locations is built from. Decided: option A, the Installed row. Each configuration below is one page that uses it, drawn by the real page.', approved: 'A',
+    configs: ROW_USAGES.map(u => u.label), layout: 'rows', fit: apFit(), options: [
+      { name: 'The Installed row, row() (approved)', r: Object.fromEntries(ROW_USAGES.map(u => [u.label, u.html])) }
+    ] });
 }
 
 /* 2. group header */
@@ -105,7 +68,7 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const K = [['done', 'ok', 'Installed'], ['needs attention', 'warn', 'Needs a master'], ['failed', 'err', 'Failed'], ['information', 'info', 'Optional'], ['neutral or off', 'off', 'Disabled'], ['in progress', 'run', 'Installing']];
   const C = [...K.map(k => k[0]), 'long text', 'inside a row'];
   const tg = { ok: 'ok', warn: 'warn', err: 'err', info: 'info', off: '', run: 'acc' }, tgi = { run: 'refresh' };
-  const inRow = s => lrowsOf(grow({ name: 'Iron Sights Aligned', sub: '', cw: '160px', cols: [s] }));
+  const inRow = s => lrowsOf(galRow({ name: 'Iron Sights Aligned', sub: '', cw: '160px', cols: [s] }));
   const make = f => Object.fromEntries([...K.map(([c, k, t]) => [c, () => f(k, t)]), ['long text', () => f('warn', 'Needs Tale of Two Wastelands, which is not installed in this profile')], ['inside a row', () => inRow(f('ok', 'Installed'))]]);
   AP.add({ id: 'status-labels', title: 'Status labels', use: 'How a state is shown next to a name: done, needs attention, failed, off, busy. Count chips (cnt, cntOf) stay for numbers only.', configs: C, options: [
     { name: 'Tag or pill (tag)', r: make((k, t) => tag(t, tg[k], tgi[k])) },
@@ -125,10 +88,10 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   };
   const C = [...Object.keys(CONTENT), AP_NARROW];
   const each = f => Object.fromEntries(C.map(c => [c, () => f(CONTENT[c === AP_NARROW ? 'collection content' : c])]));
-  /* the collection card has no builder of its own: drawn with the page's markup (lists.js, the crow) from the same fields */
-  const crow = c => `<div class="crows"><div class="crow"><span class="cico">${ic(c.icon, 26)}</span><div class="cinfo"><div class="cnm">${esc(c.title)}</div>${c.desc ? `<div class="sub">${esc(c.desc)}</div>` : ''}<div class="cmeta muted">${esc(c.meta)}</div></div><div class="cstate"><div class="cbar">${jbar({ p: c.p, total: 100, segs: [['ok', Math.round(c.p * 100)]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${esc(c.value)}</span></div></div><span class="cact">${c.act()}</span></div></div>`;
+  /* the collection row is the list row (row()), drawn from the same fields */
+  const crow = c => lrowsOf(row({ lead: ic(c.icon, 20), name: esc(c.title), sub: c.desc ? esc(c.desc) : '', meta: [`<span class="muted">${esc(c.meta)}</span>`], mw: ['230px'], bar: `<div class="cbar">${jbar({ p: c.p, total: 100, segs: [['ok', Math.round(c.p * 100)]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${esc(c.value)}</span></div>`, bw: '200px', acts: c.act(), aw: '110px' }));
   AP.add({ id: 'card-shell', title: 'Card shell', use: 'The box around a self-contained item: a collection, a catalog entry, a running job, a number. One shell for all, or deliberately different ones.', configs: C, layout: 'rows', fit: c => c === AP_NARROW ? 860 : 640, options: [
-    { name: 'Collection card (crow)', r: each(crow) },
+    { name: 'Collection row (row)', r: each(crow) },
     { name: 'Catalog card (catCard)', r: each(c => `<div class="pcards" style="grid-template-columns:1fr">${catCard({ icon: c.icon, title: esc(c.title), desc: esc(c.desc), meta: esc(c.meta), action: c.act() })}</div>`) },
     { name: 'Job card (jobCard)', r: each(c => jobCard({ kind: c.icon, title: c.title, state: c.state, j: { p: c.p, total: 100, start: Date.now() - 95000 }, act: c.act(), more: c.desc ? `<div class="muted" style="margin-top:6px">${esc(c.desc)}</div>` : '' })) },
     { name: 'Stat tile (statTile)', r: each(c => statTiles([[esc(c.label), esc(c.value)], ['', esc(c.meta)]])) }
@@ -218,9 +181,9 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   /* the settings row has no builder: the markup Game settings rows use (.gset .grow) */
   const gr = ([a, b, s, act]) => `<div class="gset one"><div class="grow"><span class="gl">${esc(a)}</span><span class="gc"><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(b)}</span>${s}${act()}</span></div></div>`;
   AP.add({ id: 'row-builders', title: 'Rows for system, log and location lists', use: 'A labelled row with a value, its state and an action: engine versions, log lines, folders.', configs: C, layout: 'rows', fit: apFit(900), options: [
-    { name: 'Generic row (listRow)', r: map(([a, b, s, act]) => lrowsOf(listRow({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, cols: [s], cw: '160px', action: act() }))) },
+    { name: 'List row (row)', r: map(([a, b, s, act]) => lrowsOf(row({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, meta: [s], mw: ['160px'], acts: act(), aw: '120px' }))) },
     { name: 'Settings row (.grow)', r: map(gr) },
-    { name: 'Location row (locRow)', r: map(([a, b, s, act]) => `<div class="rows">${locRow(esc(a), esc(b), s, act())}</div>`) }
+    { name: 'Location row (locRow, the same row())', r: map(([a, b, s, act]) => `<div class="rows">${locRow(esc(a), esc(b), s, act())}</div>`) }
   ] });
 }
 

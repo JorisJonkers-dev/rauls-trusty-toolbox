@@ -7,11 +7,11 @@ const fails = []; const ok = (c, m) => { if (!c) { fails.push(m); console.log('F
   { const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); pg.on('pageerror', e => errs.push(e.message));
     await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(500);
     ok(await pg.evaluate(() => document.querySelectorAll('[data-shead] [aria-sort]').length > 0), 'the gallery has sortable header rows with aria-sort');
-    const before = await pg.evaluate(() => [...document.querySelectorAll('[data-shead="gal-l"] ~ .dlist .nm')].map(e => e.textContent.trim()).slice(0, 5));
+    const before = await pg.evaluate(() => [...document.querySelectorAll('[data-shead="gal-l"] ~ .rows .nm')].map(e => e.textContent.trim()).slice(0, 5));
     const btn = pg.locator('[data-shead="gal-l"] [data-act=fbSort]').first(); await btn.scrollIntoViewIfNeeded();
     await btn.click(); await pg.waitForTimeout(200);
     const s1 = await pg.evaluate(() => document.querySelector('[data-shead="gal-l"] [aria-sort]:not([aria-sort=none])').getAttribute('aria-sort'));
-    const after = await pg.evaluate(() => [...document.querySelectorAll('[data-shead="gal-l"] ~ .dlist .nm')].map(e => e.textContent.trim()).slice(0, 5));
+    const after = await pg.evaluate(() => [...document.querySelectorAll('[data-shead="gal-l"] ~ .rows .nm')].map(e => e.textContent.trim()).slice(0, 5));
     await pg.locator('[data-shead="gal-l"] [data-act=fbSort]').first().click(); await pg.waitForTimeout(200);
     const s2 = await pg.evaluate(() => document.querySelector('[data-shead="gal-l"] [aria-sort]:not([aria-sort=none])').getAttribute('aria-sort'));
     ok(s1 === 'descending' && s2 === 'ascending', 'a click on the sorted column toggles the direction (' + s1 + ', ' + s2 + ')');
@@ -24,7 +24,7 @@ const fails = []; const ok = (c, m) => { if (!c) { fails.push(m); console.log('F
     await pg.evaluate(async () => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); await new Promise(r => setTimeout(r, 300)); });
     for (const page of ['vers', 'bench']) {
       await pg.evaluate(p => A.nav(p), page); await pg.waitForTimeout(300);
-      const first = () => pg.evaluate(() => { const r = document.querySelector('.vlist .lrow .nm, .btab .btr:not(.bth) .nmt'); return r ? r.textContent : ''; });
+      const first = () => pg.evaluate(() => { const r = document.querySelector('[data-shead] ~ .vlist .mrow .nm, [data-shead] ~ .rows .mrow .nm, .btab .mrow .nm'); return r ? r.textContent : ''; });
       const hasHead = await pg.evaluate(() => !!document.querySelector('[data-shead] [data-act=fbSort]'));
       ok(hasHead, page + ': the table has a header row with sortable columns');
       if (!hasHead) continue;

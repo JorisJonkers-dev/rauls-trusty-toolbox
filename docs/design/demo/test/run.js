@@ -191,7 +191,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok(cardsN.length === 5 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
   await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('collection-needs-ttw');
   await ready(); await pic('collections-choose');
-  await click('.crow' + act('mlCard', 'beautiful')); await w(200); await pic('collection-plan');
+  await click('.mrow[data-collrow] .r' + act('mlCard', 'beautiful')); await w(200); await pic('collection-plan');
   await pic('collection-plan-to-download'); await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
   await pg.waitForFunction(() => { const r = mlRun(); return r && r.state === 'done'; }, null, { timeout: 90000 }); await w(150); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */

@@ -16,7 +16,7 @@ const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>
    "⋮" menu; the floating bar is left to the one transient app-wide state (unsaved changes).  */
 /* a "Details" or "Advanced" fold that stays as it was left across redraws */
 let det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
-const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
+const PROP_PAGES = ['colls', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
 const PROP = () => PROP_PAGES.includes(U.page);
 function headActions(bar) {
   const doc = new DOMParser().parseFromString(bar, 'text/html'), bs = [...doc.querySelectorAll('button')];
@@ -42,7 +42,8 @@ const locRow = (label, path, status, actions, help = '', none = 'Not set') => {
   const pm = /<button[^>]*data-act="pickFolder"[^>]*>[\s\S]*?<\/button>/.exec(actions || ''), parg = pm ? (/data-arg="([^"]*)"/.exec(pm[0]) || [0, ''])[1] : null;
   if (pm) actions = actions.replace(pm[0], '');
   const pen = parg === null ? '' : path ? btn('', { k: 'ghost', cls: 'icon sm lpen', icon: 'edit', act: 'pickFolder', arg: parg, title: 'Change the folder', aria: `Change the folder for ${label}` }) : btn('Choose…', { k: 'ghost', cls: 'sm', act: 'pickFolder', arg: parg });
-  return `<div class="loc"><span class="lsi ${lead[1]}" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${ic(lead[0], 18, kc === 'accc' ? 'spin' : '')}</span><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div><div class="lpl">${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${pmid(path)}</button>` : `<span class="lp muted">${none}</span>`}${pen}</div></div><span class="la">${actions}</span></div>`;
+  return row({ attrs: 'data-loc="1"', lead: `<span class="lsi ${lead[1]}" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${ic(lead[0], 18, kc === 'accc' ? 'spin' : '')}</span>`, name: `${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}`,
+    extra: `<div class="lpl">${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${pmid(path)}</button>` : `<span class="lp muted">${none}</span>`}${pen}</div>`, acts: actions, aw: '112px' });
 };
 function appHTML() {
   ABAR = ''; SIDE = '';
@@ -229,10 +230,10 @@ PAGES.home = () => {
   /* one list: every check with its status pill; a failed or warned one has its fix button, a pending update and an unbuilt LOD are rows too */
   const ord = { fail: 0, warn: 1 };
   const fixB = c => c.st === 'fail' || c.st === 'warn' ? btn(c.st === 'fail' ? 'Fix' : 'Review', { k: 'sec', cls: 'sm', act: 'nav', arg: c.go || ROWNAV[c.id] }) : c.id === 'ttw' && c.st !== 'ok' || (c.id === 'ttw' && c.t === 'Not installed') ? btn('Add', { k: 'sec', cls: 'sm', icon: 'plus', act: 'nav', arg: 'mods' }) : '';
-  const crow = c => `<div class="hrow2 ${c.st}" data-k="hrow:${c.id}"><span class="hn">${esc(c.n)}</span><span class="hs2">${stt(c.st, c.st === 'ok' ? 'OK' : c.t)}</span><span class="ha">${fixB(c)}</span></div>`;
+  const crow = c => row({ cls: c.st, attrs: `data-k="hrow:${c.id}"`, name: esc(c.n), meta: [stt(c.st, c.st === 'ok' ? 'OK' : c.t)], mw: ['200px'], acts: fixB(c), aw: '110px' });
   const list = rows.slice().sort((a, b) => (ord[a.st] ?? 2) - (ord[b.st] ?? 2));
-  const upd = updAvail() ? `<div class="hrow2 warn" data-k="hrow:upd"><span class="hn">Raul's Toolbox</span><span class="hs2">${stt('warn', `${TB().nw} available`)}</span><span class="ha">${btn('Update', { k: 'sec', cls: 'sm', act: 'nav', arg: 'system' })}</span></div>` : '';
-  const chips = `<div class="sec">${sech('Checks')}<div class="hrows">${list.map(crow).join('')}${upd}</div></div>`;
+  const upd = updAvail() ? row({ cls: 'warn', attrs: 'data-k="hrow:upd"', name: "Raul's Toolbox", meta: [stt('warn', `${TB().nw} available`)], mw: ['200px'], acts: btn('Update', { k: 'sec', cls: 'sm', act: 'nav', arg: 'system' }), aw: '110px' }) : '';
+  const chips = `<div class="sec">${sech('Checks')}<div class="rows">${list.map(crow).join('')}${upd}</div></div>`;
   const next = '';
   const rec = S.g.sessions.slice(-4).reverse();
   const act = !rec.length ? '' : `<div class="hact">${ic('clock', 16)}<span class="muted">Last played</span>${rec.length ? rec.map(s => `<span class="hs"><b>${dayLabel(s.t)}</b>${hm(s.mins)}<span class="muted">${esc(prof(s.pid).name)}</span></span>`).join('') : '<span class="muted">No sessions yet. Press Play to start one.</span>'}${rec.length ? `<span class="hs tot muted">${hm(tot)} in all</span>` : ''}</div>`;
@@ -294,19 +295,19 @@ function modList(p) {
   const cnt = { all: p.mods.length, on: p.mods.filter(m => m.on).length, off: p.mods.filter(m => !m.on).length, att };
   const bar = fbar('inst', { ph: 'Search mods', label: 'Search mods', chips: [['all', 'All', cnt.all], ['on', 'Enabled', cnt.on], ['off', 'Disabled', cnt.off], ['att', 'Attention', cnt.att]], count: [mods.filter(m => modMatches(m, q, filt, p)).length, p.mods.length], noun: 'mod' });
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
-  const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.ico ? `<span class="nic">${o.ico}</span>` : ''}${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.ico ? `<span class="nic">${o.ico}</span>` : ''}${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="swc">${o.sw || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
+  const sysRow = o => row({ open: o.open, cls: o.cls || '', grip: 'off', num: o.n, act: o.act ? 'rowOpen' : undefined, arg: o.act, k: o.k, name: (o.ico ? `<span class="nic">${o.ico}</span>` : '') + o.name, dim: o.dim, tags: (o.end || '') + (o.acts ? `<span class="rowact">${o.acts}</span>` : ''), meta: [o.ver || ''], sw: o.sw || '', menu: '', chev: o.act ? true : 'off', detail: o.det, label: 'this row' });
   const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${/class="sw/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
   const bRows = BUILTIN.filter(b => !q || b[0].toLowerCase().includes(q.toLowerCase()));
-  const builtin = sysGroup('Built into the engine', 'builtin', bo, cntOf(BUILTIN.length, BUILTIN.length, 'enabled'), tag('Always enabled', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end"><span class="tg">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}</span><span class="ver"></span><span class="swc">${lockCtl}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
+  const builtin = sysGroup('Built into the engine', 'builtin', bo, cntOf(BUILTIN.length, BUILTIN.length, 'enabled'), tag('Always enabled', 'ok', 'lock'), bRows.map((b, i) => sysRow({ n: i + 1, name: hl(b[0], q), end: tag(b[1], b[1] === 'Built in' ? 'ok' : 'info'), ver: b[2], sw: lockCtl, acts: btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` }) + btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` }) })).join(''));
   /* TTW */
   const tOpen = U.open.ttw, tg = U.secs.ttwgrp;
   const TTWD = [['anchorage', 'Operation Anchorage', 'Anchorage.esm'], ['pitt', 'The Pitt', 'ThePitt.esm'], ['steel', 'Broken Steel', 'BrokenSteel.esm'], ['lookout', 'Point Lookout', 'PointLookout.esm'], ['zeta', 'Mothership Zeta', 'Zeta.esm']];
   const tparts = p.ttwParts || {}, tpOn = id => p.ttwOn && tparts[id] !== false;
   let ttw;
-  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, cntOf(0, 1, 'enabled'), '', sysRow({ n: 1, ico: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
+  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, cntOf(0, 1, 'enabled'), '', sysRow({ n: 1, ico: ic('ttw', 20), name: 'Tale of Two Wastelands', end: tag('Not installed'), ver: 'Fallout 3 inside New Vegas', acts: btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' }) }));
   else {
     const tdet = `<div class="mdet"><dl class="kv"><dt>Description</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
     const lockRow = (n, name, file) => sysRow({ n, sw: lockCtl, name, dim: !p.ttwOn, end: '', ver: file });
@@ -331,11 +332,10 @@ function modList(p) {
     const rowsH = vis.map(m => {
       const idx = gm.indexOf(m), c = CAT[m.id], o = U.open[m.id], a = modAttention(m, p), gmx = gm.filter(x => !D || x.id !== D.id);
       const drop = D && D.moved && D.kind === 'mod' && D.id !== m.id && D.toG === g.id && D.toI === gmx.indexOf(m) ? '<div class="dropline"></div>' : '';
-      return `${drop}<div class="mrow ${o ? 'open' : ''} ${D && D.id === m.id ? 'dragsrc' : ''}" data-mod="${m.id}" data-group="${g.id}" data-idx="${idx}"><div class="r click" data-act="rowOpen" data-arg="${m.id}">
-        <span class="grip" data-grip="mod" data-id="${m.id}" title="Drag to move. Keyboard: Alt+Up or Alt+Down on the name.">${ic('grip', 16)}</span><span class="num">${nums[idx]}</span>
-                <button type="button" class="nm" style="text-align:left;${m.on ? '' : 'color:var(--muted)'}" data-act="rowOpen" data-arg="${m.id}" data-k="mod:${m.id}" data-move="mod" aria-expanded="${!!o}">${hl(c.name, q)}</button>
-        <span class="end"><span class="tg">${a ? tag(a, 'err', 'err') : ''}${c.addon ? tag('Made by raul', 'acc') : ''}${c.kind === 'dll' ? tag('Engine plugin') : c.kind === 'assets' ? tag('Files only') : ''}</span><span class="ver">${c.ver}</span><span class="swc" data-act="modToggle" data-arg="${m.id}">${sw(m.on, 'modToggle', m.id, `${c.name} ${m.on ? 'enabled' : 'disabled'}`)}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'modMenu', arg: m.id, title: `${c.name} options`, pop: 'menu' })}<button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="${m.id}" aria-label="Details for ${esc(c.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>
-        ${o ? modDetail(p, m) : ''}</div>`;
+      return drop + row({ attrs: `data-mod="${m.id}" data-group="${g.id}" data-idx="${idx}"`, cls: D && D.id === m.id ? 'dragsrc' : '', grip: true, gripAttrs: `data-grip="mod" data-id="${m.id}"`, num: nums[idx], name: hl(c.name, q), dim: !m.on, act: 'rowOpen', arg: m.id, k: 'mod:' + m.id, nameAttrs: `data-move="mod"`, label: c.name,
+        tags: `${a ? tag(a, 'err', 'err') : ''}${c.addon ? tag('Made by raul', 'acc') : ''}${c.kind === 'dll' ? tag('Engine plugin') : c.kind === 'assets' ? tag('Files only') : ''}`, meta: [c.ver],
+        swAttrs: `data-act="modToggle" data-arg="${m.id}"`, sw: sw(m.on, 'modToggle', m.id, `${c.name} ${m.on ? 'enabled' : 'disabled'}`),
+        menu: btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'modMenu', arg: m.id, title: `${c.name} options`, pop: 'menu' }), chev: true, open: !!o, detail: modDetail(p, m) });
     }).join('');
     const gmx0 = gm.filter(x => !D || x.id !== D.id), dragHere = !!(D && D.moved && D.kind === 'mod' && D.toG === g.id);
     /* an empty group is itself the drop slot (no insertion line); a folded group highlights its header */
@@ -356,7 +356,7 @@ function modList(p) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
     const gst = genState(p), gb = p.far.built, goff = !!p.far.genOff, mshow = !q && filt === 'all';
     const mrows = mshow ? sysRow({ n: '', ico: ic('chip', 18), name: 'Engine', sw: lockCtl, end: '', ver: `${BUILTIN.length} plugins built in` })
-      + (gst ? sysRow({ n: '', ico: ic('lod', 18), name: `LOD · ${esc(p.name)}`, dim: goff, end: `${goff ? tag('Disabled') : ''}<span class="rowact">${btn('', { k: 'ghost', cls: 'icon', icon: 'refresh', act: 'nav', arg: 'far', title: 'Regenerate on the LOD page' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'trash', act: 'genDelete', arg: '', title: 'Delete the generated LOD' })}</span>`, ver: `${fdate(gb.t)} ${ftime(gb.t)} · ${QUAL[gb.q] ? QUAL[gb.q][0] : 'Custom'}` }) : '') : '';
+      + (gst ? sysRow({ n: '', ico: ic('lod', 18), name: `LOD · ${esc(p.name)}`, dim: goff, end: goff ? tag('Disabled') : '', acts: btn('', { k: 'ghost', cls: 'icon', icon: 'refresh', act: 'nav', arg: 'far', title: 'Regenerate on the LOD page' }) + btn('', { k: 'ghost', cls: 'icon', icon: 'trash', act: 'genDelete', arg: '', title: 'Delete the generated LOD' }), ver: `${fdate(gb.t)} ${ftime(gb.t)} · ${QUAL[gb.q] ? QUAL[gb.q][0] : 'Custom'}` }) : '') : '';
     const mg = mshow ? sysGroup('Managed by the Toolbox', 'managed', U.secs.managed, cntOf(gst && !goff ? 2 : 1, gst ? 2 : 1, 'enabled'), '', mrows) : '';
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + `<button type="button" class="newgrp" data-act="newGroup" data-arg="" data-k="newgrp">${ic('plus', 14)} New group</button>` + none + ghost;
   }
@@ -482,13 +482,13 @@ PAGES.load = () => {
     const miss = mm.filter(m => m[0] === x.f);
     const mv = prev && prev.moves.find(m => m[0] === x.f);
     const drop = D && D.moved && D.kind === 'plugin' && D.id !== x.f && D.to === order.filter(y => y.f !== D.id).indexOf(x) ? '<div class="dropline"></div>' : '';
-    return `${drop}<div class="mrow ${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}" data-plugin="${esc(x.f)}" data-idx="${i}"><div class="r" style="align-items:flex-start;padding-top:10px;padding-bottom:10px">
-      ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>
-      <div style="min-width:0;flex:1"><span class="mono" tabindex="0" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</span><div class="sub">${esc(modName)}</div>
-      ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
-      <span class="end">${x.on ? stt('ok', 'Active') : ''}${!x.on ? `${tag('Off in Installed', '', 'off')}${inf.mod ? btn('Show', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'plugShow', arg: x.f, title: 'Show the mod in Installed, where it is switched on' }) : ''}` : ''}${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
+    return drop + row({ attrs: `data-plugin="${esc(x.f)}" data-idx="${i}"`, cls: `${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}`, grip: prev ? 'off' : true, gripAttrs: `data-grip="plugin" data-id="${esc(x.f)}"`, gripTitle: 'Drag to move. Keyboard: Alt+Up or Alt+Down.', num,
+      name: `<span class="mono" tabindex="0" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</span>`, dim: !x.on, sub: esc(modName),
+      extra: `${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px;padding-left:12px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}`,
+      tags: `${x.on ? stt('ok', 'Active') : tag('Off in Installed', '', 'off')}${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}`, tw: '330px',
+      acts: `${!x.on && inf.mod ? btn('Show', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'plugShow', arg: x.f, title: 'Show the mod in Installed, where it is switched on' }) : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}`, aw: '96px' });
   }).join('') + (D && D.moved && D.kind === 'plugin' && D.to === order.length - 1 ? '<div class="dropline"></div>' : '');
-  const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always enabled`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => `<div class="r dim"><span class="grip">${ic('lock', 14)}</span><span class="num">${(key === 'lttw' ? BASE.length : 0) + i + 1}</span><span class="mono">${f}</span></div>`).join('')}</div>` : ''}</div>`; };
+  const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always enabled`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => row({ cls: 'dim', grip: 'off', num: (key === 'lttw' ? BASE.length : 0) + i + 1, lead: ic('lock', 14), name: `<span class="mono">${f}</span>`, dim: true })).join('')}</div>` : ''}</div>`; };
   const ust = U.undo[p.id] || [];
   abar(prev ? btn('Cancel', { k: 'ghost', act: 'sortCancel', arg: '' }) + btn(prev.moves.length ? `Apply ${plural(prev.moves.length, 'move')}` : 'Nothing to move', { k: 'primary', icon: 'check', act: 'sortApply', arg: '', dis: !prev.moves.length })
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
@@ -608,8 +608,9 @@ PAGES.system = () => {
     const eng = c.id === 'engine', cur = eng ? S.g.engine : c.cur, upd = !isDev() && vcmp(c.nw, cur) > 0, o = U.vopen === c.id;
     const act = eng ? (upd && !J.engup ? (c.nw.includes('-dev') ? tag('Dev build', 'warn') : '') + btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'engUpdate', arg: '', title: `Update to ${c.nw}` }) : '') + (S.g.engPrev && !J.engup ? btn(`Go back to ${S.g.engPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'engBack', arg: '' }) : '')
       : (upd && !up ? btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'update', arg: '', title: `Update to ${c.nw}` }) : '') + (S.g.tbPrev && !up ? btn(`Go back to ${S.g.tbPrev}…`, { k: 'ghost', cls: 'sm', icon: 'undo', act: 'tbBack', arg: '' }) : '');
-    return `<div class="mrow ${o ? 'open' : ''}">${listRow({ icon: ic(c.icon, 20), name: c.n, sub: esc(c.role), cols: [upd ? `<span class="ver">${stt('dl', `Update available · ${cur} → ${c.nw}`)}</span>` : `<span class="ver">${stt('ok', `Up to date · ${eng ? engShown(cur) : isDev() ? tbShown(tbNow()) : cur}`)}</span>`], cw: '300px', aw: '200px', action: act, chevron: true, open: o, cls: 'click', attrs: `role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${c.id}" data-k="vopen:${c.id}"` })}
-    ${o ? `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` : ''}</div>`;
+    return row({ open: o, lead: ic(c.icon, 20), name: c.n, sub: esc(c.role), act: 'vopen', arg: c.id, k: 'vopen:' + c.id, label: c.n,
+      meta: [upd ? stt('dl', `Update available · ${cur} → ${c.nw}`) : stt('ok', `Up to date · ${eng ? engShown(cur) : isDev() ? tbShown(tbNow()) : cur}`)], mw: ['300px'], acts: act, aw: '200px', chev: true,
+      detail: `<div class="mdet" style="display:block;padding-left:48px">${eng ? '' : '<div class="muted" style="margin:4px 0">What’s new</div>'}${vlist(c)}</div>` });
   }).join('');
   return pageWrap('system', hdr('versions', 'System', status) + top + `<div class="sec">${sech('Toolbox and engine')}<div class="rows">${rowsH}</div></div>`);
 };
@@ -636,7 +637,7 @@ PAGES.doctor = () => {
   const groups = DOC.map(([title, ks], gi) => `<div class="sec">${sech(title, `${ks.length}`, { fold: U.secs['doc' + gi] !== false, click: ['docFold', gi], plain: title })}<div class="rows" ${U.secs['doc' + gi] === false ? 'hidden' : ''}>${ks.map(k => {
     const i = idx++, v = it[k]; const done = ran && (!j || i < Math.floor(j.p * keys.length)); const cur = j && i === Math.floor(j.p * keys.length);
     const s = cur ? stt('run', 'Checking…') : !done ? stt('wait', 'Not checked') : stt(v.st, v.t);
-    return listRow({ name: esc(v.n), cols: [s], cw: '240px', action: done && v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : '', cls: 'doc' });
+    return row({ name: esc(v.n), meta: [s], mw: ['240px'], acts: done && v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : '', aw: '150px', cls: 'doc' });
   }).join('')}</div></div>`).join('');
   abar(j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run all checks again' : 'Run all checks', { k: 'primary', icon: 'refresh', act: 'docRun', arg: '' }));
   return pageWrap('doctor', hdr('doctor', 'Doctor', status + (ran && !j ? `<span class="muted" style="margin-left:8px">Ran ${ago(ran)} · ${esc(p.name)}</span>` : '')) + groups);

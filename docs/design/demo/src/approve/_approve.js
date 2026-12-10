@@ -69,13 +69,14 @@ document.addEventListener('focusout', e => {
   if ((s.note || '') === t.value) return; s.note = t.value; apSave(id); render();
 }, true);
 function apStart() {
+  AP.list.forEach(d => { if (d.approved) AP.st[d.id] = { choice: d.approved, note: '' }; });
   const loc = apLocal(); Object.keys(loc).forEach(id => { const v = apClean(id, loc[id]); if (v) AP.st[id] = v; });
   const use = typeof claude !== 'undefined' && claude && typeof claude.use === 'function' ? claude.use('db') : Promise.resolve(null);
   const timer = setTimeout(() => { if (AP.dbState === 'waiting') { AP.dbState = 'local'; render(); } }, 10000);
   Promise.resolve(use).then(db => {
     if (!db) { clearTimeout(timer); AP.dbState = 'local'; render(); return; }
     AP.db = db; AP.dbState = 'db'; clearTimeout(timer);
-    AP.st = {};
+    AP.st = {}; AP.list.forEach(d => { if (d.approved) AP.st[d.id] = { choice: d.approved, note: '' }; });
     AP.list.forEach(d => db.doc('approvals/' + d.id).onSnapshot(snap => {
       if (!snap || !snap.exists) return; const v = apClean(d.id, snap.data()); if (!v) return;
       const ta = document.querySelector(`[data-apnote="${d.id}"]`);

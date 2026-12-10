@@ -28,7 +28,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     const pg = await b.newPage({ viewport: { width: 1280, height: 1000 } }); pg.on('pageerror', e => errs.push(e.message));
     await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(500);
     const mod = await pg.evaluate(() => document.querySelector('.mrow[data-mod] .grip').closest('.mrow').dataset.mod);
-    const grip = pg.locator(`.mrow[data-mod="${mod}"] .grip`); await grip.scrollIntoViewIfNeeded(); const gb = await grip.boundingBox();
+    const grip = pg.locator(`#list-row-approved-a .mrow[data-mod="${mod}"] .grip`); await grip.scrollIntoViewIfNeeded(); const gb = await grip.boundingBox();
     await pg.mouse.move(gb.x + 6, gb.y + 6); await pg.mouse.down(); await pg.mouse.move(gb.x + 20, gb.y + 20, { steps: 3 });
     const slot = pg.locator('[data-dslot="gal-empty"]').first(); await slot.scrollIntoViewIfNeeded(); const sb = await slot.boundingBox();
     await pg.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2, { steps: 8 }); await pg.waitForTimeout(250);
@@ -37,7 +37,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     ok(await pg.evaluate(m => P().mods.find(x => x.id === m).g === 'gal-empty', mod), 'gallery drag: the mod landed in the empty group');
     const mod2 = await pg.evaluate(() => [...document.querySelectorAll('.mrow[data-mod]')].find(r => r.querySelector('.grip') && !r.closest('[data-groupcard=gal-empty]')).dataset.mod);
     await pg.evaluate(() => { P().groups.find(g => g.id === 'gal-empty').open = false; render(); }); await pg.waitForTimeout(300);
-    const g2 = pg.locator(`.mrow[data-mod="${mod2}"] .grip`); await g2.scrollIntoViewIfNeeded(); const b2 = await g2.boundingBox();
+    const g2 = pg.locator(`#list-row-approved-a .mrow[data-mod="${mod2}"] .grip`); await g2.scrollIntoViewIfNeeded(); const b2 = await g2.boundingBox();
     await pg.mouse.move(b2.x + 6, b2.y + 6); await pg.mouse.down(); await pg.mouse.move(b2.x + 20, b2.y + 20, { steps: 3 });
     const hd = pg.locator('[data-groupcard="gal-empty"] .sech').first(); await hd.scrollIntoViewIfNeeded(); const hb = await hd.boundingBox();
     await pg.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2, { steps: 8 }); await pg.waitForTimeout(250); await pg.mouse.up(); await pg.waitForTimeout(300);

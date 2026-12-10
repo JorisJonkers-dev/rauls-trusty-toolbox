@@ -11,12 +11,12 @@ const fbGet = (key, d = {}) => {
   if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; return s;
 };
 const fbSet = (key, patch) => { const s = fbGet(key); Object.assign(s, patch); if (U.pg && U.pg[key]) U.pg[key].p = 0; render(); };
-/* the column header row: shead(key, cols, { cls, style }) with cols [{ id, label, sort?: true, cls? }]. A sortable label is a button with a stacked
+/* the column header row: shead(key, cols, { cls, style, rc }) with cols [{ id, label, sort?: true, cls? }]. rc: the row() parts of the list below it; the header then shares the row's columns. A sortable label is a button with a stacked
    up/down chevron pair (both muted when idle, the active direction lit); a click cycles asc, then desc. aria-sort sits on the cell. */
 const sortArrows = d => `<span class="sarr" data-d="${d || 'none'}" aria-hidden="true">${ic('chevu', 10)}${ic('chevd', 10)}</span>`;
 function shead(key, cols, o = {}) {
   const s = fbGet(key);
-  return `<div class="shead ${o.cls || ''}" role="row" data-shead="${esc(key)}" style="${o.style || ''}">${cols.map(c => c.sort
+  return `<div class="shead ${o.rc ? 'rc' : ''} ${o.cls || ''}" role="row" data-shead="${esc(key)}" style="${o.rc ? '--rc:' + rowCols(o.rc) + ';' : ''}${o.style || ''}">${cols.map(c => c.sort
     ? `<span class="shc ${c.cls || ''}" role="columnheader" aria-sort="${s.s === c.id ? (s.d === 'desc' ? 'descending' : 'ascending') : 'none'}"><button type="button" class="shb" data-act="fbSort" data-arg="${esc(key)}|${esc(c.id)}" data-k="sh:${esc(key)}:${esc(c.id)}">${c.label}${sortArrows(s.s === c.id ? (s.d === 'desc' ? 'desc' : 'asc') : '')}</button></span>`
     : `<span class="shc ${c.cls || ''}" role="columnheader">${c.label || ''}</span>`).join('')}</div>`;
 }

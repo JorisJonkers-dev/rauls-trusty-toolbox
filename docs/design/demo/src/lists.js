@@ -223,31 +223,24 @@ const mlStatus = (L, p) => {
   return ['info', `${c.present} of ${tot} installed`];
 };
 function mlChoose(p) {
-  if (ROWS_V2()) {
-    const all = mlAll(), row = L => {
-      const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
-      const need = mlNeedsTtw(L, p);
-      /* the card: icon, name, one line of description, one meta line, the state, one action; every text is one line with an ellipsis and its full text on hover */
-      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
-      const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
-      const one = (cls, txt) => `<div class="${cls}" title="${esc(txt)}">${esc(txt)}</div>`;
-      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlCard" data-arg="${esc(L.id)}" data-k="mlc:${esc(L.id)}" aria-label="${esc(L.name)}"><span class="cico">${ic('box', 26)}</span><div class="cinfo">${one('cnm', L.name)}${L.desc ? one('sub', L.desc) : ''}${one('cmeta muted', meta)}</div><div class="cstate">${state}</div><span class="cact">${(on => on === null ? '' : `<span class="csw">${sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`)}</span>`)(mlCollOn(L, p))}${btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
-    };
-    return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="crows">${all.map(row).join('')}</div>` : '') + addColl());
-  }
-  const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Requires TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
+  const all = mlAll(), collRow = L => {
+    const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
+    const need = mlNeedsTtw(L, p);
+    const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
+    const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
+    const on = mlCollOn(L, p);
+    return row({ attrs: `data-collrow="${esc(L.id)}"`, lead: ic('box', 20), name: esc(L.name), sub: L.desc ? esc(L.desc) : '', act: 'mlCard', arg: L.id, k: 'mlc:' + L.id, label: L.name,
+      meta: [`<span class="muted" title="${esc(meta)}">${esc(meta)}</span>`], mw: ['230px'], bar: state, bw: '200px',
+      acts: btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', cls: 'sm', act: 'mlOpen', arg: L.id }), aw: '96px',
+      sw: on === null ? '' : sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`) });
+  };
   const mine = MLS().mine;
   abar(btn('Import collection…', { k: 'primary', icon: 'plus', act: 'mlImport', arg: '' }) + btn('Install from Nexus…', { k: 'ghost', icon: 'link', act: 'nxcOpen', arg: '' }) + btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
-  return pageWrap('mods-lists', collHead() + nxcCard() + mlRunBanner(p) + `<div class="sec">${sech('Bundled with the Toolbox', '1', { fold: U.secs.mlBundled !== false, click: ['secS', 'mlBundled'], plain: 'Bundled with the Toolbox' })}${U.secs.mlBundled !== false ? `<div class="rows">${row(mlBeautiful())}</div>` : ''}</div>${mine.some(l => l.nexus) ? `<div class="sec">${sech('From Nexus', String(mine.filter(l => l.nexus).length), { fold: U.secs.mlNexus !== false, click: ['secS', 'mlNexus'], plain: 'From Nexus' })}${U.secs.mlNexus !== false ? `<div class="rows">${mine.filter(l => l.nexus).map(row).join('')}</div>` : ''}</div>` : ''}
-    <div class="sec">${sech('My collections', String(mine.filter(l => !l.nexus).length), { fold: U.secs.mlMine !== false, click: ['secS', 'mlMine'], plain: 'My collections' })}${U.secs.mlMine !== false ? `<div class="rows">${mine.some(l => !l.nexus) ? mine.filter(l => !l.nexus).map(row).join('') : `<div class="empty">No collections of your own yet. Import one from the header.</div>`}</div>` : ''}</div>`);
+  return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="rows collrows">${all.map(collRow).join('')}</div>` : '') + addColl());
 }
 function mlRowHTML(L, m, st, p) {
   const q = UM.q, k = L.id + ':' + m.id, w = UM.wait[k], o = UM.row[k], r = mlRun(), W = mlWhere(m);
-  const stat = st === 'present' ? stt('ok', r && r.list === L.id && r.done[m.id] === 'ok' ? 'Installed' : 'Present') : st === 'ready' ? tag('In downloads', 'acc', 'archive') : st === 'failed' ? stt('fail', 'Failed') : st === 'asks' ? tag('Asks questions', 'info', 'info') : st === 'built' ? (m.src === 'tool' ? tag('Requires TTW', 'warn', 'ttw') : '') : st === 'off' ? tag('Disabled') : '';
   const pm = st === 'present' ? mlProfMod(p, m) : null;
-  /* no switch changes the profile while an install writes it */
-  let box = pm ? cbx(pm.on, 'mlModToggle', m.id, `${m.name} ${pm.on ? 'enabled' : 'disabled'} in ${p.name}`) : '';
-  if (r && r.state === 'running') box = box.replace('<button ', '<button disabled ');
   let act = '', sub = '';
   /* a downloaded file waits in the downloads folder: its row installs just that mod, off while an install writes the profile */
   if (st === 'ready') act = btn('Install', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlInstallOne', arg: m.id, dis: !!(r && r.state === 'running') });
@@ -260,15 +253,13 @@ function mlRowHTML(L, m, st, p) {
     else act = btn('', { k: 'ghost', cls: 'icon sm', icon: 'dl', act: 'mlDl', arg: 'm:' + m.id, title: 'Download' });
   }
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
-  if (ROWS_V2()) {
-    /* coll row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
-    const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Not installed'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
-    const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
-    const keep = st === 'failed' || /class="stt/.test(act);
-    const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W && m.url ? siteMark(W[0]) : ''}${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
-  }
-  return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+  /* coll row: number, status icon, name, the source as muted text, the switch; actions stay visible */
+  const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Not installed'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
+  const [si, sc, stt1] = ST[st] || ST.off;
+  const why = st === 'failed' || w ? sub : '';
+  return row({ attrs: `data-key="mlr-${esc(m.id)}"`, open: !!o, num: m.pos, lead: `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`, name: hl(m.name, q), dim: st === 'present' && !(pm && pm.on), sub: why, act: 'mlRow', arg: m.id, k: 'mlr:' + m.id, label: m.name,
+    meta: [`<span class="muted" title="${W ? esc(W[0]) : ''}">${W && m.url ? siteMark(W[0]) : ''}${W ? W[0] : ''}</span>`], mw: ['130px'], acts: act, aw: '210px',
+    sw: pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : '', chev: true, detail: mlDetail(L, m, st) });
 }
 function mlDetail(L, m, st) {
   const W = mlWhere(m);

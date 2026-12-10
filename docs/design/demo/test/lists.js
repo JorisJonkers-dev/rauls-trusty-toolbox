@@ -26,7 +26,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const fresh = async () => { await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await w(200); };
   /* a started app on Beautiful with TTW installed, on the Collections page */
   const ready = async (o = {}) => { await fresh(); await ev(o => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'empty', far: 'later', q: 'balanced' }; S.g.bseed = 1; /* the example Beautiful profile is not filled by this walk */ A.wizFinish(); U.toasts = []; P().name = 'Mine'; U.page = 'colls'; if (!o.noTtw) P().ttwOn = true; commit(); }, o); await w(250); };
-  const openBeautiful = async () => { await click('.crow' + act('mlOpen', 'beautiful')); await w(200); };
+  const openBeautiful = async () => { await click('.mrow[data-collrow] ' + act('mlOpen', 'beautiful')); await w(200); };
   const modsOn = () => ev(() => P().mods.length);
 
   pg.setDefaultTimeout(4000);

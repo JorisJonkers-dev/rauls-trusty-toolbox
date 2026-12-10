@@ -44,11 +44,11 @@ function mdwModHTML(L, m, i, state, wrongText) {
 }
 const mdwStatus = st => ({ pending: stt('wait', 'Not opened'), waiting: stt('run', 'Waiting'), found: stt('ok', 'Found'), done: stt('ok', 'Downloaded'), wrong: stt('warn', 'Wrong file'), skipped: stt('off', 'Skipped') }[st] || '');
 const mdwSeg = (w, gal) => `<div class="mdwset"><span class="muted">Open pages</span><div class="segc" role="group" aria-label="Open pages">${[[1, 'One at a time'], [5, '5 at a time'], [10, '10 at a time']].map(([n, t]) => `<button type="button" aria-pressed="${(w.batch || 1) === n}" data-act="mdwBatch" data-arg="${n}" data-k="mdwb:${n}">${t}</button>`).join('')}</div></div>`;
-/* the shared list (listRow) for the intro and for a batch */
+/* the shared list (row) for the intro and for a batch */
 function mdwIntroHTML(L, w) {
   const mods = w.ids.map(id => L.mods.find(x => x.id === id)), total = mods.reduce((a, m, i) => a + mdwMB(mdwSize(m, i)), 0), pg = pager('mdw-intro', mods.length);
   const chips = [['ext', 'Open the mod page'], ['dl', 'Download the file'], ['search', 'Automated detection']];
-  const rows = mods.slice(pg.a, pg.b).map((m, k) => listRow({ icon: ic('box', 16), name: esc(m.name), cols: [`<span class="muted">${esc(siteName(m.url) || 'Mod page')}</span>`, `<span class="muted">${esc(mdwSize(m, pg.a + k))}</span>`], cw: '150px 80px', aw: '0px' })).join('');
+  const rows = mods.slice(pg.a, pg.b).map((m, k) => row({ lead: ic('box', 16), name: esc(m.name), meta: [`<span class="muted">${esc(siteName(m.url) || 'Mod page')}</span>`, `<span class="muted">${esc(mdwSize(m, pg.a + k))}</span>`], mw: ['150px', '80px'] })).join('');
   return `<div class="mdwhow">${chips.map(([i, t], k) => `<div class="card mdwstepc"><span class="wqi">${ic(i, 18)}</span><b>${k + 1}. ${t}</b></div>`).join('')}</div>`
     + `<div class="rows wrows">${wrow('Waiting for mods to appear in:', '', pth(MDW_FOLDERS[w.folder]) + btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' }))}</div>`
     + mdwSeg(w)
@@ -57,7 +57,7 @@ function mdwIntroHTML(L, w) {
 }
 function mdwBatchHTML(L, w) {
   const ids = mdwBatchIds(w), todo = ids.filter(id => ['pending', 'wrong', 'skipped'].includes(w.st[id])).length;
-  const rows = ids.map((id, k) => { const m = L.mods.find(x => x.id === id), s = w.st[id]; return listRow({ icon: ic('box', 16), name: esc(m.name) + (s === 'wrong' ? `<div class="sub errc">${esc(w.wrong[id] || '')}</div>` : ''), cols: [`<span class="muted">${esc(siteName(m.url) || 'Mod page')} · ${esc(mdwSize(m, w.i + k))}</span>`, mdwStatus(s)], cw: '200px 120px', aw: '130px', action: mdwHandled(w, id) ? '' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'folder', act: 'mdwChoose', arg: id, title: 'I already have it, choose file…' }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mdwSkip', arg: id }) }); }).join('');
+  const rows = ids.map((id, k) => { const m = L.mods.find(x => x.id === id), s = w.st[id]; return row({ lead: ic('box', 16), name: esc(m.name), extra: s === 'wrong' ? `<div class="sub errc">${esc(w.wrong[id] || '')}</div>` : '', meta: [`<span class="muted">${esc(siteName(m.url) || 'Mod page')} · ${esc(mdwSize(m, w.i + k))}</span>`, mdwStatus(s)], mw: ['200px', '120px'], acts: mdwHandled(w, id) ? '' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'folder', act: 'mdwChoose', arg: id, title: 'I already have it, choose file…' }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mdwSkip', arg: id }), aw: '130px' }); }).join('');
   return `<div class="mdwa">${btn(todo ? `Open ${todo} ${todo === 1 ? 'page' : 'pages'}` : 'Open the pages again', { k: todo ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenBatch', arg: '' })}<span class="muted">Download each file; the batch moves on when every file is here.</span></div><div class="mdwlist" role="list">${rows}</div>`;
 }
 function mdwDoneHTML(L, w) {

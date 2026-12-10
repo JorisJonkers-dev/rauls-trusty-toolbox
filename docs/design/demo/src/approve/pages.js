@@ -17,11 +17,13 @@
   };
   const C = ['1280 window', '860 window'];
   Object.keys(NAMES).forEach(page => {
-    const layers = LAYERS[page] || [['Without the proposal', 'base'], ['Current (with the proposal)', 'cur']];
+    /* decided: the Installed page is option A (page actions in the bar at the bottom); the proposal version is gone */
+    const layers = page === 'mods' ? [['Installed page (approved)', 'cur']] : LAYERS[page] || [['Without the proposal', 'base'], ['Current (with the proposal)', 'cur']];
     let differ = true;
     try { const seen = layers.map(l => body(page, l[1])); differ = new Set(seen).size > 1; } catch (e) { differ = true; }
+    if (page === 'mods') differ = true;
     if (!differ) { AP.skipped.push(NAMES[page] + ' (' + page + ')'); return; }
-    AP.add({ id: 'page-' + page, title: 'Page: ' + NAMES[page], use: `The ${NAMES[page]} page exists in ${layers.length} versions; the app shows the last one.`, configs: C, layout: 'rows', fit: 0,
+    AP.add({ id: 'page-' + page, title: 'Page: ' + NAMES[page], use: page === 'mods' ? 'The Installed page. Decided: option A, the version without the proposal (page actions in the bar at the bottom), built on the one list row.' : `The ${NAMES[page]} page exists in ${layers.length} versions; the app shows the last one.`, approved: page === 'mods' ? 'A' : undefined, configs: C, layout: 'rows', fit: 0,
       options: layers.map(([name, layer]) => ({ name, r: { [C[0]]: () => apPage(page, layer, 1280), [C[1]]: () => apPage(page, layer, 860) } })) });
   });
 }
