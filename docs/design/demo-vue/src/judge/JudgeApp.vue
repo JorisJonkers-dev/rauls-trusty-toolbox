@@ -19,6 +19,38 @@ const queued = ['Dusty Textures', 'Sunset Retexture', 'Prospector Surfaces II']
 const radii = [
   ['B', '10px'],
 ]
+
+/* 4. Get the mods: one run of 24 mods, 6 from Nexus by themselves and 18 by hand, the third by-hand mod in front of you */
+const getRun = {
+  kind: 'download',
+  total: 24,
+  segs: [
+    ['ok', 7],
+  ],
+  pct: 29,
+  still: true,
+  left: '7 of 24 downloaded',
+  right: 'Nexus 5 of 6 by itself · 2 of 18 by hand',
+}
+const getRows: { name: string; sub: string; st: 'ok' | 'nx' | 'now' | 'hand' }[] = [
+  { name: 'Rusty Night Lights', sub: 'ModDB · 72 MB', st: 'ok' },
+  { name: 'Wasteland Flora Overhaul', sub: 'Nexus · 173 MB', st: 'nx' },
+  { name: 'Copper Rocks IV', sub: 'GitHub · copper-rocks-iv-3.2.7z · 38 MB', st: 'now' },
+  { name: 'Mesa Night Lights', sub: 'GitHub · 118 MB', st: 'hand' },
+  { name: 'Prospector Fog', sub: 'GitHub · 87 MB', st: 'hand' },
+]
+const manBar = {
+  kind: 'time',
+  total: 18,
+  segs: [
+    ['ok', 2],
+  ],
+  pct: 11,
+  still: true,
+  left: '2 of 18 downloaded',
+  centre: '',
+  right: 'Nexus 5 of 6 by itself',
+}
 </script>
 
 <template>
@@ -94,6 +126,92 @@ const radii = [
               <template #sw><UiSwitch act="noop" label="Better Beards" /></template>
             </UiRow>
           </UiGroup>
+        </div>
+</div>
+      </div>
+    </section>
+
+    <section class="jg-item">
+      <h2>4. Get the mods</h2>
+      <p class="jg-why">
+        One run for every missing mod: Nexus mods download by themselves, the others need you to open their page. Each
+        version is built only from approved components.
+      </p>
+      <div class="jg-opt">
+        <div class="jg-ol">
+<b>A</b><span>a dialog with the job card: every mod in one list, the one that needs you has its
+          buttons in its row</span>
+</div>
+        <div class="jg-stage mscroll">
+<div class="pg">
+<div class="jg-dlg">
+          <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
+            <template #action><UiButton kind="ghost" label="Close" act="noop" /></template>
+            <UiRow v-for="r in getRows" :key="r.name" :name="r.name" :sub="r.sub" bar bw="300px" :cls="r.st === 'now' ? 'jnow' : ''">
+              <template #bar>
+                <UiStatus v-if="r.st === 'ok'" kind="ok" label="Downloaded" />
+                <UiBar v-else-if="r.st === 'nx'" :p="0.6" />
+                <template v-else-if="r.st === 'now'">
+                  <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
+                  <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
+                </template>
+                <UiStatus v-else kind="wait" label="Needs you" />
+              </template>
+            </UiRow>
+          </UiJobCard>
+        </div>
+</div>
+</div>
+      </div>
+      <div class="jg-opt">
+        <div class="jg-ol"><b>B</b><span>a dialog, one mod at a time, drawn as a group of rows</span></div>
+        <div class="jg-stage mscroll">
+<div class="pg">
+<div class="jg-dlg">
+          <div class="jg-dh"><b>Get the mods</b><UiStatus kind="run" label="Mod 3 of 18" /></div>
+          <UiBar :time="manBar" />
+          <UiGroup title="Copper Rocks IV" arg="j4b" :foldable="false">
+            <UiRow name="File to pick" sub="copper-rocks-iv-3.2.7z">
+              <template #lead><UiIcon name="box" /></template>
+            </UiRow>
+            <UiRow name="On GitHub" sub="Version 3.2 · 38 MB" acts>
+              <template #lead><UiIcon name="ext" /></template>
+              <template #acts><UiButton kind="primary" sm icon="ext" label="Open page" act="noop" /></template>
+            </UiRow>
+            <UiRow name="Watching Downloads" sub="It moves on by itself when the file is here" acts>
+              <template #lead><UiStatus kind="run" /></template>
+              <template #acts><UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" /></template>
+            </UiRow>
+          </UiGroup>
+          <div class="jg-df">
+<UiButton kind="ghost" icon="back" label="Back" act="noop" /><span class="jg-sp" />
+            <UiButton kind="sec" label="Skip" act="noop" />
+</div>
+        </div>
+</div>
+</div>
+      </div>
+      <div class="jg-opt">
+        <div class="jg-ol">
+<b>C</b><span>no dialog: the job card of A sits in the Setup step itself, where the totals are
+          now</span>
+</div>
+        <div class="jg-stage mscroll">
+<div class="pg">
+          <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
+            <template #action><UiButton kind="ghost" label="Pause" act="noop" /></template>
+            <UiRow v-for="r in getRows" :key="r.name" :name="r.name" :sub="r.sub" bar bw="300px" :cls="r.st === 'now' ? 'jnow' : ''">
+              <template #bar>
+                <UiStatus v-if="r.st === 'ok'" kind="ok" label="Downloaded" />
+                <UiBar v-else-if="r.st === 'nx'" :p="0.6" />
+                <template v-else-if="r.st === 'now'">
+                  <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
+                  <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
+                </template>
+                <UiStatus v-else kind="wait" label="Needs you" />
+              </template>
+            </UiRow>
+          </UiJobCard>
         </div>
 </div>
       </div>
