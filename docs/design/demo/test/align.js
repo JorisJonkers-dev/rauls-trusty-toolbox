@@ -65,8 +65,8 @@ const STEPS = [
   await pg.focus(hd); await pg.keyboard.press('Enter'); await pg.waitForTimeout(250); const e2 = await ex();
   ok(e2 !== e1, `fold: aria-expanded flips on Enter (${e1} to ${e2})`);
   await pg.evaluate(() => { UM.g = {}; render(); }); await pg.waitForTimeout(200);
-  const row = await pg.$('.mrow.calm .r'); if (row) { await row.hover(); await pg.waitForTimeout(200); }
-  const over = await pg.evaluate(() => { const r = document.querySelector('.mrow.calm>.r'); if (!r) return 0; const bs = [...r.querySelectorAll('.ra .btn')].map(b => b.getBoundingClientRect()), others = [...r.querySelectorAll('.nm,.src,.num')].map(e => e.getBoundingClientRect()); return bs.filter(a => others.some(o => a.left < o.right && a.right > o.left && a.top < o.bottom && a.bottom > o.top && o.width)).length; });
+  const row = await pg.$('.mrow.coll .r'); if (row) { await row.hover(); await pg.waitForTimeout(200); }
+  const over = await pg.evaluate(() => { const r = document.querySelector('.mrow.coll>.r'); if (!r) return 0; const bs = [...r.querySelectorAll('.ra .btn')].map(b => b.getBoundingClientRect()), others = [...r.querySelectorAll('.nm,.src,.num')].map(e => e.getBoundingClientRect()); return bs.filter(a => others.some(o => a.left < o.right && a.right > o.left && a.top < o.bottom && a.bottom > o.top && o.width)).length; });
   ok(over === 0, 'hover actions do not overlap other text in the row');
   /* Collections: one rich card-row per collection, 88-110px tall, no options menu, no Export profile */
   await pg.evaluate('UM.open = null; nav("colls")'); await pg.waitForTimeout(300);

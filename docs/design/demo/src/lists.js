@@ -78,7 +78,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
-const CALM = () => true;
+const ROWS_V2 = () => true;
 const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 /* A group's fold is kept per profile and list, so another list or profile starts as it did. */
@@ -215,7 +215,7 @@ const mlStatus = (L, p) => {
   return ['info', `${c.present} of ${tot} installed`];
 };
 function mlChoose(p) {
-  if (CALM()) {
+  if (ROWS_V2()) {
     const all = mlAll(), row = L => {
       const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
       const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, need = mlNeedsTtw(L, p);
@@ -256,13 +256,13 @@ function mlRowHTML(L, m, st, p) {
     else act = btn('', { k: 'ghost', cls: 'icon sm', icon: 'dl', act: 'mlDl', arg: 'm:' + m.id, title: 'Download' });
   }
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
-  if (CALM()) {
-    /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
+  if (ROWS_V2()) {
+    /* coll row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
     const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Not installed'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -275,7 +275,7 @@ function mlPlanParts(p, L) {
   const need = mlNeedsTtw(L, p), ttwNo = !S.g.ttwInstalled;
   const filtered = !!q || filt !== 'all';
   if (!filtered) UM.gf = {};
-  const match = m => { const s = c.st.get(m.id); if (CALM() && !UM.showOff && !m.on && s !== 'present') return false; if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
+  const match = m => { const s = c.st.get(m.id); if (ROWS_V2() && !UM.showOff && !m.on && s !== 'present') return false; if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
@@ -285,14 +285,14 @@ function mlPlanParts(p, L) {
     const open = filtered ? UM.gf[gk] !== false : UM.g[gk] === true || (UM.g[gk] === undefined && gi === 0);
     const part = open ? vis : [];
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
-    if (CALM()) {
+    if (ROWS_V2()) {
       const miss = gm.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual').length, bar = Math.round(100 * done / Math.max(1, gm.length));
       const rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length, fl = gm.filter(m => c.st.get(m.id) === 'failed').length, tl = Math.max(1, gm.length);
       const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Not installed'], ['fail', fl, 'Failed']], tl);
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'g:' + g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'in' || tb === 'hand' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
       const cnt = tb === 'in' ? `${done} of ${gm.length}` : tb === 'dl' ? `${gm.length - miss} of ${gm.length}` : tb === 'rd' ? `${rd} of ${gm.length}` : tb === 'hand' ? `${hn} manual` : `${done} of ${gm.length}`;
-      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt cnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      return `<div class="sec grp coll"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt cnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows collrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');

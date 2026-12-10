@@ -2,26 +2,26 @@
    and the outcome summary card. */
 
 /* keep the first `keep` blocks under the header; the rest go behind a fold that stays as it was left */
-function calmFold(html, keep, key, title) {
+function foldRest(html, keep, key, title) {
   const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
   const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
   if (!rest.length) return html;
   const body = rest.map(k => k.outerHTML).join(''); rest.forEach(k => k.remove());
   return pg.outerHTML.replace(/<\/div>$/, det(key, title, body) + '</div>');
 }
-const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
+const proposalPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
 
-calmPage('system', o => sysTabs(o()));
-calmPage('far', o => farTabs2(o()));
-calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
-calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
-calmPage('game', () => {
+proposalPage('system', o => sysTabs(o()));
+proposalPage('far', o => farTabs2(o()));
+proposalPage('farset', o => foldRest(o(), 1, 'farset', 'Advanced'));
+proposalPage('settings', o => foldRest(o(), 3, 'settings', 'More settings'));
+proposalPage('game', () => {
   const p = P(), own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
   const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
-  const html = calmFold(pageWrap('game-ui', head + gsUi(p)), 1, 'game', 'More options');
+  const html = foldRest(pageWrap('game-ui', head + gsUi(p)), 1, 'game', 'More options');
   return html.replace(/<\/div>$/, det('gameini', 'Advanced: INI files', gsIni(p)) + '</div>');
 });
-calmPage('doctor', o => {
+proposalPage('doctor', o => {
   const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun;
   const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'] };
   const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
@@ -39,7 +39,7 @@ calmPage('doctor', o => {
 
 
 /* versions: the summary first, the version's own actions on hover */
-calmPage('vers', o => {
+proposalPage('vers', o => {
   const p = P(), cur = p.versions.find(v => v.id === p.cur), st = cur && vStatus(p, cur);
   const html = o(), sum = `<div class="card"><div class="muted">Current version</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${cur ? esc(p.name + ' · ' + vName(cur)) : 'None yet'}</div><div class="muted" style="margin-top:2px">${st === 'pass' ? 'Tested stable' : st === 'fail' ? 'Crashed in a test' : 'Not tested yet'}${p.pending ? ' · unsaved changes' : ''}</div></div>`;
   return html.replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', '');
@@ -55,7 +55,7 @@ const CHANGED = [
   ['Per-group actions', 'Group actions sit in the group header: Download all (n).', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Collections list and catalog', 'A plain list with one status each; Install a collection opens the catalog.', () => nav('colls')],
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
-  ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
+  ['Collection rows', 'Collection rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],

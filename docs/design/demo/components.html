@@ -396,18 +396,18 @@ div.sec>.sech:last-child{margin-bottom:0}
 .r.hand .chip{display:inline-block;background:var(--sunk);border-radius:4px;padding:2px 6px}
 /* actions proposal: the page's own actions sit in its header, top right */
 .pacts{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
-/* calm rows of a collection: one status column, the source muted, actions on hover, dividers instead of cards */
-.sec.grp.calm{margin-bottom:30px}
-.sec.grp.calm .gh{background:var(--raise);border-radius:12px;gap:14px}
+/* coll rows of a collection: one status column, the source muted, actions on hover, dividers instead of cards */
+.sec.grp.coll{margin-bottom:30px}
+.sec.grp.coll .gh{background:var(--raise);border-radius:12px;gap:14px}
 .gp{flex:0 0 120px;height:4px;border-radius:2px;background:var(--raise2);overflow:hidden;margin-left:8px}
 .gp i{display:block;height:100%;background:var(--accent)}
-.rows.calmrows{gap:0}
-.mrow.calm{border-radius:0;background:transparent;border-bottom:1px solid var(--line)}
-.mrow.calm:hover{background:var(--hover)}
-.mrow.calm .src{flex:0 0 96px;font-size:.82rem}
-.mrow.calm .stc{flex:0 0 130px;display:inline-flex;align-items:center;gap:6px;font-size:.92rem}
-.mrow.calm .ra{flex:0 0 150px;display:flex;justify-content:flex-end;gap:6px;opacity:0}
-.mrow.calm:hover .ra,.mrow.calm:focus-within .ra,.mrow.calm .ra.keep{opacity:1}
+.rows.collrows{gap:0}
+.mrow.coll{border-radius:0;background:transparent;border-bottom:1px solid var(--line)}
+.mrow.coll:hover{background:var(--hover)}
+.mrow.coll .src{flex:0 0 96px;font-size:.82rem}
+.mrow.coll .stc{flex:0 0 130px;display:inline-flex;align-items:center;gap:6px;font-size:.92rem}
+.mrow.coll .ra{flex:0 0 150px;display:flex;justify-content:flex-end;gap:6px;opacity:0}
+.mrow.coll:hover .ra,.mrow.coll:focus-within .ra,.mrow.coll .ra.keep{opacity:1}
 .tgl{display:inline-flex;align-items:center;gap:8px;margin-left:12px;color:var(--muted)}
 .nmx{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:600}
 details.det{margin:18px 0}
@@ -418,7 +418,7 @@ details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weigh
 .mscroll .pg>.phdr h1{white-space:nowrap}
 .mscroll .pg>.phdr .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* three levels of action: page = filled primary in the header; group = small tonal in the group header (sticky under the page header); row = ghost, on hover */
-.sec.grp.calm .gh{top:56px}
+.sec.grp.coll .gh{top:56px}
 .sech .btn.sm:not(.primary):not(.ghost){background:var(--sel);color:var(--text);box-shadow:none}
 .mrow .ra .btn{background:transparent;box-shadow:none}
 .mrow .ra .btn:hover{background:var(--hover)}
@@ -452,7 +452,7 @@ body{line-height:1.35}
 .sech{min-height:var(--h);padding:0 6px;margin:0 0 var(--rgap)}
 .sec{margin:0}
 .rows{gap:var(--rgap)}
-.rows.calmrows{gap:0}
+.rows.collrows{gap:0}
 .sub{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pg>p.muted{display:none}
 .stile{padding:10px 12px}
@@ -460,10 +460,10 @@ body{line-height:1.35}
 .pics.fit{min-height:360px}
 .bar{margin:0;gap:8px}
 .srch{height:var(--h)}
-.mrow.calm .r{min-height:var(--h)!important}
-.mrow.calm .num{width:26px;font-size:.84rem}
-.mrow.calm .stc{flex:0 0 28px;justify-content:center}
-.mrow.calm .src{flex:0 0 84px;font-size:.84rem;text-align:right}
+.mrow.coll .r{min-height:var(--h)!important}
+.mrow.coll .num{width:26px;font-size:.84rem}
+.mrow.coll .stc{flex:0 0 28px;justify-content:center}
+.mrow.coll .src{flex:0 0 84px;font-size:.84rem;text-align:right}
 .stc svg{width:16px;height:16px}
 .pg .segc[role=tablist]{background:none;border-radius:0;padding:0;gap:2px;border-bottom:1px solid var(--line);margin:0;display:flex}
 .pg .segc[role=tablist] button{height:var(--h);padding:0 12px;border-radius:0;background:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
@@ -507,11 +507,11 @@ body{line-height:1.35}
 .stiles{gap:var(--gap);margin:0}
 .spark .dot{stroke-width:9;stroke:var(--accent);vector-effect:non-scaling-stroke}
 .spark .ln{vector-effect:non-scaling-stroke}
-.sec.grp.calm{background:none;padding:0;border-radius:0}
-.sec.grp.calm .gh{background:var(--bg)}
-.mrow.calm .hit{margin-left:0}
-.mrow.calm .src{flex:0 0 96px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mrow.calm .ra{flex:0 0 120px}
+.sec.grp.coll{background:none;padding:0;border-radius:0}
+.sec.grp.coll .gh{background:var(--bg)}
+.mrow.coll .hit{margin-left:0}
+.mrow.coll .src{flex:0 0 96px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow.coll .ra{flex:0 0 120px}
 /* no containers around lists: a section is a header and its rows, separated by space and dividers */
 .mscroll div.sec{background:none;padding:0;border-radius:0}
 .mscroll .sec>.rows>.mrow,.mscroll .sec>.rows>.r{background:transparent;border-radius:0;border-bottom:1px solid var(--line)}
@@ -522,8 +522,8 @@ body{line-height:1.35}
 .utabs button:hover{color:var(--text)}
 .utabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
 .drow{display:grid;grid-template-columns:24px 200px minmax(0,1fr) 170px;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line);padding:0 6px}
-.mrow.calm>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
-.mrow.calm>.r>.ra,.mrow.calm>.r>.src{text-align:right}
+.mrow.coll>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
+.mrow.coll>.r>.ra,.mrow.coll>.r>.src{text-align:right}
 .pg[data-key=system] .mrow>.r{display:grid;grid-template-columns:24px 160px minmax(0,1fr) 170px 120px 24px;gap:12px;align-items:center}
 .pg[data-key=system] .mrow>.r .end{display:contents}
 .pg[data-key=system] .mrow>.r .ver{font-family:var(--mono,monospace);font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap}
@@ -576,8 +576,8 @@ body{line-height:1.35}
 .hero .legend,.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
 .lg{display:inline-flex;align-items:center;gap:6px}
 .lg b{font-variant-numeric:tabular-nums}
-.sec.grp.calm .gh{display:grid;grid-template-columns:200px minmax(200px,420px) 72px 150px 32px;gap:14px;align-items:center;top:68px;z-index:3;background:var(--bg)}
-.sec.grp.calm .gh .t{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec.grp.coll .gh{display:grid;grid-template-columns:200px minmax(200px,420px) 72px 150px 32px;gap:14px;align-items:center;top:68px;z-index:3;background:var(--bg)}
+.sec.grp.coll .gh .t{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gcnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .gact{display:flex;justify-content:flex-end}
 .utabs{z-index:6}
@@ -600,7 +600,7 @@ body{line-height:1.35}
 .chk{width:18px;height:18px;border:2px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;color:var(--on-accent)}
 .chk.one{border-radius:50%}.chk.many{border-radius:5px}
 .chk.on{background:var(--accent);border-color:var(--accent)}
-.sec.grp.calm .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.calm .src{flex:0 0 150px}.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
+.sec.grp.coll .gh{grid-template-columns:200px minmax(200px,420px) 96px 170px 32px}.mrow.coll .src{flex:0 0 150px}.mrow.coll>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 90px}
 .newgrp{display:flex;align-items:center;gap:6px;justify-content:center;height:var(--h);border:1px dashed var(--line);border-radius:8px;color:var(--muted);width:100%}.newgrp:hover{color:var(--text);border-color:var(--muted)}
 .loc{display:grid;grid-template-columns:minmax(0,1fr) 170px 96px;gap:12px;align-items:center;min-height:52px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .loc .lp{display:block;max-width:100%;text-align:left;color:var(--muted);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;padding:0;cursor:copy}
@@ -623,13 +623,13 @@ body{line-height:1.35}
 .r,.drow,.grow,.hrow,.loc,.bar,.phdr,.chr,.orow,.eng{align-items:center}
 .r>svg,.drow>span>svg,.grow svg,.chr svg{flex:none}
 .drow>span:first-child,.chr>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
-.mscroll .sec.grp:not(.calm) .mrow>.r{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center}
-.mscroll .sec.grp:not(.calm) .mrow>.r .end{display:contents}
-.mscroll .sec.grp:not(.calm) .mrow>.r .tg{display:flex;gap:6px;align-items:center;justify-content:flex-start}
-.mscroll .sec.grp:not(.calm) .mrow>.r .ver{text-align:left;font-family:var(--mono,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mscroll .sec.grp:not(.calm) .mrow>.r .tag{background:var(--raise2)}
-.mrow.calm>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 210px}
-.mrow.calm .ra{overflow:hidden;justify-content:flex-end;flex:none}
+.mscroll .sec.grp:not(.coll) .mrow>.r{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center}
+.mscroll .sec.grp:not(.coll) .mrow>.r .end{display:contents}
+.mscroll .sec.grp:not(.coll) .mrow>.r .tg{display:flex;gap:6px;align-items:center;justify-content:flex-start}
+.mscroll .sec.grp:not(.coll) .mrow>.r .ver{text-align:left;font-family:var(--mono,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mscroll .sec.grp:not(.coll) .mrow>.r .tag{background:var(--raise2)}
+.mrow.coll>.r{grid-template-columns:34px 26px 26px minmax(0,1fr) 150px 210px}
+.mrow.coll .ra{overflow:hidden;justify-content:flex-end;flex:none}
 /* expandable headers */
 .fold{width:24px;height:24px;border-radius:0;background:none!important;color:var(--muted);transition:transform .15s ease,color .15s}
 .fold.on{transform:rotate(90deg)}
@@ -641,10 +641,10 @@ body{line-height:1.35}
 .sec .rows{animation:open .15s ease}
 @keyframes open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.fold,.sec .rows{transition:none;animation:none}}
-.gact .btn,.mrow.calm .ra .btn{width:100%;justify-content:center}
-.sec.grp.calm .gh .gact{width:170px}
+.gact .btn,.mrow.coll .ra .btn{width:100%;justify-content:center}
+.sec.grp.coll .gh .gact{width:170px}
 .chr{grid-template-columns:20px minmax(0,1fr) 16px 64px!important}
-.mrow.calm>.r{grid-template-columns:34px 26px 44px minmax(0,1fr) 150px 250px!important}.mrow.calm .ra{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.mrow.calm .ra .btn{width:100%}
+.mrow.coll>.r{grid-template-columns:34px 26px 44px minmax(0,1fr) 150px 250px!important}.mrow.coll .ra{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.mrow.coll .ra .btn{width:100%}
 
 .jp .pb{height:10px}.pb.seg .sd{background:var(--ok)}.pb.seg .sh{background:var(--warn)}.pb.seg .sf{background:var(--err)}.pb.seg i{transition:width .35s ease}
 .jpr{grid-template-columns:1fr auto 1fr}.jpr .jpp{text-align:center;color:var(--text)}
@@ -762,7 +762,7 @@ body{line-height:1.35}
 .sech .t,.mscroll .sech .t{text-transform:none!important;letter-spacing:0;font-size:.86rem;font-weight:600;color:var(--muted)}
 .sech .t::before,.mscroll .sech .t::before{display:none}
 .sech{min-height:40px}
-.ver,.pg[data-key=system] .mrow>.r .ver,.mscroll .sec.grp:not(.calm) .mrow>.r .ver{font-family:inherit!important;font-variant-numeric:tabular-nums}
+.ver,.pg[data-key=system] .mrow>.r .ver,.mscroll .sec.grp:not(.coll) .mrow>.r .ver{font-family:inherit!important;font-variant-numeric:tabular-nums}
 .bdg.info{background:var(--accent);color:var(--on-accent)}
 .stile .sv,.jpt,.cnt{font-variant-numeric:tabular-nums}
 .hero .stats>div{text-align:center;min-width:64px}
@@ -804,8 +804,8 @@ body{line-height:1.35}
 .mscroll .pg:has(>.phdr:not(.detail):not(:has(.btn,.srch,.seg,input)))>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
 .utabs .tabact .btn{height:32px}
 .rowact{display:inline-flex;gap:2px;margin-left:auto}
-.mscroll .sec.grp:not(.calm) .mrow>.r .tg .tag{background:var(--raise2);color:var(--muted)}
-.mscroll .sec.grp:not(.calm) .mrow>.r .num:empty{display:inline-block}
+.mscroll .sec.grp:not(.coll) .mrow>.r .tg .tag{background:var(--raise2);color:var(--muted)}
+.mscroll .sec.grp:not(.coll) .mrow>.r .num:empty{display:inline-block}
 
 /* group headers: a hairline under the header only while expanded; drag handles on hover for every movable group */
 .mscroll .sec.grp>.sech{border-bottom:0!important}
@@ -1007,19 +1007,19 @@ body{line-height:1.35}
 .utabs .btn.sm{height:var(--btn-hs);padding:0 var(--btn-pxs)}.utabs .btn.icon{width:var(--btn-h);padding:0}
 .top{gap:8px}.places,.places.strip,.pchips{gap:8px}.end,.va,.lrow .va{gap:8px}
 .lrow.vr .va,.va{gap:8px}.ra,.ra .btn+.btn{gap:8px}.ra{display:flex;align-items:center}
-.mrow.calm .ra{gap:8px}
+.mrow.coll .ra{gap:8px}
 
 /* group header: the same eight tracks as the mod rows, so the handle, checkbox, count, menu and chevron line up with them */
-.mscroll .sec.grp:not(.calm)>.sech{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
-.mscroll .sec.grp:not(.calm)>.sech>*,.mscroll .sec.grp:not(.calm)>.sech .r8>*{grid-row:1}
-.mscroll .sec.grp:not(.calm)>.sech .r8{display:contents}
-.mscroll .sec.grp:not(.calm)>.sech .grip{grid-column:1}
-.mscroll .sec.grp:not(.calm)>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
-.mscroll .sec.grp:not(.calm)>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
-.mscroll .sec.grp:not(.calm)>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
-.mscroll .sec.grp:not(.calm)>.sech .r8 .btn{grid-column:7;justify-self:center}
-.mscroll .sec.grp:not(.calm)>.sech .fold{grid-column:8;justify-self:center}
-.mscroll .sec.grp:not(.calm)>.sech:hover{background:none}
+.mscroll .sec.grp:not(.coll)>.sech{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
+.mscroll .sec.grp:not(.coll)>.sech>*,.mscroll .sec.grp:not(.coll)>.sech .r8>*{grid-row:1}
+.mscroll .sec.grp:not(.coll)>.sech .r8{display:contents}
+.mscroll .sec.grp:not(.coll)>.sech .grip{grid-column:1}
+.mscroll .sec.grp:not(.coll)>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
+.mscroll .sec.grp:not(.coll)>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
+.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
+.mscroll .sec.grp:not(.coll)>.sech .r8 .btn{grid-column:7;justify-self:center}
+.mscroll .sec.grp:not(.coll)>.sech .fold{grid-column:8;justify-self:center}
+.mscroll .sec.grp:not(.coll)>.sech:hover{background:none}
 
 /* installers filter: vertical rows, label left, count right, never wider than the panel */
 .chm{min-width:0;overflow:hidden}
@@ -1113,27 +1113,27 @@ body{line-height:1.35}
 .mscroll .sec.grp{margin-bottom:14px}
 .mscroll .sec.grp>.sech{background:var(--raise);border-radius:8px 8px 0 0}
 .mscroll .sec.grp:not(:has(>.rows))>.sech{border-radius:8px}
-.mscroll .sec.grp.calm{margin-bottom:14px}
-.mscroll .sec.grp:not(.calm) .mrow .nm{padding-left:12px}
+.mscroll .sec.grp.coll{margin-bottom:14px}
+.mscroll .sec.grp:not(.coll) .mrow .nm{padding-left:12px}
 
 /* collection groups (To download, Not installed, ...): name left, one progress bar in the centre track, the group action in a fixed right track */
-.sec.grp.calm>.sech{display:grid;grid-template-columns:260px minmax(0,1fr) 170px 28px;gap:16px;align-items:center;padding:0 12px;min-height:48px;background:var(--raise);border-radius:8px 8px 0 0}
-.sec.grp.calm:not(:has(>.rows))>.sech{border-radius:8px}
-.sec.grp.calm>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sec.grp.calm .gbar{display:flex;align-items:center;gap:10px;min-width:0}
-.sec.grp.calm .gbar .sbar{flex:1;min-width:0}
-.sec.grp.calm .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.sec.grp.calm .gact{display:flex;justify-content:flex-end}
-.sec.grp.calm .gact .btn{white-space:nowrap}
-.mrow.calm>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
+.sec.grp.coll>.sech{display:grid;grid-template-columns:260px minmax(0,1fr) 170px 28px;gap:16px;align-items:center;padding:0 12px;min-height:48px;background:var(--raise);border-radius:8px 8px 0 0}
+.sec.grp.coll:not(:has(>.rows))>.sech{border-radius:8px}
+.sec.grp.coll>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec.grp.coll .gbar{display:flex;align-items:center;gap:10px;min-width:0}
+.sec.grp.coll .gbar .sbar{flex:1;min-width:0}
+.sec.grp.coll .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec.grp.coll .gact{display:flex;justify-content:flex-end}
+.sec.grp.coll .gact .btn{white-space:nowrap}
+.mrow.coll>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
 
 /* review: plain progress for pending work, collapsed empty columns, visible handles, a lock where a header cannot be switched */
-.sec.grp.calm .gbar .sbar{background:var(--sel)}
-.rows.nohit .mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 110px 28px 130px!important}
-.rows.nohit .mrow.calm .hit{display:none}
-.mscroll .mrow .grip,.mscroll .sec.grp:not(.calm)>.sech .grip[data-grip]{opacity:.5;transition:opacity .12s}
+.sec.grp.coll .gbar .sbar{background:var(--sel)}
+.rows.nohit .mrow.coll>.r{grid-template-columns:34px minmax(0,1fr) 110px 28px 130px!important}
+.rows.nohit .mrow.coll .hit{display:none}
+.mscroll .mrow .grip,.mscroll .sec.grp:not(.coll)>.sech .grip[data-grip]{opacity:.5;transition:opacity .12s}
 .mscroll .mrow:hover .grip,.mscroll .sec.grp>.sech:hover .grip{opacity:1}
-.mscroll .sec.grp:not(.calm)>.sech .cblock{grid-column:3;grid-row:1;justify-self:start;margin-left:5px;display:inline-flex;width:24px;justify-content:center}
+.mscroll .sec.grp:not(.coll)>.sech .cblock{grid-column:3;grid-row:1;justify-self:start;margin-left:5px;display:inline-flex;width:24px;justify-content:center}
 
 /* the tab row's page action: a quiet text button that sits in the row, never taller than a tab.
    Same height and baseline as the tabs (the row is var(--h) tall), no fill, no outline, an icon in front; a ⋮ follows it. */
@@ -1156,18 +1156,18 @@ body{line-height:1.35}
 .pacts.split>.btn:last-child{border-left:1px solid color-mix(in srgb,var(--text) 16%,transparent);margin-left:0}
 
 /* collection rows: name | where | status | switch | action. Text flexes; fixed tracks only for the icon, the switch and the buttons. */
-.mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 48px 130px!important}
-.rows.nohit .mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 130px!important}
-.rows.nohit .mrow.calm .swc{display:none}
-.mrow.calm .swc{display:flex;justify-content:center;align-items:center}
-.mrow.calm .src{flex:none;min-width:0}
+.mrow.coll>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 48px 130px!important}
+.rows.nohit .mrow.coll>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 130px!important}
+.rows.nohit .mrow.coll .swc{display:none}
+.mrow.coll .swc{display:flex;justify-content:center;align-items:center}
+.mrow.coll .src{flex:none;min-width:0}
 
 /* the count chip: quiet, rounded, tabular, same height as a tag */
 .cnt{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:20px;min-width:22px;padding:0 8px;border-radius:10px;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--muted);font-size:.76rem;font-weight:600;font-style:normal;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
 .cnt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
-.sec.grp.calm .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
+.sec.grp.coll .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
 
 /* xbar: the shared progress bar */
 .xbar{display:flex;flex-direction:column;gap:6px;width:100%}
@@ -1211,95 +1211,6 @@ body{line-height:1.35}
 .mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Generated by scripts/scope-calm.js from the calm direction's style.css (design-calm 150f83ab). Do not edit: change the calm demo and run the script again. */
-.calm-look{--fs:14px;--gap:16px;--cpad:16px;--rgap:6px}
-[data-fs="l"] .calm-look{--fs:15.5px}
-.calm-look{line-height:1.45}
-.calm-look :is(#app,.gapp){grid-template-rows:64px 1fr 32px;grid-template-columns:216px 1fr}
-.calm-look .nav{height:42px;border-radius:12px;gap:12px;padding:0 12px}
-.calm-look .navh{padding:14px 10px 6px;font-size:.74rem}
-.calm-look .side{padding:12px 8px}
-.calm-look .mscroll div.sec,.calm-look .mscroll .sec.grp.calm{background:var(--raise);border-radius:16px;padding:12px}
-.calm-look .sech,.calm-look .mscroll .sech{min-height:48px;padding:8px 8px 8px 14px;margin:0 0 6px;border-radius:12px}
-.calm-look .sech .t,.calm-look .mscroll .sech .t{text-transform:uppercase!important;letter-spacing:.06em;font-size:.82rem;font-weight:700;color:var(--text)}
-.calm-look .sech .t::before,.calm-look .mscroll .sech .t::before{display:block;content:"";flex:none;width:6px;height:16px;border-radius:3px;background:var(--accent)}
-.calm-look .mscroll .sec.grp>.sech,.calm-look .mscroll .sec.grp:has(>.rows)>.sech{border-bottom:0!important;border-radius:12px}
-.calm-look .sec.grp.calm .gh{background:var(--raise);border-radius:12px}
-.calm-look .card{padding:14px 16px;border-radius:16px}
-.calm-look .stile{padding:12px 14px;border-radius:12px}
-.calm-look .mscroll .rows,.calm-look .mscroll .dlist,.calm-look .mscroll .acl,.calm-look .mscroll .rows.calmrows,.calm-look .wrows{display:flex;flex-direction:column;gap:6px!important}
-.calm-look .mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth),.chr,.mrow,.mrow.calm),.calm-look .mscroll .sec>.rows>.mrow,.calm-look .mscroll .sec>.rows>.r,.calm-look .wrows .r,.calm-look .wrows .loc{background:var(--raise2);border-radius:12px;border-bottom:0!important}
-.calm-look .mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth)){min-height:52px;padding-left:14px;padding-right:14px}
-.calm-look .mscroll :is(.lrow,.drow,.acr,.orow,.mrow.calm,.chr,.btr:not(.bth)):hover,.calm-look .mscroll .sec>.rows>.mrow:hover{background:var(--hover)}
-.calm-look .mscroll .r{min-height:48px!important;padding:6px 14px}
-.calm-look .mrow .r{background:transparent}
-.calm-look .pg[data-key=system] .sech{display:flex}
-.calm-look .addrow .t,.calm-look .mscroll .addrow .t{text-transform:none!important;letter-spacing:0;font-size:inherit;font-weight:600}
-.calm-look .addrow .t::before,.calm-look .mscroll .addrow .t::before{display:none!important}
-.calm-look .addrow{min-height:52px;border-radius:12px!important}
-.calm-look .mscroll .hrow2{background:var(--raise2);border-radius:12px;border-bottom:0!important;min-height:52px;padding:4px 14px;margin-bottom:6px}
-.calm-look .chwrap{grid-template-columns:380px minmax(0,1fr)}
-.calm-look .nav{white-space:nowrap;min-width:0}
-.calm-look .nav>span:not(.jspin):not(.bdg):not(.ndot){min-width:0;overflow:hidden;text-overflow:ellipsis}
-.calm-look .nav .jspin+.ndot,.calm-look .nav .jspin+.bdg{margin-left:6px}
-.calm-look .r .end.wspace{flex:1;margin-left:16px;gap:14px}
-.calm-look .wspace .wsbar{flex:1;min-width:80px;display:block}
-.calm-look .wspace .wsbar>*{width:100%}
-.calm-look .wrows .r{min-height:48px!important;padding:6px 14px}
-.calm-look .abar .btn{height:var(--btn-h);padding:0 var(--btn-px);border-radius:var(--btn-r)}
-.calm-look .mscroll .lodsec{background:var(--raise);border-radius:16px;padding:4px 12px 12px;margin:12px 0}
-.calm-look .mscroll .lodsec .gh2{padding:10px 6px 8px!important}
-.calm-look .lodts{display:flex;flex-direction:column;gap:6px}
-.calm-look .lodts .lodt{background:var(--raise2);border-radius:12px;border-bottom:0;padding:6px 14px}
-.calm-look .mscroll .sec.grp>.sech{padding-right:14px}
-.calm-look .chm{display:flex;flex-direction:column;gap:6px}
-.calm-look .chm .chh,.calm-look .chm .chf{margin:0}
-.calm-look .chm .chr{border-radius:12px!important;border-bottom:0;background:var(--raise2);height:48px!important;padding:0 14px!important}
-.calm-look .chm .chr:hover{background:var(--hover)}
-.calm-look .chm .chr.on{background:var(--sel)}
-.calm-look .wizm .abar{max-width:none}
-.calm-look .utabs{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line);margin-top:calc(-1 * var(--gap) - 8px);align-items:stretch}
-.calm-look .utabs button{margin-bottom:0!important;border-bottom:2px solid transparent}
-.calm-look .utabs button[aria-selected=true]{border-bottom-color:var(--accent)}
-.calm-look .utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:8px;padding:0!important;margin:0 0 0 auto}
-.calm-look .utabs .tabact .btn{height:32px}
-.calm-look .fbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
-.calm-look .fbar .srch{flex:1 1 200px;min-width:160px;max-width:360px}
-.calm-look .fbar .fbn{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-.calm-look .fbsel{height:var(--btn-h,32px);border-radius:var(--btn-r,8px);padding:0 28px 0 10px;min-width:0;max-width:100%}
-.calm-look .fbar.compact{flex-wrap:nowrap}
-.calm-look .fbar.compact .srch{flex:1 1 0;min-width:0}
-.calm-look .fbar.compact .fbsel{flex:1 1 0}
-.calm-look .fbar.compact .fbn{margin-left:0}
-.calm-look .pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 4px 2px}
-.calm-look .pager .pgc{font-variant-numeric:tabular-nums;min-width:90px}
-.calm-look .pager .pgn{display:flex;align-items:center;gap:4px;margin:0 auto}
-.calm-look .pager .pgb{min-width:32px;height:28px;border-radius:var(--btn-r,8px);background:none;color:var(--muted);font-variant-numeric:tabular-nums}
-.calm-look .pager .pgb[aria-current=page]{background:var(--sel);color:var(--text)}
-.calm-look .pager .pgb:hover{color:var(--text)}
-.calm-look .pager .pge{padding:0 4px}
-.calm-look .gset{grid-template-columns:180px minmax(0,760px);gap:12px}
-.calm-look .gnav{top:0}
-.calm-look .gsh,.calm-look .gsec:first-child .gsh{display:flex;align-items:center;height:var(--h);margin:0;padding:0 6px;font-size:13px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;border:0;background:none}
-.calm-look .gsh::before{content:none!important}
-.calm-look .gsec+.gsec{margin-top:28px}
-.calm-look .gsec>.gsh+.grow{border-top:0}
-.calm-look .gsgap{height:16px;border-bottom:1px solid var(--line);margin-bottom:0}
-.calm-look .gsgap+.grow{border-top:0}
-.calm-look .gset .hsel,.calm-look .gset .hsel[aria-disabled=true]{width:200px;min-width:200px;flex:none}
-.calm-look .gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
-.calm-look .gset .hsel[aria-disabled=true] .car{visibility:hidden}
-.calm-look .gl .tag.pend{height:20px;padding:0 8px;margin-left:8px;font-size:.78rem;font-weight:500;background:var(--raise2);color:var(--muted);vertical-align:1px}
-.calm-look .mscroll .gsgap{height:10px;border-bottom:0}
-.calm-look .mscroll .grow .hsel:not([aria-disabled=true]),.calm-look .mscroll .grow .inp{background:var(--bg)}
-.calm-look .mscroll .gl .tag.pend{background:var(--bg)}
-.calm-look .crow{grid-template-columns:56px minmax(0,1fr) minmax(160px,220px) auto;border-radius:16px}
-.calm-look .crow .cico{width:56px;height:56px}
-.calm-look .crow .cmeta{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
-.calm-look .crow .cmeta span{flex:none}
-.calm-look .crow .cmeta span:last-child{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
-.calm-look .crow .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
 #app.gal{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;width:100vw;background:var(--bg);color:var(--text);position:fixed;inset:0}
@@ -1341,7 +1252,6 @@ html,body{height:100%;overflow:hidden}
 .gal .gmock .gapp{flex:1;min-height:0;position:relative}
 .gal .gmock .wbtn{display:inline-grid;place-items:center;width:28px;color:var(--muted)}
 .gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
-.gal .gvar>.gv.calm-look{font-size:var(--fs);line-height:1.45}
 .gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
 .gal .gvar>.gv .toasts{position:static}
 .gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
@@ -2473,7 +2383,7 @@ PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', ic
 /* Proposal: results first. "Run benchmark ▾" in the header: the run, and in its menu the game window and the settings (remembered). */
 const benchNm = (p, r) => { const v = p.versions.find(x => x.id === r.vid); return `${p.name} · ${v ? vName(v) : 'earlier'}`; };
 const short = (t, n = 28) => `<span class="nmx" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + '…' : t)}</span>`;
-function benchCalm() {
+function benchPage2() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v, cur: v === bw })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v })), { sep: 1 }, { label: 'Your game settings never change', icon: 'info', act: 'noop', arg: '', dis: 1 }];
   const split = T.jb ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : undefined })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: `Game window: ${bw === 'head' ? 'headless' : bw === 'min' ? 'minimized' : 'full screen'}; settings: ${bc.custom ? 'custom' : 'same as game'}` })}</span>`;
@@ -2481,9 +2391,9 @@ function benchCalm() {
   const head = last ? `<div class="card"><div class="muted">${short(benchNm(p, last), 40)} · ${fdate(last.t)}</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">${delta === null ? `${last.avg} fps on average` : delta === 0 ? `Same speed as ${fdate(prev.t)}: ${last.avg} fps` : `${Math.abs(delta)} % ${delta > 0 ? 'faster' : 'slower'} than ${fdate(prev.t)}: ${last.avg} fps${last.low >= prev.low ? ', no more stutter' : ', more stutter'}`}</div></div>` : T.tiles;
   const hist = p.bench.slice(-5).reverse().map((r, i) => `<div class="r" style="min-height:44px"><span class="muted" style="flex:0 0 70px">${fdate(r.t)}</span><span style="flex:1;min-width:0">${short(benchNm(p, r))}</span><span style="flex:0 0 90px"><b>${r.avg}</b> fps</span><span style="flex:0 0 120px" class="muted">1 % low ${r.low}</span>${i === 0 ? tag('Latest', 'acc') : ''}</div>`).join('');
   const dt = det('bench', 'Details: routes walked, settings, chart', `${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:12px">${benchChart(p)}</div>`);
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows calmrows">${hist}</div></div>` : '') + dt);
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows collrows">${hist}</div></div>` : '') + dt);
 }
-function picsCalm() {
+function picsPage2() {
   const p = P(), T = testParts(p), j = T.jpix, A = T.A, B = T.B, one = U.picMode === 'one';
   const nm = s => `${s.pr.name} · ${vName(s.v)}`;
   const avgOf = s => { const rs = s.pr.bench.filter(r => r.vid === s.v.id); return rs.length ? rs[rs.length - 1].avg : null; };
@@ -2574,7 +2484,7 @@ function modList(p) {
   const ust = U.undo[p.id] || [];
   abar((ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' }));
   const ghost = D && D.moved ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b>${esc(D.kind === 'mod' ? CAT[D.id].name : p.groups.find(g => g.id === D.id).name)}</b>${tag(D.kind === 'mod' ? 'Moving' : 'Moving group', 'acc')}</div>` : '';
-  if (CALM()) {
+  if (ROWS_V2()) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
     const gst = genState(p), gb = p.far.built, goff = !!p.far.genOff, mshow = !q && filt === 'all';
     const mrows = mshow ? sysRow({ n: '', ctl: ic('chip', 18), name: 'Engine', end: tag('Always on'), ver: `${BUILTIN.length} plugins built in` })
@@ -2719,7 +2629,7 @@ PAGES.load = () => {
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
     fbar('load', { ph: 'Search plugins', label: 'Search plugins', chips: prev ? [['all', 'All', order.length], ['moved', 'Moved', prev.moves.length]] : [['all', 'All', vis.length], ['ooo', 'Out of order', ooo]] }) +
-    (CALM() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
+    (ROWS_V2() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
     (D && D.moved && D.kind === 'plugin' ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b class="mono">${esc(D.id)}</b>${tag('Moving', 'acc')}</div>` : ''));
 };
@@ -2902,7 +2812,7 @@ function versionsTab(p) {
 }
 
 /* Proposal: the log is closed under "Details" on the run's result; one line says what it holds. The log follows the run chosen in the history. */
-function stabCalm() {
+function stabPage2() {
   const p = P(), t = testParts(p), log = testLog(p), warns = log.filter(l => l.k === 'warn'), errs = log.filter(l => l.k === 'err');
   const q = (U.logQ || '').toLowerCase(), only = !!U.logWarnOnly;
   const shown = log.filter(l => (!only || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
@@ -2914,8 +2824,8 @@ function stabCalm() {
   const inner = U.stabLogOpen ? `<div class="bar" style="margin:8px 0">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(only, 'logWarnOnly', '', 'Warnings only')}</label>${more}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : '';
   return sum + `<details class="det" ${U.stabLogOpen ? 'open' : ''} style="margin:10px 0 0"><summary data-act="logToggle" data-arg="" data-k="logtoggle:">Details · the log of this run</summary>${inner}</details></div>`;
 }
-PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabCalm()); })() : o())(PAGES.stab);
-{ const ob = PAGES.bench, op = PAGES.pics; PAGES.bench = () => PROP() ? benchCalm() : ob(); PAGES.pics = () => PROP() ? picsCalm() : op(); }
+PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabPage2()); })() : o())(PAGES.stab);
+{ const ob = PAGES.bench, op = PAGES.pics; PAGES.bench = () => PROP() ? benchPage2() : ob(); PAGES.pics = () => PROP() ? picsPage2() : op(); }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== setup wizard: runs on first open; its stage is stored, so a reload resumes ===== */
@@ -3234,7 +3144,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
-const CALM = () => true;
+const ROWS_V2 = () => true;
 const UM = { hand: {}, open: null, q: '', filt: 'all', g: {}, gf: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 /* A group's fold is kept per profile and list, so another list or profile starts as it did. */
@@ -3371,7 +3281,7 @@ const mlStatus = (L, p) => {
   return ['info', `${c.present} of ${tot} installed`];
 };
 function mlChoose(p) {
-  if (CALM()) {
+  if (ROWS_V2()) {
     const all = mlAll(), row = L => {
       const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
       const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, need = mlNeedsTtw(L, p);
@@ -3412,13 +3322,13 @@ function mlRowHTML(L, m, st, p) {
     else act = btn('', { k: 'ghost', cls: 'icon sm', icon: 'dl', act: 'mlDl', arg: 'm:' + m.id, title: 'Download' });
   }
   if (!m.on && st !== 'present') sub = sub || `Disabled: ${esc(m.why)}`;
-  if (CALM()) {
-    /* calm row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
+  if (ROWS_V2()) {
+    /* coll row: number, name, one status column, the source as muted text; actions only on hover or focus (always for a failure or a wait) */
     const ST = { present: ['ok', 'okc', 'Present'], ready: ['box', 'accc', 'Not installed'], failed: ['warn', 'errc', 'Failed'], missing: m.src === 'manual' ? ['hand', 'warnc', 'Manual'] : ['dl', 'muted', 'To download'], asks: ['info', 'infoc', 'Asks questions'], built: ['lock', 'muted', 'Built by the Toolbox'], off: ['off', 'muted', 'Disabled'] };
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -3431,7 +3341,7 @@ function mlPlanParts(p, L) {
   const need = mlNeedsTtw(L, p), ttwNo = !S.g.ttwInstalled;
   const filtered = !!q || filt !== 'all';
   if (!filtered) UM.gf = {};
-  const match = m => { const s = c.st.get(m.id); if (CALM() && !UM.showOff && !m.on && s !== 'present') return false; if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
+  const match = m => { const s = c.st.get(m.id); if (ROWS_V2() && !UM.showOff && !m.on && s !== 'present') return false; if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
@@ -3441,14 +3351,14 @@ function mlPlanParts(p, L) {
     const open = filtered ? UM.gf[gk] !== false : UM.g[gk] === true || (UM.g[gk] === undefined && gi === 0);
     const part = open ? vis : [];
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
-    if (CALM()) {
+    if (ROWS_V2()) {
       const miss = gm.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual').length, bar = Math.round(100 * done / Math.max(1, gm.length));
       const rd = gm.filter(m => ['ready', 'asks'].includes(c.st.get(m.id))).length, fl = gm.filter(m => c.st.get(m.id) === 'failed').length, tl = Math.max(1, gm.length);
       const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Not installed'], ['fail', fl, 'Failed']], tl);
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'g:' + g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'in' || tb === 'hand' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
       const cnt = tb === 'in' ? `${done} of ${gm.length}` : tb === 'dl' ? `${gm.length - miss} of ${gm.length}` : tb === 'rd' ? `${rd} of ${gm.length}` : tb === 'hand' ? `${hn} manual` : `${done} of ${gm.length}`;
-      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt cnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      return `<div class="sec grp coll"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt cnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows collrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -5083,26 +4993,26 @@ document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.clas
    and the outcome summary card. */
 
 /* keep the first `keep` blocks under the header; the rest go behind a fold that stays as it was left */
-function calmFold(html, keep, key, title) {
+function foldRest(html, keep, key, title) {
   const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
   const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
   if (!rest.length) return html;
   const body = rest.map(k => k.outerHTML).join(''); rest.forEach(k => k.remove());
   return pg.outerHTML.replace(/<\/div>$/, det(key, title, body) + '</div>');
 }
-const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
+const proposalPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP() ? fn(o) : o(); };
 
-calmPage('system', o => sysTabs(o()));
-calmPage('far', o => farTabs2(o()));
-calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
-calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
-calmPage('game', () => {
+proposalPage('system', o => sysTabs(o()));
+proposalPage('far', o => farTabs2(o()));
+proposalPage('farset', o => foldRest(o(), 1, 'farset', 'Advanced'));
+proposalPage('settings', o => foldRest(o(), 3, 'settings', 'More settings'));
+proposalPage('game', () => {
   const p = P(), own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
   const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
-  const html = calmFold(pageWrap('game-ui', head + gsUi(p)), 1, 'game', 'More options');
+  const html = foldRest(pageWrap('game-ui', head + gsUi(p)), 1, 'game', 'More options');
   return html.replace(/<\/div>$/, det('gameini', 'Advanced: INI files', gsIni(p)) + '</div>');
 });
-calmPage('doctor', o => {
+proposalPage('doctor', o => {
   const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun;
   const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'] };
   const row = k => { const v = it[k], s = ST[v.st] || ['info', 'muted']; return `<div class="drow"><span class="${s[1]}" style="display:inline-flex">${ic(s[0], 16)}</span><span class="nm">${v.n}</span><span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(v.t || '')}">${esc(v.t || '')}</span><span style="text-align:right">${v.fix && v.st !== 'ok' ? btn(v.fix[0], { k: v.st === 'fail' ? 'primary' : 'sec', cls: 'sm', act: v.fix[1], arg: v.fix[2] }) : ''}</span></div>`; };
@@ -5120,7 +5030,7 @@ calmPage('doctor', o => {
 
 
 /* versions: the summary first, the version's own actions on hover */
-calmPage('vers', o => {
+proposalPage('vers', o => {
   const p = P(), cur = p.versions.find(v => v.id === p.cur), st = cur && vStatus(p, cur);
   const html = o(), sum = `<div class="card"><div class="muted">Current version</div><div style="font-size:1.25rem;font-weight:700;margin-top:4px">${cur ? esc(p.name + ' · ' + vName(cur)) : 'None yet'}</div><div class="muted" style="margin-top:2px">${st === 'pass' ? 'Tested stable' : st === 'fail' ? 'Crashed in a test' : 'Not tested yet'}${p.pending ? ' · unsaved changes' : ''}</div></div>`;
   return html.replace('<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>', '');
@@ -5136,7 +5046,7 @@ const CHANGED = [
   ['Per-group actions', 'Group actions sit in the group header: Download all (n).', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Collections list and catalog', 'A plain list with one status each; Install a collection opens the catalog.', () => nav('colls')],
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
-  ['Collection rows', 'Calm rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
+  ['Collection rows', 'Collection rows: one status column, actions on hover, tabs instead of chips.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
@@ -5263,7 +5173,7 @@ const utabs = (key, tabs) => {
   return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}${ndot(NOTES().filter(x => x.tab === key + ':' + id))}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
 };
 const TABLAB = { far: ['Build', 'Plugins'], farset: ['Settings', 'Advanced'], settings: ['General', 'More'], system: ['Updates', 'Versions'] };
-calmFold = function (html, keep, key, title) {
+foldRest = function (html, keep, key, title) {
   const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
   const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
   if (!rest.length) return html;
@@ -5655,18 +5565,18 @@ A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.s
 /* ===== the component gallery harness =====
    Every section renders the app's REAL component functions (btn, tag, jbar, listRow, fbar, pager, modList ...), never copies,
    so a change to a component shows here and on every page. API:
-     G.section(name, variants, { group, desc, min, id })   variants: [{ label, html: string | () => string, opts?, note?, wide?, block?, oneOff?, calm?, raw? }]
+     G.section(name, variants, { group, desc, min, id })   variants: [{ label, html: string | () => string, opts?, note?, wide?, block?, oneOff?, raw? }]
    html is a function when the markup depends on live state: it is called on every draw. The section's id (its #hash) is the name in
-   ASCII letters and hyphens, or o.id. calm: true or false pins a variant to one look whatever the Calm toggle says; raw: no .mscroll .pg around it.
+   ASCII letters and hyphens, or o.id. raw: no .mscroll .pg around it.
    For page-shell pieces: G.with(setup, fn) renders with a temporary state, G.shell(setup) draws a whole window, G.strip(html, o) one
    piece of the shell in the app grid, G.notes(list, fn) adds attention dots while fn runs. */
 const GPREF = (k, v) => { try { if (v === undefined) return localStorage.getItem('raul-gallery-' + k); localStorage.setItem('raul-gallery-' + k, String(v)); } catch (e) { /* storage blocked: toggles last for this visit */ } return null; };
 const GWIDTHS = [1280, 1100, 860];
-const G = { secs: [], width: GWIDTHS.includes(+GPREF('width')) ? +GPREF('width') : 1280, names: GPREF('names') === '1', theme: GPREF('theme') === 'light' ? 'light' : 'dark', calm: GPREF('calm') === '1' };
+const G = { secs: [], width: GWIDTHS.includes(+GPREF('width')) ? +GPREF('width') : 1280, names: GPREF('names') === '1', theme: GPREF('theme') === 'light' ? 'light' : 'dark' };
 /* hash ids the host page keeps for itself are never used */
 const GRESERVED = /^(settings|sidebar|customize|upgrade|downloads|comment-.*)$/;
 G.section = (name, variants, o = {}) => { G.secs.push({ name, variants, group: o.group || 'Components', desc: o.desc || '', min: o.min || '', id: (id => GRESERVED.test(id) ? 'ui-' + id : id)(o.id || name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '')) }); };
-const gv = v => `<div class="gvar ${v.wide ? 'wide' : ''}" data-variant="${esc(v.label)}"><div class="gl"><b>${esc(v.label)}</b>${v.oneOff ? `<span class="gone">one-off, used on ${esc(v.oneOff)}</span>` : ''}</div>${v.opts ? `<div class="gopt">${esc(v.opts)}</div>` : ''}<div class="gv ${v.block ? 'block' : ''} ${(v.calm === undefined ? G.calm : v.calm) ? 'calm-look' : ''}">${(h => v.raw ? h : `<div class="mscroll"><div class="pg">${h}</div></div>`)(galTry(v.html))}</div>${v.note ? `<div class="gnote">${v.note}</div>` : ''}</div>`;
+const gv = v => `<div class="gvar ${v.wide ? 'wide' : ''}" data-variant="${esc(v.label)}"><div class="gl"><b>${esc(v.label)}</b>${v.oneOff ? `<span class="gone">one-off, used on ${esc(v.oneOff)}</span>` : ''}</div>${v.opts ? `<div class="gopt">${esc(v.opts)}</div>` : ''}<div class="gv ${v.block ? 'block' : ''}">${(h => v.raw ? h : `<div class="mscroll"><div class="pg">${h}</div></div>`)(galTry(v.html))}</div>${v.note ? `<div class="gnote">${v.note}</div>` : ''}</div>`;
 /* one variant's markup; an exception shows in its cell instead of breaking the page */
 function galTry(h) { try { return typeof h === 'function' ? h() : h; } catch (e) { return `<div class="gerr">${esc(e.message)}</div>`; } }
 function galleryHTML() {
@@ -5674,7 +5584,7 @@ function galleryHTML() {
   const nav = groups.map(g => `<div class="gh">${esc(g)}</div>${G.secs.filter(s => s.group === g).map(s => `<a href="#${s.id}" data-act="galGo" data-arg="${s.id}" data-k="gnav:${s.id}">${esc(s.name)}</a>`).join('')}`).join('');
   const secs = G.secs.map(s => `<section class="gsec" id="${s.id}"><h2>${esc(s.name)}</h2>${s.desc ? `<p class="gdesc">${s.desc}</p>` : ''}<div class="gvars" ${s.min ? `style="--gmin:${s.min}"` : ''}>${s.variants.map(gv).join('')}</div></section>`).join('');
   const tog = (on, act, t) => `<button type="button" class="btn ${on ? 'sec' : 'ghost'} sm" data-act="${act}" data-arg="" data-k="${act}">${t}</button>`;
-  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${GWIDTHS.map(w => `<button type="button" class="btn ${G.width === w ? 'sec' : 'ghost'} sm" data-act="galW" data-arg="${w}" data-k="galW${w}">${w === 860 ? 'Narrow' : w}</button>`).join('')}${tog(G.calm, 'galCalm', 'Calm look')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>${overlays()}`;
+  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${GWIDTHS.map(w => `<button type="button" class="btn ${G.width === w ? 'sec' : 'ghost'} sm" data-act="galW" data-arg="${w}" data-k="galW${w}">${w === 860 ? 'Narrow' : w}</button>`).join('')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>${overlays()}`;
 }
 /* the gallery draws instead of the app: the same morph, the same state, the same event handlers */
 draw = function galleryDraw() {
@@ -5691,7 +5601,6 @@ A.galGo = id => { const e = document.getElementById(id); if (e) e.scrollIntoView
 A.galW = a => { G.width = +a; GPREF('width', G.width); render(); };
 A.galW1280 = () => A.galW(1280); A.galW1100 = () => A.galW(1100);
 A.galNames = () => { G.names = !G.names; GPREF('names', G.names ? 1 : 0); render(); };
-A.galCalm = () => { G.calm = !G.calm; GPREF('calm', G.calm ? 1 : 0); render(); };
 A.galTheme = () => { G.theme = G.theme === 'dark' ? 'light' : 'dark'; GPREF('theme', G.theme); document.documentElement.dataset.theme = G.theme === 'light' ? 'light' : ''; render(); };
 if (G.theme === 'light') document.documentElement.dataset.theme = 'light';
 addEventListener('hashchange', () => A.galGo(location.hash.slice(1)));
@@ -5807,8 +5716,8 @@ const grow = (o = {}) => listRow({ icon: o.icon === undefined ? `<span class="ok
 const lrowsOf = (...rows) => `<div class="dlist" style="width:100%">${rows.join('')}</div>`;
 G.section('Lists: row grids', [
   { label: 'A. Installed row (.mrow, 8 tracks) + group header band', wide: true, block: true, html: () => modList(P()), opts: 'modList(p): grip | index | checkbox | name | tags | version | menu | chevron', note: 'Live: drag a row by its handle within a group, onto another group, onto the empty group, or onto a folded group header. Click a header to fold. The filter bar is the real one.' },
-  { label: 'B. Collection rows + group header with progress (To download)', wide: true, block: true, html: () => withTab('dl', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp calm">').slice(0, 3).join('<div class="sec grp calm">')), opts: 'mlRowHTML: number | name | source | status icon | action', note: 'Header: name | bar | count | action (shared tracks).' },
-  { label: 'B2. Collection rows (Installed tab, with checkbox column)', wide: true, block: true, html: () => withTab('in', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp calm">').slice(0, 3).join('<div class="sec grp calm">')) },
+  { label: 'B. Collection rows + group header with progress (To download)', wide: true, block: true, html: () => withTab('dl', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp coll">').slice(0, 3).join('<div class="sec grp coll">')), opts: 'mlRowHTML: number | name | source | status icon | action', note: 'Header: name | bar | count | action (shared tracks).' },
+  { label: 'B2. Collection rows (Installed tab, with checkbox column)', wide: true, block: true, html: () => withTab('in', () => mlPlanParts(P(), mlBeautiful()).secs.split('<div class="sec grp coll">').slice(0, 3).join('<div class="sec grp coll">')) },
   { label: 'C. lrow (generic): plain', wide: true, block: true, html: () => lrowsOf(grow(), grow({ name: 'PSRO', sub: '', cols: [] }), grow({ name: 'With a status and an action', cols: [`<span class="muted">0.5.0 → 0.6.0</span>`], action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl' }) })), opts: 'listRow({ icon, name, sub, cols, action, chevron, open, cls })' },
   { label: 'C. lrow: expandable (collapsed / expanded), live', wide: true, block: true, html: () => lrowsOf(...['gal-x1', 'gal-x2'].map((k, i) => { const o = U.vopen === k; return `<div class="mrow ${o ? 'open' : ''}">${grow({ name: i ? 'Expanded row' : 'Collapsed row', cols: [`<span class="ver">0.5.0</span>`], chev: true, open: o, cls: 'click', attrs: `role="button" tabindex="0" aria-expanded="${o}" data-act="vopen" data-arg="${k}" data-k="vopen:${k}"` })}${o ? `<div class="mdet" style="display:block;padding-left:48px"><div class="muted" style="margin:4px 0">What’s new</div><div style="padding:3px 0">Fix · the reticle sits on the stock sights</div></div>` : ''}</div>`; })), note: 'Click to expand. The chevron turns; no row without detail has a chevron.' },
   { label: 'C. lrow: states', wide: true, block: true, html: () => lrowsOf(grow({ name: 'Default' }), grow({ name: 'Hover (move the pointer here)', cls: 'click' }), grow({ name: 'Selected', cls: 'on click' }), grow({ name: 'Disabled', cls: 'dis', cols: [`<span class="muted">off</span>`] }), grow({ name: 'Warning', icon: `<span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span>`, sub: 'Needs a master that is not installed' }), grow({ name: 'Error', icon: `<span class="errc" style="display:inline-flex">${ic('err', 16)}</span>`, sub: 'The file is damaged' })) },
@@ -5906,8 +5815,7 @@ G.section('Proposed: one list', [
   const sec = (name, vs, o) => G.section(name, vs.map(v => ({ block: true, ...v })), o);
   const running = (S, U) => { U.run = { pid: S.active, start: Date.now() - 754000 }; };
   const job = (J, k, label, nav, p) => { J[k] = { start: Date.now() - 90000, dur: 300000, p, label, nav, done: () => {} }; };
-  /* the redesign and the calm look of the same piece, side by side */
-  const both = (label, html, o = {}) => [{ label: label + ' · redesign', html, calm: false, raw: true, ...o }, { label: label + ' · calm', html, calm: true, raw: true, ...o }];
+  const one = (label, html, o = {}) => [{ label, html, raw: true, ...o }];
   const top = (setup, o) => () => G.with(setup, () => G.strip(topHTML() + (U.menu ? menuHTML() : ''), { style: `grid-template-rows:auto;grid-template-columns:216px 1fr;${o && o.h ? `align-content:start;height:${o.h}px` : ''}` }));
   const side = (setup, extra) => () => G.with(setup, () => G.notes(extra || [], () => G.strip(sideHTML(), { style: 'grid-template-rows:auto;grid-template-columns:216px;width:216px' })));
   const foot = setup => () => G.with(setup, () => G.strip(footHTML(), { style: 'grid-template-rows:auto;grid-template-columns:216px 1fr' }));
@@ -5919,11 +5827,11 @@ G.section('Proposed: one list', [
   });
 
   sec('Window title bar', [
-    ...both('Title bar', () => `<div class="win gwin" style="position:relative;left:auto;top:auto;transform:none;width:100%;height:auto"><div class="tbar"><span class="tbi">${ic('app', 16)}</span><span class="tbt">Raul's Toolbox</span><span class="tsp"></span><span class="wbtn">–</span><span class="wbtn">□</span><span class="wbtn">×</span></div></div>`, { wide: true })
+    ...one('Title bar', () => `<div class="win gwin" style="position:relative;left:auto;top:auto;transform:none;width:100%;height:auto"><div class="tbar"><span class="tbi">${ic('app', 16)}</span><span class="tbt">Raul's Toolbox</span><span class="tsp"></span><span class="wbtn">–</span><span class="wbtn">□</span><span class="wbtn">×</span></div></div>`, { wide: true })
   ], { desc: 'The desktop window frame. The app draws everything under it.' , id: 'window', group: 'Page shell' });
 
   sec('Top bar', [
-    ...both('Idle: brand, back and forward, profile switcher closed, search, Play', top()),
+    ...one('Idle: brand, back and forward, profile switcher closed, search, Play', top()),
     { label: 'Back and forward both available (after going back once)', html: top((S, U) => { U.page = 'mods'; HIST.cur = { page: 'mods', open: null }; HIST.back = [{ page: 'home', open: null }]; HIST.fwd = [{ page: 'colls', open: 'beautiful' }]; }), raw: true, wide: true, note: 'Browser-style history on every page: a page, or one collection inside Collections, is a place. Alt+Left / Alt+Right and the mouse’s back and forward buttons work too.' },
     { label: 'Profile switcher open', html: top((S, U) => { U.menu = { id: 'prof', anchor: 'profMenu:top' }; }, { h: 320 }), raw: true, wide: true },
     { label: 'Play: checking the profile', html: top((S, U) => { U.play = { state: 'checking', i: 2, list: [1, 2, 3, 4, 5] }; }), raw: true, wide: true },
@@ -5933,7 +5841,7 @@ G.section('Proposed: one list', [
   ], { min: '100%' , id: 'top-bar', group: 'Page shell' });
 
   sec('Sidebar', [
-    ...both('Sections and the active item', side((S, U) => { U.page = 'mods'; })),
+    ...one('Sections and the active item', side((S, U) => { U.page = 'mods'; })),
     { label: 'Dots: amber (warning) and red (problem)', raw: true, html: side((S, U) => { U.page = 'home'; }, [{ nav: 'bench', sev: 'warn', text: 'A warning' }, { nav: 'load', sev: 'err', text: 'A missing master' }, { nav: 'colls', sev: 'err', text: 'A failed download' }]) },
     { label: 'A job running (spinner) next to a dot', raw: true, html: side((S, U, J) => { U.page = 'home'; job(J, 'stab:' + S.active, 'Stability test', 'stab', 0.4); }) },
     { label: 'A long label', raw: true, html: () => { NAV[0][1].push(['home', 'Benchmarks and stability history for every profile', 'bolt']); try { return side((S, U) => { U.page = 'game'; })(); } finally { NAV[0][1].pop(); } } },
@@ -5947,7 +5855,7 @@ G.section('Proposed: one list', [
     return `<div class="main"><div class="mscroll gctx"><div class="pg">${acts ? `<div class="phdr">${acts}</div>` : ''}${html}</div></div></div>`;
   };
   sec('Tab bar', [
-    ...both('Two tabs', tabsOf(2), { wide: true }),
+    ...one('Two tabs', tabsOf(2), { wide: true }),
     { label: 'Three tabs', html: tabsOf(3), raw: true, wide: true },
     { label: 'Five tabs, with counts', html: tabsOf(5, { count: true }), raw: true, wide: true },
     { label: 'With a dot (amber) on a tab', html: tabsOf(3, { dot: 'warn' }), raw: true, wide: true },
@@ -5957,36 +5865,35 @@ G.section('Proposed: one list', [
   ], { min: '100%' , id: 'tab-bar', group: 'Page shell' });
 
   sec('Slim toolbar (pages without tabs)', [
-    ...both('Load order', head((S, U) => { U.page = 'load'; }, 1), { wide: true }),
+    ...one('Load order', head((S, U) => { U.page = 'load'; }, 1), { wide: true }),
     { label: 'Versions', html: head((S, U) => { U.page = 'vers'; }, 1), raw: true, wide: true },
     { label: 'Doctor', html: head((S, U) => { U.page = 'doctor'; }, 1), raw: true, wide: true }
   ], { min: '100%' , id: 'toolbar', group: 'Page shell' });
 
   sec('Detail page top bar', [
-    ...both('A collection: name, chips, primary (back is in the top bar)', head((S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }, 2), { wide: true })
+    ...one('A collection: name, chips, primary (back is in the top bar)', head((S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }, 2), { wide: true })
   ], { min: '100%' , id: 'detail-bar', group: 'Page shell' });
 
   sec('Footer', [
-    ...both('The footer: design notes and shortcuts, no status', foot((S, U) => { U.page = 'home'; }), { wide: true, note: 'Running work shows on its page, as a sidebar spinner and as a toast; the footer no longer repeats it. "Design notes" (was "What changed") opens the list of what this proposal changes; in the shipped app this slot would be "What’s new in 0.6", opening the release notes.' })
+    ...one('The footer: design notes and shortcuts, no status', foot((S, U) => { U.page = 'home'; }), { wide: true, note: 'Running work shows on its page, as a sidebar spinner and as a toast; the footer no longer repeats it. "Design notes" (was "What changed") opens the list of what this proposal changes; in the shipped app this slot would be "What’s new in 0.6", opening the release notes.' })
   ], { min: '100%', id: 'footer', group: 'Page shell' });
 
   const abarBox = inner => `<div class="main" style="position:relative;height:120px;border-radius:10px;background:var(--bg)">${inner}</div>`;
   sec('Floating action bar', [
-    ...both('Page actions', () => abarBox(`<div class="abar" role="toolbar" aria-label="Page actions">${btn('Undo', { k: 'ghost', icon: 'undo', act: 'noop', arg: '' })}${btn('Save', { k: 'primary', act: 'noop', arg: '' })}</div>`)),
+    ...one('Page actions', () => abarBox(`<div class="abar" role="toolbar" aria-label="Page actions">${btn('Undo', { k: 'ghost', icon: 'undo', act: 'noop', arg: '' })}${btn('Save', { k: 'primary', act: 'noop', arg: '' })}</div>`)),
     { label: 'Unsaved changes (version bar)', raw: true, html: () => G.with(S => { const p = S.profiles.find(x => x.id === S.active); p.pending = true; }, () => abarBox(versionBar())) },
     { label: 'Wizard bottom bar', raw: true, wide: true, html: () => G.with((S, U) => { S.wiz.done = false; S.wiz.step = 2; }, () => { const d = new DOMParser().parseFromString(wizHTML(), 'text/html'), b = d.querySelector('.abar'); return `<div class="main wizm" style="position:relative;height:90px">${b ? b.outerHTML : ''}</div>`; }) }
   ], { id: 'action-bar', group: 'Page shell' });
 
-  const page = (label, setup, o = {}) => ({ label, html: () => G.shell(setup, o), raw: true, wide: true, calm: o.calm });
+  const page = (label, setup, o = {}) => ({ label, html: () => G.shell(setup, o), raw: true, wide: true });
   sec('Page layouts', [
     page('Top-level page with tabs (Benchmarks)', (S, U) => { U.page = 'bench'; }),
-    page('Top-level page with tabs (Benchmarks) · calm', (S, U) => { U.page = 'bench'; }, { calm: true }),
     page('Page without tabs (Load order)', (S, U) => { U.page = 'load'; }),
     page('Detail page (a collection), reached from Collections: Back is lit', (S, U) => { U.page = 'colls'; UM.open = 'beautiful'; HIST.cur = { page: 'colls', open: 'beautiful' }; HIST.back = [{ page: 'colls', open: null }]; HIST.fwd = []; }),
     page('Settings-style page with a sub-nav (Game settings)', (S, U) => { U.page = 'game'; }),
     page('Wizard step', (S, U) => { S.wiz.done = false; S.wiz.step = 2; }),
     page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.filter(g => g.id !== 'gal-empty').map(g => ({ ...g, ids: [] })); })
-  ], { min: '100%', desc: 'Whole windows at the chosen width, scaled to fit. The calm toggle switches the calm direction’s CSS on; its page structure (fewer tabs) lives in the calm demo itself.' , id: 'page-layouts', group: 'Page shell' });
+  ], { min: '100%', desc: 'Whole windows at the chosen width, scaled to fit.' , id: 'page-layouts', group: 'Page shell' });
 }
 
 /* SPDX-License-Identifier: GPL-3.0-only */

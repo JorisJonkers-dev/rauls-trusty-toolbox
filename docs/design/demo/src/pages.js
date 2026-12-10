@@ -249,7 +249,7 @@ PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', ic
 /* Proposal: results first. "Run benchmark ▾" in the header: the run, and in its menu the game window and the settings (remembered). */
 const benchNm = (p, r) => { const v = p.versions.find(x => x.id === r.vid); return `${p.name} · ${v ? vName(v) : 'earlier'}`; };
 const short = (t, n = 28) => `<span class="nmx" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + '…' : t)}</span>`;
-function benchCalm() {
+function benchPage2() {
   const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
   U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v, cur: v === bw })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v })), { sep: 1 }, { label: 'Your game settings never change', icon: 'info', act: 'noop', arg: '', dis: 1 }];
   const split = T.jb ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts">${btn('Run benchmark', { k: 'primary', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : undefined })}${btn('', { k: 'sec', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: `Game window: ${bw === 'head' ? 'headless' : bw === 'min' ? 'minimized' : 'full screen'}; settings: ${bc.custom ? 'custom' : 'same as game'}` })}</span>`;
@@ -257,9 +257,9 @@ function benchCalm() {
   const head = last ? `<div class="card"><div class="muted">${short(benchNm(p, last), 40)} · ${fdate(last.t)}</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">${delta === null ? `${last.avg} fps on average` : delta === 0 ? `Same speed as ${fdate(prev.t)}: ${last.avg} fps` : `${Math.abs(delta)} % ${delta > 0 ? 'faster' : 'slower'} than ${fdate(prev.t)}: ${last.avg} fps${last.low >= prev.low ? ', no more stutter' : ', more stutter'}`}</div></div>` : T.tiles;
   const hist = p.bench.slice(-5).reverse().map((r, i) => `<div class="r" style="min-height:44px"><span class="muted" style="flex:0 0 70px">${fdate(r.t)}</span><span style="flex:1;min-width:0">${short(benchNm(p, r))}</span><span style="flex:0 0 90px"><b>${r.avg}</b> fps</span><span style="flex:0 0 120px" class="muted">1 % low ${r.low}</span>${i === 0 ? tag('Latest', 'acc') : ''}</div>`).join('');
   const dt = det('bench', 'Details: routes walked, settings, chart', `${T.benchSettings}${last ? routeMaps() : ''}<div style="margin-top:12px">${benchChart(p)}</div>`);
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows calmrows">${hist}</div></div>` : '') + dt);
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', plural(p.bench.length, 'run'), split) + (T.jb ? T.benchRun : head + (last ? T.tiles : '')) + (p.bench.length ? `<div class="sec"><div class="sech"><span class="t">History</span></div><div class="rows collrows">${hist}</div></div>` : '') + dt);
 }
-function picsCalm() {
+function picsPage2() {
   const p = P(), T = testParts(p), j = T.jpix, A = T.A, B = T.B, one = U.picMode === 'one';
   const nm = s => `${s.pr.name} · ${vName(s.v)}`;
   const avgOf = s => { const rs = s.pr.bench.filter(r => r.vid === s.v.id); return rs.length ? rs[rs.length - 1].avg : null; };
@@ -350,7 +350,7 @@ function modList(p) {
   const ust = U.undo[p.id] || [];
   abar((ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' }));
   const ghost = D && D.moved ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b>${esc(D.kind === 'mod' ? CAT[D.id].name : p.groups.find(g => g.id === D.id).name)}</b>${tag(D.kind === 'mod' ? 'Moving' : 'Moving group', 'acc')}</div>` : '';
-  if (CALM()) {
+  if (ROWS_V2()) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
     const gst = genState(p), gb = p.far.built, goff = !!p.far.genOff, mshow = !q && filt === 'all';
     const mrows = mshow ? sysRow({ n: '', ctl: ic('chip', 18), name: 'Engine', end: tag('Always on'), ver: `${BUILTIN.length} plugins built in` })
@@ -495,7 +495,7 @@ PAGES.load = () => {
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
     fbar('load', { ph: 'Search plugins', label: 'Search plugins', chips: prev ? [['all', 'All', order.length], ['moved', 'Moved', prev.moves.length]] : [['all', 'All', vis.length], ['ooo', 'Out of order', ooo]] }) +
-    (CALM() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
+    (ROWS_V2() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
     (D && D.moved && D.kind === 'plugin' ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b class="mono">${esc(D.id)}</b>${tag('Moving', 'acc')}</div>` : ''));
 };
@@ -678,7 +678,7 @@ function versionsTab(p) {
 }
 
 /* Proposal: the log is closed under "Details" on the run's result; one line says what it holds. The log follows the run chosen in the history. */
-function stabCalm() {
+function stabPage2() {
   const p = P(), t = testParts(p), log = testLog(p), warns = log.filter(l => l.k === 'warn'), errs = log.filter(l => l.k === 'err');
   const q = (U.logQ || '').toLowerCase(), only = !!U.logWarnOnly;
   const shown = log.filter(l => (!only || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
@@ -690,5 +690,5 @@ function stabCalm() {
   const inner = U.stabLogOpen ? `<div class="bar" style="margin:8px 0">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(only, 'logWarnOnly', '', 'Warnings only')}</label>${more}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : '';
   return sum + `<details class="det" ${U.stabLogOpen ? 'open' : ''} style="margin:10px 0 0"><summary data-act="logToggle" data-arg="" data-k="logtoggle:">Details · the log of this run</summary>${inner}</details></div>`;
 }
-PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabCalm()); })() : o())(PAGES.stab);
-{ const ob = PAGES.bench, op = PAGES.pics; PAGES.bench = () => PROP() ? benchCalm() : ob(); PAGES.pics = () => PROP() ? picsCalm() : op(); }
+PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabPage2()); })() : o())(PAGES.stab);
+{ const ob = PAGES.bench, op = PAGES.pics; PAGES.bench = () => PROP() ? benchPage2() : ob(); PAGES.pics = () => PROP() ? picsPage2() : op(); }

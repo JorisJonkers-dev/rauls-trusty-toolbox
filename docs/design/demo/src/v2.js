@@ -105,7 +105,7 @@ const utabs = (key, tabs) => {
   return `<div class="utabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-act="ptab" data-arg="${key}:${id}" data-k="ptab:${key}:${id}">${l}${n ? `<i class="cnt">${n}</i>` : ''}${ndot(NOTES().filter(x => x.tab === key + ':' + id))}</button>`).join('')}</div>${tabs.find(t => t[0] === cur)[3]}`;
 };
 const TABLAB = { far: ['Build', 'Plugins'], farset: ['Settings', 'Advanced'], settings: ['General', 'More'], system: ['Updates', 'Versions'] };
-calmFold = function (html, keep, key, title) {
+foldRest = function (html, keep, key, title) {
   const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.firstElementChild;
   const rest = [...pg.children].filter(c => !c.classList.contains('phdr')).slice(keep);
   if (!rest.length) return html;

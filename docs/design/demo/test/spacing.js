@@ -25,7 +25,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   }
   for (const page of ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'system', 'doctor', 'game', 'settings']) { await pg.evaluate(p => nav(p), page); await pg.waitForTimeout(250); ok(await pg.evaluate(() => !document.querySelector('.mscroll').innerText.includes('Details') && !document.querySelector('details.det')), `${page}: no Details disclosure`); }
   await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }); await pg.waitForTimeout(300);
-  const cols = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.mrow.calm>.r')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')))]);
+  const cols = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.mrow.coll>.r')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')))]);
   ok(cols.length === 1, `collection rows: every column at the same x (${cols.length} layouts)`);
   await pg.evaluate(() => { U.gcat = 'Graphics'; nav('game'); }); await pg.waitForTimeout(250);
   const gbar = () => pg.evaluate(() => [!!document.querySelector('[data-act=gsSave]'), document.querySelector('[data-hsel="gs:preset"] b').innerText]);
@@ -57,7 +57,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.evaluate(() => { nav('colls'); A.mlOpen('beautiful'); }); 
   for (const t of ['in', 'rd', 'hand']) { await pg.evaluate(t => A.mlTab(t), t); await pg.waitForTimeout(250); ok(await pg.evaluate(() => ![...document.querySelectorAll('.mscroll .gh button, .mscroll .gh .btn')].some(b => /Download/.test(b.textContent))), `${t} tab: no Download button in a group header`); }
   await pg.evaluate(() => A.mlTab('dl')); await pg.waitForTimeout(250);
-  ok(await pg.evaluate(() => { const hs = [...document.querySelectorAll('.sec.grp.calm .gh')]; if (hs.length < 2) return true; const xs = hs.map(h => [...h.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')); return new Set(xs).size === 1; }), 'collection group headers: every column at the same x');
+  ok(await pg.evaluate(() => { const hs = [...document.querySelectorAll('.sec.grp.coll .gh')]; if (hs.length < 2) return true; const xs = hs.map(h => [...h.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')); return new Set(xs).size === 1; }), 'collection group headers: every column at the same x');
   /* the tab bar stays above scrolled content */
   await pg.evaluate(() => { const m = document.querySelector('.mscroll'); m.scrollTop = 600; }); await pg.waitForTimeout(200);
   ok(await pg.evaluate(() => { const tb = document.querySelector('.utabs'), r = tb.getBoundingClientRect(); for (let i = 1; i < 40; i++) for (const dy of [.2, .5, .8]) { const e = document.elementFromPoint(r.left + r.width * i / 40, r.top + r.height * dy); if (!e || !e.closest('.utabs')) return false; } return true; }), 'collection: scrolled content never covers any part of the tab bar');

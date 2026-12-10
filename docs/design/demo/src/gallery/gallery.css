@@ -40,7 +40,6 @@ html,body{height:100%;overflow:hidden}
 .gal .gmock .gapp{flex:1;min-height:0;position:relative}
 .gal .gmock .wbtn{display:inline-grid;place-items:center;width:28px;color:var(--muted)}
 .gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
-.gal .gvar>.gv.calm-look{font-size:var(--fs);line-height:1.45}
 .gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
 .gal .gvar>.gv .toasts{position:static}
 .gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}

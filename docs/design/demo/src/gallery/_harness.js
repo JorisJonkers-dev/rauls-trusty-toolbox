@@ -2,18 +2,18 @@
 /* ===== the component gallery harness =====
    Every section renders the app's REAL component functions (btn, tag, jbar, listRow, fbar, pager, modList ...), never copies,
    so a change to a component shows here and on every page. API:
-     G.section(name, variants, { group, desc, min, id })   variants: [{ label, html: string | () => string, opts?, note?, wide?, block?, oneOff?, calm?, raw? }]
+     G.section(name, variants, { group, desc, min, id })   variants: [{ label, html: string | () => string, opts?, note?, wide?, block?, oneOff?, raw? }]
    html is a function when the markup depends on live state: it is called on every draw. The section's id (its #hash) is the name in
-   ASCII letters and hyphens, or o.id. calm: true or false pins a variant to one look whatever the Calm toggle says; raw: no .mscroll .pg around it.
+   ASCII letters and hyphens, or o.id. raw: no .mscroll .pg around it.
    For page-shell pieces: G.with(setup, fn) renders with a temporary state, G.shell(setup) draws a whole window, G.strip(html, o) one
    piece of the shell in the app grid, G.notes(list, fn) adds attention dots while fn runs. */
 const GPREF = (k, v) => { try { if (v === undefined) return localStorage.getItem('raul-gallery-' + k); localStorage.setItem('raul-gallery-' + k, String(v)); } catch (e) { /* storage blocked: toggles last for this visit */ } return null; };
 const GWIDTHS = [1280, 1100, 860];
-const G = { secs: [], width: GWIDTHS.includes(+GPREF('width')) ? +GPREF('width') : 1280, names: GPREF('names') === '1', theme: GPREF('theme') === 'light' ? 'light' : 'dark', calm: GPREF('calm') === '1' };
+const G = { secs: [], width: GWIDTHS.includes(+GPREF('width')) ? +GPREF('width') : 1280, names: GPREF('names') === '1', theme: GPREF('theme') === 'light' ? 'light' : 'dark' };
 /* hash ids the host page keeps for itself are never used */
 const GRESERVED = /^(settings|sidebar|customize|upgrade|downloads|comment-.*)$/;
 G.section = (name, variants, o = {}) => { G.secs.push({ name, variants, group: o.group || 'Components', desc: o.desc || '', min: o.min || '', id: (id => GRESERVED.test(id) ? 'ui-' + id : id)(o.id || name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '')) }); };
-const gv = v => `<div class="gvar ${v.wide ? 'wide' : ''}" data-variant="${esc(v.label)}"><div class="gl"><b>${esc(v.label)}</b>${v.oneOff ? `<span class="gone">one-off, used on ${esc(v.oneOff)}</span>` : ''}</div>${v.opts ? `<div class="gopt">${esc(v.opts)}</div>` : ''}<div class="gv ${v.block ? 'block' : ''} ${(v.calm === undefined ? G.calm : v.calm) ? 'calm-look' : ''}">${(h => v.raw ? h : `<div class="mscroll"><div class="pg">${h}</div></div>`)(galTry(v.html))}</div>${v.note ? `<div class="gnote">${v.note}</div>` : ''}</div>`;
+const gv = v => `<div class="gvar ${v.wide ? 'wide' : ''}" data-variant="${esc(v.label)}"><div class="gl"><b>${esc(v.label)}</b>${v.oneOff ? `<span class="gone">one-off, used on ${esc(v.oneOff)}</span>` : ''}</div>${v.opts ? `<div class="gopt">${esc(v.opts)}</div>` : ''}<div class="gv ${v.block ? 'block' : ''}">${(h => v.raw ? h : `<div class="mscroll"><div class="pg">${h}</div></div>`)(galTry(v.html))}</div>${v.note ? `<div class="gnote">${v.note}</div>` : ''}</div>`;
 /* one variant's markup; an exception shows in its cell instead of breaking the page */
 function galTry(h) { try { return typeof h === 'function' ? h() : h; } catch (e) { return `<div class="gerr">${esc(e.message)}</div>`; } }
 function galleryHTML() {
@@ -21,7 +21,7 @@ function galleryHTML() {
   const nav = groups.map(g => `<div class="gh">${esc(g)}</div>${G.secs.filter(s => s.group === g).map(s => `<a href="#${s.id}" data-act="galGo" data-arg="${s.id}" data-k="gnav:${s.id}">${esc(s.name)}</a>`).join('')}`).join('');
   const secs = G.secs.map(s => `<section class="gsec" id="${s.id}"><h2>${esc(s.name)}</h2>${s.desc ? `<p class="gdesc">${s.desc}</p>` : ''}<div class="gvars" ${s.min ? `style="--gmin:${s.min}"` : ''}>${s.variants.map(gv).join('')}</div></section>`).join('');
   const tog = (on, act, t) => `<button type="button" class="btn ${on ? 'sec' : 'ghost'} sm" data-act="${act}" data-arg="" data-k="${act}">${t}</button>`;
-  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${GWIDTHS.map(w => `<button type="button" class="btn ${G.width === w ? 'sec' : 'ghost'} sm" data-act="galW" data-arg="${w}" data-k="galW${w}">${w === 860 ? 'Narrow' : w}</button>`).join('')}${tog(G.calm, 'galCalm', 'Calm look')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>${overlays()}`;
+  return `<div class="gtop"><h1>Raul's Toolbox: components</h1>${GWIDTHS.map(w => `<button type="button" class="btn ${G.width === w ? 'sec' : 'ghost'} sm" data-act="galW" data-arg="${w}" data-k="galW${w}">${w === 860 ? 'Narrow' : w}</button>`).join('')}${tog(G.names, 'galNames', 'Show state names')}${tog(G.theme === 'light', 'galTheme', 'Light')}</div><nav class="gnav" aria-label="Components">${nav}</nav><main class="gmain"><div class="gbody" style="width:${G.width - 260}px;max-width:100%">${secs}</div></main>${overlays()}`;
 }
 /* the gallery draws instead of the app: the same morph, the same state, the same event handlers */
 draw = function galleryDraw() {
@@ -38,7 +38,6 @@ A.galGo = id => { const e = document.getElementById(id); if (e) e.scrollIntoView
 A.galW = a => { G.width = +a; GPREF('width', G.width); render(); };
 A.galW1280 = () => A.galW(1280); A.galW1100 = () => A.galW(1100);
 A.galNames = () => { G.names = !G.names; GPREF('names', G.names ? 1 : 0); render(); };
-A.galCalm = () => { G.calm = !G.calm; GPREF('calm', G.calm ? 1 : 0); render(); };
 A.galTheme = () => { G.theme = G.theme === 'dark' ? 'light' : 'dark'; GPREF('theme', G.theme); document.documentElement.dataset.theme = G.theme === 'light' ? 'light' : ''; render(); };
 if (G.theme === 'light') document.documentElement.dataset.theme = 'light';
 addEventListener('hashchange', () => A.galGo(location.hash.slice(1)));
