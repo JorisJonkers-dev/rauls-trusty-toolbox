@@ -38,7 +38,7 @@ function mdwModHTML(L, m, i, state, wrongText) {
     : state === 'skipped' ? `<div class="mdws muted" role="status">${ic('off', 18)}<b>Skipped</b><span>You can come back to it from the summary.</span></div>`
     : `<div class="mdws muted" role="status">${ic('clock', 18)}<span>Open the page, download the file, and we pick it up from your Downloads folder.</span></div>`;
   const open = btn(state === 'waiting' || state === 'wrong' || state === 'skipped' ? 'Open page again' : 'Open page', { k: state === 'pending' ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id });
-  return `<div class="card mdwcard"><div class="mdwth" aria-hidden="true">${ic('box', 30)}</div><div class="mdwc"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${esc(site)}</span></div>
+  return `<div class="card mdwcard"><div class="mdwc"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${esc(site)}</span></div>
     <div class="mdwpick"><span class="mdwpl">Pick this file</span><b class="mono">${esc(f.name)}</b><span class="muted">Version ${esc(f.ver)} · ${esc(f.size)}</span></div>
     ${status}<div class="mdwa">${open}${btn('I already have it, choose file…', { k: 'ghost', icon: 'folder', act: 'mdwChoose', arg: m.id })}</div></div></div>`;
 }
@@ -82,16 +82,18 @@ function mdwBody(L, w) {
   const m = L.mods.find(x => x.id === w.ids[w.i]);
   return mdwModHTML(L, m, w.i, w.st[m.id], w.wrong[m.id]);
 }
-const MDW_STEPS = [['Start', 0], ['Download', 1], ['Done', 2]];
+/* the dialog: a title, one progress line, the mod in front of you, and Back / Skip or Next. No stepper and no intro: the first mod explains the work.
+   With Premium the Nexus mods download by themselves meanwhile; the progress line says how far they are. */
 function mdwDlg(d, wrap) {
   const L = mlGet(d.list), w = UM.mw[d.list]; if (!L || !w) return '';
-  const cur = w.step === 'intro' ? 0 : w.step === 'mod' ? 1 : 2, st = w.step === 'mod' ? w.st[w.ids[w.i]] : '', gotIt = w.step === 'mod' && (w.batch || 1) > 1 ? mdwBatchIds(w).every(id => ['found', 'done', 'skipped'].includes(w.st[id])) : st === 'found' || st === 'done';
-  const next = w.step === 'intro' ? btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
-    : w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
+  if (w.step === 'intro') mdwFirst(L);
+  const st = w.step === 'mod' ? w.st[w.ids[w.i]] : '', gotIt = w.step === 'mod' && (w.batch || 1) > 1 ? mdwBatchIds(w).every(id => ['found', 'done', 'skipped'].includes(w.st[id])) : st === 'found' || st === 'done';
+  const next = w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
     : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
-  const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwAutoHTML(L)}${mdwBarHTML(w)}</div>`;
-  const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
-  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">${mdwAuto(L).length || (nxState().run && nxState().run.list === L.id) ? 'Get the mods' : 'Download manually'}</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
+  const n = mdwCounts(w), r = nxState().run, nx = r && r.list === L.id ? (r.state === 'done' ? `Nexus: all ${r.queue.length} downloaded` : `Nexus: ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length} by itself`) : '';
+  const bar = xbarHTML({ total: Math.max(1, n.total), done: n.done, skipped: n.skipped, kind: 'time', left: `${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}`, centre: '', right: nx, still: true });
+  const head = `<div class="mdwhd"><h2 id="dlgT">Get the mods</h2>${w.step === 'mod' ? `<span class="muted">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>`;
+  return `<div class="dlg wide mdw mdw2" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg="">${head}${w.step === 'done' ? '' : `<div class="mdwtop">${bar}</div>`}<div class="mdwb">${mdwBody(L, w)}</div><div class="cca wfoot">${wizFoot(next, { back: w.i > 0 || w.step === 'done', backAct: 'mdwBack' })}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c, act = 'mdwOpen') => {
@@ -107,8 +109,8 @@ const mdwAdvance = L => { const w = UM.mw[L.id], open = id => !['done', 'skipped
 Object.assign(A, {
   /* the install card without Premium: its entry opens the manual download wizard of that collection */
   nxcManual: () => { const a = MLS().add; if (!a) return; UM.open = a.list; A.mdwOpen('rest'); },
-  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { if (mdwAuto(L).length) { A.nxGoDl(''); toast('The mods download by themselves'); return; } toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
-  mdwStart: () => { const L = mlGet(UM.open), r = nxState().run; if (mdwAuto(L).length && !(r && r.list === L.id && r.state === 'running')) A.nxGoDl(''); mdwFirst(L); render(); },
+  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { if (mdwAuto(L).length) { A.nxGoDl(''); toast('The mods download by themselves'); return; } toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } if (w.step === 'intro') A.mdwStart(); openDlg({ t: 'mdw', list: L.id }); },
+  mdwStart: () => { const L = mlGet(UM.open), r = nxState().run; if (mdwAuto(L).length && !(r && r.list === L.id && (r.state === 'running' || r.state === 'done'))) A.nxGoDl(''); mdwFirst(L); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
   mdwOpenPage: a => {
     const L = mlGet(UM.open), w = UM.mw[L.id], m = L.mods.find(x => x.id === a); if (!m) return;
@@ -130,7 +132,7 @@ Object.assign(A, {
   mdwNext: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwBatchIds(w).forEach(id => { if (w.st[id] === 'found') mdwSet(L, id, 'done'); else if (!mdwHandled(w, id)) mdwSet(L, id, 'skipped'); }); mdwAdvance(L); render(); },
   mdwBatch: a => { const w = UM.mw[mlGet(UM.open).id]; w.batch = +a; render(); },
   mdwOpenBatch: () => { const L = mlGet(UM.open), w = UM.mw[L.id], ids = mdwBatchIds(w).filter(id => ['pending', 'wrong', 'skipped'].includes(w.st[id])); ids.forEach((id, k) => { w.st[id] = 'waiting'; delete w.wrong[id]; setTimeout(() => A.mdwArrive(id + '|auto'), 4500 + k * 600); }); toast(`${ids.length} pages opened in your browser`); render(); },
-  mdwBack: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; if (w.step === 'done') { w.step = 'mod'; w.i = w.ids.length - 1; } else if (w.i > 0) w.i = Math.max(0, w.i - (w.batch || 1)); else w.step = 'intro'; render(); },
+  mdwBack: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; if (w.step === 'done') { w.step = 'mod'; w.i = w.ids.length - 1; } else if (w.i > 0) w.i = Math.max(0, w.i - (w.batch || 1)); render(); },
   mdwChoose: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwSet(L, a, 'done'); delete w.wrong[a]; mdwAfter(L); toast('File chosen'); render(); },
   mdwSkip: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; mdwSet(L, a, 'skipped'); mdwAfter(L); render(); },
   mdwInstall: () => { closeDlg(); A.mlInstall(); }

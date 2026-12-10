@@ -1408,3 +1408,13 @@ body{line-height:1.35}
 .wzgo{display:flex;align-items:center;gap:12px}
 .mdwauto{margin-bottom:12px}
 .mdwauto~.mdwlist{max-height:150px}
+/* the Get the mods dialog, clean: title, one progress line, the mod, the footer */
+.dlg.mdw2{width:min(640px,92vw);display:flex;flex-direction:column;gap:16px;padding:20px 24px 16px}
+.mdw2 .mdwhd{display:flex;align-items:baseline;gap:12px}
+.mdw2 .mdwhd h2{margin:0;font-size:1.2rem}
+.mdw2 .tsp{flex:1}
+.mdw2 .mdwtop{margin:0}
+.mdw2 .mdwb{min-height:0}
+.mdw2 .mdwcard{display:block;padding:18px;margin:0}
+.mdw2 .wfoot{margin:0;padding-top:12px;border-top:1px solid var(--line)}
+.mdw2 .mdwtop .xlg{display:none}
