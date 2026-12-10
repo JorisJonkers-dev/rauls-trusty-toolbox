@@ -56,6 +56,11 @@ A.mlGrpDl = a => A.mlDl('g:' + a);
 A.dlConnect = () => { const n = nxState(), sc = (U.dlg || {}).scope || 'all'; n.key = true; n.check = nxOutcome(); n.user = 'Example account'; NX.draft = ''; U.dlg = null; commit(); A.mlDl(sc); };
 A.dlManual = () => { const sc = (U.dlg || {}).scope || 'all'; U.dlg = null; const L = mlGet(UM.open); render(); mlManualStart(L, mlDlIds(L, sc)); };
 function mlDlKeyDlg(d, wrap) {
-  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, it opens each mod's page in your browser, one at a time, and picks the file up from Downloads.</p><div class="field"><label for="nxIn">Nexus key</label><input id="nxIn" type="password" class="inp" placeholder="Paste your key" autocomplete="off" data-in="nxKey" data-k="nxkey" value="${esc(NX.draft || '')}"></div><div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
+  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, it opens each mod's page in your browser, one at a time, and picks the file up from Downloads.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: NX.draft || '', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
     btn('Download manually instead', { k: 'ghost', act: 'dlManual', arg: '' }) + btn('Connect and download', { k: 'primary', icon: 'dl', act: 'dlConnect', arg: '', dis: !(NX.draft || '').trim(), key: 'dlgok' }));
 }
+
+/* field trailing actions: show or hide a secret, clear the text */
+A.fieldReveal = a => { const i = document.getElementById(a); if (i) i.type = i.type === 'password' ? 'text' : 'password'; };
+A.fieldClear = a => { const i = document.getElementById(a); if (i) { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } };
+const fieldEye = id => btn('', { k: 'ghost', cls: 'icon sm', icon: 'eye', act: 'fieldReveal', arg: id, title: 'Show or hide the key', key: 'fr:' + id });

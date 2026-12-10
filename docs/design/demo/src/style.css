@@ -615,7 +615,7 @@ body{line-height:1.35}
 .r,.drow,.grow,.hrow,.loc,.bar,.phdr,.chr,.orow,.eng{align-items:center}
 .r>svg,.drow>span>svg,.grow svg,.chr svg{flex:none}
 .drow>span:first-child,.chr>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px}
-.mscroll .sec.grp:not(.coll) .mrow>.r{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center}
+.mscroll .sec.grp:not(.coll) .mrow>.r{display:grid;grid-template-columns:16px 30px minmax(0,1fr) 200px 200px 48px 32px 28px;gap:8px;align-items:center}
 .mscroll .sec.grp:not(.coll) .mrow>.r .end{display:contents}
 .mscroll .sec.grp:not(.coll) .mrow>.r .tg{display:flex;gap:6px;align-items:center;justify-content:flex-start}
 .mscroll .sec.grp:not(.coll) .mrow>.r .ver{text-align:left;font-family:var(--mono,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1002,7 +1002,7 @@ body{line-height:1.35}
 .mrow.coll .ra{gap:8px}
 
 /* group header: the same eight tracks as the mod rows, so the handle, checkbox, count, menu and chevron line up with them */
-.mscroll .sec.grp:not(.coll)>.sech{display:grid;grid-template-columns:16px 30px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
+.mscroll .sec.grp:not(.coll)>.sech{display:grid;grid-template-columns:16px 30px minmax(0,1fr) 200px 200px 48px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
 .mscroll .sec.grp:not(.coll)>.sech>*,.mscroll .sec.grp:not(.coll)>.sech .r8>*{grid-row:1}
 .mscroll .sec.grp:not(.coll)>.sech .r8{display:contents}
 .mscroll .sec.grp:not(.coll)>.sech .grip{grid-column:1}
@@ -1209,3 +1209,36 @@ body{line-height:1.35}
 .xbar .sbar.ind{position:relative}.xbar .sbar.ind i{position:absolute;width:30%;background:var(--accent);animation:slide 1.2s ease-in-out infinite}
 .xbar .sbar i{transition:width .35s ease}
 .xbar .jpn{display:flex;gap:16px;justify-content:center;color:var(--muted);font-size:.84rem}
+
+/* Installed: ... name | tags | version | switch | menu | chevron. The switch slot exists on every row. */
+.mscroll .sec.grp:not(.coll) .mrow>.r .swc{display:flex;justify-content:center;align-items:center}
+.mscroll .sec.grp:not(.coll)>.sech .t{grid-column:2 / 4!important}
+.mscroll .sec.grp:not(.coll)>.sech .r8 .sw,.mscroll .sec.grp:not(.coll)>.sech .cblock{grid-column:6!important;justify-self:center!important;margin-left:0!important}
+.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:4 / 6!important;justify-self:end!important}
+.mscroll .sec.grp:not(.coll)>.sech .r8 .btn{grid-column:7!important}
+.mscroll .sec.grp:not(.coll)>.sech .fold{grid-column:8!important}
+.mrow .nm .nic{display:inline-flex;vertical-align:middle;margin-right:8px;color:var(--muted)}
+
+/* the floating-label text field */
+.fldw{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;min-width:0}
+.fld{position:relative;display:flex;align-items:center;gap:8px;height:52px;box-sizing:border-box;padding:0 8px 0 14px;border-radius:12px;background:var(--raise2);border:1px solid var(--line);transition:border-color .12s}
+.fld:focus-within{border-color:var(--accent)}
+.fld.bad{border-color:var(--err)}
+.fld.dis{opacity:.55}
+.fld .fi{display:inline-flex;color:var(--muted);flex:none}
+.fld .fb{position:relative;flex:1;min-width:0;height:100%}
+.fld .fin{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;background:none;border:0;outline:0;padding:20px 0 4px;color:var(--text);font-size:.95rem;min-width:0}
+.fld .fin.mono{font-size:.88rem}
+.fld .fb label{position:absolute;left:0;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:400;font-size:.95rem;pointer-events:none;transition:top .14s ease,font-size .14s ease,transform .14s ease;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fld .fin:focus~label,.fld .fin:not(:placeholder-shown)~label{top:9px;transform:none;font-size:.72rem;letter-spacing:.02em}
+.fld .fin:focus~label{color:var(--accent)}
+.fld.bad .fin~label{color:var(--err)}
+.fld .fin[readonly]{cursor:default}
+.fld .ft{display:inline-flex;align-items:center;gap:2px;flex:none}
+.fldw .fh{font-size:.8rem;color:var(--muted);padding:0 14px;line-height:1.3}
+.fldw .fh.err{color:var(--err)}
+@media (prefers-reduced-motion:reduce){.fld .fb label,.fld{transition:none}.fld .fin::placeholder{color:transparent}.fld .fb label{top:9px;transform:none;font-size:.72rem}.fld .fin{padding-top:22px}}
+[data-motion="0"] .fld .fb label{transition:none}
+.fldw.mt{margin-top:12px}.fldw.nomb{margin-bottom:0}
+.fldw{width:100%}.gal .gv .fldw{flex:1 1 100%}
+.mscroll .sec.grp:not(.coll) .mrow>.r .swc{align-self:stretch;min-height:44px}

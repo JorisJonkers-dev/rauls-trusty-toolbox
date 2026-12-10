@@ -10,18 +10,18 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   await pg.waitForTimeout(500);
   const r = await pg.evaluate(() => {
     const rows = [...document.querySelectorAll('.mrow[data-mod]')]; const q = (e, s) => e.querySelector(s);
-    const miss = rows.filter(e => !q(e, '.grip') || !q(e, '.num') || !q(e, '.cb') || !q(e, '.nm') || !q(e, '[data-act=modMenu]')).map(e => e.dataset.mod);
+    const miss = rows.filter(e => !q(e, '.grip') || !q(e, '.num') || !q(e, '.sw') || !q(e, '.nm') || !q(e, '[data-act=modMenu]')).map(e => e.dataset.mod);
     const x = s => [...new Set(rows.map(e => Math.round(q(e, s).getBoundingClientRect().left)))];
     const h = rows.map(e => Math.round(e.getBoundingClientRect().height));
     const family = rows.map(e => getComputedStyle(q(e, '.ver')).fontFamily).filter(f => /mono/i.test(f)).length;
-    return { n: rows.length, miss, grip: x('.grip'), num: x('.num'), cb: x('.cb'), nm: x('.nm'), ver: x('.ver'), menu: x('[data-act=modMenu]'), hmin: Math.min(...h), hmax: Math.max(...h), mono: family };
+    return { n: rows.length, miss, grip: x('.grip'), num: x('.num'), cb: x('.sw'), nm: x('.nm'), ver: x('.ver'), menu: x('[data-act=modMenu]'), hmin: Math.min(...h), hmax: Math.max(...h), mono: family };
   });
   ok(r.n >= 8, `real mod rows rendered (${r.n})`);
-  ok(!r.miss.length, `every row has handle, index, checkbox, name and menu ${r.miss}`);
+  ok(!r.miss.length, `every row has handle, index, switch, name and menu ${r.miss}`);
   for (const k of ['grip', 'num', 'cb', 'nm', 'ver', 'menu']) ok(r[k].length === 1, `${k} column starts at one x across all groups ${r[k]}`);
-  const g = await pg.evaluate(() => { const out = []; for (const s of document.querySelectorAll('.sec.grp[data-groupcard]')) { const h = s.querySelector('.sech'), row = s.querySelector('.mrow[data-mod]'); if (!h || !row) continue; const L = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().left), R = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().right); out.push({ nm: (L(row, '.nm') + parseFloat(getComputedStyle(row.querySelector('.nm')).paddingLeft)) - (L(h, '.t') + parseFloat(getComputedStyle(h.querySelector('.t')).paddingLeft)), cb: L(row, '.cb') - L(h, '.cb'), grip: L(row, '.grip') - L(h, '.grip'), num: 0, chev: R(row, '.chev, .fold') - R(h, '.fold'), menu: L(row, '[data-act=modMenu]') - L(h, '[data-act=grpMenu]'), rail: getComputedStyle(s.querySelector('.rows'), '::before').width }); } return out; });
-  ok(g.length > 0 && g.every(x => x.nm >= 6 && x.nm <= 14), `member names sit at most 14px right of the header name (+${g.map(x => x.nm)})`);
-  ok(g.every(x => Math.abs(x.cb) <= 1 && x.grip === 0 && x.num === 0), `handle, index and checkbox share the header's x (checkbox ${g.map(x => x.cb)}, handle ${g.map(x => x.grip)})`);
+  const g = await pg.evaluate(() => { const out = []; for (const s of document.querySelectorAll('.sec.grp[data-groupcard]')) { const h = s.querySelector('.sech'), row = s.querySelector('.mrow[data-mod]'); if (!h || !row) continue; const L = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().left), R = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().right); out.push({ nm: (L(h, '.t') + parseFloat(getComputedStyle(h.querySelector('.t')).paddingLeft)) - R(h, '.grip'), cb: L(row, '.sw') - L(h, '.sw'), grip: L(row, '.grip') - L(h, '.grip'), num: 0, chev: R(row, '.chev, .fold') - R(h, '.fold'), menu: L(row, '[data-act=modMenu]') - L(h, '[data-act=grpMenu]'), rail: getComputedStyle(s.querySelector('.rows'), '::before').width }); } return out; });
+  ok(g.length > 0 && g.every(x => x.nm >= 0 && x.nm <= 14), `the group name sits at most 14px right of its handle (+${g.map(x => x.nm)})`);
+  ok(g.every(x => Math.abs(x.cb) <= 1 && x.grip === 0 && x.num === 0), `handle and switch share the header's x (switch ${g.map(x => x.cb)}, handle ${g.map(x => x.grip)})`);
   ok(g.every(x => x.menu === 0), `the menu column stays aligned header to rows (${g.map(x => x.menu)})`);
   ok(await pg.evaluate(() => !document.querySelector('.sec.grp .rail') && getComputedStyle(document.querySelector('.sec.grp>.rows'), '::before').content === 'none'), 'no coloured rail beside the rows');
   ok(await pg.evaluate(() => { const h = document.querySelector('.sec.grp[data-groupcard]>.sech'); return getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)'; }), 'the header is a raised band');

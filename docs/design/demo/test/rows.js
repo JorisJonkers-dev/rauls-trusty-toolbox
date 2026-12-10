@@ -15,11 +15,11 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.screenshot({ path: `${OUT}/mod-row-open.png` });
   await pg.locator('.mrow[data-mod="nmc"] .num').click(); await w(); ok(await ev(() => !U.open.nmc), 'mod row: click on number closes');
   const before = await ev(() => P().mods.find(m => m.id === 'nmc').on);
-  await pg.locator('.mrow[data-mod="nmc"] .hit').scrollIntoViewIfNeeded(); await w(); const hb = await pg.locator('.mrow[data-mod="nmc"] .hit').boundingBox(); ok(hb.width >= 44 && hb.height >= 44, `switch cell ${hb.width}x${hb.height}`);
+  await pg.locator('.mrow[data-mod="nmc"] .swc').scrollIntoViewIfNeeded(); await w(); const hb = await pg.locator('.mrow[data-mod="nmc"] .swc').boundingBox(); ok(hb.width >= 44 && hb.height >= 44, `switch cell ${hb.width}x${hb.height}`);
   await pg.mouse.click(hb.x + 3, hb.y + 3); await w(); ok(await ev(b0 => P().mods.find(m => m.id === 'nmc').on !== b0, before), 'mod row: edge of switch cell toggles');
   ok(await ev(() => !U.open.nmc), 'switch cell does not open the row');
   const gid = await ev(() => P().groups.find(g => g.name === 'Textures').id);
-  await pg.locator(`[data-groupcard="${gid}"] .sech .r8`).click({ position: { x: 4, y: 10 } }); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'group header: click on count folds');
+  await pg.locator(`[data-groupcard="${gid}"] .sech .gcnt`).click({ position: { x: 4, y: 8 } }); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'group header: click on count folds');
   await pg.locator(`[data-groupcard="${gid}"] .sech .grip`).click(); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'grip does not fold');
   await pg.click('[data-act="nav"][data-arg="load"]'); const f = await ev(() => visPlugins(P())[0].f); const on0 = await ev(f => P().plugins.find(x => x.f === f).on, f);
   await pg.locator(`.mrow[data-plugin="${f}"] .sub`).first().click(); await w(); ok(await ev(([f, o]) => P().plugins.find(x => x.f === f).on !== o, [f, on0]), 'plugin row: click on mod name toggles');
