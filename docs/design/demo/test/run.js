@@ -69,17 +69,17 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await waitText('Up to date', 12000); await shot('lod-done');
   await ev(() => A.farQ('high')); await w(200); await shot('lod-stale-quality');
   await ev(() => A.nav('farset')); await pg.waitForTimeout(150); await click('[data-act="fine"][data-arg="tex:1024"]'); await shot('lod-finetune'); await click(act('nav', 'far'));
-  await click(act('sec', 'details')); await shot('lod-details');
+  await ev(() => A.ptab('far:p')); await w(200); await shot('lod-details');
 
   // ---- Installed (no tabs): the library, groups, drag, install, remove
   const openGroupOf = async id => { await ev(id => { const p = P(), m = p.mods.find(x => x.id === id), g = p.groups.find(x => x.id === m.g); g.open = true; render(); }, id); await w(150); };
   await click(act('nav', 'mods')); await openGroupOf('tt'); await shot('installed-list');
   ok(!(await ev(() => !!document.querySelector('[data-act="tab"]'))), 'Installed has no tabs');
-  await click(act('sec', 'builtin')); await shot('installed-builtin'); await click(act('sec', 'builtin'));
+  await shot('installed-builtin');
   await click('[data-act="rowOpen"][data-arg="tt"]'); await shot('installed-row-open');
   await click(act('modToggle', 'tt')); await shot('installed-changes-bar');
   ok((await text()).includes('You have unsaved changes') && (await text()).includes('View changes'), 'a change shows the changes bar');
-  await click(act('undo')); ok(await ev(() => P().mods.find(m => m.id === 'tt').on), 'undo puts the mod back');
+  await ev(() => A.undo('')); await w(200); ok(await ev(() => P().mods.find(m => m.id === 'tt').on), 'undo puts the mod back');
   await pg.fill('[data-in="q"]', 'tex'); await shot('installed-search'); await pg.fill('[data-in="q"]', '');
   await click(act('filt', 'off')); await shot('installed-disabled-filter'); await click(act('filt', 'all'));
   // group menu, rename, new group, drag
