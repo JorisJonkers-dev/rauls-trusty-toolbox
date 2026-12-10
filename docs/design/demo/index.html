@@ -1010,22 +1010,17 @@ body{line-height:1.35}
 .lrow.vr .va,.va{gap:8px}.ra,.ra .btn+.btn{gap:8px}.ra{display:flex;align-items:center}
 .mrow.calm .ra{gap:8px}
 
-/* groups read as a tree: the header owns the left edge, its rows are indented (leading part only) behind a thin rail; trailing columns line up */
-:root{--indent:24px}
+/* group header: the same eight tracks as the mod rows, so the handle, checkbox, count, menu and chevron line up with them */
 .mscroll .sec.grp>.sech{display:grid;grid-template-columns:20px 36px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
 .mscroll .sec.grp>.sech>*,.mscroll .sec.grp>.sech .r8>*{grid-row:1}
 .mscroll .sec.grp>.sech .r8{display:contents}
 .mscroll .sec.grp>.sech .grip{grid-column:1}
-.mscroll .sec.grp>.sech .r8 .cb{grid-column:3;justify-self:center}
+.mscroll .sec.grp>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
 .mscroll .sec.grp>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
 .mscroll .sec.grp>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
 .mscroll .sec.grp>.sech .r8 .btn{grid-column:7;justify-self:center}
 .mscroll .sec.grp>.sech .fold{grid-column:8;justify-self:center}
 .mscroll .sec.grp>.sech:hover{background:none}
-.mscroll .sec.grp:not(.calm) .mrow>.r{padding-left:calc(8px + var(--indent))}
-.mscroll .sec.grp>.rows{position:relative}
-.mscroll .sec.grp>.rows::before{content:"";position:absolute;left:19px;top:0;bottom:0;width:2px;border-radius:1px;background:color-mix(in srgb,var(--accent) 28%,transparent);pointer-events:none}
-.mscroll .sec.grp>.rows>.empty,.mscroll .dslot{margin-left:calc(8px + var(--indent))}
 
 /* installers filter: vertical rows, label left, count right, never wider than the panel */
 .chm{min-width:0;overflow:hidden}
@@ -1114,6 +1109,13 @@ body{line-height:1.35}
 .hsel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fbar .hsel{min-width:170px;max-width:260px}
 .fbar.compact .hsel{flex:1 1 0;min-width:0;max-width:none}
+
+/* groups read as blocks, not as a tree: a raised band for the header, hairline-divided rows beneath, a gap before the next group; members only nudge their name 12px */
+.mscroll .sec.grp{margin-bottom:14px}
+.mscroll .sec.grp>.sech{background:var(--raise);border-radius:8px 8px 0 0}
+.mscroll .sec.grp:not(:has(>.rows))>.sech{border-radius:8px}
+.mscroll .sec.grp .mrow .nm{padding-left:12px}
+.mscroll .sec.grp .mrow .r.sysrow .nm,.mscroll .sec.grp .mrow .nm.n0{padding-left:12px}
 </style>
 </head>
 <body>

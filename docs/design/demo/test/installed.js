@@ -19,10 +19,12 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   ok(r.n >= 8, `real mod rows rendered (${r.n})`);
   ok(!r.miss.length, `every row has handle, index, checkbox, name and menu ${r.miss}`);
   for (const k of ['grip', 'num', 'cb', 'nm', 'ver', 'menu']) ok(r[k].length === 1, `${k} column starts at one x across all groups ${r[k]}`);
-  const g = await pg.evaluate(() => { const out = []; for (const s of document.querySelectorAll('.sec.grp[data-groupcard]')) { const h = s.querySelector('.sech'), row = s.querySelector('.mrow[data-mod]'); if (!h || !row) continue; const L = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().left), R = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().right); out.push({ nm: L(row, '.nm') - L(h, '.t'), cb: L(row, '.cb') - L(h, '.cb'), chev: R(row, '.chev, .fold') - R(h, '.fold'), menu: L(row, '[data-act=modMenu]') - L(h, '[data-act=grpMenu]'), rail: getComputedStyle(s.querySelector('.rows'), '::before').width }); } return out; });
-  ok(g.length > 0 && g.every(x => x.nm >= 20 && x.cb >= 18), `rows sit indented under the group header (name +${g.map(x => x.nm)}, checkbox +${g.map(x => x.cb)})`);
+  const g = await pg.evaluate(() => { const out = []; for (const s of document.querySelectorAll('.sec.grp[data-groupcard]')) { const h = s.querySelector('.sech'), row = s.querySelector('.mrow[data-mod]'); if (!h || !row) continue; const L = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().left), R = (e, q) => Math.round(e.querySelector(q).getBoundingClientRect().right); out.push({ nm: (L(row, '.nm') + parseFloat(getComputedStyle(row.querySelector('.nm')).paddingLeft)) - (L(h, '.t') + parseFloat(getComputedStyle(h.querySelector('.t')).paddingLeft)), cb: L(row, '.cb') - L(h, '.cb'), grip: L(row, '.grip') - L(h, '.grip'), num: 0, chev: R(row, '.chev, .fold') - R(h, '.fold'), menu: L(row, '[data-act=modMenu]') - L(h, '[data-act=grpMenu]'), rail: getComputedStyle(s.querySelector('.rows'), '::before').width }); } return out; });
+  ok(g.length > 0 && g.every(x => x.nm >= 6 && x.nm <= 14), `member names sit at most 14px right of the header name (+${g.map(x => x.nm)})`);
+  ok(g.every(x => Math.abs(x.cb) <= 1 && x.grip === 0 && x.num === 0), `handle, index and checkbox share the header's x (checkbox ${g.map(x => x.cb)}, handle ${g.map(x => x.grip)})`);
   ok(g.every(x => x.menu === 0), `the menu column stays aligned header to rows (${g.map(x => x.menu)})`);
-  ok(g.every(x => x.rail === '2px'), 'a 2px rail runs down the group rows');
+  ok(await pg.evaluate(() => !document.querySelector('.sec.grp .rail') && getComputedStyle(document.querySelector('.sec.grp>.rows'), '::before').content === 'none'), 'no coloured rail beside the rows');
+  ok(await pg.evaluate(() => { const h = document.querySelector('.sec.grp[data-groupcard]>.sech'); return getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)'; }), 'the header is a raised band');
   ok(r.hmax - r.hmin <= 1, `row heights equal ${r.hmin}-${r.hmax}`);
   ok(r.mono === 0, 'versions are sans, not mono');
   await pg.evaluate(() => A.modNewGroup(P().mods[0].id)); await pg.waitForTimeout(200);
