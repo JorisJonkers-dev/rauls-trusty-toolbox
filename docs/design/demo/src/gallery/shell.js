@@ -86,6 +86,6 @@
     page('Detail page (a collection)', (S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }),
     page('Settings-style page with a sub-nav (Game settings)', (S, U) => { U.page = 'game'; }),
     page('Wizard step', (S, U) => { S.wiz.done = false; S.wiz.step = 2; }),
-    page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.map(g => ({ ...g, ids: [] })); })
+    page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.filter(g => g.id !== 'gal-empty').map(g => ({ ...g, ids: [] })); })
   ], { min: '100%', desc: 'Whole windows at the chosen width, scaled to fit. The calm toggle switches the calm direction’s CSS on; its page structure (fewer tabs) lives in the calm demo itself.' , id: 'page-layouts', group: 'Page shell' });
 }
