@@ -278,7 +278,7 @@ function modList(p) {
   const bar = `<div class="bar">${srch('Search mods', 'Search mods', q, 'q', 'in:q')}${seg([['all', `All ${cnt.all}`], ['on', `Enabled ${cnt.on}`], ['off', `Disabled ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
-  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
+  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8"><span class="gcnt">${count}</span>${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
@@ -329,7 +329,7 @@ function modList(p) {
     return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
-      <span class="r8">${gm.length}${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
+      <span class="r8"><span class="gcnt">${gm.length}</span>${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
       ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
@@ -487,6 +487,33 @@ PAGES.load = () => {
 };
 
 /* ---------- LOD ---------- */
+/* ---------- LOD types: one row per kind of LOD the build makes ---------- */
+const LOD_TYPES = [['terrain', 'Terrain', 'meshes and textures', 214, 'cells'], ['objects', 'Objects', 'static far objects', 1860, 'meshes'], ['trees', 'Trees', 'billboards', 148, 'trees'], ['water', 'Water', 'sea and lakes', 42, 'tiles'], ['lights', 'Night lights', 'casino glow and windows', 36, 'lights']];
+/* What each type holds after a build, or while building (j). done = items made, total = items wanted, miss = why some are missing. */
+function lodTypes(p, j) {
+  const b = p.far.built, on = p.mods.some(m => m.on);
+  const all = LOD_TYPES.reduce((a, t) => a + t[3], 0); let before = 0;
+  return LOD_TYPES.map(([k, n, sub, tot, unit]) => {
+    let done = 0, state = 'none', miss = null;
+    if (j) { done = Math.round(Math.max(0, Math.min(tot, j.p * all - before))); before += tot; state = done >= tot ? 'done' : done > 0 ? 'run' : 'queued'; }
+    else if (b) {
+      done = tot; state = 'done';
+      if (k === 'trees' && on) { done = tot - 12; state = 'part'; miss = [12, 'meshes', '12 meshes have no LOD model: Flora Overhaul trees', ['Flora Overhaul: Joshua tree', 'Flora Overhaul: Mojave yucca', 'Flora Overhaul: cottonwood', 'Flora Overhaul: 9 more trees']]; }
+      if (k === 'lights' && p.far.q === 'performance') { done = 0; state = 'none'; }
+    }
+    return { k, n, sub, tot, unit, done, state, miss, p: tot ? done / tot : 0 };
+  });
+}
+function lodTypeRows(p, j) {
+  const T = lodTypes(p, j), tot = T.reduce((a, t) => a + t.tot, 0), got = T.reduce((a, t) => a + t.done, 0);
+  const rows = T.map(t => {
+    const inc = t.state === 'part', ico = t.state === 'done' ? `<span class="okc" style="display:inline-flex">${ic('check', 16)}</span>` : inc ? `<span class="warnc" title="${esc(t.miss[2])}" style="display:inline-flex" data-k="lodmiss:${t.k}">${ic('warn', 16)}</span>` : t.state === 'run' ? `<span class="accc" style="display:inline-flex">${ic('refresh', 16, 'spin')}</span>` : `<span class="muted" style="display:inline-flex">${ic('clock', 16)}</span>`;
+    const st = t.state === 'done' ? 'Done' : t.state === 'run' ? 'Building…' : t.state === 'queued' ? 'Queued' : inc ? `Missing ${t.miss[0]} ${t.miss[1]}` : 'Not built';
+    const bar = jbar({ p: t.p, total: t.tot, segs: [['ok', t.done]] }, '', '', null, { bare: true, still: true, incomplete: inc });
+    return `<div class="lodt ${inc ? 'inc' : ''}" data-lodtype="${t.k}" data-state="${t.state}"><span class="lti">${ico}</span><div class="ltn"><div class="nm">${t.n}</div><div class="sub">${t.sub}</div></div><div class="ltb">${bar}</div><span class="ltc"><b>${t.done}</b> of ${t.tot}</span><span class="lts ${inc ? 'warnc' : ''}">${st}${inc ? ` · ${btn('Show missing', { k: 'ghost', cls: 'sm', act: 'lodMissing', arg: t.k })}` : ''}</span></div>`;
+  }).join('');
+  return `<div class="lodsec"><div class="gh2" style="display:flex;justify-content:space-between;align-items:baseline;padding:16px 8px 6px"><b>Distant land by type</b><span class="muted lodall" style="font-variant-numeric:tabular-nums"><b>${got}</b> of ${tot} · ${Math.round(got / tot * 100)} %</span></div><div class="lodts" data-overall="${Math.round(got / tot * 100)}">${rows}</div></div>`;
+}
 PAGES.far = () => {
   const p = P(), st = farState(p), j = J['far:' + p.id], b = p.far.built;
   const STX = { ok: ['ok', 'Up to date', lodSrc(p) ? `Reused from ${esc(lodSrc(p))}. No rebuild needed.` : (p.mods.filter(m => m.on).length ? `Matches your ${p.mods.filter(m => m.on).length} enabled mods.` : 'Built for the base game.')], never: ['warn', 'Not built', 'Far away looks flat until you build it.'], 'stale-mods': ['warn', 'Out of date', 'Mods changed since the last build.'], 'stale-q': ['warn', 'Out of date', 'Quality changed since the last build.'], building: ['run', 'Building', ''] };
@@ -500,6 +527,7 @@ PAGES.far = () => {
   const rightB = j ? right : right.replace(/<\/div>\s*$/, `<span style="margin-left:auto">${rbtn}</span></div>`);
   return pageWrap('far', hdr('lod', `LOD <span title="Render distance" style="display:inline-flex;vertical-align:2px">${ic('info', 16, 'muted')}</span>`, stt(j ? 'run' : sx[0], j ? 'Building' : sx[1])) +
     `<div class="card farhero"><div>${farHero(p, st)}</div><div>${rightB}</div></div>
+    ${lodTypeRows(p, j)}
     ${lodLeftOut(p).length ? `<div class="card" style="margin:8px 0"><div style="font-weight:600">${stt('warn', plural(lodLeftOut(p).length, 'plugin') + (lodLeftOut(p).length === 1 ? ' needs a master that isn\'t installed' : ' need masters that aren\'t installed'))}. The LOD is built without them.</div>${lodLeftOut(p).map(l => `<div class="muted">Left out of the LOD: ${esc(l[0])} (needs ${esc(l[1])}, which is not installed)</div>`).join('')}<div style="margin-top:8px">${btn('Load order', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'load' })} ${btn('Collections', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'colls' })}</div></div>` : ''}
     <div class="sec">${sech('Quality')}<div class="bar" style="margin:0 4px 6px">${seg(Object.entries(QUAL).map(([k, v]) => [k, v[0]]), p.far.fine ? '' : q, 'farQ', 'LOD quality')}<span class="muted">${b ? `Last build: ${b.size} GB · ` : ''}With these settings: about ${farSize(p).toFixed(1)} GB · about ${QUAL[q][2]} min${b ? '' : ' · first estimate'}</span>${p.far.fine ? tag('Custom', 'info') : ''}<span style="margin-left:auto">${btn('Fine-tune', { k: 'ghost', cls: 'sm', act: 'nav', arg: 'farset' })}</span></div><p class="muted" style="margin:4px 6px 4px">${p.far.fine ? 'Your own values from Fine-tune.' : QUAL[q][3]}</p></div>
     <div class="sec">${sech('Details', '', { fold: det, click: ['sec', 'details'], plain: 'Details' })}${det ? `<dl class="kv" style="padding:4px 8px 8px"><dt>Profile</dt><dd>${esc(p.name)} · each profile keeps its own LOD</dd><dt>Built</dt><dd>${b ? `${fdate(b.t)} ${ftime(b.t)}` : 'Never'}</dd><dt>Size</dt><dd>${b ? b.size + ' GB' : '–'}</dd><dt>Worlds</dt><dd>Mojave Wasteland and the DLC worlds${ttwActive(p) ? ', plus the Capital Wasteland' : ''}</dd><dt>Mods in it</dt><dd>${b ? `${plural(b.n, 'mod')} ${btn('Manage in Installed', { k: 'ghost', cls: 'sm manage', icon: 'mods', act: 'lodManage', arg: '' })}` : '–'}</dd>${b && b.key ? `<dt>Built from</dt><dd>${plural(b.np, 'plugin')}</dd><dt></dt><dd>${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'} quality</dd><dt></dt><dd>${b.fine ? 'Custom settings' : 'Default settings'}</dd><dt></dt><dd>lodwright ${esc(b.gen)}</dd>` : ''}</dl>` : ''}</div>`);

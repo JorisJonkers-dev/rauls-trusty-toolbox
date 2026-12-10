@@ -176,6 +176,7 @@ A.farBuild = a => {
   const pid = p.id;
   job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
+A.lodMissing = k => { const t = lodTypes(P(), null).find(x => x.k === k); if (!t || !t.miss) return; openDlg({ t: 'confirm', title: `Missing ${t.n.toLowerCase()} LOD`, text: esc(t.miss[2]), more: `<ul class="muted" style="margin:8px 0 0;padding-left:20px">${t.miss[3].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`, ok: 'Close', act: 'dlgClose', cancel: 'Open Installed', cancelAct: 'lodManage' }); };
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in location.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
