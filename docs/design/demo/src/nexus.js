@@ -39,10 +39,10 @@ function nxSettings() {
   const title = h => `<div class="sech"><span class="t">Nexus Mods</span><span class="r8"></span></div>${h}`;
   /* no key yet: one row. The key is checked by itself once typing stops (debounced), so there is no Connect button. */
   const link = `<button type="button" class="lnk" data-act="nxLink" data-arg="">Get your key</button>`;
-  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: 'Checking your key…', acts: stt('run', 'Checking…') })}</div>`)}</div>`;
+  if (ph === 'saving') return `<div class="sec grp">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: 'Checking your key…', acts: stt('run', 'Checking…') })}</div>`)}</div>`;
   if (!has || NX.replacing) {
     const fld = `<span class="nxf">${field({ id: 'nxSet', label: 'Paste your Nexus key', type: 'password', icon: 'key', ph: 'Paste your Nexus key', attrs: 'data-in="nxKey" data-k="nxkey" aria-label="Nexus key"', cls: 'nomb' })}</span>${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: `Premium accounts download everything by themselves. ${link}`, acts: fld })}</div>`)}</div>`;
+    return `<div class="sec grp">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: `Premium accounts download everything by themselves. ${link}`, acts: fld })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
@@ -51,7 +51,7 @@ function nxSettings() {
   U.pactItems = [{ label: 'Check now', icon: 'refresh', act: 'nxCheck', arg: '', dis: !!ph }, { label: 'Replace key', icon: 'edit', act: 'nxReplace', arg: 'yes', dis: env }, { label: 'Remove key…', icon: 'trash', act: 'nxRemove', arg: '', danger: 1, dis: env }, { sep: 1 }, { label: 'Kept in', note: nxKept()[0], icon: env ? 'lock' : 'key', act: 'noop', arg: '', dis: 1 }].concat(n.left ? [{ label: 'Requests today', note: n.left.d.toLocaleString('en'), icon: 'bolt', act: 'noop', arg: '', dis: 1 }] : []);
   const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'nx', key: 'pmenu:nx', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:nx'), title: 'More: replace, remove or check the key' });
   const name = n.user || 'Nexus account';
-  return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:68px"><span class="ico" style="width:40px;height:40px;border-radius:50%;background:var(--raise2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)" aria-hidden="true">${esc(name[0])}</span><div style="flex:1;min-width:0"><div class="nm" style="display:flex;gap:8px;align-items:center">${esc(name)}${plan}</div><div class="sub">${line}</div></div><span class="end">${more}</span></div></div>`)}</div>`;
+  return `<div class="sec grp">${title(`<div class="rows"><div class="r" style="min-height:68px"><span class="ico" style="width:40px;height:40px;border-radius:50%;background:var(--raise2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)" aria-hidden="true">${esc(name[0])}</span><div style="flex:1;min-width:0"><div class="nm" style="display:flex;gap:8px;align-items:center">${esc(name)}${plan}</div><div class="sub">${line}</div></div><span class="end">${more}</span></div></div>`)}</div>`;
 }
 
 /* a short prompt on a plan that needs the key */
