@@ -23,12 +23,22 @@ html,body{height:100%;overflow:hidden}
 .gal.names .gvar>.gopt{display:block}
 .gal .gvar>.gv{padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0}
 .gal .gvar>.gv.block{display:block}
-.gal .gvar>.gv .mscroll{overflow:visible;height:auto;padding:0!important;width:100%}
-.gal .gvar>.gv .mscroll .pg{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
-.gal .gvar>.gv.block .mscroll .pg{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--gap)}
+.gal .gvar>.gv .mscroll:not(.gmock *){overflow:visible;height:auto;padding:0!important;width:100%}
+.gal .gvar>.gv .mscroll:not(.gmock *)>.pg{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
+.gal .gvar>.gv.block .mscroll:not(.gmock *)>.pg{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--gap)}
 .gal .gvar>.gnote{padding:0 14px 12px;color:var(--muted);font-size:.82rem}
 .gal .gdlg{position:relative;display:flex;justify-content:center;padding:8px;background:rgba(0,0,0,.35);border-radius:10px;width:100%}
 .gal .gdlg .dlg{position:static;transform:none;margin:0;max-width:100%}
-.gal .gvar>.gv .toasts{position:static}
-.gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
-.gal .gvar .pg>*{margin-top:0}
+.gal .gvar>.gv .toasts:not(.gmock *){position:static}
+.gal .gvar .utabs:not(.gmock *){margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg:not(.gmock *)>*{margin-top:0}
+
+/* page-shell pieces: whole windows scaled to their cell, and single pieces of the shell in the app grid */
+.gal .gvar>.gv:has(>.gmock),.gal .gvar>.gv:has(>.ghost){display:block}
+.gal .gmock{position:relative;width:100%;overflow:hidden}
+.gal .gmock .gwin{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:12px}
+.gal .gmock .gapp{flex:1;min-height:0;position:relative}
+.gal .gmock .wbtn{display:inline-grid;place-items:center;width:28px;color:var(--muted)}
+.gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
+.gal .gvar>.gv.calm-look{font-size:var(--fs);line-height:1.45}
+.gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
