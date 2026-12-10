@@ -42,7 +42,7 @@ function benchV3() {
 function versionsV3(p) {
   { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
-  const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
+  const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : status('off', 'Not tested');
   const vf = fbGet('vers', { s: 't', d: 'desc' }), vsel = vf.x.v || 'all';
   const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t)));
   const vorder = { pass: 0, untested: 1, fail: 2 }, vsorted = sortBy(vall, 'vers', { t: v => v.t, name: v => vName(v), fps: v => { const b = p.bench.filter(r => r.vid === v.id).slice(-1)[0]; return b ? b.avg : 0; }, state: v => vorder[vStatus(p, v)] ?? 3, size: v => vSize(p, v) });

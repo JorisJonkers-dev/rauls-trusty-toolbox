@@ -297,7 +297,7 @@ function modList(p) {
   const bar = fbar('inst', { ph: 'Search mods', label: 'Search mods', chips: [['all', 'All', cnt.all], ['on', 'Enabled', cnt.on], ['off', 'Disabled', cnt.off], ['att', 'Attention', cnt.att]], count: [mods.filter(m => modMatches(m, q, filt, p)).length, p.mods.length], noun: 'mod' });
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = o => row({ open: o.open, cls: o.cls || '', grip: 'off', num: o.n, act: o.act ? 'rowOpen' : undefined, arg: o.act, k: o.k, name: (o.ico ? `<span class="nic">${o.ico}</span>` : '') + o.name, dim: o.dim, tags: (o.end || '') + (o.acts ? `<span class="rowact">${o.acts}</span>` : ''), meta: [o.ver || ''], sw: o.sw || '', menu: '', chev: o.act ? true : 'off', detail: o.det, label: 'this row' });
-  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${/class="sw/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
+  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}">${grpHead({ title, act: 'sec', arg: key, k: 'grp:' + key, open, grip: 'none', chip: count, ctl: /class="sw/.test(ctl) ? ctl : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>${ctl}` })}${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
@@ -343,10 +343,7 @@ function modList(p) {
     const slotOn = dragHere && !gm.length, headOn = dragHere && !open && !!gm.length;
     const endDrop = dragHere && gmx0.length && D.toI === gmx0.length ? '<div class="dropline"></div>' : '';
     const isUG = g.id === 'ug';
-    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
-      <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
-      <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
-      <span class="r8">${cntOf(gm.filter(x => x.on).length, gm.length, 'enabled', { warn: someOn && !allOn })}${gm.length ? sw(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
+    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}">${grpHead({ title: esc(g.name), act: 'grpFold', arg: g.id, k: 'grp:' + g.id, open, grip: 'drag', gid: g.id, headCls: headOn ? 'dt' : '', chip: cntOf(gm.filter(x => x.on).length, gm.length, 'enabled', { warn: someOn && !allOn }), ctl: gm.length ? sw(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : '', more: btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' }) })}
       ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
@@ -440,7 +437,7 @@ function testParts(p) {
   const log = testLog(p), nw = log.filter(l => l.k === 'warn').length, ne = log.filter(l => l.k === 'err').length;
   const shown = log.filter(l => (U.logF === 'all' || l.k === U.logF) && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase())));
   const logH = `<div class="sec">${sech('Log', `${nw ? tag(plural(nw, 'warning'), 'warn', 'warn') : ''}${ne ? tag(plural(ne, 'error'), 'err', 'err') : ''}${!nw && !ne ? tag('Clean', 'ok', 'ok') : ''}`)}
-    <div class="bar"><select id="logRun" class="inp" data-in="logRun" data-val="${U.logRun}" data-k="logRun" aria-label="Run" style="height:34px">${testRuns().map((r, i) => `<option value="${i}"${String(i) === String(U.logRun) ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+    <div class="bar">${hsel('logRun', testRuns(), testRuns()[+U.logRun || 0], x => { U.logRun = String(testRuns().indexOf(x)); render(); }, 'Run')}</div>
     <div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log', chips: [['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], count: [shown.length, log.length], noun: 'line' })}<span style="margin-left:auto"></span>${btn(U.logBig ? 'Shrink log' : 'Expand log', { k: 'sec', cls: 'sm', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' })}${btn('Export log', { k: 'sec', cls: 'sm', icon: 'dl', act: 'logExport', arg: '' })}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div></div>`;
   return { bench, stab, pics, log: logH, tiles, benchRun, benchSettings, bc, A, B, pic, msel, curPlace, allPlaces, jpix, jb, noMod, noModWhy, last, prev };
 }
@@ -664,7 +661,7 @@ PAGES.settings = () => {
 /* Versions tab: a version is made when the player saves; revert or pick a later one */
 function versionsTab(p) {
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), ls = lastStable(p), curV = p.versions.find(v => v.id === p.cur);
-  const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
+  const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : status('off', 'Not tested');
   const rows = vs.map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], o = U.vexp === v.id;
     const later = curV && v.t > curV.t;

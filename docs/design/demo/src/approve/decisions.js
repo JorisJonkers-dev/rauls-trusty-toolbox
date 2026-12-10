@@ -27,7 +27,7 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const head = (setup, sel) => apMods(p => { if (setup) setup(p); }, sel + ' > .sech');
   const g0 = sel => apMods((p, U) => { U.secs.managed = true; }, sel);
   const ph = (h, o = {}) => plHeadVariant('', h, o).html();
-  AP.add({ id: 'group-header', title: 'Group header', use: 'The band at the top of each group of rows: its name, fold, switch, count, bar and actions.', configs: C, layout: 'rows', fit: apFit(), options: [
+  AP.add({ id: 'group-header', title: 'Group header', use: 'The band at the top of each group of rows: its name, fold, switch, count, bar and actions.', configs: C, layout: 'rows', fit: apFit(), decided: 'A', decidedNote: 'the Installed header is the one grpHead(), on every grouped list', options: [
     { name: 'Installed group (sec grp)', r: {
       default: () => head(null, '[data-groupcard]'),
       folded: () => head(p => { apG0(p).open = false; }, '[data-groupcard]'),
@@ -70,7 +70,7 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const tg = { ok: 'ok', warn: 'warn', err: 'err', info: 'info', off: '', run: 'acc' }, tgi = { run: 'refresh' };
   const inRow = s => lrowsOf(galRow({ name: 'Iron Sights Aligned', sub: '', cw: '160px', cols: [s] }));
   const make = f => Object.fromEntries([...K.map(([c, k, t]) => [c, () => f(k, t)]), ['long text', () => f('warn', 'Needs Tale of Two Wastelands, which is not installed in this profile')], ['inside a row', () => inRow(f('ok', 'Installed'))]]);
-  AP.add({ id: 'status-labels', title: 'Status labels', use: 'How a state is shown next to a name: done, needs attention, failed, off, busy. Count chips (cnt, cntOf) stay for numbers only.', configs: C, options: [
+  AP.add({ id: 'status-labels', title: 'Status labels', use: 'How a state is shown next to a name: done, needs attention, failed, off, busy. Count chips (cnt, cntOf) stay for numbers only.', configs: C, decided: 'B', decidedNote: 'a tag with a state draws as status(); plain labels stay quiet tags', options: [
     { name: 'Tag or pill (tag)', r: make((k, t) => tag(t, tg[k], tgi[k])) },
     { name: 'Icon and text (status, also called stt)', r: make((k, t) => status(k, t)) },
     { name: 'Quiet count chip (cnt)', r: make((k, t) => cnt(t, 'gcnt ' + ({ ok: 'ok', warn: 'warn', err: 'err' })[k] || '')) }
@@ -104,7 +104,7 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const hs = (k, v, dis) => hsel('ap-sel-' + k, O, v, () => {}, 'Window mode', dis);
   const row = c => `<div class="gset one"><div class="grow"><span class="gl">Window mode</span><span class="gc">${c}</span></div></div>`;
   const pg = () => AP.pick(pager('ap-pg', 60).html, 'select.fbsel');
-  AP.add({ id: 'selects', title: 'Dropdowns', use: 'Picking one value from a short list: window mode, rows per page, a preset.', configs: C, options: [
+  AP.add({ id: 'selects', title: 'Dropdowns', use: 'Picking one value from a short list: window mode, rows per page, a preset.', configs: C, decided: 'B', decidedNote: 'hsel everywhere: game settings, log run, rows per page', options: [
     { name: 'Native select (select.inp)', r: { default: () => nat(O[0]), 'long value': () => nat(O[2]), disabled: () => nat(O[0], true), 'in a settings row': () => row(nat(O[1])) } },
     { name: 'Custom dropdown (hsel)', r: { default: () => hs(1, O[0]), 'long value': () => hs(2, O[2]), disabled: () => hs(3, O[0], true), 'in a settings row': () => row(hs(4, O[1])) } },
     { name: 'Paginator select (fbsel)', r: { default: pg, 'in a settings row': () => row(pg()) } }

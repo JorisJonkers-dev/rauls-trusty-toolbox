@@ -60,7 +60,10 @@ const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${es
 const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };
 const siteName = url => { const h = (String(url || '').match(/^https?:\/\/(?:www\.)?([^/:?#]+)/i) || [])[1]; if (!h) return ''; const k = h.toLowerCase(); return SITES[k] || (Object.entries(SITES).find(([d]) => k.endsWith('.' + d)) || [])[1] || k; };
 const siteMark = name => name ? `<span class="smark" aria-hidden="true">${esc(String(name).trim()[0].toUpperCase())}</span>` : '';
-const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
+/* status labels, approved B (2026-12-10): a tag that carries a state (ok, warn, err, info, pend) draws as the status icon plus text;
+   a tag without a state (a plain label such as Latest, Current, Bundle) stays a quiet tag. */
+const TAG_ST = { ok: 'ok', warn: 'warn', err: 'err', info: 'info', pend: 'wait' };
+const tag = (t, k = '', icon) => TAG_ST[k] ? status(TAG_ST[k], t) : `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
 /* status(kind, label?): the one status component, an icon plus an optional label. stt, leading icons and row states all come from it. */
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'], lock: ['lock', 'muted'], hand: ['hand', 'warnc'], dl: ['dl', 'muted'], ready: ['box', 'accc'] };
 const status = (k, label, o = {}) => { const [i, c] = ST[k] || ST.off, size = o.size || 16; return `<span class="stt ${c} ${label ? '' : 'iconly'}"${label ? '' : ` role="img" aria-label="${esc(o.title || k)}"`}${o.title ? ` title="${esc(o.title)}"` : ''}>${ic(i, size, k === 'run' ? 'spin' : '')}${label ? `<span>${label}</span>` : ''}</span>`; };
@@ -609,3 +612,7 @@ function placeMenu() {
 function winBox() { const el = document.getElementById('win'); const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, s: r.width / 1280 }; }
 function fitWin() { const s = Math.min(1, (innerWidth - 32) / 1280, (innerHeight - 32) / 720); document.getElementById('win').style.setProperty('--ws', Math.max(0.3, s)); }
 addEventListener('resize', fitWin);
+
+/* the one group header (approved A, 2026-12-10: the Installed header). o: { title, act, arg, k, open, grip: 'drag' | 'none', gid, chip, ctl, more, extra, headCls }
+   grip 'drag' shows the handle; 'none' keeps its space so every name starts at the same x. ctl: a switch, or the lock when the group cannot be switched off. */
+const grpHead = o => `<div class="sech click ${o.headCls || ''}" data-act="${o.act}" data-arg="${esc(o.arg)}">${o.grip === 'drag' ? `<span class="grip" data-grip="group" data-id="${esc(o.gid)}" title="Drag to move the group">${ic('grip', 16)}</span>` : `<span class="grip" style="visibility:hidden">${ic('grip', 16)}</span>`}<button type="button" class="t" data-act="${o.act}" data-arg="${esc(o.arg)}" data-k="${esc(o.k)}"${o.grip === 'drag' ? ' data-move="group"' : ''} aria-expanded="${!!o.open}">${o.title}</button><span class="r8">${o.extra || ''}${o.chip || ''}${o.ctl || ''}${o.more || ''}</span>${fold(!!o.open, o.act, o.arg, (o.open ? 'Fold ' : 'Unfold ') + o.title)}</div>`;
