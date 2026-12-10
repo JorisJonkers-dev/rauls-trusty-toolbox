@@ -30,17 +30,19 @@ function headActions(bar) {
   return `<span class="pacts">${s2}${main}${more}</span>`;
 }
 /* one row for every location: the label with its path under it, a status, and icon actions; a path that cannot be edited is plain text, never an input */
+/* a path with the ellipsis in the middle: the head shrinks, the last part (file or folder name) never does */
+const pmid = path => { const s = String(path), i = Math.max(s.lastIndexOf('\\', s.length - 2), s.lastIndexOf('/', s.length - 2)), j = Math.max(i, s.length - 26); return `<span class="pmid"><span class="ph">${esc(s.slice(0, j))}</span><span class="pt">${esc(s.slice(j))}</span></span>`; };
 const midTrunc = (t, n = 56) => t.length <= n ? t : t.slice(0, Math.ceil((n - 1) / 2)) + '…' + t.slice(-Math.floor((n - 1) / 2));
 /* a location: status icon in front (no status text), label · qualifier, the path in mono with a pencil to change it, quiet actions at the end */
 const locRow = (label, path, status, actions, help = '', none = 'Not set') => {
   path = path && !/\bnull\b|\bundefined\b/.test(path) ? path : '';
-  const sm = /class="stt (\w+)"/.exec(status || ''), kc = sm ? sm[1] : '', why = (status || '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+  const sm = /class="stt (\w+)/.exec(status || ''), kc = sm ? sm[1] : '', why = (status || '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
   const lead = kc === 'okc' ? ['ok', 'okc', 'Found'] : kc === 'errc' ? ['err', 'errc', 'Not found'] : kc === 'warnc' ? ['warn', 'warnc', 'Check this'] : kc === 'accc' ? ['refresh', 'accc', 'Looking'] : !status ? ['ok', 'okc', 'Set'] : ['off', 'muted', 'Not checked'];
   const tip = `${lead[2]}${why && why !== lead[2] ? ': ' + why : ''}`;
   const pm = /<button[^>]*data-act="pickFolder"[^>]*>[\s\S]*?<\/button>/.exec(actions || ''), parg = pm ? (/data-arg="([^"]*)"/.exec(pm[0]) || [0, ''])[1] : null;
   if (pm) actions = actions.replace(pm[0], '');
   const pen = parg === null ? '' : path ? btn('', { k: 'ghost', cls: 'icon sm lpen', icon: 'edit', act: 'pickFolder', arg: parg, title: 'Change the folder', aria: `Change the folder for ${label}` }) : btn('Choose…', { k: 'ghost', cls: 'sm', act: 'pickFolder', arg: parg });
-  return `<div class="loc"><span class="lsi ${lead[1]}" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${ic(lead[0], 18, kc === 'accc' ? 'spin' : '')}</span><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div><div class="lpl">${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${esc(midTrunc(path))}</button>` : `<span class="lp muted">${none}</span>`}${pen}</div></div><span class="la">${actions}</span></div>`;
+  return `<div class="loc"><span class="lsi ${lead[1]}" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${ic(lead[0], 18, kc === 'accc' ? 'spin' : '')}</span><div class="lm"><div class="nm">${label}${help ? ` <span class="muted" style="font-weight:400">· ${help}</span>` : ''}</div><div class="lpl">${path ? `<button type="button" class="lp mono" data-act="copyPath" data-arg="${esc(path)}" data-k="cp:${esc(label)}" title="${esc(path)} (click to copy)">${pmid(path)}</button>` : `<span class="lp muted">${none}</span>`}${pen}</div></div><span class="la">${actions}</span></div>`;
 };
 function appHTML() {
   ABAR = ''; SIDE = '';
