@@ -390,8 +390,10 @@ function jbar(j, step, cls = '', counts = null, opts = {}) {
   let segs;
   if (j.segs) segs = j.segs.map(([k, n]) => [k, n > 0 ? Math.max(n / Math.max(1, tot) * 100, .6) : 0]);
   else { const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0; segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; }
-  const bar = `<div class="pb seg ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}">${segs.map(([k, w]) => `<i class="s-${k}" style="width:${w}%"></i>`).join('')}</div>`;
+  if (opts.incomplete) segs.push(['miss', 0]);
+  const bar = `<div class="pb seg ${cls}${opts.incomplete ? ' incomplete' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}">${segs.map(([k, w]) => `<i class="s-${k}" style="width:${w}%"></i>`).join('')}</div>`;
   const cnt = counts ? `<div class="jpn">${counts.map(([i, n, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${n}</b> ${l}</span>`).join('')}</div>` : '';
+  if (opts.bare) return bar;
   return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${e ? clockT(e.el) : ''}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
 }
 
