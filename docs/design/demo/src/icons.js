@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* icons: 24 px grid, 1.6 px stroke, round caps */
 const I = {
+  camera:'<rect x="3" y="7" width="18" height="13" rx="2.4"/><circle cx="12" cy="13.5" r="3.6"/><path d="M8.5 7l1.4-2.5h4.2L15.5 7"/>',
+  flask:'<path d="M9 3.5h6M10 3.5v5.2L4.6 18.2c-.6 1.1.2 2.3 1.4 2.3h12c1.2 0 2-1.2 1.4-2.3L14 8.7V3.5M7.4 14h9.2"/>',
   home:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="M12 3v5.4M12 15.6V21M3 12h5.4M15.6 12H21M5.6 5.6l3.8 3.8M14.6 14.6l3.8 3.8M18.4 5.6l-3.8 3.8M9.4 14.6l-3.8 3.8"/>',
   mods:'<path d="M3.5 8L12 4l8.5 4v8.6L12 20.5l-8.5-3.9z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.6 4"/>',
   load:'<rect x="3" y="3.5" width="18" height="4.6" rx="1.4"/><rect x="3" y="9.7" width="18" height="4.6" rx="1.4"/><rect x="3" y="15.9" width="18" height="4.6" rx="1.4"/><path d="M6.6 5.8h3.2M6.6 12h3.2M6.6 18.2h3.2M15.5 5.8h2.6M15.5 12h2.6M15.5 18.2h2.6"/>',
@@ -46,3 +48,20 @@ const I = {
   undo:'<path d="M9 7L4.500 11.500 9 16M5 11.500h9.500a5 5 0 010 10H12"/>',
   star:'<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.800L12 16.800 6.800 19.600l1-5.800L3.500 9.700l5.900-.8z"/>'
 };
+/* v2 icons, added only when missing */
+Object.entries({
+  hand: '<path d="M8 12.5V6a1.500 1.500 0 013 0v5M11 11V4.500a1.500 1.500 0 013 0V11M14 11V6a1.500 1.500 0 013 0v7.500a6.500 6.500 0 01-6.500 6.500H11a6 6 0 01-4.800-2.400L3.500 14a1.500 1.500 0 012.400-1.700L8 14.500"/>',
+  chip: '<rect x="7" y="7" width="10" height="10" rx="1.800"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+  trash: '<path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  shield: '<path d="M12 3l7 2.500v6c0 4.500-3 8-7 9.500-4-1.500-7-5-7-9.500v-6z"/>',
+  archive: '<rect x="3.500" y="4" width="17" height="5" rx="1.400"/><path d="M5 9v9.500h14V9M10 13h4"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  user: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.600 3.800-5.500 7-5.500s6.200 1.900 7 5.500"/>',
+  display: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.500V20"/>',
+  audio: '<path d="M4 10v4h3.500l4.500 3.500v-11L7.500 10zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/>',
+  pad: '<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4M15.500 11h.01M17.500 13h.01"/>',
+  game: '<path d="M6 8h12l2 8a2 2 0 01-3.500 1.500L15 16H9l-1.500 1.500A2 2 0 014 16z"/>'
+}).forEach(([k, v]) => { if (!I[k]) I[k] = v; });

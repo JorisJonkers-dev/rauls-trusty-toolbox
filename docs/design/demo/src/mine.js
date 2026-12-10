@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* ===== review-2 pages: Side by side, Benchmarks, Versions, Doctor; tooltips that stay inside the window ===== */
+/* history lists: the profile/version a row belongs to, and a filter by it */
+const histFilter = (p, key) => {
+  const opts = [['all', 'All profiles and versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(v => [v.id, `${p.name} · ${vName(v)}${v.id === p.cur ? ' · current' : ''}`])];
+  const cur = (U.hf || {})[key] || 'all', now = (opts.find(o => o[0] === cur) || opts[0])[1];
+  return `<div class="hflt">${hsel('hf:' + key, opts.map(o => o[1]), now, l => { const o = opts.find(x => x[1] === l); U.hf = U.hf || {}; U.hf[key] = o ? o[0] : 'all'; render(); }, 'Show runs of')}</div>`;
+};
+const histOf = (p, key, rows) => { const f = (U.hf || {})[key] || 'all'; return f === 'all' ? rows : rows.filter(r => r.vid === f); };
+const curChip = (p, r) => r.vid === p.cur ? tag('current', 'acc') : '';
+
+/* the chart: fps over the last runs, with a y axis, a baseline, dates under it and a tooltip per run */
+function benchAxis(p) {
+  const rs = p.bench.slice(-12); if (rs.length < 2) return '';
+  const W = 560, H = 150, L = 38, B = 24, T = 8, R = 8, vals = rs.map(r => r.avg), lo = Math.floor((Math.min(...vals) - 2) / 5) * 5, hi = Math.ceil((Math.max(...vals) + 2) / 5) * 5;
+  const x = i => L + i * (W - L - R) / (rs.length - 1), y = v => H - B - (v - lo) / (hi - lo) * (H - B - T);
+  const ticks = [lo, Math.round((lo + hi) / 2), hi];
+  const pts = rs.map((r, i) => `${x(i).toFixed(1)},${y(r.avg).toFixed(1)}`).join(' ');
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="gl2" vector-effect="non-scaling-stroke"/>`).join('');
+  const ylab = ticks.map(t => `<span class="axy" style="top:${(y(t) / H * 100).toFixed(2)}%">${t}</span>`).join('');
+  const xl = [0, Math.floor((rs.length - 1) / 2), rs.length - 1].filter((v, i, a) => a.indexOf(v) === i).map(i => `<span class="axx" style="left:${(x(i) / W * 100).toFixed(2)}%">${fdate(rs[i].t)}</span>`).join('');
+  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="Run ${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
+  return `<div class="bax chart"><div class="bxl">${ic('bolt', 14)}Average fps, last ${rs.length} runs</div><div class="spw" style="height:${H}px;flex:none;margin-bottom:22px">${ylab}${xl}<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Average fps per run, from ${lo} to ${hi}">${grid}<polygon class="area" points="${x(0)},${y(lo)} ${pts} ${x(rs.length - 1)},${y(lo)}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/></svg>${dots}</div></div>`;
+}
+function benchV3() {
+  const p = P(), T = testParts(p), last = T.last, prev = T.prev, bw = S.g.benchWin || 'min', bc = T.bc;
+  U.pactItems = [{ head: 'Game window' }, ...[['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']].map(([v, t]) => ({ label: t, icon: v === bw ? 'check' : 'off', act: 'benchWin', arg: v })), { sep: 1 }, { head: 'Settings' }, ...[['same', 'Same as game'], ['custom', 'Custom']].map(([v, t]) => ({ label: t, icon: (v === 'custom') === !!bc.custom ? 'check' : 'off', act: 'benchSet', arg: v }))];
+  const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts split">${btn('Run', { k: 'sec', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
+  const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
+  const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
+  const rows = histOf(p, 'bench', p.bench.slice().reverse()).slice(0, 12);
+  const hist = `${histFilter(p, 'bench')}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
+}
+
+/* Versions: a timeline whose dots sit on the row's centre line; fps and size in fixed columns; Restore, Compare, Delete on every row */
+function versionsV3(p) {
+  { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
+  const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
+  const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
+  const rows = vs.map(v => {
+    const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
+    return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use this version' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
+  }).join('');
+  return `<div class="vlist">${rows}</div>`;
+}
+PAGES.vers = (o => () => { if (!PROP()) return o(); const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, '', stableChip(p) + btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })) + recCard(p, 'mods') + versionsV3(p)); })(PAGES.vers);
+PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);
+
+/* Doctor: one checklist, problems first, each with its fix */
+PAGES.doctor = () => {
+  const p = P(), it = docItems(p), keys = DOC.flatMap(g => g[1]), ran = S.g.docRun, j = J.doctor;
+  const rank = { fail: 0, warn: 1, info: 2, ok: 3 };
+  const items = keys.map((k, i) => ({ k, i, v: it[k] })).map(x => ({ ...x, done: ran && (!j || x.i < Math.floor(j.p * keys.length)), cur: j && x.i === Math.floor(j.p * keys.length) }));
+  const list = j || !ran ? items : items.slice().sort((a, b) => (rank[a.v.st] ?? 4) - (rank[b.v.st] ?? 4) || a.i - b.i);
+  const f = items.filter(x => x.done && x.v.st === 'fail').length, w = items.filter(x => x.done && x.v.st === 'warn').length;
+  const sum = j ? stt('run', `Checking ${Math.min(keys.length, Math.floor(j.p * keys.length) + 1)} of ${keys.length}`) : !ran ? '<span class="muted">Not run yet</span>' : f ? stt('fail', plural(f, 'problem')) + (w ? stt('warn', plural(w, 'warning')) : '') : w ? stt('warn', plural(w, 'warning')) : stt('ok', 'All good');
+  const run = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run again' : 'Run all checks', { k: ran ? 'sec' : 'primary', icon: 'refresh', act: 'docRun', arg: '' });
+  const row = x => listRow({ name: x.v.n, cols: [x.cur ? stt('run', 'Checking…') : !x.done ? stt('wait', 'Not checked') : stt(x.v.st, x.v.t)], cw: '260px', action: x.done && x.v.fix && x.v.st !== 'ok' ? btn(x.v.fix[0], { k: 'sec', cls: 'sm', act: x.v.fix[1], arg: x.v.fix[2] }) : '', cls: 'dr ' + (x.done ? x.v.st : 'wait') });
+  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap">${!ran && !j ? '' : `<div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>`}${!ran && !j ? `<div class="empty" style="padding:28px 8px 12px"><div style="font-weight:600;margin-bottom:6px">Run the checks to see how your setup is doing</div><div class="muted" style="margin-bottom:14px">${keys.map(k => esc(it[k].n)).join(' · ')}</div>${btn('Run checks', { k: 'sec', icon: 'refresh', act: 'docRun', arg: '' })}</div>` : list.map(row).join('')}</div>`);
+};
+
+/* Side by side: the locations as a strip of chips (arrow keys step through them); no zoom */
+function picsV3() {
+  const p = P(), T = testParts(p), j = T.jpix, A = T.A, B = T.B, one = U.picMode === 'one', places = T.allPlaces;
+  U.pactItems = [{ label: 'Profile of A…', icon: 'user', act: 'picMenu', arg: 'A:p' }, { label: 'Profile of B…', icon: 'user', act: 'picMenu', arg: 'B:p' }, { sep: 1 }, { label: one ? 'Show both side by side' : 'Show one picture', icon: 'camera', act: 'picMode', arg: one ? 'two' : 'one' }];
+  const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'pc', key: 'pmenu:pc', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:pc'), title: 'More actions' });
+  const main = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'pics:' + p.id }) : btn('Take pictures', { k: 'sec', icon: 'camera', act: 'picsGo', arg: '', title: 'The game starts and takes pictures of each location.' });
+  const cap = (s, w) => `<div class="cap"><b>${w}:</b><span style="display:contents">${T.msel(vName(s.v) + (s.v.id === s.pr.cur ? ' · current' : ''), w + ':v')}</span></div>`;
+  const pic = (s, w) => T.pic(s, w).replace(/<div class="cap">.*?<\/div><div class="vp">/s, cap(s, w) + '<div class="vp">').replace(/<\/div>\s*$/, `<div class="pcap muted">${esc(s.pr.name)} · ${esc(vName(s.v))} · ${fdate(s.v.t)}</div></div>`);
+  const chips = `<div class="pchips" role="tablist" aria-label="Locations">${ttwActive(p) ? seg([['nv', 'New Vegas'], ['cw', 'Capital Wasteland']], U.picWorld, 'picWorld', 'World') : ''}<div class="pstrip"><button type="button" class="btn ghost icon sm sl" data-act="stripGo" data-arg="-1" data-k="stripl" aria-label="Earlier locations">${ic('chev', 16)}</button><div class="places strip">${places.map(x => `<button type="button" role="tab" class="pchip ${x[0] === U.picPlace ? 'on' : ''}" aria-selected="${x[0] === U.picPlace}" data-act="picPlace" data-arg="${x[0]}" data-k="pchip:${x[0]}">${esc(x[1])}</button>`).join('')}</div><button type="button" class="btn ghost icon sm sr" data-act="stripGo" data-arg="1" data-k="stripr" aria-label="Later locations">${ic('chev', 16)}</button></div></div>`;
+  const body = j ? T.pics.slice(T.pics.indexOf('<div class="card sunk">')) : one ? `<div class="pics fit one">${pic(B, 'B')}</div>` : `<div class="pics fit">${pic(A, 'A')}${pic(B, 'B')}</div>`;
+  return `<div class="pg fit" data-key="pics">${hdr('camera', 'Side by side', '', `<span class="pacts">${main}${more}</span>`)}${chips}${body}${U.picsWhy ? `<div class="wnote err" role="alert">${ic('err', 16)}The pictures could not be taken: ${esc(U.picsWhy)}</div>` : ''}</div>`;
+}
+PAGES.pics = (o => () => PROP() ? picsV3() : o())(PAGES.pics);
+document.addEventListener('keydown', ev => {
+  if (U.page !== 'pics' || ev.target.closest && ev.target.closest('input,select,textarea') || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+  const ps = picPlaces(P()), i = ps.findIndex(x => x[0] === U.picPlace); if (i < 0) return;
+  U.picPlace = ps[Math.max(0, Math.min(ps.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)))][0]; ev.preventDefault(); render();
+});
+
+/* tooltips flip away from the window edge */
+document.addEventListener('mouseover', ev => {
+  const el = ev.target.closest && ev.target.closest('[data-tip]'); if (!el) return;
+  const r = el.getBoundingClientRect(), w = Math.min(420, el.dataset.tip.length * 7 + 24), cx = r.left + r.width / 2, vw = document.documentElement.clientWidth;
+  el.dataset.tipx = cx - w / 2 < 8 ? 'l' : cx + w / 2 > vw - 8 ? 'r' : '';
+  el.dataset.tipy = r.top < 56 ? 'b' : '';
+}, true);
+
+/* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
+function stabHist(p) {
+  const rows = histOf(p, 'stab', p.stab.slice().reverse());
+  return `${histFilter(p, 'stab')}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+}
+
+A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
+
+/* chart markers inside an svg cannot use the CSS tooltip: one floating, window-clamped tip for them */
+{ let tip = null;
+  const hide = () => { if (tip) tip.style.display = 'none'; };
+  const show = el => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, left)); let top = r.top - h - 8; if (top < 8) top = r.bottom + 8; tip.style.left = left + 'px'; tip.style.top = top + 'px'; };
+  const pick = ev => ev.target.closest && ev.target.closest('svg [data-tip]');
+  document.addEventListener('mouseover', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('mouseout', ev => { if (pick(ev)) hide(); });
+  document.addEventListener('focusin', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, true);
+}

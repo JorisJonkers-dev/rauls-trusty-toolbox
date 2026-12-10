@@ -7,7 +7,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><span class="bi">${ic(JOBLOOK[j.page] ? JOBLOOK[j.page][0] : 'dl', 16)}</span><span class="bt">${esc(j.label)}${j.p != null ? ' · ' + Math.round(j.p * 100) + ' %' : j.step ? ' · ' + j.step : ''}</span>${btn(JOBLOOK[j.page] ? JOBLOOK[j.page][1] : 'Show install', { k: 'ghost', cls: 'sm', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span class="bi${toastBad(t.text) ? ' bad' : ''}">${ic(toastBad(t.text) ? 'err' : 'info', 16)}</span><span class="bt">${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {
@@ -19,8 +19,15 @@ function menuHTML() {
     items.push({ sep: 1 });
     items.push({ label: 'New profile…', icon: 'plus', act: 'profNew', arg: '' }, { label: `Duplicate “${P().name}”…`, icon: 'dup', act: 'profDup', arg: '' }, { label: `Rename “${P().name}”…`, icon: 'edit', act: 'profRename', arg: '' }, { label: `Delete “${P().name}”…`, icon: 'trash', act: 'profDelete', arg: '', danger: 1, dis: S.profiles.length < 2 || busy });
   }
+  if (m.id === 'mrow') {
+    const p = P(), mod = p.mods.find(x => x.id === m.mid);
+    items.push({ label: 'Move to new group…', icon: 'plus', act: 'modNewGroup', arg: m.mid }, { sep: 1 }, { head: 'Move to group' });
+    p.groups.forEach(g => items.push({ label: g.name, icon: g.id === mod.g ? 'check' : 'folder', act: 'modToGroup', arg: m.mid + ':' + g.id, cur: g.id === mod.g }));
+  }
   if (m.id === 'grp') {
     const p = P(), g = p.groups.find(x => x.id === m.gid), gi = p.groups.indexOf(g);
+    const gmods = p.mods.filter(x => x.g === g.id);
+    items.push({ label: 'Enable all', icon: 'check', act: 'grpAll', arg: g.id + ':1', dis: !gmods.length || gmods.every(x => x.on) }, { label: 'Disable all', icon: 'off', act: 'grpAll', arg: g.id + ':0', dis: !gmods.length || gmods.every(x => !x.on) }, { sep: 1 });
     if (g.id !== 'ug') items.push({ label: 'Rename…', icon: 'edit', act: 'grpRename', arg: g.id });
     items.push({ label: 'Move up', icon: 'up', act: 'grpMove', arg: g.id + ':-1', dis: gi === 0 }, { label: 'Move down', icon: 'down', act: 'grpMove', arg: g.id + ':1', dis: gi === p.groups.length - 1 });
     if (g.id !== 'ug') items.push({ sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'grpDelete', arg: g.id, danger: 1, title: belowOf(p, g.id).id === 'ug' ? 'Its mods move to Ungrouped' : 'Its mods join ' + belowOf(p, g.id).name });
@@ -34,14 +41,15 @@ function menuHTML() {
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
     items.push(v ? { label: cur ? 'This is the current version' : 'Revert to this version…', icon: 'undo', act: 'vRevert', arg: v.id, dis: cur } : { label: 'Version not kept', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
+  if (m.id === 'pact') items.push(...(U.pactItems || []));
   if (m.id === 'pic') {
     const [w, k] = m.arg.split(':');
     if (k === 'p') { const sel = picPick(w); S.profiles.forEach(x => items.push({ label: x.name, icon: x.id === sel.pr.id ? 'check' : 'user', act: 'picSet', arg: `${w}:p:${x.id}`, cur: x.id === sel.pr.id })); }
     else if (k === 'v') { const sel = picPick(w); sel.pr.versions.slice().sort((a, b) => b.t - a.t).forEach(x => items.push({ label: vName(x), icon: x.id === sel.v.id ? 'check' : 'clock', act: 'picSet', arg: `${w}:v:${x.id}`, cur: x.id === sel.v.id, note: x.id === sel.pr.cur ? 'current' : '' })); }
     else picPlaces(P()).forEach(x => items.push({ label: x[1], icon: x[0] === U.picPlace ? 'check' : 'pin', act: 'picPlace', arg: x[0], cur: x[0] === U.picPlace, note: x[2] }));
-    if (!items.length) items.push({ label: 'No place matches', icon: 'off', act: 'noop', arg: '', dis: 1 });
+    if (!items.length) items.push({ label: 'No location matches', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
-  return `<div class="menu" role="menu" ${m.id === 'pic' ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="menu" role="menu" ${m.id === 'pic' ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : m.id === 'pact' ? 'More actions' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
 }
 function dlgHTML() {
   const d = U.dlg;
@@ -55,6 +63,8 @@ function dlgHTML() {
     const looking = scanning ? `<div role="status" style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Looking for copies on your drives…</b></div>` : '';
     return wrap(d.kind === 'ttwfile' ? 'Pick the TTW installer file' : d.kind.includes('store') ? 'Pick a storage folder' : d.kind.includes('fo3') ? 'Pick the Fallout 3 folder' : 'Pick the game folder', `${looking}<div class="rows picker" role="listbox" aria-label="Folders">${list.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="folderSel" data-arg="${i}" data-k="folder:${i}">${ic(d.kind.includes('store') ? 'drive' : d.kind === 'ttwfile' ? 'archive' : 'folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${f[0]}</div><div class="sub mono">${pth(f[1])}</div></div><span class="end">${f[3] ? `<span class="muted">${f[3]} GB free</span>` : ''}</span></div>`).join('')}<div class="r" role="option" tabindex="0" data-act="folderOther" data-arg="" data-k="folder:other">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${d.kind === 'ttwfile' ? 'Other file…' : 'Other folder…'}</div></div></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.kind === 'ttwfile' ? 'Use this file' : 'Use this folder', { k: 'primary', act: 'folderOk', arg: '', dis: d.sel == null }));
   }
+  if (d.t === 'changed') return changedDlg(wrap);
+  if (d.t === 'tech') return techDlg(wrap);
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
@@ -74,10 +84,10 @@ function installHTML(d, wrap) {
   if (d.step === 'review') {
     const plugs = instPlugins(d), mm = plugs.flatMap(f => pinfo(f).masters.filter(x => !allActiveFiles(p).includes(x) && !plugs.includes(x)).map(x => [f, x]));
     return wrap(`Install ${esc(c.name)}`, `<dl class="kv" style="margin-bottom:12px"><dt>Version</dt><dd>${c.ver}</dd><dt>Plugins</dt><dd>${plugs.length ? plugs.map(f => `<span class="mono">${esc(f)}</span>`).join('<br>') : 'None · files only'}</dd>${d.ch && Object.keys(d.ch).length ? `<dt>Options</dt><dd>${esc(optLabels(d).join(' · ') || 'Defaults')}</dd>` : ''}<dt><label for="instG">Group</label></dt><dd><select id="instG" class="inp" data-in="instGroup" data-val="${d.g}" data-k="instG" style="height:34px">${p.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></dd></dl>
-      ${mm.length ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('warn', 20)}</span><div><div class="bt">${esc(mm[0][0])} requires ${esc(mm[0][1])}</div><div class="bs">It won’t load until that mod is enabled.</div></div></div>` : ''}<p>Plugins go to the end of the load order. Sort puts them in place.</p>`,
+      ${mm.length ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('warn', 20)}</span><div><div class="bt">${esc(mm[0][0])} requires ${esc(mm[0][1])}</div><div class="bs">It won’t load until that mod is enabled.</div></div></div>` : ''}<p>Plugins go to the end of the load order. Sort puts them in location.</p>`,
       (a.fomod ? btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) : btn('Back', { k: 'ghost', act: 'instBack', arg: '' })) + btn('Install', { k: 'primary', icon: 'dl', act: 'instGo', arg: '' }), true);
   }
-  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `<p>${j ? ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] : 'Finishing'}</p>${pbar(j ? j.p : 1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
+  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] + ' · step ' + (Math.min(2, Math.floor(j.p * 3)) + 1) + ' of 3') : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
   if (d.step === 'error') return wrap('This archive is damaged', `<div class="banner err" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(a.file)} can’t be opened</div><div class="bs">It looks like part of a split download. Download the whole file again, then install it.</div></div></div>`, cdBtn('archive') + btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
   return '';
 }
@@ -121,7 +131,7 @@ function palHTML() {
 }
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */
-const SCEN = [['game', 'Game folder missing', 'Play and Doctor fail on the game check'], ['engine', 'Engine files damaged', 'Fails the engine check; Repair fixes it'], ['disk', 'Low disk space', 'Storage warns; TTW install is blocked'], ['dl', 'Downloads fail', 'Update and engine install stop with an error'], ['stab', 'Next stability test crashes', 'The test fails in Freeside'], ['fo3', 'Fallout 3 not found', 'TTW step 1 fails until you browse']];
+const SCEN = [['game', 'Game folder missing', 'Play and Doctor fail on the game check'], ['engine', 'Engine files damaged', 'Fails the engine check; Repair fixes it'], ['disk', 'Low disk space', 'Storage warns; TTW install is blocked'], ['dl', 'Downloads fail', 'Update and engine install stop with an error'], ['stab', 'Next stability test crashes', 'The test fails in Freeside'], ['fo3', 'Fallout 3 not found', 'TTW step 1 fails until you browse'], ['dev', 'Local development build', 'Versions show as a development build with the commit; no update is offered']];
 function scenHTML() {
   return `<div class="scen" role="dialog" aria-label="Test situations"><div style="display:flex;align-items:center;margin-bottom:8px"><b>Test situations</b><span style="margin-left:auto">${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'scenClose', arg: '', title: 'Close (Ctrl+Shift+D)' })}</span></div><div class="rows">${SCEN.map(([k, t, d]) => `<div class="r click" data-act="scen" data-arg="${k}"><div style="flex:1"><div class="nm" style="white-space:normal">${t}</div><div class="sub">${d}</div></div>${sw(S.g.scen[k], 'scen', k, t)}</div>`).join('')}</div>
   <div class="cca">${btn('Add play history', { k: 'ghost', cls: 'sm', act: 'scenHistory', arg: '' })}${btn('TTW update', { k: 'ghost', cls: 'sm', act: 'scenTtwUpd', arg: '' })}</div></div>`;

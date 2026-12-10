@@ -21,7 +21,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'beaut', far: 'built', q: 'high' }; A.wizFinish(); S.profiles.forEach(p => p.groups.forEach(g => { g.open = true; })); U.toasts = []; render(); });
   // the Versions page
   await click(act('nav', 'vers')); await shot('versions-start');
-  let t = await text(); ok(t.includes('Versions of Beautiful') && t.includes('Current') && t.includes('First version'), 'Versions page names the profile, marks the current version and lists the first one');
+  let t = await text(); ok(t.includes('Beautiful') && t.includes('Current') && t.includes('First version') && t.includes('Restore') && t.includes('Compare'), 'Versions page (profile in the sidebar) marks the current version, lists the first one and offers Restore and Compare');
   ok(!(await ev(() => !!document.querySelector('[data-act="tab"]'))), 'no tabs anywhere: Versions is a page of its own');
   // nothing is a version until the player saves
   await click(act('nav', 'mods')); await click(act('modToggle', 'wfo')); await age();
@@ -67,14 +67,14 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'vers'));
   await click('[data-act="vRevert"]'); await shot('pick-later-confirm'); await click('[data-k="dlgok"]'); await until(() => !U.dlg); await shot('versions-picked-later');
   // delete a version
-  await click(act('nav', 'vers')); const vid = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('vexp', vid)); await click(act('vDelete', vid)); await shot('delete-version');
+  await click(act('nav', 'vers')); const vid = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('pmenu', 'vm:' + vid)); await click('.menu [data-act="vDelete"]'); await shot('delete-version');
   t = await pg.locator('.dlg').innerText(); ok(t.includes('Delete version') && t.includes('Frees'), 'deleting a version says what it frees'); await click('[data-k="dlgok"]'); ok(await until(id => !P().versions.some(v => v.id === id), vid), 'the version is deleted');
   // revert to last stable from the Home card
   await ev(() => { const p = P(); p.stable = [{ sig: sig(p), t: Date.now() }]; commit(); });
   await click(act('nav', 'vers')); await shot('versions-reverted-stable');
   ok((await text()).match(/Current/), 'a current version is marked');
   // LOD settings belong to versions: a change offers to save
-  await click(act('nav', 'far')); await click(act('nav', 'farset')); await click('[data-act="fine"][data-arg="tex:512"]'); await click(act('nav', 'far')); await age();
+  await click(act('nav', 'far')); await ev(() => A.nav('farset')); await pg.waitForTimeout(150); await click('[data-act="fine"][data-arg="tex:512"]'); await click(act('nav', 'far')); await age();
   ok((await text()).includes('You have unsaved changes'), 'a LOD settings change offers to save'); const nv = await ev(() => P().versions.length);
   await click(act('vChanges')); t = await pg.locator('.dlg').innerText(); ok(/LOD settings/i.test(t) && /\d+ → \d+|→/.test(t), 'View changes lists the LOD setting with its values'); await click(act('vSaveCur'));
   ok(await until(() => !U.dlg && !P().pending), 'Save to the current version closes the bar'); ok(await ev(() => P().versions.length) === nv, 'saving keeps the version count');
@@ -82,8 +82,8 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('nav', 'mods')); await ev(() => A.modRemove('wfo')); await until(() => !!U.dlg); await shot('delete-mod');
   ok((await text()).includes('The mod will be removed from the following profiles'), 'delete names the profiles'); await pg.keyboard.press('Escape');
   // system wording
-  await click(act('nav', 'system')); await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('Checked'), null, { timeout: 6000 }); await shot('system-wording');
-  t = await text(); ok(t.includes('Update to 0.6.0') && t.includes('Update all') && t.includes('Update to 0.25.0') && !t.includes('updates with the app'), 'System says what each part updates to');
+  await click(act('nav', 'system')); await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('Update all'), null, { timeout: 6000 }); await shot('system-wording');
+  t = await text(); ok(t.includes('0.5.0 → 0.6.0') && t.includes('Update all') && t.includes('0.24.0 → 0.25.0') && !t.includes('updates with the app'), 'System says what each part updates to');
   console.log('console errors:', errors.length, errors, 'failed checks:', fails.length);
   await b.close(); process.exit(errors.length || fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

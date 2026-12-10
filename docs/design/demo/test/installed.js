@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// usage: node test/installed.js — Installed has real rows; each has handle, index, checkbox, name, menu; columns line up across groups
+const { chromium } = require('playwright'); const path = require('path');
+const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
+(async () => {
+  const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1366, height: 900 } });
+  const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload();
+  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); P().groups.forEach(g => { g.open = true; }); nav('mods'); });
+  await pg.waitForTimeout(500);
+  const r = await pg.evaluate(() => {
+    const rows = [...document.querySelectorAll('.mrow[data-mod]')]; const q = (e, s) => e.querySelector(s);
+    const miss = rows.filter(e => !q(e, '.grip') || !q(e, '.num') || !q(e, '.cb') || !q(e, '.nm') || !q(e, '[data-act=modMenu]')).map(e => e.dataset.mod);
+    const x = s => [...new Set(rows.map(e => Math.round(q(e, s).getBoundingClientRect().left)))];
+    const h = rows.map(e => Math.round(e.getBoundingClientRect().height));
+    const family = rows.map(e => getComputedStyle(q(e, '.ver')).fontFamily).filter(f => /mono/i.test(f)).length;
+    return { n: rows.length, miss, grip: x('.grip'), num: x('.num'), cb: x('.cb'), nm: x('.nm'), ver: x('.ver'), menu: x('[data-act=modMenu]'), hmin: Math.min(...h), hmax: Math.max(...h), mono: family };
+  });
+  ok(r.n >= 8, `real mod rows rendered (${r.n})`);
+  ok(!r.miss.length, `every row has handle, index, checkbox, name and menu ${r.miss}`);
+  for (const k of ['grip', 'num', 'cb', 'nm', 'ver', 'menu']) ok(r[k].length === 1, `${k} column starts at one x across all groups ${r[k]}`);
+  ok(r.hmax - r.hmin <= 1, `row heights equal ${r.hmin}-${r.hmax}`);
+  ok(r.mono === 0, 'versions are sans, not mono');
+  await pg.evaluate(() => A.modNewGroup(P().mods[0].id)); await pg.waitForTimeout(200);
+  ok(await pg.evaluate(() => !!U.dlg), 'Move to new group opens the name dialog');
+  console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
+})();

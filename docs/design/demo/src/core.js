@@ -24,9 +24,9 @@ const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) :
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
 const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
 const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role="switch" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, title: label, disabled: !!dis })}></button>`;
-const cbx = (on, act, arg, label) => `<button type="button" class="cb" role="checkbox" ${attrs({ 'aria-checked': String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on ? ic('check', 15) : ''}</button>`;
+const cbx = (on, act, arg, label) => `<button type="button" class="cb ${on === 'mixed' ? 'mixed' : ''}" role="checkbox" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on === 'mixed' ? '<span class="dash"></span>' : on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
-const pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
+let pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
 /* the one search field: the same shaded pill, icon and height wherever it is used */
 const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
@@ -84,8 +84,8 @@ function seedProfile(sd) {
   if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul installed' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
   if (sd.id === 'vplus') p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' });
   if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders installed' });
-  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 20, ex: true }); }
-  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 11, where: 'Freeside', ex: true });
+  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 7, ex: true }); }
+  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 4, where: 'Freeside', ex: true });
   seedVersions(p, sd);
   p.pics.push({ id: uid(), t: now - 4 * DAY, label: 'Earlier', q: sd.q === 'high' ? 'balanced' : sd.q, look: 0, ex: true });
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
@@ -188,7 +188,7 @@ function recordVersion(p) {
   if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
-function saveVersion(p, name) { /* name null: update the current version in place */
+function saveVersion(p, name) { /* name null: update the current version in location */
   ensureVersions(p);
   const s = vsnap(p), cur = p.versions.find(v => v.id === p.cur);
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
@@ -214,14 +214,14 @@ function fresh() {
     wiz: { step: 0, done: false, game: null, store: null, engine: false, fo3: null, ttw: null, prof: 'beaut', far: null, q: 'high' },
     g: { gamePath: null, gameOk: false, fo3Path: null, storePath: null, storeFree: 0, cache: 3.2, ttwInstalled: false, ttwVer: '3.4', ttwFile: 'TTW_3.4.0.mpi', ttwUpdate: false,
       engine: '0.24.0', builds: ['0.24.0', '0.23.0'], tbVer: '0.5.0', lastCheck: 0, autoCheck: true, motion: true, hc: false, big: false, mlAt: Date.now() - 2 * DAY, mlNew: 0,
-      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false } },
+      sessions: [], docRun: null, scen: { game: false, engine: false, disk: false, dl: false, stab: false, fo3: false, dev: false } },
     profiles: SEED.map(seedProfile), active: 'beaut'
   };
 }
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { stabSuite: 'ext', logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { mlBundled: true, mlNexus: true, mlMine: true, builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];
@@ -298,7 +298,15 @@ const farSize = p => { let s = QUAL[p.far.q][1]; if (p.far.fine) s = +(s * (0.6 
 const storeLow = () => S.g.storeFree < 20;
 const TTW_GB = 25, ttwRoom = free => free >= TTW_GB;
 const gameOk = () => S.g.gameOk && !S.g.scen.game;
-const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => S.g.tbVer !== TB().nw;
+/* A Toolbox built from a local checkout is a development build: it says so wherever its version shows, with the commit,
+   its engine is built from source, and no update (Toolbox or engine) is offered (ADR-0026, decision 6). The test
+   situation "Local development build" turns it on. */
+const DEV_COMMIT = '3f9a1c2', DEV_WHY = 'This is a local development build, made from a checkout, so it is not updated. Updates are for release builds: install a release to get them.';
+const isDev = () => !!S.g.scen.dev;
+const tbNow = () => isDev() ? '0.0.0' : S.g.tbVer;
+const tbShown = v => isDev() ? `${v} (local development build, commit ${DEV_COMMIT})` : v;
+const engShown = v => isDev() ? `${v} (built from source)` : v;
+const TB = () => PARTS.find(c => c.id === 'toolbox'), updAvail = () => !isDev() && S.g.tbVer !== TB().nw;
 
 /* play checks: one list feeds Home, the Play flow and the Doctor */
 function checks(p = P()) {
@@ -363,7 +371,42 @@ function tick() {
 }
 const jp = k => J[k] ? J[k].p : 0;
 
+/* ===== the one progress widget of every long job, as a video player shows it =====
+   The step line centred just above a full-width bar (4 px gap), then one row under the bar: time taken at its left end,
+   the percentage centred, time left (-9:12) at its right end. The same padding all round; the title of a job never
+   carries the percentage. The time left is smoothed, says "estimating" until it exists and never goes negative. */
+const clockT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
+function jobEta(j) {
+  const el = (Date.now() - j.start) / 1000;
+  if (j.p >= 1) j.tot = el;
+  else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
+  return { el, left: j.tot == null ? null : j.tot - el };
+}
+function jbar(j, step, cls = '', counts = null, opts = {}) {
+  /* the ONE progress component: label above (centred), segmented bar, elapsed | percent | time left below, counts under it.
+     opts.still: no clock (a status, not a run); j.segs: [[kind, count]...] of j.total, kinds ok | ready | hand | fail | hitch */
+  const e = opts.still ? null : jobEta(j), left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : '-' + clockT(Math.ceil(e.left));
+  const tot = j.total || 0, nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0), pp = Math.round(j.p * 100);
+  let segs;
+  if (j.segs) segs = j.segs.map(([k, n]) => [k, n > 0 ? Math.max(n / Math.max(1, tot) * 100, .6) : 0]);
+  else { const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0; segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; }
+  const bar = `<div class="pb seg ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}">${segs.map(([k, w]) => `<i class="s-${k}" style="width:${w}%"></i>`).join('')}</div>`;
+  const cnt = counts ? `<div class="jpn">${counts.map(([i, n, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${n}</b> ${l}</span>`).join('')}</div>` : '';
+  return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${e ? clockT(e.el) : ''}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
+}
+
+/* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
+   Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
+const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+/* A running job's snackbar: its icon and the button to its page. One row; Cancel and the bar stay on the page. */
+const JOBLOOK = { stab: ['flask', 'Show test'], bench: ['bolt', 'Show benchmark'], pics: ['camera', 'Show pictures'], far: ['lod', 'Show LOD'], colls: ['box', 'Show collection'], ttw: ['dl', 'Show install'] };
+function runningJobs() {
+  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', step: J[k].step || '', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
+}
+
 /* ===== toasts ===== */
+/* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
+const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
   setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);

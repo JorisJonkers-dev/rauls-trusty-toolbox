@@ -32,11 +32,12 @@ function confRows(p, m) {
 const ERR_TEXT = { archive: ['Installing a mod', 'This archive is damaged'], update: ['Updating the Toolbox', 'The download stopped'], play: ['Starting the game', 'Play stopped by a check'], mldisk: ['Installing a collection', 'Not enough space to go on'], mlbusy: ['Installing a collection', 'The Instance is in use'], import: ['Importing a collection', 'The collection could not be read'], nxend: ['Downloading for a collection', 'Premium ended during the run'] };
 function copyDetails(a) {
   const [what, err] = ERR_TEXT[a] || ['Working', 'Something failed'];
-  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${S.g.tbVer}\nSystem: windows x86_64\n`;
+  const text = `What: ${what}\nError: ${err}\nDetail:\n  (the lines of the error)\nraul: ${tbShown(tbNow())}\nSystem: windows x86_64\n`;
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
+/* error cards: Copy details, and Open log (the failure log of the configuration folder) */
+const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a }) + btn('Open log', { k: 'ghost', icon: 'term', act: 'openLog', arg: '' });
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -53,7 +54,7 @@ function mlDlgExtra(d, wrap) {
   return wrap('Saved', `<div class="banner ok" style="background:var(--raise2)" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">raul-bug-report.zip</div><div class="bs">In your Documents folder. Nothing was sent. Attach it to your report.</div></div></div>`, btn('Show in folder', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:bundle' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
 }
 
-const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
+const SCEN_MORE = [['docSample', 'Doctor: show findings', 'Three things to look at'], ['runSample', 'Run log: show a sample run', 'A finished run with a failure'], ['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
 SCEN.push(...SCEN_MORE);
 
 /* the watch of the Downloads folder asks before it saves what it found; Ignore keeps watching */
@@ -71,6 +72,7 @@ function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
+    openLog: () => toast('Opening the log'),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },
@@ -88,7 +90,7 @@ const genState = p => { const s = farState(p); return !p.far.built ? null : s ==
 function genRow(p, q, filt) {
   const st = genState(p); if (!st || q || filt !== 'all') return '';
   const b = p.far.built, off = !!p.far.genOff, o = U.open.gen, name = `Generated LOD (${esc(p.name)})`;
-  const det = `<div class="mdet"><dl class="kv"><dt>What it is</dt><dd>Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its place and whether it is enabled.</dd><dt>Made</dt><dd>${fdate(b.t)} ${ftime(b.t)} · ${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'}</dd>${st !== 'ok' ? `<dt>Status</dt><dd>${st === 'must' ? 'LOD out of date' : 'LOD may be out of date'}. Regenerate it to bring it up to date.</dd>` : ''}${off ? '<dt>Disabled</dt><dd>It is disabled. A new run keeps it disabled.</dd>' : ''}</dl><div class="acts">${btn('Delete…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'genDelete', arg: '' })}${btn('Regenerate…', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nav', arg: 'far', title: 'Opens the LOD page, where a new run replaces this Mod.' })}</div></div>`;
+  const det = `<div class="mdet"><dl class="kv"><dt>What it is</dt><dd>Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its location and whether it is enabled.</dd><dt>Made</dt><dd>${fdate(b.t)} ${ftime(b.t)} · ${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'}</dd>${st !== 'ok' ? `<dt>Status</dt><dd>${st === 'must' ? 'LOD out of date' : 'LOD may be out of date'}. Regenerate it to bring it up to date.</dd>` : ''}${off ? '<dt>Disabled</dt><dd>It is disabled. A new run keeps it disabled.</dd>' : ''}</dl><div class="acts">${btn('Delete…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'genDelete', arg: '' })}${btn('Regenerate…', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nav', arg: 'far', title: 'Opens the LOD page, where a new run replaces this Mod.' })}</div></div>`;
   const gOpen = U.secs.gengrp, ttl = 'Generated LOD';
   return `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="gengrp"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="gengrp" data-k="grp:gengrp" aria-expanded="${gOpen}">${ttl}</button><span class="r8">1${sw(off ? false : true, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'disabled' : 'enabled'}`)}</span>${fold(gOpen, 'sec', 'gengrp', (gOpen ? 'Fold ' : 'Unfold ') + ttl)}</div>
     ${gOpen ? `<div class="rows"><div class="mrow ${o ? 'open' : ''}" data-genmod="1"><div class="r click" data-act="rowOpen" data-arg="gen"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${ic('lod', 16, 'muted')}</span><span class="hit" data-act="genToggle" data-arg="">${cbx(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'disabled' : 'enabled'}`)}</span>
@@ -197,7 +199,7 @@ const ADV_LOCKED = [
   ['terrain.water_shared_vertices', 'Shared water corners (experimental)', 'Experimental, off by default. Lets neighbouring water faces share their corners. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
   ['terrain.water_polygons', 'Water polygons (experimental)', 'Experimental, off by default. Builds distant water from polygons that follow the water’s shape. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
   ['terrain.texture_scales', 'How often a land texture repeats', 'For a land texture, how many times it repeats across a quarter of a cell in the colour textures. Give the land texture’s record id and the number, like 0012AB34=2, separated by commas. A texture that is not listed repeats once.', 'names', null, 'Default: none'],
-  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in place of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
+  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in location of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
 ];
 [4, 8, 16, 32].forEach(n => {
   const L = `Terrain level ${n}`;

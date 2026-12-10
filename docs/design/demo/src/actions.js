@@ -21,6 +21,12 @@ A.filt = a => { U.filt = a; render(); };
 A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
+A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logToggle = () => { U.stabLogOpen = !U.stabLogOpen; render(); };
+A.logWarnOnly = () => { U.logWarnOnly = !U.logWarnOnly; render(); };
+A.logJump = () => { U.stabLogOpen = true; U.logWarnOnly = true; render(); setTimeout(() => { const e = document.querySelector('.logbox .logt.warn, .logbox .logt.err'); if (e) e.scrollIntoView({ block: 'center' }); }, 50); };
+A.detToggle = a => { U.det = U.det || {}; U.det[a] = !U.det[a]; render(); };
+A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
 A.zoom = a => { zoomAt(+a, 0.5, 0.5); };
@@ -31,12 +37,7 @@ IN.picQ = v => { U.picQ = v; render(); };
 /* zoom around a point (fractions of the picture), pan clamped so the picture always fills the frame; both pictures share it */
 function clampPan() { const lim = 1 - U.zoom; U.pan.x = Math.min(0, Math.max(lim, U.pan.x)); U.pan.y = Math.min(0, Math.max(lim, U.pan.y)); }
 function zoomAt(z, fx, fy) { z = Math.max(1, Math.min(8, z)); const k = z / U.zoom; U.pan.x = fx - (fx - U.pan.x) * k; U.pan.y = fy - (fy - U.pan.y) * k; U.zoom = z; clampPan(); render(); }
-document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(U.zoom * (ev.deltaY < 0 ? 1.25 : 0.8), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); }, { passive: false });
-let panD = null;
-document.addEventListener('pointerdown', ev => { const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp || ev.button !== 0) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); panD = { x: ev.clientX, y: ev.clientY, w: r.width, h: r.height, px: U.pan.x, py: U.pan.y }; vp.classList.add('panning'); });
-document.addEventListener('pointermove', ev => { if (!panD) return; U.pan.x = panD.px + (ev.clientX - panD.x) / panD.w; U.pan.y = panD.py + (ev.clientY - panD.y) / panD.h; clampPan(); render(); });
-document.addEventListener('pointerup', () => { if (panD) { panD = null; document.querySelectorAll('.vp.panning').forEach(v => v.classList.remove('panning')); } });
-document.addEventListener('dblclick', ev => { if (ev.target.closest && ev.target.closest('.pic .vp')) { U.zoom = 1; U.pan = { x: 0, y: 0 }; render(); } });
+document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } }, { passive: false });
 A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
 A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
 A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
@@ -64,6 +65,10 @@ A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v |
 A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; commit(); };
 A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
+A.modMenu = a => { const anchor = 'modMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'mrow', mid: a, anchor, fresh: true }; render(); };
+A.modNewGroup = a => { U.menu = null; nameDlg('New group', '', 'Create group and move', 'grpNewMove:' + a); };
+A.modToGroup = a => { const [mid, gid] = a.split(':'); U.menu = null; change(`Moved ${modName(mid)}`, pp => { pp.mods.find(x => x.id === mid).g = gid; }); };
+A.grpAll = a => { const [gid, on] = a.split(':'); U.menu = null; const g = P().groups.find(x => x.id === gid); change(`${g.name}: all ${on === '1' ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === gid) m.on = on === '1'; })); };
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
   const d = U.dlg, v = d.v.trim(), p = P(); if (!v) return;
@@ -74,6 +79,7 @@ A.nameOk = () => {
   if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; return commit(); }
   if (d.kind === 'profRename') { p.name = v; return commit(); }
   if (d.kind === 'grpNew') { const id = uid(); change(`New group ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); }); U.focus = 'grp:' + id; return; }
+  if (d.kind.startsWith('grpNewMove:')) { const mid = d.kind.split(':')[1], id = uid(); change(`Moved ${modName(mid)} to ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); pp.mods.find(x => x.id === mid).g = id; }); return; }
   if (d.kind.startsWith('grpRename')) { const id = d.kind.split(':')[1]; change(`Renamed group to ${v}`, pp => { pp.groups.find(g => g.id === id).name = v; }); }
 };
 IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
@@ -82,6 +88,7 @@ IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
 A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'disabled' : 'enabled'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} ${m.on ? 'disabled' : 'enabled'}` }); };
 A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} ${on ? 'enabled' : 'disabled'}` }); };
 A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open; commit(); };
+A.pmenu = a => { const anchor = 'pmenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pact', anchor, fresh: true, alignLeft: false }; render(); };
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }
@@ -169,29 +176,37 @@ A.farBuild = a => {
   const pid = p.id;
   job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
-A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
+A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in location.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
+A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
+A.stabSuite = a => { U.stabSuite = a === 'rapid' ? 'rapid' : 'ext'; render(); };
 A.stabGo = a => {
+  /* The button on the page runs the chosen test; the Home banner, the palette and a recommendation run the Extended one, the test that counts. */
   const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
+  const suite = a === 'tab' ? U.stabSuite : 'ext', rapid = suite === 'rapid', cells = STAB_SUITES[suite].places;
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
-  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
-    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
+  job('stab:' + pid, rapid ? 3000 : 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, suite, cells, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: STAB_SUITES[suite].mins }); if (!rapid && !pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast(rapid ? 'Rapid test passed. The setup still needs an Extended test to count as tested' : 'Stability test passed. This setup is now Tested stable'); commit(); },
+    { label: STAB_SUITES[suite].name + ' stability test', suite, failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, suite, cells: Math.round(cells * 0.55), crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
-  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
-  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
+  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
+  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), set: setNow }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
-A.picsGo = a => { const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) { U.picsWhy = 'Pictures are already being taken.'; render(); return; } U.picsWhy = ''; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); U.picsWhy = ''; commit(); }, { label: 'Taking pictures', end: () => { U.picsWhy = ''; } }); };
+A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: location novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
+A.picsCopy = () => { try { navigator.clipboard.writeText(U.picsWhy + '\n' + (U.picsFail ? U.picsFail.place + ': ' + U.picsFail.why : '')).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ } toast('Copied'); };
+A.picsLog = () => { U.picsLogOpen = !U.picsLogOpen; render(); };
+A.picsExport = () => { toast('Log exported to Downloads'); };
+A.picsGo = a => { U.picsRounds = (U.picsRounds || 0) + 1; if (U.picsRounds % 3 === 0 && !J['pics:' + P().id]) { A.picsFail(); return; } const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) { U.picsWhy = 'Pictures are already being taken.'; render(); return; } U.picsWhy = ''; U.picsFail = null; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); U.picsWhy = ''; commit(); }, { label: 'Taking pictures', end: () => { U.picsWhy = ''; } }); };
 IN.logQ = v => { U.logQ = v; render(); };
 A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); commit(); };
 
 /* play */
 let playT = null;
 A.play = () => {
-  if (U.run || (U.play && U.play.state === 'checking')) return;
+  if (U.run || gameJob() || (U.play && U.play.state === 'checking')) return;
   const list = checks(P()); U.play = { state: 'checking', i: 0, list }; nav('home');
   clearInterval(playT);
   playT = setInterval(() => {
@@ -274,6 +289,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +gsG().cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } const g = gsW(); g[el.dataset.id] = v; if (el.dataset.id === 'display' && !gsSizes().includes(g.res)) g.res = gsSizes()[gsSizes().length - 1]; gsDone(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); gsW()[k] = v; gsDone(); };
 A.gfxVsync = () => { const g = gsW(); g.vsync = !gsVal(null, { id: 'vsync', def: true }); gsDone(); };
+A.benchWin = a => { S.g.benchWin = a; commit(); };
 A.engChan = a => { S.g.engChan = a; commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
@@ -336,6 +352,7 @@ document.addEventListener('click', ev => {
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });
+IN.logRun = v => { U.logRun = v; render(); };
 document.addEventListener('change', ev => { const el = ev.target; if (el.tagName === 'SELECT' && el.dataset.in && IN[el.dataset.in]) IN[el.dataset.in](el.value, el); });
 IN.palQ = v => { if (!U.pal) return; U.pal.q = v; U.pal.i = 0; render(); };
 IN.q = v => { U.q = v; render(); };
@@ -416,7 +433,7 @@ document.addEventListener('pointermove', ev => {
   D.moved = true;
   if (D.kind === 'mod') {
     const els = document.elementsFromPoint(D.x, D.y); const card = els.map(e => e.closest && e.closest('[data-groupcard]')).find(Boolean);
-    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; }
+    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.length && !card.querySelector('.mrow[data-mod]') ? rows.length : rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; if (!rows.length) D.toI = 0; if (card.querySelector('.rows') === null) D.toI = P().mods.filter(m => m.g === D.toG && m.id !== D.id).length; }
   } else if (D.kind === 'group') {
     const cards = [...document.querySelectorAll('[data-groupcard]')].filter(c => c.dataset.groupcard !== D.id);
     D.to = cards.filter(c => { const b = c.getBoundingClientRect(); return b.top + Math.min(b.height / 2, 40) < D.y; }).length;
@@ -450,6 +467,7 @@ A.doRevert = a => {
   commit();
 };
 /* a version is made only when the player saves */
+A.vbarX = () => { const p = P(); U.vbarGone = p && p.pending; render(); };
 A.vChanges = () => openDlg({ t: 'changes', step: 'list', name: '', err: '' });
 A.vlineUndo = a => {
   const p = P(), { cur } = vchanges(p), sn = cur.snap, [k, id] = [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)];
@@ -485,8 +503,14 @@ A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor ===
 mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
-A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your profiles are saved.', 'Quit', 'quitDo', '');
-A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
+/* Quitting asks only while something runs ("A stability test is running. Quit and stop it?"); with nothing running the window just closes. SIGTERM and logging out skip the question: the app stops the jobs and closes. */
+A.quitAsk = () => {
+  const run = runningJobs();
+  if (!run.length) return A.quitDo();
+  const what = run.length === 1 ? `${run[0].label.replace(/\.\.\.$|…$/, '')} is running` : `${run.length} jobs are running`;
+  confirmDlg('Quit Raul’s Toolbox?', `${what}. Quit and stop ${run.length === 1 ? 'it' : 'them'}? A stopped run is kept as interrupted.`, 'Quit and stop', 'quitDo', '', true);
+};
+A.quitDo = () => { Object.keys(J).forEach(k => { if (runningJobs().some(j => j.key === k)) delete J[k]; }); U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
 A.reopen = () => location.reload();
 document.getElementById('tbi').innerHTML = ic('app', 16);
 fitWin();
@@ -497,3 +521,5 @@ S.profiles.forEach(ensureVersions);
 if (S.wiz.done && S.g.autoCheck && U.page === 'system') autoCheck();
 if (!S.wiz.done) wizEnter();
 render();
+/* the pinned page header shows its divider once content scrolls under it */
+document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.classList || !m.classList.contains('mscroll')) return; const h = m.querySelector('.pg>.phdr'); if (h) h.classList.toggle('scrolled', m.scrollTop > 4); }, true);
