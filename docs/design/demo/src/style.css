@@ -1406,3 +1406,7 @@ body{line-height:1.35}
 .nxf .fld .fb label{display:none}
 .nxf .fld .fin{padding:0;height:34px}
 .nxf .fld .fin::placeholder{color:var(--muted);opacity:1}
+/* the download job card: a second bar for the file that downloads now, under the bar of the whole run */
+.jfile{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.jfl{display:flex;gap:10px;align-items:baseline;font-size:.88rem}
+.jfn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
