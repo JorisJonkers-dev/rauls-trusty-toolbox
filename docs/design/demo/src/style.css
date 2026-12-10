@@ -977,3 +977,28 @@ body{line-height:1.35}
 .loc .lpl .lp{display:block;flex:0 1 auto;min-width:0}
 .loc .lpen{opacity:.45;flex:none}.loc:hover .lpen,.loc .lpen:focus-visible{opacity:1}
 .loc .la{width:112px;justify-content:flex-end}
+
+/* ===== THE BUTTON SYSTEM (last word; one set of tokens) =====
+   radius: 8px for every rectangular control (button, chip, segmented control, select); 6px for the buttons inside a segmented control;
+   a split button keeps 8px on its outer corners. Nothing is a pill. Circles are not used.
+   height: 32px default, 28px compact (.sm, only inside dense rows and bars). padding: 14px default, 10px compact. icon gap: 6px.
+   icon-only: a square of the same height, same radius. Variants: primary (solid teal, one per page), sec (quiet fill), ghost (text), danger (red text). */
+:root{--btn-r:8px;--btn-h:32px;--btn-hs:28px;--btn-px:14px;--btn-pxs:10px;--btn-ig:6px}
+.btn,.tchip,.srchbtn,.pchip,.chipf,.hsel{border-radius:var(--btn-r)}
+.btn{height:var(--btn-h);padding:0 var(--btn-px);gap:var(--btn-ig);font-size:13px;font-weight:600;box-sizing:border-box}
+.btn.sm{height:var(--btn-hs);padding:0 var(--btn-pxs);font-size:13px}
+.btn.icon{width:var(--btn-h);height:var(--btn-h);padding:0}.btn.icon.sm{width:var(--btn-hs);height:var(--btn-hs)}
+.tchip{height:var(--btn-hs);padding:0 var(--btn-pxs);gap:var(--btn-ig)}
+.srchbtn{height:var(--btn-h);padding:0 var(--btn-pxs) 0 var(--btn-px);gap:var(--btn-ig)}
+.pchip,.chipf{height:var(--btn-hs);padding:0 var(--btn-pxs);gap:var(--btn-ig);font-size:13px}
+.hsel{height:var(--btn-hs);padding:0 var(--btn-pxs)}
+.segc{border-radius:var(--btn-r);padding:2px;gap:2px}
+.segc button{height:var(--btn-hs);padding:0 var(--btn-px);border-radius:6px;font-size:13px}
+.pacts{gap:8px}.pacts.split{gap:0}
+.pacts.split>.btn:first-child{border-radius:var(--btn-r) 0 0 var(--btn-r)}.pacts.split>.btn:last-child{border-radius:0 var(--btn-r) var(--btn-r) 0}
+.cca,.bar,.acts{gap:8px}
+.utabs .btn,.utabs .tabact .btn{border-radius:var(--btn-r);border-bottom:0;margin-bottom:0;height:var(--btn-h);padding:0 var(--btn-px)}
+.utabs .btn.sm{height:var(--btn-hs);padding:0 var(--btn-pxs)}.utabs .btn.icon{width:var(--btn-h);padding:0}
+.top{gap:8px}.places,.places.strip,.pchips{gap:8px}.end,.va,.lrow .va{gap:8px}
+.lrow.vr .va,.va{gap:8px}.ra,.ra .btn+.btn{gap:8px}.ra{display:flex;align-items:center}
+.mrow.calm .ra{gap:8px}

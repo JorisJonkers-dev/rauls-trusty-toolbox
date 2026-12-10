@@ -185,3 +185,13 @@ Each action has one entry point on a page, and the in-context one wins over a to
 - The menu lists the profiles with their status, then "New profile…", Duplicate, Rename and Delete.
 - Pages that belong to one profile (Installed, Collections, Versions, Load order, LOD, Benchmarks, Stability, Side by side) show the profile name quietly in the footer next to the status, as "Profile · <name>". Pages that do not belong to a profile (System, Doctor, Settings) do not.
 - Status colours: info is neutral grey; teal marks "update available" and the selected state. Blue is not used.
+
+## The button system
+
+One set of tokens in `demo/src/style.css` (last block, "THE BUTTON SYSTEM"); `demo/test/buttons.js` enforces it on every page and modal.
+
+- **Radius:** 8 px for every rectangular control: buttons, chips, the search and profile chips, selects, segmented controls. Buttons inside a segmented control are 6 px. A split button keeps 8 px on its outer corners only. Nothing is a pill and nothing is square.
+- **Height:** 32 px by default, 28 px compact (`.sm`, only inside dense rows and bars). Icon-only buttons are squares of the same height with the same radius.
+- **Padding:** 14 px default, 10 px compact, icon gap 6 px. No control has less than 10 px at the sides.
+- **Spacing:** buttons next to each other are at least 8 px apart; the only exceptions are the parts of a split button and a segmented control, which touch on purpose.
+- **Variants:** primary (solid teal, one per page), secondary (quiet fill), ghost (text), danger (red text). Tabs are not buttons: they are an underlined row with no radius.
