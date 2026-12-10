@@ -963,11 +963,8 @@ body{line-height:1.35}
 .dlg.catalog{width:min(92vw,1200px);max-width:none;padding:28px 32px 32px;max-height:88vh;overflow:auto}
 .dlg.catalog .chead{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.dlg.catalog .chead h2{margin:0}
 .dlg.catalog .cintro{margin:0 0 20px}.dlg.catalog .gh2{margin:24px 0 12px;padding:0}
-:is(.dlg.catalog,.catgrid) .pcards{gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}:is(.dlg.catalog,.catgrid) .pcard{padding:20px 22px;gap:10px;cursor:default;min-height:150px}
+:is(.dlg.catalog,.catgrid) .pcards{gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}:is(.dlg.catalog,.catgrid) .pcard{gap:10px;cursor:default;min-height:150px}
 :is(.dlg.catalog,.catgrid) .pcard .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
-:is(.dlg.catalog,.catgrid) .pcard .pa{width:128px;display:flex}:is(.dlg.catalog,.catgrid) .pcard .pa .btn,:is(.dlg.catalog,.catgrid) .pcard .pa .tag{width:100%;justify-content:center;height:32px;box-sizing:border-box}
-:is(.dlg.catalog,.catgrid) .pcard .pa .btn{background:transparent;border:1px solid var(--line);color:var(--text)}:is(.dlg.catalog,.catgrid) .pcard .pa .btn:hover{background:var(--hover)}
-:is(.dlg.catalog,.catgrid) .pcard .pa .tag{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
 :is(.dlg.catalog,.catgrid) .pcard:hover{background:var(--raise2)}
 
 /* attention is a dot, not a number: amber needs attention, red is critical */
@@ -1297,6 +1294,16 @@ body{line-height:1.35}
 .notice .na{flex:none;display:flex}
 .notice .na .btn{height:var(--hsm)}
 .ndet{color:var(--muted);user-select:text;line-height:1.5}
+
+/* catalog card: the same surface as the other cards; a 2-line description; one footer row at the bottom (muted meta left, the action right in a fixed slot) */
+.pcard.cat{background:var(--raise);border-radius:16px;padding:14px 16px;cursor:default}
+.dlg .pcard.cat{background:var(--raise2)}
+.pcard.cat:hover{background:var(--raise)}.dlg .pcard.cat:hover{background:var(--raise2)}
+.pcard.cat .pd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard.cat .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;min-height:var(--h)}
+.pcard.cat .pm{min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard.cat .pa{flex:none;width:104px;display:flex;justify-content:flex-end;align-items:center}
+.pcard.cat .pa>.stt{height:var(--h);display:inline-flex;align-items:center;padding:0 4px}
 </style>
 </head>
 <body>
@@ -1529,8 +1536,8 @@ function notice(kind, text, o = {}) {
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
 const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
 const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
-/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog */
-const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${action}</span></span></div>`;
+/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog. Footer: the meta as plain muted text, the action on the right in a fixed slot (the Install button, or status('ok', 'Installed')). */
+const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
@@ -3529,11 +3536,11 @@ function mlDlg(d, wrap) {
   if (d.k === 'catalog') {
     const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
     const pc = (icon, title, desc, meta, act, cls = '') => catCard({ icon, title, desc, meta, action: act, done: cls === 'done' });
-    const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
+    const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? status('ok', 'Installed') : btn(null, { verb: 'install', k: 'sec', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
     return `<div class="dlg catalog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="chead"><h2 id="dlgT">Install a collection</h2>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close', aria: 'Close' })}</div>
       <p class="muted cintro">Bundled collections come with the Toolbox. Installing one sets it up fully.</p>
       <div class="gh2">Bundled with the Toolbox</div><div class="pcards">${cards}</div>
-      <div class="gh2">From Nexus or a file</div><div class="pcards">${pc('link', 'From Nexus', 'Paste the link of a collection from Nexus Mods.', 'Link or slug', btn('Install…', { k: 'sec', cls: 'sm', act: 'nxcOpen', arg: '' }))}${pc('archive', 'From a file', 'A collection file you were given. You see it before anything changes.', 'TOML file', btn('Choose file…', { k: 'sec', cls: 'sm', act: 'mlImport', arg: '' }))}</div></div>`;
+      <div class="gh2">From Nexus or a file</div><div class="pcards">${pc('link', 'From Nexus', 'Paste the link of a collection from Nexus Mods.', 'Link or slug', btn('Install…', { verb: 'install', k: 'sec', act: 'nxcOpen', arg: '' }))}${pc('archive', 'From a file', 'A collection file you were given. You see it before anything changes.', 'TOML file', btn('Choose file…', { k: 'sec', icon: 'folder', act: 'mlImport', arg: '' }))}</div></div>`;
   }
   if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
     return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Questions</dt><dd>${asks} ask install options. They wait for you.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }

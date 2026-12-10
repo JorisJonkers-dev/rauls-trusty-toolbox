@@ -10,7 +10,7 @@ function galCrow(id, on) {
     }, () => { const h = PAGES.colls(), a = h.indexOf('<div class="crow'); if (a < 0) return h; let d = 0; const re = /<div\b|<\/div>/g; re.lastIndex = a; let m; while ((m = re.exec(h))) { d += m[0] === '</div>' ? -1 : 1; if (!d) return `<div class="crows">${h.slice(a, m.index + 6)}</div>`; } return h; });
   } finally { [L.name, L.desc] = keep; }
 }
-const galCat = (...ix) => `<div class="pcards">${ix.map(i => { const c = ML_CATALOG[i]; return catCard({ icon: 'box', title: esc(c.name), desc: esc(c.desc), meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, action: i === 0 ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm' }), done: i === 0 }); }).join('')}</div>`;
+const galCat = (...ix) => `<div class="pcards">${ix.map(i => { const c = ML_CATALOG[i]; return catCard({ icon: 'box', title: esc(c.name), desc: esc(c.desc), meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, action: i === 0 ? status('ok', 'Installed') : btn(null, { verb: 'install', k: 'sec' }), done: i === 0 }); }).join('')}</div>`;
 G.section('Cards and banners', [
   { label: 'collection card: enabled, installed', wide: true, block: true, html: () => galCrow('beautiful', true), opts: 'icon | name, one description line, one meta line | state | switch + one action', note: 'Every text is one line: an ellipsis, the full text on hover. The whole card opens the collection; the switch enables or disables its mods.' },
   { label: 'collection card: disabled', wide: true, block: true, html: () => galCrow('beautiful', false) },

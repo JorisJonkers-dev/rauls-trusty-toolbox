@@ -42,8 +42,8 @@ function notice(kind, text, o = {}) {
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
 const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
 const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
-/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog */
-const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${action}</span></span></div>`;
+/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog. Footer: the meta as plain muted text, the action on the right in a fixed slot (the Install button, or status('ok', 'Installed')). */
+const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
