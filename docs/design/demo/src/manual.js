@@ -81,7 +81,7 @@ function mdwDlg(d, wrap) {
     : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
   const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwBarHTML(w)}</div>`;
   const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
-  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
+  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c) => {

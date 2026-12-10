@@ -10,7 +10,7 @@ const wizModsOpen = (w = S.wiz) => wizHasMods(w) && (!wizListOf(w) || wizModsLef
 /* the shared wizard parts: the step rail (a check for a finished step, the number otherwise, every step named, the current one bold),
    the shell around a step's question and cards, and the footer with Back on the left and Next on the right. The setup wizard and the manual download wizard both use them. */
 const wizStepper = (steps, cur, label = 'Setup steps') => `<div class="stp wstp" aria-label="${label}">${steps.map(([t, i], k) => `<div class="s ${i < cur ? 'done' : i === cur ? 'cur' : ''} ${i < cur ? 'on' : ''}" ${i === cur ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < cur ? ', done' : i === cur ? ', current' : ''}"><span class="n">${i < cur ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
-const wizardShell = ({ stepper = '', body = '', key = '' }) => `<div class="wiz wizsh"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
+const wizardShell = ({ stepper = '', body = '', key = '', inline = false }) => `<div class="wiz${inline ? ' wizsh' : ''}"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
 const wizFoot = (next, o = {}) => (o.back === false ? '' : btn('Back', { k: 'ghost', icon: 'back', act: o.backAct || 'wizBack', arg: o.backArg || '', dis: o.busy })) + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next;
 function wizHTML() {
   ABAR = '';

@@ -1318,7 +1318,6 @@ body{line-height:1.35}
 .mrow,.mrow:hover,.mrow.open,.mrow .r,.mrow .r.click,.mrow .r.click:hover,.pl-row,.dlist .lrow{border-radius:0!important}
 .mrow,.pl-row,.mrow .r,.lrow{transition:background-color .15s}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
-/* the floating bar keeps its own 36px height: an icon button in it matches the others */
 
 /* "X of Y verb" count chip: never wraps, sits at the end of the header */
 .cnt{white-space:nowrap;flex:none}

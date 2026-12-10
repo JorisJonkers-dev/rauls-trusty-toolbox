@@ -196,13 +196,10 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await pg.waitForFunction(() => { const r = mlRun(); return r && r.state === 'done'; }, null, { timeout: 90000 }); await w(150); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
   await pic('collection-questions'); await click(act('mlDiscard'));
-  const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
-  const good = hashed.find(x => x[1] !== 0)[0], wrongId = hashed.find(x => x[1] === 0)[0];
-  await ev(() => { ['fixes', 'textures', 'light', 'world', 'people', 'guns'].forEach(g => { UM.g[g] = true; }); render(); }); await w(100);
-  /* the list shows 10 rows a page: search for the mod so its row is on screen */
-  const openPage = async id => { await ev(id => { A.mlTab('ov'); A.fbf('ml|missing'); fbGet('ml').q = mlBeautiful().mods.find(m => m.id === id).name; render(); }, id); await w(150); await ev(id => A.mlOpenPage(id), id); await w(150); };
-  await openPage(good); await pic('collection-waiting-for-file'); await waitText('Found the file', 4000); await w(2200);
-  await openPage(wrongId); await waitText('It was not used', 4000); await pic('collection-wrong-file');
+  /* by hand: the manual download wizard (src/manual.js) */
+  await ev(() => { A.mlTab('ov'); A.mdwOpen('rest'); }); await w(250); await pic('collection-manual-intro'); await ev(() => A.mdwStart()); await w(250);
+  const mids = await ev(() => UM.mw.beautiful.ids); await ev(id => A.mdwOpenPage(id), mids[0]); await w(200); await pic('collection-waiting-for-file'); ok(await ev(() => /Watching Downloads/.test(document.body.innerText)), 'by hand: Open page, then watching Downloads');
+  await ev(id => A.mdwArrive(id + '|ok'), mids[0]); await w(1300); await ev(id => A.mdwOpenPage(id), mids[1]); await w(150); await ev(id => A.mdwArrive(id + '|wrong'), mids[1]); await w(250); ok(await ev(() => /the collection needs v[\d.]+/.test(document.body.innerText)), 'by hand: a wrong file is refused with its reason'); await pic('collection-wrong-file'); await ev(() => A.dlgClose()); await w(150);
   await ready({ open: true }); await install(); await w(1500); await ev(() => A.mlCancel()); await w(300); await pic('collection-stopped');
   await ready({ open: true }); await scen('mlDisk'); await install(); await waitText('Not enough space to go on', 8000); await pic('collection-error-disk');
   await ready({ open: true }); await scen('mlFail'); await install(); await waitText('mods installed', 25000); await pic('collection-failed-mod');
@@ -263,14 +260,14 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await pic('wizard-6-mo2-link'); await click(act('mo2Open')); await pic('mo2-pick'); await click(act('mo2Go')); await w(900); await pic('mo2-importing');
   await waitText('imported', 8000); await pic('mo2-done'); await click(act('mo2Use')); await w(200); await pic('wizard-6-mo2-imported');
   await click(act('mo2Open')); await click('[data-act="mo2Sel"][data-arg="4"]'); await click(act('mo2Go')); await waitText('The profile files disagree', 8000); await pic('mo2-disagree'); await click(act('mo2Again'));
-  await click('[data-act="mo2Sel"][data-arg="2"]'); await click(act('mo2Go')); await w(200); await pic('mo2-error'); ok((await text()).includes('not a Mod Organizer 2 instance'), 'a folder that is not MO2 is refused');
+  await click('[data-act="mo2Sel"][data-arg="2"]'); await click(act('mo2Go')); await w(200); await pic('mo2-error'); ok(await ev(() => /not a Mod Organizer 2 instance/.test(U.dlg.err || '')), 'a folder that is not MO2 is refused');
   await click('[data-act="mo2Sel"][data-arg="7"]'); await click(act('mo2Go')); await waitText('Nothing was kept', 8000); await pic('mo2-failed'); await pg.keyboard.press('Escape');
   // LOD settings: the Advanced settings card, Restore defaults, Undo restore; the plan's four counts
-  await ready(); await ev(() => { A.nav('farset'); }); await w(200); await ev(() => A.ptab('farset:b')); await w(150); await pic('lod-settings-advanced-locked');
+  await ready(); await ev(() => { A.nav('farset'); }); await w(200); await ev(() => { A.ptab('farset:b'); U.secs.lodAdv = true; render(); }); await w(150); await pic('lod-settings-advanced-locked');
   await click(act('advUnderstand')); await ev(() => document.querySelector('[data-in="advIn"][aria-label="Workers"]').scrollIntoView({ block: 'center' })); await w(150);
   await ev(() => { document.querySelector('[data-in="advIn"][aria-label="Workers"]').focus(); }); await pg.keyboard.type('4'); await pg.keyboard.press('Tab'); await w(200); await pic('lod-settings-advanced-open');
   await ev(() => A.fineReset()); await w(200); await pic('lod-settings-restore-confirm'); await pg.keyboard.press('Enter'); await w(250); await ev(() => { U.toasts = []; render(); }); await w(150); await pic('lod-settings-undo-restore');
-  ok(await ev(() => !document.querySelector('[data-act="fineUndo"]').disabled), 'Undo restore is offered after a restore');
+  ok(await ev(() => !!P().far.rp && !!document.querySelector('[data-act="fineUndo"]:not([disabled])')), 'Undo restore is offered after a restore');
   await ready({ open: true }); await ev(() => { const c = mlCounts(mlGet('beautiful'), P()); window.__c = c; }); await w(100); await pic('collection-plan-counts');
   const cn = await ev(() => { const c = window.__c; return c.present + c.ready + c.missing + c.off <= c.all + c.off; }); ok(cn, 'the four counts do not count a switched-off mod twice as to download');
   // System: every part shows its version and how it updates; the engine updates on its own

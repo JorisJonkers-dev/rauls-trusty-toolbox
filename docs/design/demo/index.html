@@ -1325,7 +1325,6 @@ body{line-height:1.35}
 .mrow,.mrow:hover,.mrow.open,.mrow .r,.mrow .r.click,.mrow .r.click:hover,.pl-row,.dlist .lrow{border-radius:0!important}
 .mrow,.pl-row,.mrow .r,.lrow{transition:background-color .15s}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
-/* the floating bar keeps its own 36px height: an icon button in it matches the others */
 
 /* "X of Y verb" count chip: never wraps, sits at the end of the header */
 .cnt{white-space:nowrap;flex:none}
@@ -3104,7 +3103,7 @@ const wizModsOpen = (w = S.wiz) => wizHasMods(w) && (!wizListOf(w) || wizModsLef
 /* the shared wizard parts: the step rail (a check for a finished step, the number otherwise, every step named, the current one bold),
    the shell around a step's question and cards, and the footer with Back on the left and Next on the right. The setup wizard and the manual download wizard both use them. */
 const wizStepper = (steps, cur, label = 'Setup steps') => `<div class="stp wstp" aria-label="${label}">${steps.map(([t, i], k) => `<div class="s ${i < cur ? 'done' : i === cur ? 'cur' : ''} ${i < cur ? 'on' : ''}" ${i === cur ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < cur ? ', done' : i === cur ? ', current' : ''}"><span class="n">${i < cur ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
-const wizardShell = ({ stepper = '', body = '', key = '' }) => `<div class="wiz wizsh"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
+const wizardShell = ({ stepper = '', body = '', key = '', inline = false }) => `<div class="wiz${inline ? ' wizsh' : ''}"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
 const wizFoot = (next, o = {}) => (o.back === false ? '' : btn('Back', { k: 'ghost', icon: 'back', act: o.backAct || 'wizBack', arg: o.backArg || '', dis: o.busy })) + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next;
 function wizHTML() {
   ABAR = '';
@@ -5930,7 +5929,7 @@ function mdwDlg(d, wrap) {
     : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
   const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwBarHTML(w)}</div>`;
   const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
-  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
+  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c) => {
