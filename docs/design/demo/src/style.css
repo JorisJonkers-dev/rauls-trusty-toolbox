@@ -111,7 +111,6 @@ div.sec{background:var(--raise);border-radius:16px;padding:12px;margin-bottom:12
 .btn.ghost{background:transparent;color:var(--muted)}
 .btn.ghost:hover:not(:disabled){color:var(--text);background:var(--raise2)}
 .btn.danger{color:var(--err)}
-.btn.dangerp{background:var(--err);color:#1a0b0b}
 .btn.sm{height:32px;padding:0 12px;font-size:.88rem}
 .btn.icon{width:36px;height:36px;padding:0}
 .btn.busy svg{animation:spin 1s linear infinite}
@@ -1137,3 +1136,14 @@ body{line-height:1.35}
 .utabs .tabact .btn:hover:not(:disabled){background:var(--hover)!important;color:var(--text)!important}
 .utabs .tabact .btn.primary:hover:not(:disabled){color:var(--accent)!important}
 .utabs .tabact .btn.icon{width:var(--hsm)!important;padding:0!important}
+/* buttons: danger is the one delete button; busy label has animated dots; split run is one colour with a divider */
+.btn.danger{background:var(--raise2)}
+.btn.danger:hover:not(:disabled){background:color-mix(in srgb,var(--err) 18%,var(--raise2))}
+.btn:disabled{cursor:not-allowed}
+.dots{display:inline-block;width:1.1em;text-align:left}
+.dots::after{content:'...';animation:dots 1.2s steps(1,end) infinite}
+@keyframes dots{0%{content:'.'}34%{content:'..'}67%{content:'...'}}
+@media (prefers-reduced-motion:reduce){.dots::after{animation:none;content:'…'}}
+[data-motion="0"] .dots::after{animation:none;content:'…'}
+.pacts.split>.btn{background:var(--raise2)}
+.pacts.split>.btn:last-child{border-left:1px solid color-mix(in srgb,var(--text) 16%,transparent);margin-left:0}

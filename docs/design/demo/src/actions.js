@@ -361,7 +361,7 @@ IN.lq = v => { U.lq = v; render(); };
 
 function afterDraw() {
   if (U.picSeen !== U.picPlace + U.picWorld) { const st = document.querySelector('.places.strip'), b = st && st.querySelector('[aria-pressed="true"]'); if (b) { U.picSeen = U.picPlace + U.picWorld; const l = b.offsetLeft - st.offsetLeft; if (l < st.scrollLeft || l + b.offsetWidth > st.scrollLeft + st.clientWidth) st.scrollLeft = l - 24; } }
-  if (U.dlgFresh) { U.dlgFresh = false; const d = document.querySelector('.dlg'); if (d) { const f = ['input', '[aria-selected="true"]', '.picker [tabindex="0"]', '.opt', '[data-k="dlgok"]', '.cca .btn.primary:not(:disabled)', '.cca .btn.dangerp', '.btn'].map(q => d.querySelector(q)).find(Boolean); if (f) f.focus(); } }
+  if (U.dlgFresh) { U.dlgFresh = false; const d = document.querySelector('.dlg'); if (d) { const f = ['input', '[aria-selected="true"]', '.picker [tabindex="0"]', '.opt', '[data-k="dlgok"]', '.cca .btn.primary:not(:disabled)', '.cca .btn.danger', '.btn'].map(q => d.querySelector(q)).find(Boolean); if (f) f.focus(); } }
 }
 
 /* keyboard */
@@ -404,7 +404,7 @@ document.addEventListener('keydown', ev => {
         ev.preventDefault();
         if (U.dlg.t === 'name') { A.nameOk(); return; }
         if ((t.getAttribute('role') === 'option') && t.dataset.act) t.click();
-        const go = () => { const p = [...document.querySelectorAll('.dlg .cca .btn.primary:not(:disabled), .dlg .cca .btn.dangerp:not(:disabled)')].pop(); if (p) p.click(); };
+        const go = () => { const p = [...document.querySelectorAll('.dlg .cca .btn.primary:not(:disabled), .dlg .cca .btn.danger:not(:disabled)')].pop(); if (p) p.click(); };
         if (t.getAttribute('role') === 'option') requestAnimationFrame(() => requestAnimationFrame(go)); else go();
         return;
       }

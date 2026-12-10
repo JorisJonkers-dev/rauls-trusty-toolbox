@@ -415,7 +415,7 @@ function mlDlg(d, wrap) {
     return wrap(`${esc(m.name)} · install options`, `<p>Page ${d.page + 1} of ${qs.length} · ${g.t}${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}</p>${fomodBlock({ kind: g.kind, t: g.t }, g.opts.map(o => { const on = g.kind === 'one' ? d.ch[g.t] === o[0] : (d.ch[g.t] || []).includes(o[0]); return `<button type="button" class="opt" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${on}" data-act="mlOpt" data-arg="${g.t}:${o[0]}:${g.kind}" data-k="opt:${o[0]}">${g.kind === 'one' ? '<span class="rd"></span>' : `<span class="cb" aria-checked="${on}">${on ? ic('check', 14) : ''}</span>`}<span><b>${o[1]}</b><div class="od">${o[2]}</div></span></button>`; }).join(''), fomodPicOf(d))}`,
       btn('Skip this mod', { k: 'ghost', act: 'mlAskSkip', arg: '' }) + (d.page ? btn('Back', { k: 'ghost', act: 'mlAskBack', arg: '' }) : '') + btn(d.page < qs.length - 1 ? 'Next' : 'Install', { k: 'primary', act: 'mlAskNext', arg: '' }), 'xl');
   }
-  if (d.k === 'remove') return wrap(`Remove “${esc(plain(d.name))}”?`, `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'dangerp', act: 'mlRemoveOk', arg: d.list, key: 'dlgok' }));
+  if (d.k === 'remove') return wrap(`Remove “${esc(plain(d.name))}”?`, `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'danger', act: 'mlRemoveOk', arg: d.list, key: 'dlgok' }));
   if (typeof mlDlgMore === 'function') return mlDlgMore(d, wrap);
   return '';
 }

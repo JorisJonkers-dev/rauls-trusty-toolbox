@@ -19,7 +19,16 @@ I.folderplus = I.folder + '<path d="M12 11v5M9.5 13.5h5"/>';
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const attrs = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => v === true ? k : `${k}="${esc(v)}"`).join(' ');
 /* a button: btn(label, {k: primary|sec|ghost|danger, icon, act, arg, dis, title, busy, key, cls, aria}) */
-const btn = (label, o = {}) => `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
+/* One icon per action, used by every button. verb: [icon, label, busy label]. */
+const ACTIONS = {
+  install: ['box', 'Install', 'Installing'], rebuild: ['refresh', 'Rebuild', 'Rebuilding'], download: ['dl', 'Download', 'Downloading'],
+  update: ['up', 'Update', 'Updating'], delete: ['trash', 'Delete', 'Deleting'], open: ['ext', 'Open', 'Opening'], run: ['play', 'Run', 'Running'],
+  cancel: ['x', 'Cancel', 'Cancelling'], stop: ['stop', 'Stop', 'Stopping'], browse: ['folder', 'Browse', 'Browsing'], edit: ['edit', 'Edit', 'Saving'],
+  find: ['search', 'Find', 'Finding'], copy: ['copy', 'Copy', 'Copying'], undo: ['undo', 'Undo', 'Undoing'], add: ['plus', 'Add', 'Adding'], retry: ['refresh', 'Retry', 'Retrying'], restore: ['undo', 'Restore', 'Restoring']
+};
+/* abtn(verb, o): the action button. Icon always, busy = spinner + "Verbing…" (animated dots), disabled while running. */
+const abtn = (verb, o = {}) => btn(o.label, { k: verb === 'delete' ? 'danger' : verb === 'install' ? 'primary' : 'sec', ...o, verb });
+const btn = (label, o = {}) => { if (o.verb) { const v = ACTIONS[o.verb]; o = { ...o, icon: o.icon || v[0] }; label = o.busy ? v[2] : (label === undefined || label === null ? v[1] : label); o.dis = o.dis || o.busy; } if (o.busy && label) label = String(label).replace(/[….]+$/, '') + '<span class="dots" aria-hidden="true"></span>'; return `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`; };
 /* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
 const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
