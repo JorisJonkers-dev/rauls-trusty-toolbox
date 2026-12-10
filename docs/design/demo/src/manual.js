@@ -44,12 +44,22 @@ function mdwModHTML(L, m, i, state, wrongText) {
 }
 const mdwStatus = st => ({ pending: stt('wait', 'Not opened'), waiting: stt('run', 'Waiting'), found: stt('ok', 'Found'), done: stt('ok', 'Downloaded'), wrong: stt('warn', 'Wrong file'), skipped: stt('off', 'Skipped') }[st] || '');
 const mdwSeg = (w, gal) => `<div class="mdwset"><span class="muted">Open pages</span><div class="segc" role="group" aria-label="Open pages">${[[1, 'One at a time'], [5, '5 at a time'], [10, '10 at a time']].map(([n, t]) => `<button type="button" aria-pressed="${(w.batch || 1) === n}" data-act="mdwBatch" data-arg="${n}" data-k="mdwb:${n}">${t}</button>`).join('')}</div></div>`;
+/* the automated part of the one download wizard: with Premium, the Nexus mods download by themselves while the wizard walks the rest */
+const mdwAuto = L => { if (typeof nxPremium !== 'function' || !nxPremium()) return []; return nxMissing(L, mlCounts(L, P())); };
+function mdwAutoHTML(L) {
+  const r = nxState().run, mine = r && r.list === L.id, n = mine ? r.queue.length : mdwAuto(L).length; if (!n) return '';
+  const running = mine && (r.state === 'running' || r.state === 'paused'), done = mine && r.state === 'done';
+  const right = running ? `${Math.min(r.i + 1, n)} of ${n}` : done ? '' : `${plural(n, 'mod')}`;
+  return `<div class="rows wrows mdwauto">${row({ lead: ic('dl', 18), name: done ? `${plural(n, 'mod')} from Nexus downloaded` : running ? 'Downloading from Nexus by itself' : `${plural(n, 'mod')} from Nexus download by themselves`,
+    sub: running ? 'Keep going with the ones below; nothing waits for you.' : done ? '' : 'They start when you press Start.', meta: [right], mw: ['90px'], bw: '220px',
+    bar: running ? pbar((r.i + r.p) / n) : done ? stt('ok', 'Done') : status('ok', 'Premium') })}</div>`;
+}
 /* the shared list (row) for the intro and for a batch */
 function mdwIntroHTML(L, w) {
   const mods = w.ids.map(id => L.mods.find(x => x.id === id)), total = mods.reduce((a, m, i) => a + mdwMB(mdwSize(m, i)), 0), pg = pager('mdw-intro', mods.length);
   const chips = [['ext', 'Open the mod page'], ['dl', 'Download the file'], ['search', 'Automated detection']];
   const rows = mods.slice(pg.a, pg.b).map((m, k) => row({ lead: ic('box', 16), name: esc(m.name), meta: [`<span class="muted">${esc(siteName(m.url) || 'Mod page')}</span>`, `<span class="muted">${esc(mdwSize(m, pg.a + k))}</span>`], mw: ['150px', '80px'] })).join('');
-  return `<div class="mdwhow">${chips.map(([i, t], k) => `<div class="card mdwstepc"><span class="wqi">${ic(i, 18)}</span><b>${k + 1}. ${t}</b></div>`).join('')}</div>`
+  return mdwAutoHTML(L) + `<div class="mdwhow">${chips.map(([i, t], k) => `<div class="card mdwstepc"><span class="wqi">${ic(i, 18)}</span><b>${k + 1}. ${t}</b></div>`).join('')}</div>`
     + `<div class="rows wrows">${wrow('Waiting for mods to appear in:', '', pth(MDW_FOLDERS[w.folder]) + btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' }))}</div>`
     + mdwSeg(w)
     + `<div class="mdwlh"><b>${mods.length} ${mods.length === 1 ? 'mod' : 'mods'}</b><span class="muted">${mlSz(total)} in total</span></div>`
@@ -79,9 +89,9 @@ function mdwDlg(d, wrap) {
   const next = w.step === 'intro' ? btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
     : w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
     : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
-  const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwBarHTML(w)}</div>`;
+  const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwAutoHTML(L)}${mdwBarHTML(w)}</div>`;
   const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
-  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
+  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">${mdwAuto(L).length || (nxState().run && nxState().run.list === L.id) ? 'Get the mods' : 'Download manually'}</h2>${mdwStepText(w) ? `<span class="tchip" style="cursor:default">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ inline: true, stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c, act = 'mdwOpen') => {
@@ -97,8 +107,8 @@ const mdwAdvance = L => { const w = UM.mw[L.id], open = id => !['done', 'skipped
 Object.assign(A, {
   /* the install card without Premium: its entry opens the manual download wizard of that collection */
   nxcManual: () => { const a = MLS().add; if (!a) return; UM.open = a.list; A.mdwOpen('rest'); },
-  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
-  mdwStart: () => { mdwFirst(mlGet(UM.open)); render(); },
+  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { if (mdwAuto(L).length) { A.nxGoDl(''); toast('The mods download by themselves'); return; } toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
+  mdwStart: () => { const L = mlGet(UM.open), r = nxState().run; if (mdwAuto(L).length && !(r && r.list === L.id && r.state === 'running')) A.nxGoDl(''); mdwFirst(L); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
   mdwOpenPage: a => {
     const L = mlGet(UM.open), w = UM.mw[L.id], m = L.mods.find(x => x.id === a); if (!m) return;
@@ -125,3 +135,6 @@ Object.assign(A, {
   mdwSkip: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; mdwSet(L, a, 'skipped'); mdwAfter(L); render(); },
   mdwInstall: () => { closeDlg(); A.mlInstall(); }
 });
+
+/* Setup's Mods step: one entry for getting every mod, automated and by hand */
+A.wizGetMods = () => { const L = wizListOf(S.wiz); if (!L) return; UM.open = L.id; A.mdwOpen(typeof nxPremium === 'function' && nxPremium() ? 'rest' : 'nokey'); };

@@ -79,8 +79,8 @@ const WIZ = [
       return wq('archive', 'Where do the mods come from?', 'Pick a collection. Raul gets its mods and installs them in order.') + `${nxSettings()}${notice('info', `No collection yet`, { icon: 'archive', details: `Import a TOML file. Nothing changes until you choose.`, acts: `${btn('Import a collection…', { k: 'primary', icon: 'plus', act: 'wizImport', arg: '' })}`, style: 'margin-top:12px' })}`;
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
-    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
-    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${x.bar}${x.secs}${x.none}</div>`;
+    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (wizGetN(L) ? btn(`Get ${plural(wizGetN(L), 'mod')}…`, { k: 'sec', icon: 'dl', act: 'wizGetMods', arg: '' }) : '') + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
+    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${wizModsSummary(L, p, x)}</div>`;
   },
   () => {
     const W = S.wiz, j = J.wfar;
@@ -100,3 +100,18 @@ const WIZ = [
     return wq('ok', "You're set", 'Press Play any time. Raul checks first.') + `<div class="rows wrows">${rows.map(r => `<div class="r"><span class="nm">${r[0]}</span><span class="end">${r[1]}</span></div>`).join('')}</div>`;
   }
 ];
+
+/* Setup's Mods step shows the collection as totals, not mod by mod: what is in, what comes by itself, what needs you, what is ready */
+function wizModsSummary(L, p, x) {
+  const c = x.c, prem = typeof nxPremium === 'function' && nxPremium(), auto = prem ? mdwAuto(L).length : 0, hand = mdwIds(L, prem ? 'rest' : 'nokey').length, get = auto + hand;
+  const r1 = (icon, name, sub, n, st, act) => row({ lead: ic(icon, 18), name, sub, meta: [n], mw: ['70px'], bar: st, bw: '150px', acts: act || '', aw: '120px' });
+  return `<div class="sec grp"><div class="sech"><span class="t">Mods of ${esc(L.name)}</span>${cntOf(c.present, c.all - c.off, 'installed')}<span class="r8"></span></div><div class="rows">`
+    + r1('ok', 'Installed', 'In the profile already', String(c.present), stt('ok', 'Done'))
+    + (auto ? r1('dl', 'From Nexus', 'Download by themselves with Premium', String(auto), status('ok', 'Automatic')) : '')
+    + (hand > 0 ? r1('hand', 'By hand', auto ? 'Other sites: the wizard opens each page' : 'The wizard opens each page and finds the file', String(hand), stt('warn', 'Needs you')) : '')
+    + (c.asks ? r1('warn', 'Waiting for your answers', 'Install options to choose', String(c.asks), stt('warn', 'Needs you'), btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: '' })) : '')
+    + r1('box', 'Ready to install', 'Downloaded, waiting to go in', String(c.ready), c.ready ? stt('wait', 'Waiting') : stt('ok', 'None'))
+    + `</div></div>`
+    + (get ? `<div class="wzgo">${btn(`Get ${plural(get, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'wizGetMods', arg: '' })}<span class="muted">${auto && hand > 0 ? 'One wizard: Nexus downloads by itself while you get the rest.' : auto ? 'They download by themselves.' : 'The wizard opens each page and picks the file up from Downloads.'}</span></div>` : '');
+}
+const wizGetN = L => { const prem = typeof nxPremium === 'function' && nxPremium(); return (prem ? mdwAuto(L).length : 0) + mdwIds(L, prem ? 'rest' : 'nokey').length; };

@@ -1405,3 +1405,6 @@ body{line-height:1.35}
 .wzm .nxslot{min-height:0!important}
 .wzm .nxslot:empty{display:none}
 .jcard .jscroll .mrow>.r{min-height:44px!important}.jcard .jscroll{margin-top:8px!important}
+.wzgo{display:flex;align-items:center;gap:12px}
+.mdwauto{margin-bottom:12px}
+.mdwauto~.mdwlist{max-height:150px}
