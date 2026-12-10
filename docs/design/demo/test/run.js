@@ -101,7 +101,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('instNext')); await shot('install-options-2'); await click(act('instNext')); await shot('install-review'); await click(act('instGo')); await pg.waitForTimeout(900); await shot('install-busy');
   await waitText('The Living Desert', 8000); await pg.waitForFunction(() => !U.dlg, null, { timeout: 8000 }); await shot('install-done');
   await ev(() => A.install()); await w(150); await click('[data-act="archSel"][data-arg="7"]'); await click(act('instNext')); await shot('install-broken'); await click(act('dlgClose'));
-  await ev(() => { U.open.tld = true; render(); }); await click(act('modRemove', 'tld')); await shot('installed-remove-confirm'); await click('[data-k="dlgok"]');
+  await ev(() => { U.open.tld = true; render(); }); await ev(() => A.modRemove('tld')); await w(150); await shot('installed-remove-confirm'); await click('[data-k="dlgok"]');
 
   // ---- Stability tests, Benchmarks, Side by side: pages of their own
   await click(act('nav', 'stab')); await shot('stability-page');

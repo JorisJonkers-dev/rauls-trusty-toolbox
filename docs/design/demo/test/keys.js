@@ -24,8 +24,8 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.keyboard.press('Tab'); await w(); const r3 = await ringOf(); ok(r3.vis && r3.ow <= 1 && (r3.bs === 'none' || !r3.bs.includes(',')), `keyboard focus: single subtle indicator ${JSON.stringify(r3)}`);
   await pg.screenshot({ path: `${OUT}/keyboard-focus-chip.png` });
   for (let i = 0; i < 6; i++) await pg.keyboard.press('Tab'); await w(); const r4 = await ringOf(); ok(r4.ow <= 1, `keyboard focus further on: ${JSON.stringify(r4)}`);
-  // select: keyboard only
-  await pg.click('.mrow[data-mod="nmc"] .ver'); await w(); await pg.click('#mg-nmc'); await pg.keyboard.press('Escape'); await w(); const r5 = await ringOf(); ok(r5.ow <= 1, `select focus: at most one 1px line ${JSON.stringify(r5)}`);
+  // the row's menu: open it, dismiss it, focus returns without a heavy ring
+  await pg.click('.mrow[data-mod="nmc"] .ver'); await w(); await pg.click('.mrow[data-mod="nmc"] [data-act="modMenu"]'); await pg.keyboard.press('Escape'); await w(); const r5 = await ringOf(); ok(r5.ow <= 1, `select focus: at most one 1px line ${JSON.stringify(r5)}`);
   // Enter submits: new group
   await pg.click('[data-act="newGroup"]'); await w(); await pg.keyboard.type('Weather'); await pg.screenshot({ path: `${OUT}/dialog-new-group.png` }); await pg.keyboard.press('Enter'); await w(300);
   ok(await ev(() => !U.dlg && P().groups.some(g => g.name === 'Weather')), 'Enter creates the group');
