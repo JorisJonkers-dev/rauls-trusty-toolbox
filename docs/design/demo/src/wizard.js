@@ -80,7 +80,7 @@ const WIZ = [
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
     wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
-    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${x.bar}${x.secs}${x.none}</div>`;
+    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${x.bar}${x.secs}${x.none}</div>`;
   },
   () => {
     const W = S.wiz, j = J.wfar;

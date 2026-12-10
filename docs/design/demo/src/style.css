@@ -1096,7 +1096,7 @@ body{line-height:1.35}
 .jcard.st-done .jk{background:color-mix(in srgb,var(--ok) 16%,var(--raise2));color:var(--ok)}
 .jcard.st-paused .jk,.jcard.st-idle .jk{background:var(--raise2);color:var(--muted)}
 .jcard .jq{margin:0}
-.jcard .jscroll{max-height:calc(5 * 37px);overflow-y:auto;position:relative;scroll-behavior:smooth;overscroll-behavior:contain}
+.jcard .jscroll{max-height:calc(5 * 44px);overflow-y:auto;position:relative;scroll-behavior:smooth;overscroll-behavior:contain}
 .jcard .jscroll .jnow .nm{color:var(--text)}
 /* the collection card switch, and the Enable dialog's two choices */
 .copts{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
@@ -1399,3 +1399,9 @@ body{line-height:1.35}
 /* the Mods step of Setup lays its lists out as the app pages do, and wider */
 .wzm.mscroll{overflow:visible!important;height:auto!important;padding:0!important;position:static!important}
 .wiz .inner:has(.wzm){max-width:1100px}
+/* the Mods step: room between its parts */
+.wzm{display:flex;flex-direction:column;gap:16px}
+.wzm>*{margin-top:0!important;margin-bottom:0!important}
+.wzm .nxslot{min-height:0!important}
+.wzm .nxslot:empty{display:none}
+.jcard .jscroll .mrow>.r{min-height:44px!important}.jcard .jscroll{margin-top:8px!important}

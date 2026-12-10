@@ -47,3 +47,11 @@ function row(o) {
     + (o.chev === true ? `<button type="button" class="chev ${open ? 'on' : ''}"${act} aria-label="Details for ${esc(o.label || 'this row')}" tabindex="-1">${ic('chev', 16)}</button>` : o.chev ? '<span class="chev"></span>' : '');
   return `<div class="mrow ${open ? 'open' : ''} ${o.cls || ''}" ${o.attrs || ''}><div class="r rc ${o.act ? 'click' : ''}" style="--rc:${rowCols(o)}"${o.act ? ` role="button" tabindex="0" aria-expanded="${open}"${act}` : ''}>${grip}${o.num !== undefined ? `<span class="num">${o.num}</span>` : ''}${o.lead !== undefined ? `<span class="li">${o.lead}</span>` : ''}<div class="nmc">${nm}${o.sub ? `<div class="sub">${o.sub}</div>` : ''}${o.extra || ''}</div><span class="end">${end}</span></div>${open && o.detail ? o.detail : ''}</div>`;
 }
+
+/* THE file list of a job card (approved: download job card A). Every item of the run in one list that scrolls; the item that runs now
+   has its own bar, the others say Done or Queued; the list scrolls to the running item when it starts (afterDraw).
+   items: [{ name, meta, bar }] in run order; cur: the index of the running item. */
+function jobFiles(items, cur, label) {
+  return `<div class="rows jq jscroll" data-cur="${Math.max(0, Math.min(cur, items.length - 1))}" tabindex="0" aria-label="${esc(label)}">${items.map((x, j) =>
+    row({ name: x.name, meta: [x.meta || ''], mw: ['220px'], bw: '260px', bar: x.bar, cls: j === cur ? 'jnow' : '' })).join('')}</div>`;
+}

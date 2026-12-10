@@ -102,12 +102,11 @@ function nxCard(L, r) {
   if (r.state === 'running' || r.state === 'paused') {
     const pb = Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) });
     /* every file of the run in one list that scrolls; the file downloading now has its own bar, and the list scrolls to it when it starts */
-    const fileRow = (id, j) => {
+    const files = jobFiles(r.queue.map((id, j) => {
       const m = L.mods.find(x => x.id === id), now = j === r.i;
-      return row({ name: esc(m.name), meta: [now ? `${mlSz(m.size * r.p)} of ${mlSz(m.size)}${r.state === 'running' ? ` · ${speed} MB/s` : ''}` : ''], mw: ['220px'], bw: '260px',
-        bar: now ? pbar(r.stage === 'check' ? 1 : r.p, r.stage === 'bad' ? 'warn' : '') : j < r.i ? stt('ok', 'Done') : stt('wait', 'Queued'), cls: now ? 'jnow' : '' });
-    };
-    const files = `<div class="rows jq jscroll" data-cur="${Math.min(r.i, N - 1)}" tabindex="0" aria-label="Files of this download">${r.queue.map(fileRow).join('')}</div>`;
+      return { name: esc(m.name), meta: now ? `${mlSz(m.size * r.p)} of ${mlSz(m.size)}${r.state === 'running' ? ` · ${speed} MB/s` : ''}` : mlSz(m.size),
+        bar: now ? pbar(r.stage === 'check' ? 1 : r.p, r.stage === 'bad' ? 'warn' : '') : j < r.i ? stt('ok', 'Downloaded') : stt('wait', 'Queued') };
+    }), r.i, 'Files of this download');
     return jobCard({ kind: 'dl', title: `Downloading ${L.name}`, state: r.state === 'paused' ? 'paused' : 'running', stateText: r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : r.stage === 'check' ? 'Checking' : r.stage === 'bad' ? 'File damaged, downloading again' : null, j: pb,
       bar: { kind: 'download', left: `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [`${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : '', s.etaText].filter(Boolean).join(' · ') },
       act: r.state === 'running' ? btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping }) : '',
