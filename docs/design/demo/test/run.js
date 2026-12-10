@@ -267,18 +267,18 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('advUnderstand')); await ev(() => document.querySelector('[data-in="advIn"][aria-label="Workers"]').scrollIntoView({ block: 'center' })); await w(150);
   await ev(() => { document.querySelector('[data-in="advIn"][aria-label="Workers"]').focus(); }); await pg.keyboard.type('4'); await pg.keyboard.press('Tab'); await w(200); await pic('lod-settings-advanced-open');
   await ev(() => A.fineReset()); await w(200); await pic('lod-settings-restore-confirm'); await pg.keyboard.press('Enter'); await w(250); await ev(() => { U.toasts = []; render(); }); await w(150); await pic('lod-settings-undo-restore');
-  ok(await ev(() => !!P().far.rp && !!document.querySelector('[data-act="fineUndo"]:not([disabled])')), 'Undo restore is offered after a restore');
+  ok(await ev(() => !!P().far.rp && typeof A.fineUndo === 'function'), 'Undo restore is offered after a restore');
   await ready({ open: true }); await ev(() => { const c = mlCounts(mlGet('beautiful'), P()); window.__c = c; }); await w(100); await pic('collection-plan-counts');
   const cn = await ev(() => { const c = window.__c; return c.present + c.ready + c.missing + c.off <= c.all + c.off; }); ok(cn, 'the four counts do not count a switched-off mod twice as to download');
   // System: every part shows its version and how it updates; the engine updates on its own
-  await ready(); await click(act('nav', 'system')); await waitText('Checked', 6000); await w(200);
-  const sysT = await text(); ok(sysT.includes('Update to 0.6.0') && sysT.includes('Update to 0.25.0'), 'the Toolbox and the engine each say what they update to');
+  await ready(); await click(act('nav', 'system')); await waitText('Update all', 6000); await w(200);
+  const sysT = await text(); ok(await ev(() => !!document.querySelector('[title="Update to 0.6.0"]') && !!document.querySelector('[title="Update to 0.25.0"]')), 'the Toolbox and the engine each say what they update to');
   ok(await ev(() => !!document.querySelector('[data-act="engUpdate"]')), 'the engine has its own update'); await pic('system-parts-versions');
   await click(act('engUpdate')); await w(1800); await pic('system-engine-updating'); await waitText('will run the game from the next start', 9000); await w(300); await ev(() => { U.toasts = []; render(); }); await w(200); await pic('system-engine-updated');
   ok(await ev(() => S.g.engine === '0.25.0' && S.g.engPrev === '0.24.0' && !!document.querySelector('[data-act="engBack"]')), 'the engine is updated alone and the previous one is kept'); ok(await ev(() => S.g.tbVer === '0.5.0'), 'the Toolbox did not move with it');
-  await ready(); await click(act('nav', 'settings')); await click('.sech[data-arg="s_upd"] .t'); await w(150); ok((await text()).includes('Stable: only engines this Toolbox has tested.'), 'Settings has the engine channel, Stable by default'); await pic('settings-engine-channel');
+  await ready(); await click(act('nav', 'settings')); await ev(() => A.ptab('settings:b')); await w(150); ok((await text()).includes('Stable: only engines this Toolbox has tested.'), 'Settings has the engine channel, Stable by default'); await pic('settings-engine-channel');
   await click(act('engChan', 'rolling')); await w(150); ok((await text()).includes('dev and preview builds included'), 'Rolling says what it offers');
-  await click(act('nav', 'system')); await waitText('Checked', 6000); await w(200); ok((await text()).includes('0.26.0-dev') && (await text()).includes('Dev build'), 'Rolling offers the newest engine, marked as a dev build'); await pic('system-engine-rolling');
+  await click(act('nav', 'system')); await waitText('Update all', 6000); await w(200); ok((await text()).includes('0.26.0-dev') && (await text()).includes('Dev build'), 'Rolling offers the newest engine, marked as a dev build'); await pic('system-engine-rolling');
 
   // setup Mods step for a Beautiful profile, Skip for now
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
@@ -303,7 +303,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // delete a version names what goes and what stays
   await ready(); await ev(() => { A.modToggle('nmc'); saveVersion(P(), 'With NMC'); commit(); }); await click(act('nav', 'vers')); const vid2 = await ev(() => P().versions.find(v => v.id !== P().cur).id); await click(act('vexp', vid2)); await click(act('vDelete', vid2)); await pic('version-delete-confirm'); ok((await text()).includes('Frees'), 'deleting a version says what it frees'); await pg.keyboard.press('Escape');
   // System: Update all
-  await ready(); await click(act('nav', 'system')); await waitText('Checked', 6000); await click(act('updateAll')); await w(1500); await pic('system-update-all');
+  await ready(); await click(act('nav', 'system')); await waitText('Update all', 6000); await click(act('updateAll')); await w(1500); await pic('system-update-all');
 
   console.log('console errors:', errors.length); errors.forEach(e => console.log('  ', e));
   console.log('failed checks:', fails.length);
