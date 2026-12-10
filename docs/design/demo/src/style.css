@@ -925,3 +925,16 @@ body{line-height:1.35}
 .pstrip .btn{flex:none}
 .pcap{padding:6px 2px 0;font-size:.82rem;text-align:center}
 .wiz .inner .pg.wizpg{margin:0;padding-top:20px}
+.svgtip{position:fixed;z-index:300;display:none;max-width:420px;padding:6px 10px;border-radius:8px;background:var(--raise2);color:var(--text);border:1px solid var(--line);font-size:.82rem;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.chart .mk{cursor:default;outline:none}
+.chart .mk:hover line,.chart .mk:focus-visible line{stroke-width:3.5;stroke-dasharray:none}
+.chart .mk:hover circle,.chart .mk:focus-visible circle{r:6}
+.chart .pt:hover circle:last-of-type,.chart .pt:focus-visible circle:last-of-type{r:7}
+.clegend{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:.8rem}
+.clegend .lg{display:inline-flex;align-items:center;gap:6px}
+.clegend .lg i{display:inline-block;width:14px;height:0;border-top:3px solid var(--accent)}
+.clegend .lg.low i{border-top:2px dashed var(--muted)}
+.clegend .lg.ev i{border-top:3px dotted var(--info)}
+.clegend .lg.ch i{border-top:3px dotted var(--warn)}
+.bb:hover,.bb:focus-visible{background:var(--text)}
+.bb.w:hover{background:var(--warn);filter:brightness(1.25)}

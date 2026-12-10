@@ -19,7 +19,7 @@ function benchAxis(p) {
   const grid = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="gl2" vector-effect="non-scaling-stroke"/>`).join('');
   const ylab = ticks.map(t => `<span class="axy" style="top:${(y(t) / H * 100).toFixed(2)}%">${t}</span>`).join('');
   const xl = [0, Math.floor((rs.length - 1) / 2), rs.length - 1].filter((v, i, a) => a.indexOf(v) === i).map(i => `<span class="axx" style="left:${(x(i) / W * 100).toFixed(2)}%">${fdate(rs[i].t)}</span>`).join('');
-  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
+  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="Run ${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
   return `<div class="bax chart"><div class="bxl">${ic('bolt', 14)}Average fps, last ${rs.length} runs</div><div class="spw" style="height:${H}px;flex:none;margin-bottom:22px">${ylab}${xl}<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Average fps per run, from ${lo} to ${hi}">${grid}<polygon class="area" points="${x(0)},${y(lo)} ${pts} ${x(rs.length - 1)},${y(lo)}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/></svg>${dots}</div></div>`;
 }
 function benchV3() {
@@ -94,3 +94,15 @@ function stabHist(p) {
 }
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
+
+/* chart markers inside an svg cannot use the CSS tooltip: one floating, window-clamped tip for them */
+{ let tip = null;
+  const hide = () => { if (tip) tip.style.display = 'none'; };
+  const show = el => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, left)); let top = r.top - h - 8; if (top < 8) top = r.bottom + 8; tip.style.left = left + 'px'; tip.style.top = top + 'px'; };
+  const pick = ev => ev.target.closest && ev.target.closest('svg [data-tip]');
+  document.addEventListener('mouseover', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('mouseout', ev => { if (pick(ev)) hide(); });
+  document.addEventListener('focusin', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, true);
+}

@@ -932,6 +932,19 @@ body{line-height:1.35}
 .pstrip .btn{flex:none}
 .pcap{padding:6px 2px 0;font-size:.82rem;text-align:center}
 .wiz .inner .pg.wizpg{margin:0;padding-top:20px}
+.svgtip{position:fixed;z-index:300;display:none;max-width:420px;padding:6px 10px;border-radius:8px;background:var(--raise2);color:var(--text);border:1px solid var(--line);font-size:.82rem;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.chart .mk{cursor:default;outline:none}
+.chart .mk:hover line,.chart .mk:focus-visible line{stroke-width:3.5;stroke-dasharray:none}
+.chart .mk:hover circle,.chart .mk:focus-visible circle{r:6}
+.chart .pt:hover circle:last-of-type,.chart .pt:focus-visible circle:last-of-type{r:7}
+.clegend{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:.8rem}
+.clegend .lg{display:inline-flex;align-items:center;gap:6px}
+.clegend .lg i{display:inline-block;width:14px;height:0;border-top:3px solid var(--accent)}
+.clegend .lg.low i{border-top:2px dashed var(--muted)}
+.clegend .lg.ev i{border-top:3px dotted var(--info)}
+.clegend .lg.ch i{border-top:3px dotted var(--warn)}
+.bb:hover,.bb:focus-visible{background:var(--text)}
+.bb.w:hover{background:var(--warn);filter:brightness(1.25)}
 </style>
 </head>
 <body>
@@ -1686,14 +1699,17 @@ function benchChart(p) {
   const x = i => L + i * (W - L - R) / (runs.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: ${runs.map(r => r.avg + ' fps').join(', ')}">`;
   for (const v of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  runs.forEach((r, i) => { if (i < runs.length - 1) { const ev = p.events.filter(e => e.t > r.t && e.t <= runs[i + 1].t); ev.forEach((e, k) => { const xm = (x(i) + x(i + 1)) / 2 + k * 8; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--info)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--info)"><title>${esc(e.label)}</title></circle>`; }); } });
-  bsChanges(runs).forEach((c, i) => { if (!c) return; const xm = (x(i - 1) + x(i)) / 2 + 6; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--warn)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--warn)"><title>${esc(c)}</title></circle>`; });
+  let nEv = 0, nCh = 0;
+  const mk = (xm, kind, color, label) => `<g class="mk ${kind}" tabindex="0" role="img" data-tip="${esc(label)}" aria-label="${esc(label)}"><rect x="${xm - 7}" y="${T - 10}" width="14" height="${H - B - T + 10}" fill="transparent"/><line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="${color}" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="${color}"/></g>`;
+  runs.forEach((r, i) => { if (i < runs.length - 1) { const ev = p.events.filter(e => e.t > r.t && e.t <= runs[i + 1].t); ev.forEach((e, k) => { const xm = (x(i) + x(i + 1)) / 2 + k * 8; nEv++; s += mk(xm, 'ev', 'var(--info)', `Version changed: ${e.label} · ${fdate(e.t)}`); }); } });
+  bsChanges(runs).forEach((c, i) => { if (!c) return; const xm = (x(i - 1) + x(i)) / 2 + 6; nCh++; s += mk(xm, 'ch', 'var(--warn)', `Settings changed: ${c}`); });
   s += `<polyline fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 5" points="${runs.map((r, i) => `${x(i)},${y(r.low)}`).join(' ')}"/>`;
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" points="${runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' ')}"/>`;
   const off = p.bench.length - runs.length;
   runs.forEach((r, i) => { const v = (p.versions || []).find(vv => vv.id === r.vid), lab = v ? vName(v) : fdate(r.t), cur = v && v.id === p.cur;
-    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low${r.set ? ' · ' + esc(bsDesc(r.set)) : ''}</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
-  return s + '</svg>';
+    s += `<g class="pt" role="button" tabindex="0" data-tip="Run ${fdate(r.t)} · ${esc(p.name)} · ${esc(lab)} · ${r.avg} fps average, ${r.low} fps 1 % low${r.set ? ' · ' + esc(bsDesc(r.set)) : ''}" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
+  const leg = [['run', 'Run: average fps', 1], ['low', '1 % low', 1], ['ev', 'Version changed', nEv], ['ch', 'Settings changed', nCh]].filter(l => l[2]);
+  return s + '</svg>' + (nEv + nCh ? `<div class="clegend" aria-label="Legend">${leg.map(l => `<span class="lg ${l[0]}"><i></i>${l[1]}</span>`).join('')}</div>` : '');
 }
 
 function welcomeMark() {
@@ -4736,7 +4752,7 @@ stabV2 = (function (o) { return function () {
   const tile = (ico, cls, v, l) => `<div class="stile"><div class="sl" style="display:flex;gap:6px;align-items:center"><span class="${cls}" style="display:inline-flex">${ic(ico, 14)}</span>${l}</div><div class="sv">${v}</div></div>`;
   const hitches = pl.reduce((a, x) => a + x.h, 0), avg = (pl.reduce((a, x) => a + x.s, 0) / pl.length).toFixed(1), probs = pl.filter(x => x.issue || x.h > 1), crashes = last ? last.crashes || (last.ok ? 0 : 1) : 0;
   const tiles = `<div class="stiles">${tile('ok', 'okc', `${pl.length} / ${pl.length}`, 'Locations loaded')}${tile('warn', hitches ? 'warnc' : 'okc', hitches, 'Hitches')}${tile('err', crashes ? 'errc' : 'okc', crashes, 'Crashes')}${tile('clock', 'muted', avg + ' s', 'Average load')}</div>`;
-  const mx = Math.max(...pl.map(x => x.s)), bars = `<div class="bchart" role="list" aria-label="Load time per location">${pl.map(x => `<button type="button" role="listitem" class="bb ${x.issue ? 'w' : ''}" style="height:${Math.round(x.s / mx * 100)}%" data-act="ptab" data-arg="stab:p" data-tip="${esc(x.n)} · ${x.s} s · ${x.h} hitch${x.h === 1 ? '' : 'es'} ${x.issue ? '⚠' : '✓'}" aria-label="${esc(x.n)}, ${x.s} seconds, ${x.h} hitches"></button>`).join('')}</div>`;
+  const mx = Math.max(...pl.map(x => x.s)), bars = `<div class="bchart" role="list" aria-label="Load time per location">${pl.map(x => `<button type="button" role="listitem" class="bb ${x.issue ? 'w' : ''}" style="height:${Math.round(x.s / mx * 100)}%" data-act="ptab" data-arg="stab:p" data-tip="Load: ${esc(x.n)} · ${x.s} s · ${x.h} hitch${x.h === 1 ? '' : 'es'}${x.issue ? ' · slow or warned' : ''}" aria-label="${esc(x.n)}, ${x.s} seconds, ${x.h} hitches"></button>`).join('')}</div>`;
   const probRows = probs.length ? `<div class="dlist">${probs.map(x => `<div class="drow" style="grid-template-columns:24px 160px minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm">${esc(x.n)}</span><span class="muted">${x.issue ? 'Slow location load or a warning in the log' : x.h + ' hitches'}</span></div>`).join('')}</div>` : `<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">${ic('ok', 16)}No problems in ${pl.length} locations</div>`;
   const runs = p.stab.slice(-5).reverse().map(r => `<div class="drow" style="grid-template-columns:24px 90px minmax(0,1fr) 90px"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="muted" style="text-align:right">${r.mins ? r.mins + ' min' : ''}</span></div>`).join('');
   const sec = (t, b) => `<div class="gh2" style="padding:0 0 4px">${t}</div>${b}`;
@@ -4911,7 +4927,7 @@ function benchAxis(p) {
   const grid = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="gl2" vector-effect="non-scaling-stroke"/>`).join('');
   const ylab = ticks.map(t => `<span class="axy" style="top:${(y(t) / H * 100).toFixed(2)}%">${t}</span>`).join('');
   const xl = [0, Math.floor((rs.length - 1) / 2), rs.length - 1].filter((v, i, a) => a.indexOf(v) === i).map(i => `<span class="axx" style="left:${(x(i) / W * 100).toFixed(2)}%">${fdate(rs[i].t)}</span>`).join('');
-  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
+  const dots = rs.map((r, i) => `<button type="button" class="sd bd" style="left:${(x(i) / W * 100).toFixed(2)}%;top:${(y(r.avg) / H * 100).toFixed(2)}%" data-act="ptMenu" data-arg="${p.bench.length - rs.length + i}" data-k="pt:${p.bench.length - rs.length + i}" data-tip="Run ${fdate(r.t)} · ${esc(benchNm(p, r))} · ${r.avg} fps" aria-label="${fdate(r.t)}, ${r.avg} fps, ${esc(benchNm(p, r))}" aria-haspopup="menu"></button>`).join('');
   return `<div class="bax chart"><div class="bxl">${ic('bolt', 14)}Average fps, last ${rs.length} runs</div><div class="spw" style="height:${H}px;flex:none;margin-bottom:22px">${ylab}${xl}<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Average fps per run, from ${lo} to ${hi}">${grid}<polygon class="area" points="${x(0)},${y(lo)} ${pts} ${x(rs.length - 1)},${y(lo)}"/><polyline class="ln" points="${pts}" vector-effect="non-scaling-stroke"/></svg>${dots}</div></div>`;
 }
 function benchV3() {
@@ -4986,6 +5002,18 @@ function stabHist(p) {
 }
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
+
+/* chart markers inside an svg cannot use the CSS tooltip: one floating, window-clamped tip for them */
+{ let tip = null;
+  const hide = () => { if (tip) tip.style.display = 'none'; };
+  const show = el => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, left)); let top = r.top - h - 8; if (top < 8) top = r.bottom + 8; tip.style.left = left + 'px'; tip.style.top = top + 'px'; };
+  const pick = ev => ev.target.closest && ev.target.closest('svg [data-tip]');
+  document.addEventListener('mouseover', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('mouseout', ev => { if (pick(ev)) hide(); });
+  document.addEventListener('focusin', ev => { const el = pick(ev); if (el) show(el); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('scroll', hide, true);
+}
 
 </script>
 </body>
