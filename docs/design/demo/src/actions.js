@@ -399,6 +399,8 @@ document.addEventListener('keydown', ev => {
   }
   if ((k === 'ArrowDown' || k === 'ArrowUp') && t.closest && t.closest('.picker') && t.getAttribute('role') === 'option') { ev.preventDefault(); const opts = [...t.closest('.picker').querySelectorAll('[role="option"][tabindex="0"]')]; const none = !t.closest('.picker').querySelector('[aria-selected="true"]'); const i = none && k === 'ArrowDown' ? -1 : opts.indexOf(t); const n = opts[i + (k === 'ArrowDown' ? 1 : -1)]; if (n) { n.click(); n.focus(); } return; }
   /* Enter is the dialog's primary action (Space still picks an option; a focused plain button keeps its own Enter) */
+  /* the Nexus key field: Enter checks the key now, without waiting for the pause after typing */
+  if (k === 'Enter' && t.dataset && t.dataset.in === 'nxKey') { ev.preventDefault(); clearTimeout(NX.deb); NX.draft = t.value; if (t.value.trim()) nxSave(); return; }
   if (k === 'Enter' && U.dlg && !ev.shiftKey && t.tagName !== 'TEXTAREA') {
     const box = document.querySelector('.dlg');
     if (box && box.contains(t)) {
