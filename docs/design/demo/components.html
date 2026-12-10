@@ -1364,6 +1364,25 @@ body{line-height:1.35}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:last-child{width:32px!important;padding:0!important;border-radius:0 var(--btn-r) var(--btn-r) 0!important;border-left:1px solid color-mix(in srgb,var(--on-accent) 28%,transparent)!important}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:hover:not(:disabled){background:#5DE3D5!important;color:var(--on-accent)!important}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:disabled{opacity:.5}
+/* ===== the one page bar (proposed): title line, tabs and list tools on one bottom divider ===== */
+.pbar{display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--bg)}
+.pbl1{display:flex;align-items:center;gap:10px;min-height:52px}
+.pbl1 .pbi{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--raise2);color:var(--accent)}
+.pbl1 .pbi svg{width:18px;height:18px}
+.pbt{font-size:1.2rem;font-weight:750;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pbs{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pbsp{flex:1}
+.pbl1>.btn,.pbl1>.pacts,.pbl1>.split{flex-shrink:0}
+.pbtabs{display:flex;gap:2px;margin-bottom:-1px}
+.pbtabs button{height:var(--h,32px);padding:0 12px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;border-radius:0;display:inline-flex;align-items:center;gap:6px}
+.pbtabs button:hover{color:var(--text)}
+.pbtabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.pblist{display:flex;align-items:flex-end;gap:8px;margin-bottom:-1px}
+.pbar.has-tabs .pblist{border-top:1px solid var(--line);padding-top:8px}
+.pblist .srch{border-radius:6px 6px 0 0;border-bottom-color:transparent}
+.pblist .segc{background:none;padding:0;gap:2px;border:0}
+.pblist .segc button{background:none!important;color:var(--muted);border-radius:0;border-bottom:2px solid transparent;height:var(--h,32px);padding:0 12px}
+.pblist .segc button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent)}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -5987,6 +6006,48 @@ Object.assign(A, {
   mdwSkip: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; mdwSet(L, a, 'skipped'); mdwAfter(L); render(); },
   mdwInstall: () => { closeDlg(); A.mlInstall(); }
 });
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* ===== the one page bar (proposed, awaiting approval) =====
+   pageBar(o) draws every page-level bar with one component. Options:
+     icon, back (act), title, chips: [html], status (muted text), actions (html, right end),
+     tabs: [{ id, label, sel, act, arg }], list: { search (html), filters (html), count (html) }
+   One line holds the title, its chips and the actions; tabs sit under it on the same bottom divider, the selected tab touching it;
+   in list mode the search and filters sit on that divider too. The app's top bar and the floating action bar are not page bars. */
+function pageBar(o = {}) {
+  const lead = o.back ? btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: o.back, arg: '', title: 'Back' }) : o.icon ? `<span class="pbi">${o.icon}</span>` : '';
+  const line = `<div class="pbl1">${lead}<h1 class="pbt">${o.title || ''}</h1>${(o.chips || []).join('')}${o.status ? `<span class="pbs">${o.status}</span>` : ''}<span class="pbsp"></span>${o.actions || ''}</div>`;
+  const tabs = o.tabs && o.tabs.length ? `<div class="pbtabs" role="tablist">${o.tabs.map(t => `<button type="button" role="tab" aria-selected="${!!t.sel}"${t.act ? ` data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}>${t.label}</button>`).join('')}</div>` : '';
+  const list = o.list ? `<div class="pblist">${o.list.search || ''}${o.list.filters || ''}<span class="pbsp"></span>${o.list.count || ''}</div>` : '';
+  return `<div class="pbar ${tabs ? 'has-tabs' : ''} ${list ? 'has-list' : ''}">${line}${tabs}${list}</div>`;
+}
+/* read the bar parts of a rendered page (its header, tabs and first filter bar) into pageBar options */
+function pageBarFrom(html) {
+  const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'), r = d.body.firstChild;
+  const ph = r.querySelector('.phdr'), o = {};
+  if (ph) {
+    const ico = ph.querySelector(':scope > .ico'), h = ph.querySelector('h1'), st = ph.querySelector(':scope > .st');
+    if (ico) o.icon = ico.innerHTML;
+    if (h) o.title = h.innerHTML;
+    const rest = [...ph.children].filter(c => c !== ico && c !== h && c !== st);
+    o.chips = rest.filter(c => c.matches('.tag,.cnt,.chip,.stab,[class*="chip"]')).map(c => c.outerHTML);
+    o.actions = rest.filter(c => !o.chips.includes(c.outerHTML)).map(c => c.outerHTML).join('');
+    if (st) o.status = st.innerHTML;
+  }
+  const ut = r.querySelector('.utabs');
+  if (ut) o.tabs = [...ut.querySelectorAll('button')].map(b => ({ label: b.innerHTML, sel: b.getAttribute('aria-selected') === 'true', act: b.dataset.act, arg: b.dataset.arg }));
+  const fb = r.querySelector('.fbar');
+  if (fb) {
+    const s = fb.querySelector('.srch'), seg = fb.querySelector('.segc'), n = fb.querySelector('.fbn');
+    o.list = { search: s ? s.outerHTML : '', filters: [...fb.children].filter(c => c !== s && c !== n).map(c => c.outerHTML).join(''), count: n ? n.outerHTML : '' };
+  }
+  return o;
+}
+/* the current top of a page as it renders today: header, tabs and the first filter bar, in page order */
+function pageTopNow(html) {
+  const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'), r = d.body.firstChild;
+  return ['.phdr', '.utabs', '.fbar'].map(s => r.querySelector(s)).filter(Boolean).map(e => e.closest('.bar') && e.matches('.fbar') ? e.closest('.bar').outerHTML : e.outerHTML).join('');
+}
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== the component gallery harness =====

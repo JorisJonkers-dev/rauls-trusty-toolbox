@@ -95,18 +95,6 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   ] });
 }
 
-/* 5. searches */
-{
-  const C = ['empty', 'with a query', 'in a narrow slot (200px)', 'in a 860 window bar'];
-  const slot = h => `<div style="width:200px">${h}</div>`;
-  const top = () => G.with((S, U) => { U.play = null; U.run = null; }, () => AP.pick(topHTML(), '.srchbtn'));
-  const fb = q => { fbGet('ap-s', { s: 'name' }).q = q; return AP.pick(fbar('ap-s', { ph: 'Search mods', label: 'Search mods' }), '.srch'); };
-  AP.add({ id: 'searches', title: 'Search fields', use: 'Where a person types to find something: the whole app, a list, a log.', configs: C, fit: c => c === C[3] ? 860 : 0, options: [
-    { name: 'Ghost button (top bar)', r: { empty: top, 'in a narrow slot (200px)': () => slot(top()), 'in a 860 window bar': () => `<div class="bar" style="justify-content:flex-end">${top()}</div>` } },
-    { name: 'Square on the list header divider (filter bar)', r: { empty: () => fb(''), 'with a query': () => fb('texture'), 'in a narrow slot (200px)': () => slot(fb('')), 'in a 860 window bar': () => `<div class="bar">${fb('')}</div>` } },
-    { name: 'Compact field (srch)', r: { empty: () => srch('Search', 'Search', '', 'noop', 'ap-c1'), 'with a query': () => srch('Search', 'Search', 'texture', 'noop', 'ap-c2'), 'in a narrow slot (200px)': () => slot(srch('Search', 'Search', '', 'noop', 'ap-c3')), 'in a 860 window bar': () => `<div class="bar">${srch('Search', 'Search', '', 'noop', 'ap-c4')}</div>` } }
-  ] });
-}
 
 /* 6. selects */
 {
@@ -123,47 +111,27 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   ] });
 }
 
-/* 7. tab rows */
-{
-  const C = ['as used on its page', 'with counts', 'with an attention dot', 'many tabs', AP_NARROW];
-  const T3 = [['h', 'History'], ['s', 'Settings'], ['r', 'Routes']], T8 = ['Overview', 'To download', 'Not installed', 'Installed', 'Manual', 'Installer choices', 'Run log', 'Settings'].map((t, i) => ['t' + i, t]);
-  const ut = (key, tabs, n) => AP.pick(utabs(key, tabs.map(([id, l], i) => [id, l, n ? n[i] : 0, ''])), '.utabs');
-  const coll = () => G.with((S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }, () => AP.pick(PAGES.colls(), '.utabs'));
-  AP.add({ id: 'tab-rows', title: 'Tab rows', use: 'Switching between views of one page: a collection’s lists, the benchmark history and settings.', configs: C, fit: apFit(900), layout: 'rows', options: [
-    { name: 'Collection tabs (counts kept off the tab)', r: { 'as used on its page': coll, 'many tabs': coll, [AP_NARROW]: coll } },
-    { name: 'Page tabs (utabs, counts and dots)', r: { 'as used on its page': () => ut('ap-t1', T3), 'with counts': () => ut('ap-t2', T3, [12, 0, 3]), 'with an attention dot': () => G.notes([{ nav: 'bench', sev: 'warn', text: 'A route failed', tab: 'ap-t3:r' }], () => ut('ap-t3', T3)), 'many tabs': () => ut('ap-t4', T8), [AP_NARROW]: () => ut('ap-t5', T8) } },
-    { name: 'Segmented tabs (seg)', r: { 'as used on its page': () => seg([['ui', 'Options'], ['ini', 'INI files']], 'ui', 'noop', 'Views'), 'many tabs': () => seg(T8, 't0', 'noop', 'Views'), [AP_NARROW]: () => seg(T8, 't0', 'noop', 'Views') } }
-  ] });
-}
 
-/* 8. log search bar */
-{
-  const C = ['search only', 'with a filter', 'with a count', 'with a query', AP_NARROW];
-  const lb = (k, extra, q) => { if (q) fbGet(k).q = q; return `<div class="bar" style="margin:0">${fbar(k, { ph: 'Search the log', label: 'Search the log' })}${extra || ''}</div>`; };
-  const sw1 = `<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(false, 'noop', '', 'Warnings only')}</label>`;
-  const fb = (k, o, q) => { if (q) fbGet(k).q = q; return fbar(k, { ph: 'Search the log', label: 'Search the log', ...o }); };
-  const chips = { chips: [['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']] };
-  AP.add({ id: 'log-search-bar', title: 'Search bar above a log or list', use: 'The strip above a log or list that holds its search, filters and count.', configs: C, layout: 'rows', fit: apFit(900), options: [
-    { name: 'Plain bar with a switch (.bar)', r: { 'search only': () => lb('ap-l1'), 'with a filter': () => lb('ap-l2', sw1), 'with a query': () => lb('ap-l4', sw1, 'NVSE'), [AP_NARROW]: () => lb('ap-l5', sw1) } },
-    { name: 'List header bar (fbar)', r: { 'search only': () => fb('ap-f1', {}), 'with a filter': () => fb('ap-f2', chips), 'with a count': () => fb('ap-f3', { ...chips, count: [212, 1480], noun: 'line' }), 'with a query': () => fb('ap-f4', { ...chips, count: [3, 1480], noun: 'line' }, 'NVSE'), [AP_NARROW]: () => fb('ap-f5', { ...chips, count: [212, 1480], noun: 'line' }) } }
-  ] });
-}
 
 /* 9a. where a page's action sits; 9b. the Run button */
 {
-  const C = ['one action', 'two actions', 'disabled action', AP_NARROW];
-  const a1 = () => btn('Update all', { k: 'primary', icon: 'dl', act: 'noop', arg: '' }), a2 = () => btn('Check now', { k: 'sec', icon: 'refresh', act: 'noop', arg: '' }) + a1(), a3 = () => btn('Update all', { k: 'primary', icon: 'dl', dis: true, title: 'Nothing to update' });
-  const tabs = (k, a) => utabs(k, [['u', 'Updates', 0, ''], ['f', 'Folders', 0, '']]).replace(/<\/div>$/, `<span class="tabact">${a}</span></div>`);
-  const fl = (id, a) => field({ id, label: 'Engine', value: '0.21.0 · up to date', mono: true, trail: a });
-  AP.add({ id: 'header-actions', title: 'Where a page’s action sits', use: 'A page or panel’s main action: at the end of its tab row, or at the end of the field it acts on.', configs: C, layout: 'rows', fit: apFit(900), options: [
-    { name: 'At the end of the tab row (tabact)', r: { 'one action': () => tabs('ap-h1', a1()), 'two actions': () => tabs('ap-h2', a2()), 'disabled action': () => tabs('ap-h3', a3()), [AP_NARROW]: () => tabs('ap-h4', a2()) } },
-    { name: 'Trailing the field it acts on (field trail)', r: { 'one action': () => fl('ap-hf1', a1()), 'two actions': () => fl('ap-hf2', a2()), 'disabled action': () => fl('ap-hf3', a3()), [AP_NARROW]: () => fl('ap-hf4', a2()) } }
-  ] });
   const R = ['idle', 'running', 'disabled', 'next to other actions'];
   const next = h => `<span style="display:inline-flex;gap:8px">${btn('Export', { k: 'ghost', icon: 'dl', act: 'noop', arg: '' })}${h}</span>`;
   const rs = o => runSplit({ label: 'Run benchmark', act: 'noop', menu: 'ap-run-' + (o && o.n || 0), menuTitle: 'Window and settings of the run', ...o });
   AP.add({ id: 'run-button', title: 'Run button with its settings', use: 'Starting a benchmark, a stability run or a LOD build, with the settings of the run one click away.', configs: R, decided: 'A', decidedNote: 'one accent colour, a thin divider', options: [
     { key: 'A', name: 'Split button (runSplit)', r: { idle: () => rs(), running: () => rs({ busy: true, n: 1 }), disabled: () => rs({ dis: true, title: 'No mods enabled', n: 2 }), 'next to other actions': () => next(rs({ n: 3 })) } }
+  ] });
+}
+
+/* 5. the page bar: every place a bar appears today (A) next to the one pageBar configured for it (B). B is read from the same page. */
+{
+  const PB = [['Installed', 'mods'], ['Collection detail with tabs', 'colls', () => { UM.open = 'beautiful'; }], ['Collections list', 'colls', () => { UM.open = null; }], ['Load order', 'load'], ['Versions', 'vers'], ['Benchmarks', 'bench'], ['Stability tests', 'stab'], ['LOD', 'far'], ['LOD settings', 'farset'], ['Game settings', 'game'], ['System', 'system'], ['Settings', 'settings'], ['Doctor', 'doctor'], ['Side by side', 'pics']];
+  const pgHtml = (page, set) => G.with((S, U) => { U.page = page; if (set) set(); }, () => PAGES[page]());
+  const now = r => () => pageTopNow(pgHtml(r[1], r[2])) || AP.na('this page has no bar');
+  const one = r => () => pageBar(pageBarFrom(pgHtml(r[1], r[2])));
+  AP.add({ id: 'page-bar', title: 'Page bar', use: 'The bar at the top of every page: its title, chips, tabs, actions, and the search and filters of its list. Option A is each page as it is today, with separate header, tab and filter bars; option B is the one page bar, configured for that page from the same content.', configs: PB.map(r => r[0]), layout: 'cols', fit: apFit(1000), options: [
+    { name: 'Separate bars, as today', r: Object.fromEntries(PB.map(r => [r[0], now(r)])) },
+    { name: 'One page bar (pageBar)', r: Object.fromEntries(PB.map(r => [r[0], one(r)])) }
   ] });
 }
 

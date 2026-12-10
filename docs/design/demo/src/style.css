@@ -1356,3 +1356,22 @@ body{line-height:1.35}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:last-child{width:32px!important;padding:0!important;border-radius:0 var(--btn-r) var(--btn-r) 0!important;border-left:1px solid color-mix(in srgb,var(--on-accent) 28%,transparent)!important}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:hover:not(:disabled){background:#5DE3D5!important;color:var(--on-accent)!important}
 :is(.pacts.split.run,.utabs .tabact .pacts.split.run,.mscroll .phdr .pacts.split.run)>.btn:disabled{opacity:.5}
+/* ===== the one page bar (proposed): title line, tabs and list tools on one bottom divider ===== */
+.pbar{display:flex;flex-direction:column;border-bottom:1px solid var(--line);background:var(--bg)}
+.pbl1{display:flex;align-items:center;gap:10px;min-height:52px}
+.pbl1 .pbi{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--raise2);color:var(--accent)}
+.pbl1 .pbi svg{width:18px;height:18px}
+.pbt{font-size:1.2rem;font-weight:750;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pbs{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pbsp{flex:1}
+.pbl1>.btn,.pbl1>.pacts,.pbl1>.split{flex-shrink:0}
+.pbtabs{display:flex;gap:2px;margin-bottom:-1px}
+.pbtabs button{height:var(--h,32px);padding:0 12px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;border-radius:0;display:inline-flex;align-items:center;gap:6px}
+.pbtabs button:hover{color:var(--text)}
+.pbtabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.pblist{display:flex;align-items:flex-end;gap:8px;margin-bottom:-1px}
+.pbar.has-tabs .pblist{border-top:1px solid var(--line);padding-top:8px}
+.pblist .srch{border-radius:6px 6px 0 0;border-bottom-color:transparent}
+.pblist .segc{background:none;padding:0;gap:2px;border:0}
+.pblist .segc button{background:none!important;color:var(--muted);border-radius:0;border-bottom:2px solid transparent;height:var(--h,32px);padding:0 12px}
+.pblist .segc button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent)}
