@@ -13,7 +13,7 @@ const fails = [], errs = []; const ok = (c, m) => { if (!c) { fails.push(m); con
   const groups = () => pg.evaluate(() => [...document.querySelectorAll('[data-groupcard] .sech .t')].map(e => e.textContent).join('|'));
   await pg.waitForTimeout(300); await pg.screenshot({ path: `${OUT}/1-mods-vanilla-plus.png` });
   const r1 = await rows(), g1 = await groups();
-  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="hard"]'); await pg.evaluate(() => { U.toasts = []; render(); }); await pg.waitForTimeout(300);
+  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="hard"]'); await pg.evaluate(() => { U.toasts = []; render(); }); await pg.waitForTimeout(300);
   await pg.screenshot({ path: `${OUT}/2-mods-hardcore.png` });
   ok(r1 === await rows(), 'same mod rows after switch'); ok(g1 === await groups(), 'same groups after switch');
   const on = await pg.evaluate(() => [prof('vplus').mods.filter(m => m.on).length, prof('hard').mods.filter(m => m.on).length]); ok(on[0] !== on[1], 'switches differ');
@@ -25,7 +25,7 @@ const fails = [], errs = []; const ok = (c, m) => { if (!c) { fails.push(m); con
   // a group made in one profile exists in the other
   await pg.evaluate(() => { U.dlg = { t: 'name', kind: 'grpNew', v: 'Animations', ok: 'Create group' }; A.nameOk(); });
   ok(await pg.evaluate(() => prof('vplus').groups.some(g => g.name === 'Animations')), 'new group is shared');
-  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="vplus"]'); await pg.evaluate(() => { U.toasts = []; S.profiles.forEach(p => p.groups.forEach(g => g.open = true)); render(); const m = document.querySelector('.mscroll'); m.scrollTop = m.scrollHeight; }); await pg.waitForTimeout(300);
+  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="vplus"]'); await pg.evaluate(() => { U.toasts = []; S.profiles.forEach(p => p.groups.forEach(g => g.open = true)); render(); const m = document.querySelector('.mscroll'); m.scrollTop = m.scrollHeight; }); await pg.waitForTimeout(300);
   await pg.screenshot({ path: `${OUT}/3-mods-vanilla-plus-after-install.png` });
   // remove asks for all profiles
   await pg.evaluate(() => A.modRemove('war')); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/4-remove-all-profiles.png` });

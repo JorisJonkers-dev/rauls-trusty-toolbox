@@ -181,7 +181,7 @@ Each action has one entry point on a page, and the in-context one wins over a to
 
 ## The profile switcher
 
-- The profile switcher is the first control in the sidebar, above Play's page list: an initial tile, the profile name in bold, and a second line with the current version and whether it is tested. One control owns profile choice; no other page repeats it.
-- Its menu lists the profiles with their status, then "New profile…", Duplicate, Rename and Delete.
+- The profile switcher is a chip in the top bar, right after the brand: a person icon, "Profile" and the profile name in bold, with a chevron. It opens the profile menu. One control owns profile choice; no other page repeats it.
+- The menu lists the profiles with their status, then "New profile…", Duplicate, Rename and Delete.
 - Pages that belong to one profile (Installed, Collections, Versions, Load order, LOD, Benchmarks, Stability, Side by side) show the profile name quietly in the footer next to the status, as "Profile · <name>". Pages that do not belong to a profile (System, Doctor, Settings) do not.
 - Status colours: info is neutral grey; teal marks "update available" and the selected state. Blue is not used.

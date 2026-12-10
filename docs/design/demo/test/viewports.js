@@ -11,7 +11,7 @@ const OUT = path.resolve(__dirname, '../shots/window'); fs.mkdirSync(OUT, { recu
     await pg.screenshot({ path: `${OUT}/${w}x${h}-wizard.png` });
     await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true }, ttw: 'added', prof: 'beaut', far: 'built', q: 'high' }; A.wizFinish(); A.scenHistory(); S.profiles.forEach(p => p.groups.forEach(g => { g.open = true; })); U.toasts = []; render(); });
     await pg.waitForTimeout(300); await pg.screenshot({ path: `${OUT}/${w}x${h}-home.png` });
-    await pg.click('[data-act="nav"][data-arg="mods"]'); await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/${w}x${h}-mods-profile-menu.png` });
+    await pg.click('[data-act="nav"][data-arg="mods"]'); await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/${w}x${h}-mods-profile-menu.png` });
     await pg.keyboard.press('Escape'); await pg.click('[data-act="install"]'); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/${w}x${h}-install-dialog.png` });
     await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+Shift+D'); await pg.waitForTimeout(150); await pg.click('[data-act="modToggle"][data-arg="nmc"]'); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/${w}x${h}-panel-and-toast.png` });
     await pg.keyboard.press('Control+Shift+D'); await pg.click('[data-act="quitAsk"]'); await pg.waitForTimeout(200); await pg.screenshot({ path: `${OUT}/${w}x${h}-quit.png` });

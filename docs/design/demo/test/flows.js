@@ -26,7 +26,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   const OLD = [/\bplanned\b/i, /masterlist/i, /far view/i, /\bswitched (on|off)\b/i, /\bMod lists?\b/, /\bmods? (is|are) (on|off)\b/i];
   for (const page of ['home', 'bench', 'stab', 'game', 'mods', 'colls', 'vers', 'load', 'far', 'pics', 'system', 'doctor', 'settings']) {
     await ev(p => A.nav(p), page); await w(page === 'system' ? 2600 : 300);
-    const o = await ev(() => ({ tabs: document.querySelectorAll('[role="tab"][data-act="tab"], [data-act="tab"]').length, prof: document.querySelectorAll('[data-act="profMenu"]').length, play: document.querySelectorAll('[data-act="play"]').length, top: !!document.querySelector('.tbar, .top [data-act="profMenu"], [data-act="profMenu"][data-arg="side"]'), t: document.querySelector('#app').innerText }));
+    const o = await ev(() => ({ tabs: document.querySelectorAll('[role="tab"][data-act="tab"], [data-act="tab"]').length, prof: document.querySelectorAll('[data-act="profMenu"]').length, play: document.querySelectorAll('[data-act="play"]').length, top: !!document.querySelector('.tbar, .top [data-act="profMenu"], [data-act="profMenu"][data-arg="top"]'), t: document.querySelector('#app').innerText }));
     const bad = OLD.filter(r => r.test(o.t)).map(String);
     ok(!o.tabs && o.prof === 1 && o.play === 1 && !bad.length, `${page}: no tabs, one profile switcher, one Play, no old words ${JSON.stringify([o.tabs, o.prof, o.play, bad])}`);
   }

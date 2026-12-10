@@ -18,7 +18,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const bl = await badge('load'), bf = await badge('far'); ok(bl && bl[1].includes('warn') && bf, `after a change: Load order ${JSON.stringify(bl)} and LOD ${JSON.stringify(bf)} badges`);
   await ev(() => { U.toasts = []; render(); }); await w(); await pg.screenshot({ path: `${OUT}/badges-after-change.png` });
   await pg.click('.hit[data-arg="wfo"]'); await w(); ok(!(await badge('load')) && !(await badge('far')), 'changing it back clears the badges');
-  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w();
+  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w();
   await pg.click('[data-act="nav"][data-arg="mods"]'); await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(); await pg.click('.hit[data-arg="wmx"]'); await w();
   const bl2 = await badge('load'), bm = await badge('mods'); ok(bl2 && bl2[1].includes('err') && bm && bm[1].includes('err'), `missing master: error badges ${JSON.stringify([bl2, bm])}`);
   await ev(() => { U.toasts = []; render(); }); await w(); await pg.screenshot({ path: `${OUT}/badges-missing-master.png` });
@@ -46,7 +46,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.click('[data-act="pmenu"][data-arg="pc"]'); await w(); await pg.click('.menu [data-act="picMode"][data-arg="two"]'); await w(); await pg.click('[data-act="pmenu"][data-arg="pc"]'); await w(); await pg.click('.menu [data-act="picMenu"][data-arg="B:p"]'); await w();
   ok(await ev(() => document.querySelectorAll('.menu [data-act="picSet"]').length === S.profiles.length), 'the profile menu of a side lists every profile'); await pg.keyboard.press('Escape'); await w();
   // TTW off hides the Capital Wasteland
-  await pg.click('[data-act="profMenu"][data-arg="side"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="vplus"]'); await w();
+  await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="vplus"]'); await w();
   await pg.click('[data-act="nav"][data-arg="pics"]'); await w();
   const nv2 = await items(); ok(await ev(() => !document.querySelector('[data-act="picWorld"]')) && nv2.length >= 25, `TTW off: no Capital Wasteland switch, ${nv2.length} locations`);
   await pg.screenshot({ path: `${OUT}/places-new-vegas.png` });
