@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796843471756,
+  "lastUpdate": 1796907578531,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21853,6 +21853,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.144862,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9b308450f630e1f83e559d3563ccca11291a69bb",
+          "message": "ci: call github-workflows at its major tag (#1086)\n\nEvery release of github-workflows moves its major tag, so @v1 runs the\nnewest release that keeps the interface, and a change there reaches this\nrepository without a bump pull request. A breaking change releases v2,\nwhich Renovate proposes here as a major update.",
+          "timestamp": "2026-12-10T13:53:27+01:00",
+          "tree_id": "f5d766f943ac79677507f18e054127263d5e2bce",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/9b308450f630e1f83e559d3563ccca11291a69bb"
+        },
+        "date": 1796907577295,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.4674329999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 16.537815000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 64.98587,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.351268,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.885631,
             "unit": "ms"
           }
         ]
