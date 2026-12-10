@@ -5,9 +5,9 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
 (async () => {
   const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file://' + path.resolve(__dirname, '../index.html')); await pg.evaluate(() => localStorage.clear()); await pg.reload();
-  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); P().far.built = null; nav('far'); });
+  await pg.evaluate(() => { S.wiz = { ...S.wiz, step: 7, game: { path: FOLDERS.fnv[0][1], ok: true }, store: { path: FOLDERS.store[1][1], free: 142 }, engine: true, fo3: { path: FOLDERS.fo3[0][1], ok: true } }; A.wizFinish(); P().far.built = null; nav('far'); A.ptab('far:b'); });
   await pg.waitForTimeout(300);
-  const rows = () => pg.evaluate(() => [...document.querySelectorAll('.lodt')].map(r => ({ k: r.dataset.lodtype, st: r.dataset.state, bar: !!r.querySelector('.pb'), inc: !!r.querySelector('.pb.incomplete'), warn: !!r.querySelector('.lti .warnc[title]'), tip: (r.querySelector('.lti .warnc[title]') || {}).title || '', link: !!r.querySelector('[data-act=lodMissing]'), txt: r.querySelector('.lts').textContent.trim(), cnt: r.querySelector('.ltc').textContent.trim() })));
+  const rows = () => pg.evaluate(() => [...document.querySelectorAll('.lodt')].map(r => ({ k: r.dataset.lodtype, st: r.dataset.state, bar: !!r.querySelector('.sbar'), inc: !!r.querySelector('.sbar.incomplete'), warn: !!r.querySelector('.lti .warnc[title]'), tip: (r.querySelector('.lti .warnc[title]') || {}).title || '', link: !!r.querySelector('[data-act=lodMissing]'), txt: r.querySelector('.lts').textContent.trim(), cnt: r.querySelector('.ltc').textContent.trim() })));
   let r = await rows(); ok(r.length >= 5 && r.every(x => x.bar), `never built: ${r.length} types, each with a bar`);
   ok(r.every(x => x.st === 'none' && /Not built/.test(x.txt) && !x.inc), 'never built: every bar empty, "Not built"');
   await pg.evaluate(() => { A.farBuild(''); }); await pg.waitForTimeout(3500);

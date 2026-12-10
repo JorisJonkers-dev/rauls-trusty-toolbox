@@ -14,15 +14,15 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await w();
   // badges
   ok(!(await badge('load')) && !(await badge('far')) && !(await badge('mods')), 'clean profile: no Load order, LOD or Installed badge');
-  await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(); await pg.click('.hit[data-arg="wfo"]'); await w();
+  await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(); await pg.click('.swc[data-arg="wfo"]'); await w();
   const bl = await badge('load'), bf = await badge('far'); ok(bl && bl[1].includes('warn') && bf, `after a change: Load order ${JSON.stringify(bl)} and LOD ${JSON.stringify(bf)} badges`);
   await ev(() => { U.toasts = []; render(); }); await w(); await pg.screenshot({ path: `${OUT}/badges-after-change.png` });
-  await pg.click('.hit[data-arg="wfo"]'); await w(); ok(!(await badge('load')) && !(await badge('far')), 'changing it back clears the badges');
+  await pg.click('.swc[data-arg="wfo"]'); await w(); ok(!(await badge('load')) && !(await badge('far')), 'changing it back clears the badges');
   await pg.click('[data-act="profMenu"][data-arg="top"]'); await pg.click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w();
-  await pg.click('[data-act="nav"][data-arg="mods"]'); await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(); await pg.click('.hit[data-arg="wmx"]'); await w();
+  await pg.click('[data-act="nav"][data-arg="mods"]'); await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(); await pg.click('.swc[data-arg="wmx"]'); await w();
   const bl2 = await badge('load'), bm = await badge('mods'); ok(bl2 && bl2[1].includes('err') && bm && bm[1].includes('err'), `missing master: error badges ${JSON.stringify([bl2, bm])}`);
   await ev(() => { U.toasts = []; render(); }); await w(); await pg.screenshot({ path: `${OUT}/badges-missing-master.png` });
-  await pg.click('.hit[data-arg="wmx"]'); await w(); ok(!(await badge('mods')), 'Installed badge clears when fixed');
+  await pg.click('.swc[data-arg="wmx"]'); await w(); ok(!(await badge('mods')), 'Installed badge clears when fixed');
   // locations on Side by side with TTW on (Hardcore): world switch and one strip of location chips; no zoom
   await pg.click('[data-act="nav"][data-arg="pics"]'); await w();
   const items = async () => ev(() => [...document.querySelectorAll('.pchip')].map(e => e.textContent.replace(/\s+/g, ' ').trim()));

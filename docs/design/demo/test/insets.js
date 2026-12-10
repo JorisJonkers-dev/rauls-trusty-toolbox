@@ -17,7 +17,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   await pg.click('[data-act="nav"][data-arg="load"]'); await check('Load order'); await pg.click('[data-act="nav"][data-arg="settings"]'); await check('Settings');
   for (const [page, name] of [['colls', 'Collections'], ['vers', 'Versions'], ['bench', 'Benchmarks'], ['stab', 'Stability tests'], ['game', 'Game settings'], ['far', 'LOD']]) { await pg.click(`[data-act="nav"][data-arg="${page}"]`); await pg.waitForTimeout(150); await check(name); }
   await pg.evaluate(() => { P().groups.forEach(g => { g.open = true; }); });
-  await pg.click('[data-act="nav"][data-arg="mods"]'); await pg.click('.hit[data-arg="wfo"]'); await pg.evaluate(() => toast('Saved')); await pg.waitForTimeout(250); await pg.screenshot({ path: `${OUT}/toasts.png` });
+  await pg.click('[data-act="nav"][data-arg="mods"]'); await pg.click('.swc[data-arg="wfo"]'); await pg.evaluate(() => toast('Saved')); await pg.waitForTimeout(250); await pg.screenshot({ path: `${OUT}/toasts.png` });
   const tb = await pg.evaluate(() => [...document.querySelectorAll('.toast:not(.snack)')].map(t => { const r = t.getBoundingClientRect(), x = t.querySelector('.btn.icon').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.right - x.right), Math.round((x.top + x.height / 2) - (r.top + r.height / 2))]; }));
   ok(tb.every(t => t[0] === tb[0][0] && t[1] === 8 && Math.abs(t[2]) <= 1), `toasts same width, X at the right edge, centred ${JSON.stringify(tb)}`);
   console.log('errors', errs, 'failed', fails.length); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
