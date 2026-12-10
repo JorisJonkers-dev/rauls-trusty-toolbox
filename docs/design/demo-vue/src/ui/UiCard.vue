@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
-defineProps<{ icon?: string; title?: string }>()
+defineProps<{ icon?: string | undefined; title?: string | undefined }>()
 </script>
 
 <template>

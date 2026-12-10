@@ -1,29 +1,31 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The count chip in its fixed slot: "X of Y verb", or a plain number. Green when all, orange with warn, red with err. -->
+<!-- The gallery's count chip: "X of Y verb" in its fixed slot (green when all, orange with warn, red with err), or a plain number. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { G } from '../bridge'
 
-const props = defineProps<{
-  x?: number
-  of?: number
-  verb?: string
-  n?: number | string
-  warn?: boolean
-  err?: boolean
-  title?: string
+const p = defineProps<{
+  x?: number | undefined
+  of?: number | undefined
+  verb?: string | undefined
+  n?: number | string | undefined
+  warn?: boolean | undefined
+  err?: boolean | undefined
+  title?: string | undefined
 }>()
-const html = computed(() => props.of !== undefined
-  ? G.cntOf(props.x ?? 0, props.of, props.verb ?? '', {
-      warn: props.warn,
-      err: props.err,
-      ...(props.title
-        ? { title: props.title }
-        : {}),
-    })
-  : G.cnt(String(props.n ?? '')))
+const tone = computed(() => p.of === undefined
+  ? ''
+  : `gcnt ${p.err
+    ? 'err'
+    : p.warn
+      ? 'warn'
+      : p.of > 0 && (p.x ?? 0) >= p.of
+        ? 'ok'
+        : ''}`)
+const text = computed(() => p.of === undefined
+  ? String(p.n ?? '')
+  : `${p.x ?? 0} of ${p.of} ${p.verb ?? ''}`)
 </script>
 
 <template>
-<span class="ui-chip" v-html="html" />
+<span class="cnt" :class="tone" :title="title">{{ text }}</span>
 </template>

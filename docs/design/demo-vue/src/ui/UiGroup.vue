@@ -7,11 +7,11 @@ import UiIcon from './UiIcon.vue'
 
 withDefaults(defineProps<{
   title: string
-  act?: string
+  act?: string | undefined
   arg: string
-  open?: boolean
-  foldable?: boolean
-  grip?: boolean
+  open?: boolean | undefined
+  foldable?: boolean | undefined
+  grip?: boolean | undefined
 }>(), {
   act: 'secS',
   open: true,

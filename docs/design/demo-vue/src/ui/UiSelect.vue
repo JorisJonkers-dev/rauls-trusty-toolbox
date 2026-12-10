@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{
   value: string
   set: (v: string) => void
   label: string
-  dis?: boolean
+  dis?: boolean | undefined
 }>(), { dis: false })
 const html = computed(() => {
   tick()

@@ -11,9 +11,10 @@ import {
   UiGroup,
   UiIcon,
   UiLink,
+  UiLocRow,
+  UiMore,
   UiPage,
   UiPageBar,
-  UiPath,
   UiRow,
   UiSeg,
   UiStatus,
@@ -35,7 +36,7 @@ interface Loc {
 type Nexus
   = | { mode: 'checking' }
     | { mode: 'key'; replacing: boolean }
-    | { mode: 'account'; name: string; plan: [string, string]; line: string; menuOpen: boolean }
+    | { mode: 'account'; name: string; plan: [string, string]; line: string; items: MenuItem[] }
 
 function clean(p?: string): string {
   return p && !/\bnull\b|\bundefined\b/.test(p)
@@ -116,7 +117,7 @@ function locations(): { games: Loc[]; store: Loc[] } {
 
 /* Nexus is one row. Without a key the key is checked by itself once typing stops, so there is no Connect button. */
 function nexus(): Nexus {
-  const { U, NX } = G
+  const { NX } = G
   const n = G.nxState()
   const ck = n.check
   const ph = NX.phase
@@ -174,7 +175,6 @@ function nexus(): Nexus {
       dis: 1,
     },
   ]
-  U.pactItems = items
   const left = n.left
     ? `${n.left.h} requests left this hour`
     : ''
@@ -183,7 +183,7 @@ function nexus(): Nexus {
     name: n.user || 'Nexus account',
     plan,
     line: [what, left].filter(Boolean).join(' · '),
-    menuOpen: U.menu?.anchor === 'pmenu:nx',
+    items,
   }
 }
 
@@ -235,19 +235,13 @@ function chanHelp(c?: string): string {
 
     <template v-if="v.tab === 'general'">
       <UiGroup v-for="[key, title, rows] in v.groups" :key="key" :title="title" :arg="key" :open="open(key)">
-        <UiRow v-for="r in rows" :key="r.id" :name="r.name" :note="r.note" acts aw="80px">
-          <template #lead>
-            <UiStatus :kind="r.state" :title="r.title" />
-          </template>
-          <template #sub>
-            <UiPath :path="r.path" :none="r.none" />
-            <UiLink v-if="r.pick" :label="r.path ? 'Change…' : 'Choose…'" act="pickFolder" :arg="r.id" />
-          </template>
-          <template #acts>
-            <UiButton v-if="r.find" kind="ghost" icon="search" act="findFolder" :arg="r.id" :busy="r.state === 'run'" title="Find" />
-            <UiButton v-if="r.act" kind="ghost" :icon="r.act[0]" :act="r.act[1]" :arg="r.act[2]" :title="r.act[3]" />
-          </template>
-        </UiRow>
+        <UiLocRow
+          v-for="r in rows" :key="r.id" :name="r.name" :note="r.note" :path="r.path" :none="r.none" :state="r.state"
+          :why="r.title" :pick="r.pick ? r.id : undefined"
+        >
+          <UiButton v-if="r.find" kind="ghost" icon="search" act="findFolder" :arg="r.id" :busy="r.state === 'run'" title="Find" />
+          <UiButton v-if="r.act" kind="ghost" :icon="r.act[0]" :act="r.act[1]" :arg="r.act[2]" :title="r.act[3]" />
+        </UiLocRow>
       </UiGroup>
 
       <UiGroup title="Nexus Mods" arg="s_nexus" :foldable="false">
@@ -259,7 +253,7 @@ function chanHelp(c?: string): string {
             <UiStatus kind="run" label="Checking…" />
           </template>
         </UiRow>
-        <UiRow v-else-if="v.nx.mode === 'key'" name="Automatic downloads" acts>
+        <UiRow v-else-if="v.nx.mode === 'key'" name="Automatic downloads" acts aw="320px">
           <template #lead>
             <UiIcon name="dl" />
           </template>
@@ -267,7 +261,11 @@ function chanHelp(c?: string): string {
             Premium accounts download everything by themselves. <UiLink label="Get your key" act="nxLink" />
           </template>
           <template #acts>
-            <UiField id="nxSet" type="password" icon="key" ph="Paste your Nexus key" label="Nexus key" input="nxKey" k="nxkey" />
+            <UiField id="nxSet" type="password" icon="key" label="Nexus key" input="nxKey" k="nxkey">
+              <template #trail>
+                <UiButton kind="ghost" sm icon="eye" act="fieldReveal" arg="nxSet" k="fr:nxSet" title="Show or hide the key" />
+              </template>
+            </UiField>
             <UiButton v-if="v.nx.replacing" kind="ghost" sm label="Cancel" act="nxReplace" arg="no" />
           </template>
         </UiRow>
@@ -279,10 +277,7 @@ function chanHelp(c?: string): string {
             <UiStatus :kind="v.nx.plan[0]" :label="v.nx.plan[1]" />
           </template>
           <template #menu>
-            <UiButton
-              kind="ghost" icon="more" act="pmenu" arg="nx" k="pmenu:nx" pop="menu" :exp="v.nx.menuOpen"
-              title="More: replace, remove or check the key"
-            />
+            <UiMore id="nx" :items="v.nx.items" title="More: replace, remove or check the key" />
           </template>
         </UiRow>
       </UiGroup>

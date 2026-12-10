@@ -7,30 +7,30 @@ import { computed, useSlots } from 'vue'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{
-  grip?: boolean | 'off'
-  num?: number | string
-  lead?: boolean
-  lw?: string
-  name?: string
-  note?: string
-  sub?: string
-  tags?: boolean
-  tw?: string
-  meta?: string[]
-  mw?: string[]
-  bar?: boolean
-  bw?: string
-  acts?: boolean
-  aw?: string
-  sw?: boolean
-  menu?: boolean
-  chev?: boolean | 'off'
-  act?: string
-  arg?: string | number
-  k?: string
-  open?: boolean
-  dim?: boolean
-  cls?: string
+  grip?: boolean | 'off' | undefined
+  num?: number | string | undefined
+  lead?: boolean | undefined
+  lw?: string | undefined
+  name?: string | undefined
+  note?: string | undefined
+  sub?: string | undefined
+  tags?: boolean | undefined
+  tw?: string | undefined
+  meta?: string[] | undefined
+  mw?: string[] | undefined
+  bar?: boolean | undefined
+  bw?: string | undefined
+  acts?: boolean | undefined
+  aw?: string | undefined
+  sw?: boolean | undefined
+  menu?: boolean | undefined
+  chev?: boolean | 'off' | undefined
+  act?: string | undefined
+  arg?: string | number | undefined
+  k?: string | undefined
+  open?: boolean | undefined
+  dim?: boolean | undefined
+  cls?: string | undefined
 }>(), {
   lw: '24px',
   tw: '200px',

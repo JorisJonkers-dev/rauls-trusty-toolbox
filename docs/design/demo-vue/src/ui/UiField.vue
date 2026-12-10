@@ -1,28 +1,40 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The one text field: 36px, rounded 6px, an icon on the left, the placeholder says what goes in.
-     input: the legacy IN handler (data-in) that gets the value. The value is not bound, so typing never redraws the field. -->
+<!-- The gallery's text field: the label sits inside, where a placeholder would be while empty, and moves small to the top
+     once focused or filled. One line of hint or error under it. icon on the left; #trail holds trailing buttons.
+     input: the legacy IN handler (data-in) that gets the value. The value is not bound, so typing never redraws it. -->
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
 withDefaults(defineProps<{
-  id?: string
-  ph: string
-  label?: string
-  icon?: string
-  type?: string
-  input: string
-  k: string
-  value?: string
-  width?: string
-}>(), { type: 'text', width: '280px' })
+  id: string
+  label: string
+  value?: string | undefined
+  type?: string | undefined
+  hint?: string | undefined
+  error?: string | undefined
+  icon?: string | undefined
+  dis?: boolean | undefined
+  ro?: boolean | undefined
+  mono?: boolean | undefined
+  input?: string | undefined
+  k?: string | undefined
+}>(), { value: '', type: 'text' })
 </script>
 
 <template>
-  <span class="ui-field" :style="{ width }">
-    <UiIcon v-if="icon" :name="icon" :size="16" />
-    <input
-      :id="id" :type="type" :placeholder="ph" :aria-label="label || ph" :data-in="input" :data-k="k" :value="value"
-      autocomplete="off" spellcheck="false"
-    >
-  </span>
+  <div class="fldw">
+    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon, hast: !!$slots.trail }">
+      <span v-if="icon" class="fi"><UiIcon :name="icon" /></span>
+      <div class="fb">
+        <input
+          :id="id" class="fin" :class="{ mono }" :type="type" placeholder=" " :value="value" autocomplete="off"
+          spellcheck="false" :disabled="dis" :readonly="ro" :aria-invalid="error ? true : undefined"
+          :aria-describedby="hint || error ? `${id}-h` : undefined" :data-in="input" :data-k="k"
+        >
+        <label :for="id">{{ label }}</label>
+      </div>
+      <span v-if="$slots.trail" class="ft"><slot name="trail" /></span>
+    </div>
+    <div v-if="hint || error" :id="`${id}-h`" class="fh" :class="{ err: !!error }" :role="error ? 'alert' : undefined">{{ error || hint }}</div>
+  </div>
 </template>

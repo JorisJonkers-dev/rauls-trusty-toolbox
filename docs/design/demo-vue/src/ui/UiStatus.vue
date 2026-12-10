@@ -1,16 +1,33 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A state: icon and text (approved B). kind: ok | warn | err | info | off | run | wait | lock | hand | dl | ready.
-     No label: the icon alone, and the title says it. -->
+<!-- The gallery's status (approved B): one icon per meaning plus a label. No label: the icon alone (leading status icon),
+     and the title says it. kind: ok | warn | err | fail | info | off | run | wait | lock | hand | dl | ready. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { G } from '../bridge'
+import UiIcon from './UiIcon.vue'
 
-const props = withDefaults(defineProps<{ kind?: string; label?: string; title?: string }>(), { kind: 'off', label: '' })
-const html = computed(() => G.status(props.kind, props.label, props.title
-  ? { title: props.title }
-  : {}))
+const p = withDefaults(defineProps<{ kind?: string | undefined; label?: string | undefined; title?: string | undefined; size?: number | undefined }>(), { kind: 'off', label: '', size: 16 })
+const ST: Record<string, [string, string]> = {
+  ok: ['ok', 'okc'],
+  warn: ['warn', 'warnc'],
+  fail: ['err', 'errc'],
+  err: ['err', 'errc'],
+  info: ['info', 'infoc'],
+  off: ['off', 'muted'],
+  run: ['refresh', 'accc'],
+  wait: ['off', 'muted'],
+  lock: ['lock', 'muted'],
+  hand: ['hand', 'warnc'],
+  dl: ['dl', 'muted'],
+  ready: ['box', 'accc'],
+}
+const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
 </script>
 
 <template>
-<span class="ui-st" v-html="html" />
+  <span
+    class="stt" :class="[look[1], { iconly: !label }]" :role="label ? undefined : 'img'"
+    :aria-label="label ? undefined : (title || kind)" :title="title"
+  >
+    <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : ''" /><span v-if="label">{{ label }}</span>
+  </span>
 </template>

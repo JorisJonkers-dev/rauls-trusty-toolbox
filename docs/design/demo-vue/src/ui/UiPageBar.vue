@@ -6,13 +6,13 @@ import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
 
 defineProps<{
-  icon?: string
+  icon?: string | undefined
   title: string
-  status?: string
-  back?: string
-  tabs?: [string, string, number?][]
-  tabKey?: string
-  cur?: string
+  status?: string | undefined
+  back?: string | undefined
+  tabs?: [string, string, number?][] | undefined
+  tabKey?: string | undefined
+  cur?: string | undefined
 }>()
 </script>
 

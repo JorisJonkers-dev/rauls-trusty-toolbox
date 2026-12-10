@@ -5,7 +5,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { G } from '../bridge'
 
-const props = withDefaults(defineProps<{ html?: string }>(), { html: '' })
+const props = withDefaults(defineProps<{ html?: string | undefined }>(), { html: '' })
 const el = ref<HTMLElement | null>(null)
 function apply(): void {
   if (!el.value) return

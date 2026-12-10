@@ -57,7 +57,7 @@ function singleFile(): Plugin {
     name: 'raul-single-file',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const html = Object.values(bundle).find((a) => a.fileName === 'index.html')
+      const html = Object.values(bundle).find((a) => a.fileName.endsWith('.html'))
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return
       let src = html.source
       for (const [name, a] of Object.entries(bundle)) {
@@ -74,7 +74,8 @@ function singleFile(): Plugin {
   }
 }
 
-export default defineConfig({
+/* `vite build` makes the demo (dist/index.html); `vite build --mode judge` makes the judge page (dist/judge/judge.html) */
+export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
     vue(),
@@ -82,9 +83,18 @@ export default defineConfig({
     singleFile(),
   ],
   build: {
+    outDir: mode === 'judge'
+      ? 'dist/judge'
+      : 'dist',
+    emptyOutDir: mode !== 'judge',
+    rollupOptions: {
+      input: mode === 'judge'
+        ? 'judge.html'
+        : 'index.html',
+    },
     cssCodeSplit: false,
     assetsInlineLimit: 100000000,
     modulePreload: false,
     target: 'es2022',
   },
-})
+}))

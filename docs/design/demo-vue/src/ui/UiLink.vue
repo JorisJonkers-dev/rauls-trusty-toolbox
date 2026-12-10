@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A link inside running text that runs an action. -->
+<!-- The gallery's text link (the Details link of a notice): runs an action. -->
 <script setup lang="ts">
-withDefaults(defineProps<{ label: string; act: string; arg?: string }>(), { arg: '' })
+withDefaults(defineProps<{ label: string; act: string; arg?: string | undefined }>(), { arg: '' })
 </script>
 
 <template>
-  <button type="button" class="ui-link" :data-act="act" :data-arg="arg" :data-k="`${act}:${arg}`">{{ label }}</button>
+  <button type="button" class="lnk" :data-act="act" :data-arg="arg" :data-k="`${act}:${arg}`">{{ label }}</button>
 </template>

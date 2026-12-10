@@ -4,7 +4,7 @@
 import { computed } from 'vue'
 import { G } from '../bridge'
 
-const props = withDefaults(defineProps<{ name: string; size?: number; cls?: string }>(), { size: 18, cls: '' })
+const props = withDefaults(defineProps<{ name: string; size?: number | undefined; cls?: string | undefined }>(), { size: 18, cls: '' })
 const svg = computed(() => G.ic(props.name, props.size, props.cls))
 </script>
 

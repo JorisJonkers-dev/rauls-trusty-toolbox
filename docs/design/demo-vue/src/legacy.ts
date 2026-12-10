@@ -59,4 +59,10 @@ export interface Legacy {
   nxHas: () => boolean
   nxEnv: () => boolean
   nxKept: () => [string, string]
+  notice: (kind: string, text: string, o?: { details?: string; act?: string; icon?: string; inline?: boolean }) => string
+  xbarHTML: (o: Record<string, unknown>) => string
+  segbar: (parts: [string, number][], total: number) => string
+  fbar: (id: string, o: Record<string, unknown>) => string
+  fbGet: (id: string) => { s?: string; d?: string; q?: string; f?: string }
+  pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }

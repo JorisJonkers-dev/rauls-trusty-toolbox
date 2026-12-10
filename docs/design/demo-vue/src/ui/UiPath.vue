@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A folder path in a row: monospace, cut in the middle when long, the full path on hover. Empty: the none text, muted. -->
+<!-- The gallery's path: right-aligned and cut at the start, so the folder name stays visible; the full path on hover. -->
 <script setup lang="ts">
-withDefaults(defineProps<{ path?: string; none?: string }>(), { path: '', none: 'Not set' })
+defineProps<{ path: string }>()
 </script>
 
 <template>
-  <span v-if="path" class="mono ui-path" :title="path">{{ path }}</span><span v-else class="muted">{{ none }}</span>
+<span class="pth" :title="path"><bdi>{{ path }}</bdi></span>
 </template>
