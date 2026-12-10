@@ -397,7 +397,7 @@ div.sec>.sech:last-child{margin-bottom:0}
 .pacts{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
 /* calm rows of a collection: one status column, the source muted, actions on hover, dividers instead of cards */
 .sec.grp.calm{margin-bottom:30px}
-.sec.grp.calm .gh{position:sticky;top:0;z-index:5;background:var(--raise);border-radius:12px;gap:14px}
+.sec.grp.calm .gh{background:var(--raise);border-radius:12px;gap:14px}
 .gp{flex:0 0 120px;height:4px;border-radius:2px;background:var(--raise2);overflow:hidden;margin-left:8px}
 .gp i{display:block;height:100%;background:var(--accent)}
 .rows.calmrows{gap:0}
@@ -520,7 +520,6 @@ body{line-height:1.35}
 .utabs button{height:var(--h);padding:0 12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px;background:none;border-radius:0}
 .utabs button:hover{color:var(--text)}
 .utabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
-.utabs .cnt{font-style:normal;font-size:.8rem;color:var(--muted);background:var(--raise2);border-radius:9px;padding:0 6px;line-height:18px}
 .drow{display:grid;grid-template-columns:24px 200px minmax(0,1fr) 170px;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line);padding:0 6px}
 .mrow.calm>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
 .mrow.calm>.r>.ra,.mrow.calm>.r>.src{text-align:right}
@@ -1154,6 +1153,20 @@ body{line-height:1.35}
 [data-motion="0"] .dots::after{animation:none;content:'…'}
 .pacts.split>.btn{background:var(--raise2)}
 .pacts.split>.btn:last-child{border-left:1px solid color-mix(in srgb,var(--text) 16%,transparent);margin-left:0}
+
+/* collection rows: name | where | status | switch | action. Text flexes; fixed tracks only for the icon, the switch and the buttons. */
+.mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 48px 130px!important}
+.rows.nohit .mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 130px!important}
+.rows.nohit .mrow.calm .swc{display:none}
+.mrow.calm .swc{display:flex;justify-content:center;align-items:center}
+.mrow.calm .src{flex:none;min-width:0}
+
+/* the count chip: quiet, rounded, tabular, same height as a tag */
+.cnt{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:20px;min-width:22px;padding:0 8px;border-radius:10px;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--muted);font-size:.76rem;font-weight:600;font-style:normal;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+.cnt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
+.sec.grp.calm .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
 </style>
 </head>
 <body>
@@ -1380,6 +1393,8 @@ const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl"
 const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
 /* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog */
 const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${action}</span></span></div>`;
+/* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
+const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
 const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
@@ -2260,7 +2275,7 @@ function modList(p) {
   const bar = fbar('inst', { ph: 'Search mods', label: 'Search mods', chips: [['all', 'All', cnt.all], ['on', 'Enabled', cnt.on], ['off', 'Disabled', cnt.off], ['att', 'Attention', cnt.att]], count: [mods.filter(m => modMatches(m, q, filt, p)).length, p.mods.length], noun: 'mod' });
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
-  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8"><span class="gcnt">${count}</span>${/class="cb/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
+  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8"><span class="gcnt cnt">${count}</span>${/class="cb/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
@@ -2311,7 +2326,7 @@ function modList(p) {
     return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
-      <span class="r8"><span class="gcnt">${gm.length}</span>${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
+      <span class="r8"><span class="gcnt cnt">${gm.length}</span>${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
       ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
@@ -3162,7 +3177,7 @@ function mlRowHTML(L, m, st, p) {
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow calm ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -3192,7 +3207,7 @@ function mlPlanParts(p, L) {
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'g:' + g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'in' || tb === 'hand' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
       const cnt = tb === 'in' ? `${done} of ${gm.length}` : tb === 'dl' ? `${gm.length - miss} of ${gm.length}` : tb === 'rd' ? `${rd} of ${gm.length}` : tb === 'hand' ? `${hn} manual` : `${done} of ${gm.length}`;
-      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt cnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');

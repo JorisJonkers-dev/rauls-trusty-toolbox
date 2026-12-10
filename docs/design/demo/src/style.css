@@ -390,7 +390,7 @@ div.sec>.sech:last-child{margin-bottom:0}
 .pacts{margin-left:auto;display:inline-flex;align-items:center;gap:8px}
 /* calm rows of a collection: one status column, the source muted, actions on hover, dividers instead of cards */
 .sec.grp.calm{margin-bottom:30px}
-.sec.grp.calm .gh{position:sticky;top:0;z-index:5;background:var(--raise);border-radius:12px;gap:14px}
+.sec.grp.calm .gh{background:var(--raise);border-radius:12px;gap:14px}
 .gp{flex:0 0 120px;height:4px;border-radius:2px;background:var(--raise2);overflow:hidden;margin-left:8px}
 .gp i{display:block;height:100%;background:var(--accent)}
 .rows.calmrows{gap:0}
@@ -513,7 +513,6 @@ body{line-height:1.35}
 .utabs button{height:var(--h);padding:0 12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;align-items:center;gap:6px;background:none;border-radius:0}
 .utabs button:hover{color:var(--text)}
 .utabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
-.utabs .cnt{font-style:normal;font-size:.8rem;color:var(--muted);background:var(--raise2);border-radius:9px;padding:0 6px;line-height:18px}
 .drow{display:grid;grid-template-columns:24px 200px minmax(0,1fr) 170px;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line);padding:0 6px}
 .mrow.calm>.r{display:grid;grid-template-columns:34px 26px 26px minmax(0,1fr) 110px 90px;gap:8px;align-items:center}
 .mrow.calm>.r>.ra,.mrow.calm>.r>.src{text-align:right}
@@ -1147,3 +1146,17 @@ body{line-height:1.35}
 [data-motion="0"] .dots::after{animation:none;content:'…'}
 .pacts.split>.btn{background:var(--raise2)}
 .pacts.split>.btn:last-child{border-left:1px solid color-mix(in srgb,var(--text) 16%,transparent);margin-left:0}
+
+/* collection rows: name | where | status | switch | action. Text flexes; fixed tracks only for the icon, the switch and the buttons. */
+.mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 48px 130px!important}
+.rows.nohit .mrow.calm>.r{grid-template-columns:34px minmax(0,1fr) 190px 28px 130px!important}
+.rows.nohit .mrow.calm .swc{display:none}
+.mrow.calm .swc{display:flex;justify-content:center;align-items:center}
+.mrow.calm .src{flex:none;min-width:0}
+
+/* the count chip: quiet, rounded, tabular, same height as a tag */
+.cnt{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:20px;min-width:22px;padding:0 8px;border-radius:10px;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--muted);font-size:.76rem;font-weight:600;font-style:normal;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+.cnt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
+.sec.grp.calm .gbar .gcnt{flex:none;width:84px;padding:0;background:none}

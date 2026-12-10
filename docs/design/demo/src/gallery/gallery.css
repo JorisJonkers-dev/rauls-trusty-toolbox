@@ -66,3 +66,5 @@ html,body{height:100%;overflow:hidden}
 .pl-hmid{display:flex;align-items:center;gap:12px;min-width:0}
 .pl-hmid .sbar{flex:1}
 .pl-hact{margin-left:auto}
+.pl-sw{justify-content:center}
+.pl-hmid .cnt{flex:none}
