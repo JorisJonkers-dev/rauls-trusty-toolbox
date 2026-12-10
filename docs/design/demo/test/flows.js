@@ -68,7 +68,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   // ---------- the setup Mods step and Skip for now
   await fresh();
   const next = async () => { await click(act('wizNext')); };
-  await next(); await until(() => document.querySelector('#app').innerText.includes('Found')); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
+  await next(); await until(() => [...document.querySelectorAll('.lsi')].some(e => (e.title || '').includes('Found'))); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
   ok(await ev(() => document.querySelectorAll('.pcard').length === 5), 'the profile step has five cards (three examples, Empty, an import)');
   await click(act('wizProf', 'beaut')); await next(); await w(300);
   t = await text(); ok(t.includes('Get the mods of') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step (step 6 of 8)');

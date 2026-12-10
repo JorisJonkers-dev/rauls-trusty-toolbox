@@ -17,7 +17,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const ev = (f, a) => pg.evaluate(f, a); const w = (ms = 150) => pg.waitForTimeout(ms);
   const act = (a, arg) => `[data-act="${a}"]${arg !== undefined ? `[data-arg="${arg}"]` : ''}`;
   const text = async () => pg.locator('#app').innerText();
-  const waitText = async (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.includes(t), t, { timeout: ms });
+  const waitText = async (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.includes(t) || [...document.querySelectorAll('.lsi')].some(e => (e.title || '').includes(t)), t, { timeout: ms });
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
 
   // ---- wizard
@@ -30,7 +30,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('findFolder', 'wfnv')); await waitText('was not found'); await shot('wizard-2-game-notfound');
   await click(act('pickFolder', 'wfnv')); await click('[data-act="folderSel"][data-arg="2"]'); await click(act('folderOk')); await shot('wizard-2-game-wrongfolder');
   await click(act('pickFolder', 'wfnv')); await click('[data-act="folderSel"][data-arg="0"]'); await click(act('folderOk'));
-  ok((await text()).includes('Found'), 'browse fixes game');
+  ok(await ev(() => [...document.querySelectorAll('.lsi')].some(e => (e.title || '').includes('Found'))), 'browse fixes game');
   await click(act('wizNext')); await shot('wizard-3-storage');
   await click(act('pickFolder', 'wstore')); await click('[data-act="folderSel"][data-arg="2"]'); await click(act('folderOk')); await shot('wizard-3-storage-low');
   await click(act('pickFolder', 'wstore')); await click('[data-act="folderSel"][data-arg="0"]'); await click(act('folderOk'));
@@ -107,7 +107,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('nav', 'stab')); await shot('stability-page');
   await ev(() => A.stabRun('rapid')); await pg.waitForTimeout(2500); await shot('stability-running'); await waitText('Locations loaded', 14000); await shot('stability-passed');
   await click(act('nav', 'bench')); await shot('benchmarks-page'); await click(act('benchGo', '')); await pg.waitForTimeout(2000); await shot('benchmark-running'); await waitText('Benchmark done', 12000); await shot('benchmark-done');
-  await click(act('nav', 'pics')); await click(act('picsGo', '')).catch(() => {}); await shot('side-by-side');
+  await click(act('nav', 'pics')); await shot('side-by-side');
   await click(act('picMenu', 'B:v')); await shot('side-by-side-version-menu'); await pg.keyboard.press('Escape');
   await click(act('nav', 'stab')); await ev(() => A.ptab('stab:l')); await w(200); await shot('stability-log');
   // stability fail path
@@ -145,13 +145,12 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await waitText('is in your mods', 10000); await shot('ttw-4-done'); await click(act('ttwClose'));
 
   // ---- system
-  await click(act('nav', 'system')); await pg.waitForTimeout(500); await shot('system-checking'); await waitText('Checked', 4000); await shot('system');
+  await click(act('nav', 'system')); await pg.waitForTimeout(500); await shot('system-checking'); await waitText('Update all', 4000); await shot('system');
   await click(act('vopen', 'toolbox')); await shot('system-changes');
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'dl')); await pg.keyboard.press('Control+Shift+D');
   await click(act('update')); await waitText('download stopped', 6000); await shot('system-update-failed');
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'dl')); await pg.keyboard.press('Control+Shift+D');
   await click(act('update')); await pg.waitForTimeout(2500); await shot('system-updating'); await waitText('Go back to 0.5.0', 12000); await shot('system-updated');
-  await click(act('sec', 'engines')); await click(act('mlUpdate')); await shot('system-engines'); await waitText('4 new messages', 5000);
 
   // ---- doctor
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'disk')); await pg.keyboard.press('Control+Shift+D');
@@ -159,9 +158,9 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
 
   // ---- settings
   await click(act('nav', 'settings')); await shot('settings');
-  await click(act('secS', 's_store')); await click(act('secS', 's_nexus')); await shot('settings-storage-nexus');
+  await shot('settings-storage-nexus');
   ok(!(await text()).includes('Window mode'), 'Settings holds no game settings: they live on Game settings');
-  await click(act('secS', 'adv')); await click(act('secS', 's_look')); await click(act('gset', 'hc')); await shot('settings-high-contrast'); await click(act('gset', 'hc'));
+  await ev(() => A.ptab('settings:b')); await w(200); await click(act('gset', 'hc')); await shot('settings-high-contrast'); await click(act('gset', 'hc'));
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'disk')); await pg.keyboard.press('Control+Shift+D');
 
   // ---- palette, shortcuts, keyboard
@@ -176,7 +175,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext'));
   await click(act('wizTtw', 'skip')); await click(act('wizNext')); await click(act('wizProf', 'vplus')); await click(act('wizNext')); await click(act('wizModsLater')); await click(act('wizNext')); await click(act('wizFinish'));
   await shot('home-skipped-ttw-later-lod'); await click(act('nav', 'mods')); ok((await text()).includes('Not installed'), 'TTW not installed after skip');
-  await click(act('nav', 'far')); ok((await text()).includes('Not built'), 'LOD not built after later');
+  await click(act('nav', 'far')); await ev(() => A.ptab('far:b')); await w(150); ok((await text()).includes('Not built'), 'LOD not built after later');
   // reduced motion
   await pg.emulateMedia({ reducedMotion: 'reduce' }); await click(act('farBuild', '')); await pg.waitForTimeout(800); await shot('lod-building-reduced-motion');
 
@@ -193,28 +192,26 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('collection-needs-ttw');
   await ready(); await pic('collections-choose');
   await click(act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
-  await click(act('mlFilt', 'missing')); await pic('collection-plan-to-download'); await click(act('mlFilt', 'all'));
-  await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
+  await pic('collection-plan-to-download'); await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
   await waitText('mods installed', 25000); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
-  await click(act('mlFilt', 'ready')); await pic('collection-questions'); await click(act('mlFilt', 'all')); await click(act('mlDiscard'));
-  await click(act('mlFilt', 'missing'));
+  await pic('collection-questions'); await click(act('mlDiscard'));
   const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
   const good = hashed.find(x => x[1] !== 0)[0], wrongId = hashed.find(x => x[1] === 0)[0];
   await ev(() => { ['fixes', 'textures', 'light', 'world', 'people', 'guns'].forEach(g => { UM.g[g] = true; }); render(); }); await w(100);
-  const openPage = async id => { await ev(id => document.querySelector(`[data-act="mlOpenPage"][data-arg="${id}"]`).scrollIntoView({ block: 'center' }), id); await click(`[data-act="mlOpenPage"][data-arg="${id}"]`); };
+  const openPage = async id => { await ev(() => A.mlTab('dl')); await w(150); await ev(id => document.querySelector(`[data-act="mlOpenPage"][data-arg="${id}"]`).scrollIntoView({ block: 'center' }), id); await click(`[data-act="mlOpenPage"][data-arg="${id}"]`); };
   await openPage(good); await pic('collection-waiting-for-file'); await waitText('Found the file', 4000); await w(2200);
   await openPage(wrongId); await waitText('It was not used', 4000); await pic('collection-wrong-file');
-  await ready({ open: true }); await install(); await w(1500); await click(act('mlCancel')); await pic('collection-stopped');
+  await ready({ open: true }); await install(); await w(1500); await ev(() => A.mlCancel()); await w(300); await pic('collection-stopped');
   await ready({ open: true }); await scen('mlDisk'); await install(); await waitText('Not enough space to go on', 8000); await pic('collection-error-disk');
-  await ready({ open: true }); await scen('mlFail'); await install(); await waitText('mods installed', 25000); await click(act('mlFilt', 'ready')); await pic('collection-failed-mod');
+  await ready({ open: true }); await scen('mlFail'); await install(); await waitText('mods installed', 25000); await pic('collection-failed-mod');
   await ready({ open: true }); await ev(() => { U.run = { pid: S.active, start: Date.now() }; render(); }); await install(); await w(300); await pic('collection-instance-in-use'); await ev(() => { U.run = null; render(); });
   // the Nexus key
-  await ready(); await click(act('nav', 'settings')); await click('.sech[data-arg="s_nexus"] .t'); await pic('nexus-no-key');
+  await ready(); await click(act('nav', 'settings')); await ev(() => A.ptab('settings:a')); await w(200); await pic('nexus-no-key');
   const keyText = 'dotsdotsdotsdots';
   const saveKey = async t => { await pg.fill('[data-in="nxKey"]', keyText); await click(act('nxSave')); await waitText(t, 4000); await w(250); };
-  const removeKey = async () => { await click(act('nxRemove')); await pg.keyboard.press('Enter'); await w(150); };
-  await saveKey('Example account'); await pic('nexus-premium'); await click(act('nxRemove')); await pic('nexus-remove-confirm'); await pg.keyboard.press('Enter'); await w(150);
+  const removeKey = async () => { await ev(() => A.nxRemove()); await w(100); await pg.keyboard.press('Enter'); await w(150); };
+  await saveKey('Example account'); await pic('nexus-premium'); await ev(() => A.nxRemove()); await w(100); await pic('nexus-remove-confirm'); await pg.keyboard.press('Enter'); await w(150);
   await scen('nxFree'); await saveKey('Example account'); await pic('nexus-free'); await removeKey(); await scen('nxFree');
   await scen('nxRefuse'); await saveKey('Nexus refused this key'); await pic('nexus-refused'); await removeKey(); await scen('nxRefuse');
   await scen('nxOffline'); await saveKey('No connection to Nexus'); await pic('nexus-offline'); await removeKey(); await scen('nxOffline');

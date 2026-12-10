@@ -17,7 +17,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   const click = async (sel, o) => { await pg.locator(sel).first().click(o); await w(130); };
   const text = () => pg.locator('#app').innerText();
   const has = async t => (await text()).toLowerCase().includes(t.toLowerCase());
-  const waitText = (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.toLowerCase().includes(t.toLowerCase()), t, { timeout: ms });
+  const waitText = (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('#app').innerText.toLowerCase().includes(t.toLowerCase()) || [...document.querySelectorAll('.lsi')].some(e => (e.title || '').toLowerCase().includes(t.toLowerCase())), t, { timeout: ms });
   const crop = async name => { await w(260); await pg.locator('#win').screenshot({ path: `${OUT}/${String(++nn).padStart(2, '0')}-${name}.png` }); };
   const scen = async k => { await pg.keyboard.press('Control+Shift+D'); await w(100); await click(act('scen', k)); await pg.keyboard.press('Escape'); await w(100); };
   const scenOn = k => ev(k => !!S.g.scen[k], k);
