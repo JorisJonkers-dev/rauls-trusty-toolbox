@@ -1074,7 +1074,6 @@ body{line-height:1.35}
 .gsec>.gsh+.grow{border-top:0}
 .gsgap{height:16px;border-bottom:1px solid var(--line);margin-bottom:0}
 .gsgap+.grow{border-top:0}
-.gset>div:last-child{padding-bottom:50vh}
 .gset .hsel,.gset .hsel[aria-disabled=true]{width:200px;min-width:200px;flex:none}
 .gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
 .gset .hsel[aria-disabled=true] .car{visibility:hidden}

@@ -41,7 +41,13 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const gh = await pg.evaluate(() => { const hs = [...document.querySelectorAll('.gset .gsh')], c = hs[0] && getComputedStyle(hs[0]); return { n: hs.length, secs: document.querySelectorAll('.gset .gsec').length, fs: c && c.fontSize, fw: c && c.fontWeight, tt: c && c.textTransform, w: [...new Set([...document.querySelectorAll('.gset .hsel')].map(e => Math.round(e.getBoundingClientRect().width)))] }; });
   ok(gh.n === gh.secs && gh.fs === '13px' && gh.fw === '600' && gh.tt === 'none', `game settings: one 13px/600 normal-case heading per section (${JSON.stringify(gh)})`);
   ok(gh.w.length === 1, `game settings: every select is one width (${gh.w})`);
-  for (const c of ['Audio', 'Gameplay']) { await pg.click(`.gnav button[data-arg="${c}"]`); await pg.waitForTimeout(700); const d = await pg.evaluate(c => Math.round(document.querySelector(`#gs-${c} .gsh`).getBoundingClientRect().top - document.querySelector(`.gnav button[data-arg="${c}"]`).getBoundingClientRect().top), c); ok(Math.abs(d) <= 2, `game settings: ${c} heading level with its sub-nav item (${d})`); }
+  await pg.click('.gnav button[data-arg="Audio"]'); await pg.waitForTimeout(700);
+  const da = await pg.evaluate(() => Math.round(document.querySelector('#gs-Audio .gsh').getBoundingClientRect().top - document.querySelector('.gnav button[data-arg="Audio"]').getBoundingClientRect().top));
+  ok(Math.abs(da) <= 2, `game settings: Audio heading level with its sub-nav item (${da})`);
+  /* the last section cannot reach the top (no empty space past the end): it scrolls to the bottom, and its item is the active one */
+  await pg.click('.gnav button[data-arg="Gameplay"]'); await pg.waitForTimeout(800);
+  const dg = await pg.evaluate(() => { const m = document.querySelector('.mscroll'); return [Math.round(m.scrollHeight - m.clientHeight - m.scrollTop), document.querySelector('.gnav button.on').dataset.arg]; });
+  ok(dg[0] <= 1 && dg[1] === 'Gameplay', `game settings: Gameplay scrolls to the end and stays the active item (${dg})`);
   /* locations: one grid, plain text paths */
   await pg.evaluate(() => { U.secs.s_store = true; nav('settings'); }); await pg.waitForTimeout(250);
   const loc = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.loc')]; return { n: rows.length, xs: [...new Set(rows.map(r => Math.round(r.querySelector('.lsi').getBoundingClientRect().left)))], bg: [...document.querySelectorAll('.loc .lp')].filter(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length }; });

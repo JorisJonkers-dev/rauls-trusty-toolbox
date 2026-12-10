@@ -21,6 +21,16 @@ const STEPS = [['home', 'nav("home")'], ['bench', 'nav("bench")'], ['stab', 'nav
       return [...new Set(out)].slice(0, 6);
     });
     ok(!bad.length, `${name}: no needless scrollbar ${bad.join(' | ')}`);
+    /* no scrolling far past the end: at the bottom, the last content sits within 32px of the viewport's bottom (or of a floating action bar) */
+    const tail = await pg.evaluate(() => {
+      const m = document.querySelector('.mscroll'); if (!m || m.scrollHeight - m.clientHeight < 2) return null;
+      m.scrollTop = m.scrollHeight; const mr = m.getBoundingClientRect(), ab = document.querySelector('.abar');
+      const lim = ab && ab.offsetParent && ab.getBoundingClientRect().top > mr.top ? Math.min(mr.bottom, ab.getBoundingClientRect().top) : mr.bottom;
+      /* the content's end: a box that paints (background, border, shadow) counts whole; any other element only to its content edge, so empty padding never counts */
+      let low = mr.top; for (const e of m.querySelectorAll('*')) { const r = e.getBoundingClientRect(), c = getComputedStyle(e); if (!r.height || !r.width || c.visibility === 'hidden' || e.closest('.abar')) continue; const paints = (c.backgroundColor !== 'rgba(0, 0, 0, 0)' && c.backgroundColor !== 'transparent') || parseFloat(c.borderBottomWidth) > 0 || c.boxShadow !== 'none'; low = Math.max(low, paints ? r.bottom : r.bottom - parseFloat(c.paddingBottom || 0)); }
+      return Math.round(lim - low);
+    });
+    if (tail !== null) ok(tail <= 32, `${name}: scrolls no further than its last content (${tail}px left under it)`);
   }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();
