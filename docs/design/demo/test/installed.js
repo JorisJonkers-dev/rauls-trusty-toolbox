@@ -31,5 +31,8 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   ok(await pg.evaluate(() => !!U.dlg), 'Move to new group opens the name dialog');
   { const e = await pg.evaluate(() => [...document.querySelectorAll('.sec.grp > .sech .cnt')].map(c => Math.round(c.getBoundingClientRect().right)));
     ok(e.length > 2 && new Set(e).size === 1, 'Installed: every group header count chip has the same right edge (' + e.join(',') + ')'); }
+  { const r = await pg.evaluate(() => { const p = P(), m = p.mods[0], d = modDetail(p, m); U.menu = { id: 'mrow', mid: m.id, anchor: 'x' }; const mh = menuHTML(); U.menu = null; return { d: d.replace(/<[^>]+>/g, ' '), hasBtns: /modMove|modRemove|modGroup/.test(d), mh: mh.replace(/<[^>]+>/g, ' ') }; });
+    ok(!r.hasBtns && !/Group/.test(r.d) && /Description/.test(r.d) && !/What it does/.test(r.d) && /Plugins/.test(r.d) && /Size/.test(r.d) && /Installed/.test(r.d) && /Version/.test(r.d), 'the detail has no move, delete or group controls and says Description, with plugins, version, size and date');
+    ok(/Delete…/.test(r.mh), 'Delete is an item of the row menu'); ok(await pg.evaluate(() => !document.querySelector('[data-act=modMove]')), 'no up or down buttons on the rows'); }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

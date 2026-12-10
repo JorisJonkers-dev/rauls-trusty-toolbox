@@ -23,6 +23,7 @@ function menuHTML() {
     const p = P(), mod = p.mods.find(x => x.id === m.mid);
     items.push({ label: 'Move to new group…', icon: 'plus', act: 'modNewGroup', arg: m.mid }, { sep: 1 }, { head: 'Move to group' });
     p.groups.forEach(g => items.push({ label: g.name, icon: g.id === mod.g ? 'check' : 'folder', act: 'modToGroup', arg: m.mid + ':' + g.id, cur: g.id === mod.g }));
+    items.push({ sep: 1 }, { label: 'Delete…', icon: 'trash', act: 'modRemove', arg: m.mid, danger: 1 });
   }
   if (m.id === 'grp') {
     const p = P(), g = p.groups.find(x => x.id === m.gid), gi = p.groups.indexOf(g);

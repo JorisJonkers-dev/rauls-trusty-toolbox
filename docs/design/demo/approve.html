@@ -1463,6 +1463,10 @@ body{line-height:1.35}
 .mdw .pager{margin-top:6px}
 .mdwtop .pb{height:14px}.mdwtop .jp,.mdwtop .jps{width:100%}
 .mdwlist{max-height:215px}.mdw .mdwa{margin-bottom:8px}
+
+/* Installed row and detail: tighter indent and padding */
+.mdet{padding:2px 16px 8px 80px}
+.mscroll .mrow>.r{padding-top:2px;padding-bottom:2px}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -2817,7 +2821,7 @@ function modList(p) {
   let ttw;
   if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, cntOf(0, 1, 'enabled'), '', sysRow({ n: 1, ico: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
   else {
-    const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
+    const tdet = `<div class="mdet"><dl class="kv"><dt>Description</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
     const lockRow = (n, name, file) => sysRow({ n, sw: lockCtl, name, dim: !p.ttwOn, end: '', ver: file });
     const trows = sysRow({ n: 1, sw: sw(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'enabled' : 'disabled'}`), name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
       + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, sw: sw(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'enabled' : 'disabled'}`), name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
@@ -2873,9 +2877,7 @@ function modList(p) {
 }
 function modDetail(p, m) {
   const c = CAT[m.id], pl = [...c.plugins.map(x => x[0]), ...p.plugins.filter(x => pinfo(x.f).mod === m.id && !c.plugins.some(y => y[0] === x.f)).map(x => x.f)];
-  return `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>${c.what}</dd><dt>Plugins</dt><dd>${pl.length ? pl.map(f => `<span class="mono">${esc(f)}</span>`).join('<br>') : c.kind === 'dll' ? 'None · an engine plugin' : 'None · files only'}</dd>${m.opts && m.opts.length ? `<dt>Options</dt><dd>${m.opts.map(esc).join(' · ')}</dd>` : ''}${confRows(p, m)}<dt>Size</dt><dd>${c.size >= 1000 ? (c.size / 1000).toFixed(1) + ' GB' : c.size + ' MB'}</dd><dt>Installed</dt><dd>${fdate(m.at)}</dd>
-    <dt><label for="mg-${m.id}">Group</label></dt><dd><select class="inp" id="mg-${m.id}" data-in="modGroup" data-id="${m.id}" data-val="${m.g}" data-k="mg:${m.id}" style="height:34px">${p.groups.map(g => `<option value="${g.id}" ${g.id === m.g ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></dd></dl>
-    <div class="acts">${btn('Up', { k: 'ghost', cls: 'sm', icon: 'up', act: 'modMove', arg: m.id + ':-1', title: 'Move up (Alt+Up)' })}${btn('Down', { k: 'ghost', cls: 'sm', icon: 'down', act: 'modMove', arg: m.id + ':1', title: 'Move down (Alt+Down)' })}${btn('Remove…', { k: 'sec', cls: 'sm danger', icon: 'trash', act: 'modRemove', arg: m.id })}</div></div>`;
+  return `<div class="mdet"><dl class="kv"><dt>Description</dt><dd>${c.what}</dd><dt>Plugins</dt><dd>${pl.length ? pl.map(f => `<span class="mono">${esc(f)}</span>`).join('<br>') : c.kind === 'dll' ? 'None · an engine plugin' : 'None · files only'}</dd>${m.opts && m.opts.length ? `<dt>Options</dt><dd>${m.opts.map(esc).join(' · ')}</dd>` : ''}${confRows(p, m)}<dt>Version</dt><dd>${esc(String(m.ver || c.ver || ''))}</dd><dt>Size</dt><dd>${c.size >= 1000 ? (c.size / 1000).toFixed(1) + ' GB' : c.size + ' MB'}</dd><dt>Installed</dt><dd>${fdate(m.at)}</dd></dl></div>`;
 }
 
 /* Side by side: the locations of this profile, and what A and B show (a profile and one of its versions; the current version against the one before it until chosen) */
@@ -3332,6 +3334,7 @@ function menuHTML() {
     const p = P(), mod = p.mods.find(x => x.id === m.mid);
     items.push({ label: 'Move to new group…', icon: 'plus', act: 'modNewGroup', arg: m.mid }, { sep: 1 }, { head: 'Move to group' });
     p.groups.forEach(g => items.push({ label: g.name, icon: g.id === mod.g ? 'check' : 'folder', act: 'modToGroup', arg: m.mid + ':' + g.id, cur: g.id === mod.g }));
+    items.push({ sep: 1 }, { label: 'Delete…', icon: 'trash', act: 'modRemove', arg: m.mid, danger: 1 });
   }
   if (m.id === 'grp') {
     const p = P(), g = p.groups.find(x => x.id === m.gid), gi = p.groups.indexOf(g);
