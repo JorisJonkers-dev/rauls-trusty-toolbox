@@ -30,7 +30,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
     const bad = OLD.filter(r => r.test(o.t)).map(String);
     ok(!o.tabs && o.prof === 1 && o.play === 1 && !bad.length, `${page}: no tabs, one profile switcher, one Play, no old words ${JSON.stringify([o.tabs, o.prof, o.play, bad])}`);
   }
-  ok(await ev(() => document.querySelector('[data-act="profMenu"]') !== null && document.querySelector('[data-act="profMenu"]').dataset.arg === 'side'), 'the profile switcher is the sidebar one');
+  ok(await ev(() => document.querySelector('[data-act="profMenu"]') !== null && document.querySelector('[data-act="profMenu"]').dataset.arg === 'top'), 'the profile switcher is the top-bar one');
   // page titles
   for (const [p, t] of [['mods', 'Installed'], ['colls', 'Collections'], ['vers', 'Versions'], ['bench', 'Benchmarks'], ['stab', 'Stability tests'], ['pics', 'Side by side'], ['game', 'Game settings']]) { await ev(p => A.nav(p), p); await w(250); ok((await text()).includes(t), `page ${p} is titled ${t}`); }
 
@@ -60,7 +60,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
   await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); const pend0 = await ev(() => JSON.stringify(P().pending)); await click(act('gsSave')); await w(250);
   ok(await ev(p => JSON.stringify(P().pending) === p, pend0), 'saving game settings adds no change to the version bar');
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
   ok(await ev(() => S.g.gs.win === 'Windowed'), 'Game settings are global: the same under another profile');
   await click(act('gcat', 'Advanced')); await w(200); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('INI files') && t.includes('From mods'), 'Advanced lists the INI files in the sub-nav, the mods\' own under From mods');
   await click(act('gsGo', 'shadow')); await w(250); ok(await ev(() => U.gcat === 'Graphics') && (await text()).includes('Shadow distance'), 'an INI line that an option controls links to that option');
@@ -68,7 +68,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   // ---------- the setup Mods step and Skip for now
   await fresh();
   const next = async () => { await click(act('wizNext')); };
-  await next(); await until(() => document.querySelector('#app').innerText.includes('Found')); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
+  await next(); await until(() => [...document.querySelectorAll('.lsi')].some(e => (e.title || '').includes('Found'))); await next(); await next(); await click(act('wizEngine')); await until(() => document.querySelector('#app').innerText.includes('Installed'), null, 10000); await next(); await click(act('wizTtw', 'skip')); await next();
   ok(await ev(() => document.querySelectorAll('.pcard').length === 5), 'the profile step has five cards (three examples, Empty, an import)');
   await click(act('wizProf', 'beaut')); await next(); await w(300);
   t = await text(); ok(t.includes('Get the mods of') && /Mods/.test(t) && t.includes('requires Tale of Two Wastelands'), 'a Beautiful profile adds a Mods step (step 6 of 8)');

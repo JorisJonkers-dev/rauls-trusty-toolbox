@@ -51,7 +51,7 @@ function outcomeCard(L, p, r, c) { return runLogV2(L, p, r, c); }
 /* "What changed": every item the owner asked for, with a button that goes to it */
 const CHANGED = [
   ['No snackbars', 'Floating bars are gone. Only "unsaved changes" can float, one at a time.', () => nav('mods')],
-  ['The pinned header', 'Every page keeps its title, one primary and ⋯ in view while content scrolls.', () => nav('mods')],
+  ['The pinned header', 'Every page keeps its title, one primary and ⋮ in view while content scrolls.', () => nav('mods')],
   ['Per-group actions', 'Group actions sit in the group header: Download all (n).', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Collections list and catalog', 'A plain list with one status each; Install a collection opens the catalog.', () => nav('colls')],
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
@@ -59,7 +59,7 @@ const CHANGED = [
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
-  ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
+  ['The Nexus card', 'One compact account card with a ⋮ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
   ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
   ['The Installed page', 'One Install button, a managed group, no double actions.', () => nav('mods')],
   ['Benchmarks, results first', 'Headline, tiles and history; routes under Details; Run has the options.', () => nav('bench')],

@@ -1047,6 +1047,58 @@ body{line-height:1.35}
 .pb.seg.incomplete{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--warn) 55%,transparent) 0 5px,color-mix(in srgb,var(--warn) 18%,transparent) 5px 10px)}
 .lodts .sub{color:var(--muted);font-size:.85rem}
 
+
+/* tab bar: the selected underline sits on the separator; one action area, centred, same right padding on every page */
+.utabs{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line);margin-top:calc(-1 * var(--gap) - 8px);align-items:stretch}
+.utabs button{margin-bottom:0!important;border-bottom:2px solid transparent}
+.utabs button[aria-selected=true]{border-bottom-color:var(--accent)}
+.utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:8px;padding:0!important;margin:0 0 0 auto}
+.utabs .tabact .btn{height:32px}
+
+/* the filter bar and the paginator: one look everywhere */
+.fbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.fbar .srch{flex:1 1 200px;min-width:160px;max-width:360px}
+.fbar .fbn{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fbsel{height:var(--btn-h,32px);border-radius:var(--btn-r,8px);padding:0 28px 0 10px;min-width:0;max-width:100%}
+.fbar.compact{flex-wrap:nowrap}.fbar.compact .srch{flex:1 1 0;min-width:0}.fbar.compact .fbsel{flex:1 1 0}
+.fbar.compact .fbn{margin-left:0}
+.pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 4px 2px}
+.pager .pgc{font-variant-numeric:tabular-nums;min-width:90px}
+.pager .pgn{display:flex;align-items:center;gap:4px;margin:0 auto}
+.pager .pgb{min-width:32px;height:28px;border-radius:var(--btn-r,8px);background:none;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager .pgb[aria-current=page]{background:var(--sel);color:var(--text)}
+.pager .pgb:hover{color:var(--text)}
+.pager .pge{padding:0 4px}
+
+/* Collections: one rich card-row per collection, full width */
+.crows{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.crow{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(180px,260px) auto;gap:16px;align-items:center;min-height:96px;padding:14px 16px;background:var(--raise);border-radius:12px;cursor:pointer}
+.crow:hover{background:var(--hover)}
+.crow .cico{width:64px;height:64px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent)}
+.crow .cnm{font-size:1.15rem;font-weight:700}
+.crow .cmeta{display:flex;flex-wrap:wrap;gap:4px 0;margin-top:4px;font-size:.85rem}
+.crow .cmeta span+span::before{content:"·";margin:0 8px}
+.crow .cstate{display:flex;flex-direction:column;gap:6px;min-width:0}
+.crow .cs{display:inline-flex;gap:6px;align-items:center;font-size:.9rem}
+.crow .cbar .pb{height:8px}.crow .cn{font-size:.85rem;font-variant-numeric:tabular-nums}
+.addc .addrow{min-height:56px}
+
+/* room under the content only where a floating action bar needs it: a page that fits gets no scrollbar */
+.mscroll{padding-bottom:var(--pad)!important}
+.mscroll.withbar{padding-bottom:72px!important}
+
+/* the shared dropdown menu: as wide as its trigger, grows to the longest item up to 360px, then truncates; the selected row is highlighted in full with a check */
+.hlist{right:auto;min-width:100%;width:max-content;max-width:360px;padding:4px 0}
+.hlist li{padding:0 10px;gap:8px;white-space:nowrap}
+.hlist li .ht{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hlist li .hchip{font-style:normal;font-size:.75rem;line-height:18px;padding:0 8px;border-radius:999px;background:var(--raise2);color:var(--muted)}
+.hlist li.on .hchip{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent)}
+.hlist li .hck{display:inline-flex;width:16px;color:var(--accent)}
+.hlist li.on{background:var(--sel)}
+.hsel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar .hsel{min-width:170px;max-width:260px}
+.fbar.compact .hsel{flex:1 1 0;min-width:0;max-width:none}
+
 /* ===== calm direction: the old demo's look and room (sections as cards, raised rows, roomy type), keeping the new top bar,
    the pinned tab row with the page's actions, and the shared components. Everything below only overrides. ===== */
 :root{--fs:14px;--gap:16px;--cpad:16px;--rgap:6px}
@@ -1129,7 +1181,6 @@ body{line-height:1.45}
 .gsec>.gsh+.grow{border-top:0}
 .gsgap{height:16px;border-bottom:1px solid var(--line);margin-bottom:0}
 .gsgap+.grow{border-top:0}
-.gset>div:last-child{padding-bottom:50vh}
 .gset .hsel,.gset .hsel[aria-disabled=true]{width:200px;min-width:200px;flex:none}
 .gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
 .gset .hsel[aria-disabled=true] .car{visibility:hidden}
@@ -1137,6 +1188,12 @@ body{line-height:1.45}
 .mscroll .gsgap{height:10px;border-bottom:0}
 .mscroll .grow .hsel:not([aria-disabled=true]),.mscroll .grow .inp{background:var(--bg)}
 .mscroll .gl .tag.pend{background:var(--bg)}
+/* calm: the collection card keeps its meta on one line at the roomier type size */
+.crow{grid-template-columns:56px minmax(0,1fr) minmax(160px,220px) auto;border-radius:16px}
+.crow .cico{width:56px;height:56px}
+.crow .cmeta{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
+.crow .cmeta span{flex:none}.crow .cmeta span:last-child{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.crow .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -1188,7 +1245,7 @@ const I = {
   box:'<rect x="3.500" y="4" width="17" height="5" rx="1.400"/><path d="M5 9v9.200c0 .8.600 1.300 1.300 1.300h11.400c.7 0 1.300-.500 1.300-1.300V9M10 13h4"/>',
   bolt:'<path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/>',
   eye:'<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
-  more:'<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3"/>',
+  more:'<path d="M12 5.500h.01M12 12h.01M12 18.500h.01" stroke-width="3"/>',
   help:'<circle cx="12" cy="12" r="9"/><path d="M9.400 9.400a2.700 2.700 0 115 1.300c-.8 1.100-2.400 1.500-2.400 3M12 17h.01"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.400 2"/>',
   pin:'<path d="M9 3.500h6l-1 5 3 3.500H7l3-3.500zM12 12v8.500"/>',
@@ -1274,7 +1331,7 @@ const SEED = [
   { id: 'vplus', name: 'Vanilla+', blurb: 'The base game with fixes and a few light touches.', on: ['yup', 'nvac', 'nvtf', 'lrf', 'fco', 'nsk'], open: ['Fixes'], ttw: false, q: 'balanced', stable: true, swap: [],
     bench: [61, 63, 62, 64, 65] },
   { id: 'beaut', name: 'Beautiful', blurb: 'Textures, light and weather turned up.', on: ['yup', 'nvac', 'nvtf', 'nmc', 'ojo', 'wrp', 'ilo', 'nsk', 'fco', 'wfo'], open: ['Textures', 'Light and sky', 'Ungrouped'], ttw: false, q: 'high', stable: true, swap: [],
-    bench: [68, 70, 66, 71, 74] },
+    bench: [...Array.from({ length: 55 }, (_, i) => 62 + ((i * 7) % 11) + Math.floor(i / 14)), 68, 70, 66, 71, 74] },
   { id: 'hard', name: 'Hardcore', blurb: 'Both wastelands, tougher rules, fewer caps.', on: ['yup', 'nvac', 'nvtf', 'jsue', 'wmx', 'b42', 'tt'], open: ['Gameplay'], ttw: true, q: 'performance', stable: false, swap: [[1, 3], [5, 6]],
     bench: [58, 57, 59] }
 ];
@@ -1962,7 +2019,7 @@ const swRow = ctl => { const m = /^<button type="button" class="sw" role="switch
 const pageWrap = (key, html) => `<div class="pg" data-key="${key}">${html}</div>`;
 
 /* Actions proposal (docs/design/actions.md): the page's actions sit in its header, top right, as one primary button and a
-   "⋯" menu; the floating bar is left to the one transient app-wide state (unsaved changes).  */
+   "⋮" menu; the floating bar is left to the one transient app-wide state (unsaved changes).  */
 /* a "Details" or "Advanced" fold that stays as it was left across redraws */
 let det = (key, title, body, o = {}) => `<details class="det" ${U.det && U.det[key] ? 'open' : ''}><summary data-act="detToggle" data-arg="${key}" data-k="det:${key}">${title}</summary>${U.det && U.det[key] ? body : ''}</details>`;
 const PROP_PAGES = ['colls', 'mods', 'vers', 'bench', 'pics', 'stab', 'load', 'far', 'farset', 'ttw', 'system', 'doctor', 'game', 'settings'];
@@ -1995,7 +2052,7 @@ function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
   if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
-  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
+  return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll${ABAR ? ' withbar' : ''}">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
 function lcsMoves(o, n) { /* items that moved: [id, locations up (+) or down (-)] */
@@ -2056,8 +2113,6 @@ function topHTML() {
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div>
   <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
-  <button type="button" class="tchip" data-act="nav" data-arg="settings" data-k="top:game" title="Game folder">${ic('folder', 16)}New Vegas${S.g.scen.game || !S.g.gameOk ? ' ' + tag('Not found', 'err') : ''}</button>
-  <button type="button" class="tchip" data-act="nav" data-arg="system" data-k="top:engine" title="Engine build">${ic('bolt', 16)}Engine <b class="mono">${S.g.engine}</b></button>
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;
 }
@@ -2224,7 +2279,7 @@ function modList(p) {
   const q = U.q, filt = U.filt, mods = modsInOrder(p);
   const att = mods.filter(m => modAttention(m, p)).length;
   const cnt = { all: p.mods.length, on: p.mods.filter(m => m.on).length, off: p.mods.filter(m => !m.on).length, att };
-  const bar = `<div class="bar">${srch('Search mods', 'Search mods', q, 'q', 'in:q')}${seg([['all', `All ${cnt.all}`], ['on', `Enabled ${cnt.on}`], ['off', `Disabled ${cnt.off}`], ['att', `Attention ${cnt.att}`]], filt, 'filt', 'Filter mods')}</div>`;
+  const bar = fbar('inst', { ph: 'Search mods', label: 'Search mods', chips: [['all', 'All', cnt.all], ['on', 'Enabled', cnt.on], ['off', 'Disabled', cnt.off], ['att', 'Attention', cnt.att]], count: [mods.filter(m => modMatches(m, q, filt, p)).length, p.mods.length], noun: 'mod' });
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span><span class="hit" ${o.hit || ''}>${o.ctl}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
   const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8"><span class="gcnt">${count}</span>${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
@@ -2375,7 +2430,7 @@ function testParts(p) {
   const shown = log.filter(l => (U.logF === 'all' || l.k === U.logF) && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase())));
   const logH = `<div class="sec">${sech('Log', `${nw ? tag(plural(nw, 'warning'), 'warn', 'warn') : ''}${ne ? tag(plural(ne, 'error'), 'err', 'err') : ''}${!nw && !ne ? tag('Clean', 'ok', 'ok') : ''}`)}
     <div class="bar"><select id="logRun" class="inp" data-in="logRun" data-val="${U.logRun}" data-k="logRun" aria-label="Run" style="height:34px">${testRuns().map((r, i) => `<option value="${i}"${String(i) === String(U.logRun) ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
-    <div class="bar">${seg([['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], U.logF, 'logF', 'Log filter')}${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}<span style="margin-left:auto"></span>${btn(U.logBig ? 'Shrink log' : 'Expand log', { k: 'sec', cls: 'sm', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' })}${btn('Export log', { k: 'sec', cls: 'sm', icon: 'dl', act: 'logExport', arg: '' })}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div></div>`;
+    <div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log', chips: [['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], count: [shown.length, log.length], noun: 'line' })}<span style="margin-left:auto"></span>${btn(U.logBig ? 'Shrink log' : 'Expand log', { k: 'sec', cls: 'sm', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' })}${btn('Export log', { k: 'sec', cls: 'sm', icon: 'dl', act: 'logExport', arg: '' })}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div></div>`;
   return { bench, stab, pics, log: logH, tiles, benchRun, benchSettings, bc, A, B, pic, msel, curPlace, allPlaces, jpix, jb, noMod, noModWhy, last, prev };
 }
 /* The log shows one run: this one, or an older one picked here (the last 10 runs, or 30 days, whichever is more, are kept). */
@@ -2429,7 +2484,7 @@ PAGES.load = () => {
     : (ust.length ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', title: `Undo: ${ust[ust.length - 1].label}` }) : '') + btn('Sort…', { k: ooo ? 'primary' : 'sec', icon: 'load', act: 'sortGo', arg: '' }));
   const movesCard = prev ? `<div class="sec">${sech(prev.moves.length ? `The ${plural(prev.moves.length, 'move')}` : 'Already sorted')}<div class="rows">${prev.moves.length ? prev.moves.map(m => `<div class="r"><span class="mono">${esc(m[0])}</span><span class="end">${tag(m[1] > 0 ? `Up ${m[1]}` : `Down ${-m[1]}`, 'acc', m[1] > 0 ? 'up' : 'down')}</span></div>`).join('') : '<div class="r"><span class="nm">Every plugin is where LOOT’s sorting rules want it.</span></div>'}</div><p class="muted" style="margin:8px 4px 2px">A restore point is made first, and Undo stays after.</p></div>` : '';
   return pageWrap('load', hdr('load', 'Load order', status, stableChip(p)) + movesCard + recCard(p, 'load') +
-    `<div class="bar">${srch('Search plugins', 'Search plugins', q, 'lq', 'in:lq')}${seg(prev ? [['all', `All ${order.length}`], ['moved', `Moved ${prev.moves.length}`]] : [['all', `All ${vis.length}`], ['ooo', `Out of order ${ooo}`]], filt, 'lfilt', 'Filter plugins')}</div>` +
+    fbar('load', { ph: 'Search plugins', label: 'Search plugins', chips: prev ? [['all', 'All', order.length], ['moved', 'Moved', prev.moves.length]] : [['all', 'All', vis.length], ['ooo', 'Out of order', ooo]] }) +
     (CALM() ? `<p class="muted" style="margin:0 4px 12px">${BASE.length + (ttwActive(p) ? ttwFiles(p).length : 0)} game${ttwActive(p) ? ' and TTW' : ''} files load first, fixed.</p>` : lock('lbase', 'Base game', BASE) + (ttwActive(p) ? lock('lttw', 'Tale of Two Wastelands', ttwFiles(p)) : '')) +
     `<div class="sec">${sech('Your plugins', `${vis.length}`)}<div class="rows">${rowsH || `<div class="empty">${vis.length ? 'No plugins match.' : 'No plugins yet. Mods with plugins add them here.'}</div>`}</div></div>` +
     (D && D.moved && D.kind === 'plugin' ? `<div class="dghost" style="left:${gx(D.x) + 12}px;top:${gy(D.y) - 18}px">${ic('grip', 16)}<b class="mono">${esc(D.id)}</b>${tag('Moving', 'acc')}</div>` : ''));
@@ -2622,7 +2677,7 @@ function stabCalm() {
   const sum = `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${chip}<span>${esc((log.find(l => l.k === 'info' && /loaded/.test(l.t)) || log[0]).t)}</span></div>${first ? `<div class="logt ${first.k}" style="margin-top:8px"><span class="tm">${first.tm}</span><span class="tx">${esc(first.t)}</span>${first.d ? `<div class="logd">${esc(first.d)}</div>` : ''}</div>` : ''}`;
   U.pactItems = [{ label: 'Export log', icon: 'dl', act: 'logExport', arg: '' }, { label: U.logBig ? 'Shrink log' : 'Expand log', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' }];
   const more = btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'pmenu', arg: 'lg', key: 'pmenu:lg', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:lg'), title: 'Export or expand the log' });
-  const inner = U.stabLogOpen ? `<div class="bar" style="margin:8px 0">${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(only, 'logWarnOnly', '', 'Warnings only')}</label>${more}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : '';
+  const inner = U.stabLogOpen ? `<div class="bar" style="margin:8px 0">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl" style="margin-left:auto"><span>Warnings only</span>${sw(only, 'logWarnOnly', '', 'Warnings only')}</label>${more}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : '';
   return sum + `<details class="det" ${U.stabLogOpen ? 'open' : ''} style="margin:10px 0 0"><summary data-act="logToggle" data-arg="" data-k="logtoggle:">Details · the log of this run</summary>${inner}</details></div>`;
 }
 PAGES.stab = (o => () => PROP() ? (() => { const p = P(), t = testParts(p); return pageWrap('stab', hdr('shield', 'Stability tests', plural(p.stab.length, 'run'), stableChip(p)) + recCard(p, 'mods') + t.stab + stabCalm()); })() : o())(PAGES.stab);
@@ -3083,9 +3138,16 @@ const mlStatus = (L, p) => {
 };
 function mlChoose(p) {
   if (CALM()) {
-    const all = mlAll(), SI = { run: ['refresh', 'accc'], ok: ['ok', 'okc'], off: ['off', 'muted'], warn: ['hand', 'warnc'], info: ['dl', 'infoc'] }, row = L => { const [k, t] = mlStatus(L, p), [si, sc] = SI[k] || SI.off; return listRow({ icon: `<span class="accc" style="display:inline-flex">${ic('box', 16)}</span>`, name: esc(L.name), sub: esc(L.desc || ''), cols: [`<span class="muted">${plural(L.mods.length, 'mod')}</span>`, `<span class="${sc} cs">${ic(si, 15, k === 'run' ? 'spin' : '')}${t}</span>`], cw: '90px 220px', chevron: true, noact: true, cls: 'click', attrs: `role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}"` }); };
-    abar(btn('Export profile…', { k: 'ghost', icon: 'up', act: 'mlExport', arg: '' }));
-    return pageWrap('mods-lists', collHead() + mlRunBanner(p) + `<div class="sec"><div class="sech"><span class="t">Your collections</span><span class="r8">${all.length}</span></div>${all.length ? `<div class="rows calmrows">${all.map(row).join('')}</div>` : ''}${addColl()}</div>`);
+    const all = mlAll(), row = L => {
+      const c = mlCounts(L, p), [k, t] = mlStatus(L, p), tot = L.mods.filter(m => c.st.get(m.id) !== 'off' && c.st.get(m.id) !== 'built').length || 1, done = k === 'ok', run = k === 'run';
+      const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, need = mlNeedsTtw(L, p);
+      const src = L.bundled ? 'Bundled' : L.nexus ? 'Nexus' : 'File', when = L.bundled ? `Updated with Toolbox ${TB().cur}` : L.t ? `Added ${ago(L.t)}` : 'Added earlier';
+      const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '–', need ? 'Requires TTW' : L.ttw ? 'TTW installed' : 'No TTW needed', when, src].map(x => `<span>${esc(x)}</span>`).join('');
+      const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
+      const att = hand ? `<span class="warnc cs" title="${hand} mods need a file you download yourself">${ic('hand', 15)}${hand} ${hand === 1 ? 'needs' : 'need'} manual action</span>` : '';
+      return `<div class="crow click" role="button" tabindex="0" data-collrow="${esc(L.id)}" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}"><span class="cico">${ic('box', 30)}</span><div class="cinfo"><div class="cnm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div><div class="cmeta muted">${meta}</div></div><div class="cstate">${state}${att}</div><span class="cact">${btn(done || !c.present ? 'Open' : 'Continue install', { k: done || !c.present ? 'sec' : 'primary', act: 'mlOpen', arg: L.id })}</span></div>`;
+    };
+    return pageWrap('mods-lists', collHead() + mlRunBanner(p) + (all.length ? `<div class="crows">${all.map(row).join('')}</div>` : '') + addColl());
   }
   const row = L => { const need = mlNeedsTtw(L, p); return `<div class="r click" role="button" tabindex="0" data-act="mlOpen" data-arg="${esc(L.id)}" data-k="mll:${esc(L.id)}" style="min-height:64px"><div style="min-width:0;flex:1"><div class="nm">${esc(L.name)}</div><div class="sub">${esc(L.desc || '')}</div></div><span class="end">${need ? tag('Requires TTW', 'warn', 'ttw') : ''}${L.nexus ? nxcRowEnd(L) : ''}${tag(plural(L.mods.length, 'mod'))}${tag(mlTotal(L) ? mlSz(mlTotal(L)) : '–')}${ic('chev', 16, 'muted')}</span></div>`; };
   const mine = MLS().mine;
@@ -3169,7 +3231,7 @@ function mlPlanParts(p, L) {
   const handSec = mlHandSection(L, c);
   const inst = L.mods.map(m => c.st.get(m.id) === 'present' ? mlProfMod(p, m) : null).filter(Boolean), nOn = inst.length ? inst.filter(x => x.on).length : null;
   const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${nOn !== null ? tag(`${nOn} enabled in ${p.name}`, nOn ? 'ok' : '') : ''}${L.ttw ? tag('Requires TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
-  const bar = `<div class="bar">${srch('Search the collection', 'Search the collection', q, 'mlq', 'in:mlq')}${seg([['all', `All ${c.all}`], ['ready', `Ready ${c.ready}`], ['missing', `To download ${c.missing}`], ['present', `Present ${c.present}`], ['off', `Disabled ${c.off}`]], filt, 'mlFilt', 'Filter the collection')}</div>`;
+  const bar = fbar('ml', { ph: 'Search the collection', label: 'Search the collection', chips: [['all', 'All', c.all], ['ready', 'Ready', c.ready], ['missing', 'To download', c.missing], ['present', 'Present', c.present], ['off', 'Disabled', c.off]] });
   const openN = Math.min(10, L.mods.filter(m => c.st.get(m.id) === 'missing' && (m.src === 'nexus' || m.src === 'url') && !UM.wait[L.id + ':' + m.id]).length);
   const nxb = typeof nxPlanActions === 'function' ? nxPlanActions(L, c, mine, need) : '';
   const actsH = ((L.bundled ? '' : btn('Remove collection…', { k: 'ghost', icon: 'trash', act: 'mlRemove', arg: L.id })) + (running ? btn(mine.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'mlCancel', arg: '', dis: !!mine.stopping }) : (openN ? btn(`Open next ${openN} pages`, { k: 'sec', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + (c.missing ? btn('Look in Downloads', { k: 'ghost', icon: 'dl', act: 'mlLook', arg: '' }) : '') + nxb + btn(nOn < inst.length && inst.length < L.mods.length ? `Enable ${inst.length - nOn} of ${L.mods.length}` : 'Enable all', { k: 'sec', icon: 'check', act: 'mlAllOn', arg: '', dis: !inst.length || nOn === inst.length, title: !inst.length ? 'No mod of this collection is installed yet; the rest are enabled when they arrive (a plugin waits for its master first)' : nOn === inst.length ? `Every installed mod is already enabled in ${p.name}` : undefined }) + btn(ready ? `Install ${plural(ready, 'mod')}…` : 'Install', { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '', dis: !canGo, title: need ? 'Install Tale of Two Wastelands first' : !ready ? 'No downloaded files to install yet' : undefined })));
@@ -3186,7 +3248,7 @@ function mlPlanTabs(p, L, x) {
   const n = { dl: Math.max(0, c.missing - handN), rd: c.ready, in: c.present, hand: handN };
   const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab || (k === 'ov' && ML_MODS.includes(tab))}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}</button>`).join('')}</div>`;
   const filt = `<div class="segc" role="group" aria-label="Show">${[['ov', 'All', c.all], ['dl', 'To download', n.dl], ['rd', 'Not installed', n.rd], ['in', 'Installed', n.in], ['hand', 'Manual', n.hand]].map(([k, t, v]) => `<button type="button" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mlf:${k}">${t} ${v}</button>`).join('')}</div>`;
-  const sch0 = srch('Search the collection', 'Search', UM.q, 'mlq', 'in:mlq') + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
+  const sch0 = fbar('ml', { ph: 'Search', label: 'Search the collection', chips: null, compact: false }) + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
   const grpHead = (title, acts) => `<div class="bar">${filt}</div><div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';
   let body = '';
@@ -3208,7 +3270,7 @@ function mlPlanTabs(p, L, x) {
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
   const tot = Math.max(1, c.all - c.built - c.off), pc = Math.round(100 * c.present / tot);
-  const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
+  const pri0 = ''; /* the install call to action lives only where it belongs: the Overview's next-step card and the Not installed tab's own header */
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
   const hero = ML_MODS.includes(tab) ? pcard(c, tot, handN) : '';
@@ -3393,7 +3455,7 @@ function nxSave() {
 /* where a key is kept, in words */
 const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Change it where it is set'], file: ['A private file only you can read', 'This computer has no keyring'], keyring: ['Your system keyring', ''] })[nxWhere()];
 
-/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋯" for the rest.
+/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋮" for the rest.
    Without a key: one primary to connect and a link to where the key is. The wizard's Mods step and Settings both use it. */
 function nxSettings() {
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
@@ -4838,7 +4900,7 @@ function outcomeCard(L, p, r, c) { return runLogV2(L, p, r, c); }
 /* "What changed": every item the owner asked for, with a button that goes to it */
 const CHANGED = [
   ['No snackbars', 'Floating bars are gone. Only "unsaved changes" can float, one at a time.', () => nav('mods')],
-  ['The pinned header', 'Every page keeps its title, one primary and ⋯ in view while content scrolls.', () => nav('mods')],
+  ['The pinned header', 'Every page keeps its title, one primary and ⋮ in view while content scrolls.', () => nav('mods')],
   ['Per-group actions', 'Group actions sit in the group header: Download all (n).', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('dl'); }],
   ['Collections list and catalog', 'A plain list with one status each; Install a collection opens the catalog.', () => nav('colls')],
   ['The bundled collections', 'Catalog sections with proposed bundled lists and their terms.', () => { nav('colls'); A.mlCatalog(); }],
@@ -4846,7 +4908,7 @@ const CHANGED = [
   ['Determinate install progress', 'The run shows "n of N" with a bar, in the list status and the Run log.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The outcome summary', 'Per-file result of a run: downloaded, already there, failed, manual.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('log'); }],
   ['The installer choices view', 'A collection tab listing every mod with installer choices; edit opens the choices dialog.', () => { nav('colls'); A.mlOpen('beautiful'); A.mlTab('ch'); }],
-  ['The Nexus card', 'One compact account card with a ⋯ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
+  ['The Nexus card', 'One compact account card with a ⋮ menu, in Settings and in setup.', () => { U.secs.s_nexus = true; nav('settings'); }],
   ['File-location rows', 'Folders show as one shared row: a path cut at the start, and Browse.', () => nav('settings')],
   ['The Installed page', 'One Install button, a managed group, no double actions.', () => nav('mods')],
   ['Benchmarks, results first', 'Headline, tiles and history; routes under Details; Run has the options.', () => nav('bench')],
@@ -4896,7 +4958,7 @@ function stabV2() {
   const logBtn = btn(errs || warns ? `Log · ${plural(errs + warns, errs ? 'problem' : 'warning')}` : 'Log', { k: 'ghost', icon: 'term', act: 'ptab', arg: 'stab:l', title: 'Log of this run', key: 'logpanel' });
   const hero = js ? (() => { const N = STAB_SUITES[js.suite || 'ext'].places, at = Math.min(N, Math.floor(js.p * N) + 1), h = Math.floor(js.p * 3); js.total = N; js.hitch = h; return `<div class="hero" role="status" style="display:block">${jbar(js, js.p < .9 ? `Loading location ${at} of ${N} · ${PLACES[at % PLACES.length][1]}` : 'Saving and reloading', '', [['ok', Math.max(0, Math.floor(js.p * N) - h), 'loaded', 'ok'], ['warn', h, 'hitches', 'warn'], ['x', 0, 'failed', 'err']])}</div>`; })()
     : `<div class="hero"><span class="${stn && !nprob ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn && !nprob ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? (nprob ? 'Stable with warnings' : 'Stable') : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}${stn && nprob ? ` · ${plural(nprob, 'location')} with problems` : ''}</div>` : ''}</div></div>`;
-  SIDE = U.logPanel ? `<aside class="sidep" aria-label="Log"><div class="sph">${ic('term', 16)}<span style="flex:1">Log</span>${warns ? tag(String(warns), 'warn', 'warn') : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'logPanel', arg: '', title: 'Close' })}</div><div class="spb"><div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase()))).map(l => logText(l)).join('')}</div></div></aside>` : '';
+  SIDE = U.logPanel ? `<aside class="sidep" aria-label="Log"><div class="sph">${ic('term', 16)}<span style="flex:1">Log</span>${warns ? tag(String(warns), 'warn', 'warn') : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'logPanel', arg: '', title: 'Close' })}</div><div class="spb"><div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl"><span>Warnings</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase()))).map(l => logText(l)).join('')}</div></div></aside>` : '';
   return pageWrap('stab', hdr('shield', 'Stability', '', `<span class="pacts">${run}</span>`) + hero);
 }
 { const os = PAGES.stab; PAGES.stab = () => PROP() ? stabV2() : os(); }
@@ -4913,9 +4975,9 @@ A.gsStep = a => { const [id, d] = a.split(':'), f = GS_FIELDS.find(x => x.id ===
    (shown on hover and focus), Left/Right and the gamepad D-pad change the value without opening it. */
 const HSEL = {};
 const hsel = (key, opts, cur, set, label, dis) => {
-  HSEL[key] = { opts: opts.map(String), set };
+  HSEL[key] = { opts: opts.map(o => String(o && o.t !== undefined ? o.t : o)), chips: opts.map(o => (o && o.chip) || ''), set };
   const i = HSEL[key].opts.indexOf(String(cur)), open = U.hsel === key && !dis;
-  return `<span class="hsel ${open ? 'open' : ''}" ${dis ? 'aria-disabled="true"' : `tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="${open}" data-hsel="${esc(key)}" data-act="hselOpen" data-arg="${esc(key)}" data-k="hs:${esc(key)}"`} aria-label="${esc(label)}"><button type="button" tabindex="-1" class="ar" aria-label="Previous" data-act="hselStep" data-arg="${esc(key)}|-1" ${i <= 0 || dis ? 'disabled' : ''}>‹</button><b>${esc(String(cur))}</b><span class="car">▾</span><button type="button" tabindex="-1" class="ar" aria-label="Next" data-act="hselStep" data-arg="${esc(key)}|1" ${i >= HSEL[key].opts.length - 1 || dis ? 'disabled' : ''}>›</button>${open ? `<ul class="hlist" role="listbox">${HSEL[key].opts.map((o, n) => `<li role="option" aria-selected="${n === i}" data-act="hselSet" data-arg="${esc(key)}|${n}" data-k="hso:${esc(key)}:${n}" class="${n === i ? 'on' : ''}">${esc(o)}</li>`).join('')}</ul>` : ''}</span>`;
+  return `<span class="hsel ${open ? 'open' : ''}" ${dis ? 'aria-disabled="true"' : `tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="${open}" data-hsel="${esc(key)}" data-act="hselOpen" data-arg="${esc(key)}" data-k="hs:${esc(key)}"`} aria-label="${esc(label)}"><button type="button" tabindex="-1" class="ar" aria-label="Previous" data-act="hselStep" data-arg="${esc(key)}|-1" ${i <= 0 || dis ? 'disabled' : ''}>‹</button><b>${esc(String(cur))}</b><span class="car">▾</span><button type="button" tabindex="-1" class="ar" aria-label="Next" data-act="hselStep" data-arg="${esc(key)}|1" ${i >= HSEL[key].opts.length - 1 || dis ? 'disabled' : ''}>›</button>${open ? `<ul class="hlist" role="listbox">${HSEL[key].opts.map((o, n) => `<li role="option" aria-selected="${n === i}" data-act="hselSet" data-arg="${esc(key)}|${n}" data-k="hso:${esc(key)}:${n}" class="${n === i ? 'on' : ''}"><span class="ht" title="${esc(o)}">${esc(o)}</span>${HSEL[key].chips[n] ? `<em class="hchip">${esc(HSEL[key].chips[n])}</em>` : ''}${n === i ? `<span class="hck">${ic('check', 14)}</span>` : ''}</li>`).join('')}</ul>` : ''}</span>`;
 };
 A.hselOpen = a => { U.hsel = U.hsel === a ? null : a; U.focus = 'hs:' + a; render(); };
 A.hselStep = a => { const [k, d] = a.split('|'), h = HSEL[k]; if (!h) return; const cur = document.querySelector(`[data-hsel="${k}"] b`); const i = cur ? h.opts.indexOf(cur.textContent) : 0, n = Math.min(h.opts.length - 1, Math.max(0, i + +d)); if (n !== i) h.set(h.opts[n]); U.focus = 'hs:' + k; };
@@ -4992,7 +5054,8 @@ function farTabs(html) {
 function sysTabs(html) {
   const { ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
   const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
-  const mlRow = `<div class="mrow">${listRow({ icon: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', cols: [`<span class="ver">${ml ? 'Updating…' : old}</span>`], cw: '170px', aw: '260px', action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }), chevron: true })}</div>`;
+  const mlO = U.vopen === 'ml', mlLog = [['Rules', g.mlNew ? '+14 rules, 3 changed, 2 removed since your copy' : '+9 rules, 2 changed, 1 removed in the last update'], ['Masterlist', g.mlNew ? 'version 7.4.2, published today' : 'version 7.4.1, published ' + ago(g.mlAt)], ['Order', 'Plugins keep their order; only the rule list changes'], ['Groups', 'New group “Late fixes” sorts after the weather mods'], ['Check', 'Nothing in your load order breaks with these rules']];
+  const mlRow = `<div class="mrow ${mlO ? 'open' : ''}">${listRow({ icon: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', cols: [`<span class="ver">${ml ? 'Updating…' : old}</span>`], cw: '170px', aw: '260px', action: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }), chevron: true, open: mlO, cls: 'click', attrs: `role="button" tabindex="0" aria-expanded="${mlO}" data-act="vopen" data-arg="ml" data-k="vopen:ml"` })}${mlO ? `<div class="mdet" style="display:block;padding-left:48px"><div class="muted" style="margin:4px 0">What’s new</div>${mlLog.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><b style="min-width:84px">${l[0]}</b><span>${l[1]}</span></div>`).join('')}</div>` : ''}</div>`;
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
   const fr = (kind, n, path, st, note) => locRow(n, path, stt(st, note), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }), '', 'Not set');
   const folders = `<div class="rows">${fr('fnv', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'ok' : 'fail', g.gameOk ? 'Found' : 'Not found')}${fr('fo3', 'Fallout 3', g.fo3Path, g.fo3Path ? 'ok' : 'warn', g.fo3Path ? 'Found' : 'Optional')}${fr('store', 'Toolbox storage', g.storePath, 'ok', `${g.storeFree} GB free`)}</div>`;
@@ -5029,7 +5092,7 @@ stabV2 = (function (o) { return function () {
   const th = (k, l, al) => `<button type="button" class="th ${key === k ? 'on' : ''}" data-act="plSort" data-arg="${k}" data-k="plsort:${k}" style="text-align:${al || 'left'}">${l}${key === k ? ' ↓' : ''}</button>`;
   const places = `<div class="drow thead" style="grid-template-columns:24px 1fr 100px 90px 90px"><span></span>${th('name', 'Location')}${th('time', 'Load', 'right')}${th('hitch', 'Hitches', 'right')}<span></span></div><div class="dlist">${sorted.map(x => `<div class="drow" style="grid-template-columns:24px 1fr 100px 90px 90px"><span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span><span>${esc(x.n)} <span class="muted">${esc(x.reg)}</span></span><span style="text-align:right">${x.s} s</span><span class="muted" style="text-align:right">${x.h}</span><span></span></div>`).join('')}</div>`;
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
-  const lg = `<div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
+  const lg = `<div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);
   return h.replace(/<\/div>$/, utabs('stab', [['o', 'Results', 0, overview + `<div class="sec"><div class="sech"><span class="t">Every location</span><span class="r8">${pl.length}</span></div>${places}</div><div class="sec"><div class="sech"><span class="t">History</span><span class="r8">${p.stab.length}</span></div>${hist}</div>`], ['l', 'Log', 0, lg]]) + '</div>');
 }; })(stabV2);
@@ -5052,12 +5115,11 @@ function runLogV2(L, p, r, c) {
   const rows = [...fl.map(id => ['fail', id, (r.fail && r.fail[id]) || 'The file did not match the expected checksum', btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: id })]),
     ...hand.map(id => ['hand', id, 'Download this one from its site', btn('Open page', { k: 'sec', cls: 'sm', act: 'mlLook', arg: '' })]),
     ...ok.map(id => ['ok', id, 'Downloaded and installed', '']), ...there.slice(0, 8).map(id => ['there', id, 'Already in your downloads', ''])];
-  const chip = (k, n, l) => `<button type="button" class="chipf ${U.rlf === k ? 'on' : ''} ${LEG[k][1]}" data-act="rlf" data-arg="${k}" data-k="rlf:${k}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b> ${l}</button>`;
-  const strip = `<div class="bar">${chip('ok', ok.length, 'downloaded')}${chip('there', there.length, 'already there')}${chip('fail', fl.length, 'failed')}${chip('hand', hand.length, 'manual action')}<span class="muted" style="margin-left:auto">Today ${new Date(r.t || Date.now()).toTimeString().slice(0, 5)} · ${r.mins || 3} min</span></div>`;
-  const shown = rows.filter(x => U.rlf === 'all' || x[0] === U.rlf);
+  const strip = fbar('rl', { search: true, ph: 'Search the run', label: 'Search the run', chips: [['all', 'All', rows.length], ['ok', 'Downloaded', ok.length], ['there', 'Already there', there.length], ['fail', 'Failed', fl.length], ['hand', 'Manual action', hand.length]] }) + `<div class="muted" style="margin:0 4px 8px">Today ${new Date(r.t || Date.now()).toTimeString().slice(0, 5)} · ${r.mins || 3} min</div>`;
+  const rlf = fbGet('rl'), all = rows.filter(x => (rlf.f === 'all' || x[0] === rlf.f) && fbHit(rlf.q, nm(x[1]), x[2])), rpg = pager('rl', all.length), shown = all.slice(rpg.a, rpg.b);
   const t0 = 14 * 60 + 2;
   const list = shown.length ? `<div class="dlist">${shown.map(([k, id, why, act], i) => listRow({ icon: `<span class="${LEG[k][1]}" style="display:inline-flex">${ic(LEG[k][0], 16)}</span>`, name: esc(nm(id)), sub: `<span title="${esc(why)}">${esc(why)}</span>`, cols: [`<span class="muted">${String(Math.floor((t0 + i) / 60)).padStart(2, '0')}:${String((t0 + i) % 60).padStart(2, '0')}</span>`], cw: '56px', action: act })).join('')}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('ok', 16) + 'Nothing here.</div>';
-  return strip + list;
+  return strip + list + rpg.html;
 }
 
 /* Installer choices: master-detail over the collection's installer-driven mods */
@@ -5079,9 +5141,8 @@ A.chReset = () => { delete U.chEdit[CH_MODS[U.chSel].id]; U.menu = null; render(
 A.chSave = () => { U.chEdit = {}; toast('Choices saved'); render(); };
 const chState = m => U.chEdit[m.id] ? ['custom', 'edit', 'accc', 'Changed by you'] : m.ask ? ['asks', 'warn', 'warnc', 'Not configured'] : ['baked', 'ok', 'okc', 'Configured'];
 function choicesV2(L, p) {
-  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), flt = sm.filter(x => U.chF === 'all' || x.s[0] === U.chF);
-  const chip = (k, l) => `<button type="button" class="chipf ${U.chF === k ? 'on' : ''}" data-act="chF" data-arg="${k}" data-k="chf:${k}">${l} <b>${sm.filter(x => x.s[0] === k).length}</b></button>`;
-  const master = `<div class="chm"><div class="chh"><b>Installers</b>${btn('Check all', { k: 'ghost', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div><div class="chf">${chip('baked', 'Configured')}${chip('asks', 'Not configured')}${chip('custom', 'Changed by you')}</div>${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}<small class="muted">${s[3]}${s[0] === 'asks' ? ' · you’ll be asked during install' : ''}</small></span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}</button>`; }).join('')}</div>`;
+  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), chs = fbGet('chs', { s: 'name' }), ORD = { baked: 0, asks: 1, custom: 2 }, flt = sm.slice().sort((a, b) => chs.s === 'state' ? (ORD[a.s[0]] - ORD[b.s[0]]) || a.m.n.localeCompare(b.m.n) : a.m.n.localeCompare(b.m.n));
+  const master = `<div class="chm"><div class="chh"><b>Installers</b>${btn('Check all', { k: 'ghost', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div>${fbar('chs', { search: false, compact: true, sort: [['name', 'Name'], ['state', 'State']] })}${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}<small class="muted">${s[3]}${s[0] === 'asks' ? ' · you’ll be asked during install' : ''}</small></span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}</button>`; }).join('')}</div>`;
   const m = CH_MODS[U.chSel] || CH_MODS[0], e = U.chEdit[m.id] || {}, st = m.steps[Math.min(U.chStep, m.steps.length - 1)], si = m.steps.indexOf(st), cur = o => (e[o.id] !== undefined ? e[o.id] : !!o.on);
   const SRC = { WSG: 'info', Recommended: 'ok', "Owner's choice": 'acc', Required: 'warn' };
   const steps = `<div class="stepper" role="list" aria-label="Installer steps">${m.steps.map((x, i) => `<button type="button" role="listitem" class="${i === si ? 'on' : i < si ? 'dn' : ''}" aria-current="${i === si ? 'step' : 'false'}" data-act="chStep" data-arg="${i}" data-k="chst:${i}"><span class="sn">${i < si ? ic('check', 11) : i + 1}</span>${x.t}</button>`).join('<span class="sline"></span>')}</div>`;
@@ -5175,14 +5236,58 @@ function listRow({ icon = '', name, sub = '', cols = [], cw = '', aw = '', actio
 }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* ===== the one filter bar and the one paginator (docs/design/actions.md) =====
+   fbar(key, { ph, chips, sels, sort, count, search }) draws: search field, filter chips, dropdown filters, a sort select and a result count.
+   Every part is optional: sort-only mode is fbar(key, { search: false, sort: [...] }). The state lives in U.fb[key] = { q, f, s, x }.
+   pager(key, total) returns { a, b, html } for rows.slice(a, b). Its state lives in U.pg[key] = { p, n }. */
+/* some lists keep their search and filter in a state object the rest of the demo reads (U.q, UM.filt ...): the bar binds to it */
+const FB_BIND = { inst: () => [U, 'q', 'filt'], ml: () => [UM, 'q', 'filt'], load: () => [U, 'lq', 'lfilt'], log: () => [U, 'logQ', 'logF'], rl: () => [U, 'rlq', 'rlf'] };
+const fbGet = (key, d = {}) => {
+  U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.s === undefined) s.s = d.s || ''; if (!s.x) s.x = { ...(d.x || {}) };
+  if (FB_BIND[key]) { const [o, qk, fk] = FB_BIND[key](); if (!s.bound) { Object.defineProperty(s, 'q', { get: () => o[qk] || '', set: v => { o[qk] = v; }, enumerable: true }); Object.defineProperty(s, 'f', { get: () => o[fk] || 'all', set: v => { o[fk] = v; }, enumerable: true }); s.bound = true; } return s; }
+  if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; return s;
+};
+const fbSet = (key, patch) => { const s = fbGet(key); Object.assign(s, patch); if (U.pg && U.pg[key]) U.pg[key].p = 0; render(); };
+/* o.chips: [[value, label, count?]]; o.sels: [[id, label, [[value, label]]]]; o.sort: [[value, label]]; o.count: [shown, total] */
+function fbar(key, o = {}) {
+  const s = fbGet(key, { s: o.sort && o.sort[0] ? o.sort[0][0] : '' });
+  const search = o.search === false ? '' : srch(o.label || 'Search', o.ph || 'Search', s.q, 'fbq', 'fb:' + key, `data-fb="${esc(key)}"`);
+  const chips = o.chips ? `<div class="segc" role="group" aria-label="Filter">${o.chips.map(([v, t, n]) => `<button type="button" aria-pressed="${v === s.f}" data-act="fbf" data-arg="${esc(key)}|${esc(v)}" data-k="fbf:${esc(key)}:${esc(v)}">${t}${n === undefined ? '' : ` <b>${n}</b>`}</button>`).join('')}</div>` : '';
+  /* the shared dropdown (hsel): opts [[value, label, chip?]] */
+  const dd = (id, label, opts, cur) => { const c = opts.find(x => String(x[0]) === String(cur)) || opts[0]; return hsel(`fb:${key}:${id}`, opts.map(x => ({ t: x[1], chip: x[2] })), c[1], l => { const x = opts.find(y => y[1] === l); if (!x) return; if (id === '_sort') fbSet(key, { s: x[0] }); else { s.x[id] = x[0]; fbSet(key, {}); } }, label); };
+  const sels = (o.sels || []).map(([id, l, opts]) => dd(id, l, opts, s.x[id] === undefined ? opts[0][0] : s.x[id])).join('');
+  const sort = o.sort ? dd('_sort', 'Sort', o.sort.map(([v, t]) => [v, 'Sort: ' + t]), s.s) : '';
+  const cnt = o.count ? `<span class="fbn muted" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
+  return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${sort}${cnt}</div>`;
+}
+A.fbf = a => { const [k, v] = a.split('|'); fbSet(k, { f: v }); };
+IN.fbq = (v, el) => { fbGet(el.dataset.fb).q = v; if (U.pg && U.pg[el.dataset.fb]) U.pg[el.dataset.fb].p = 0; render(); };
+/* the text match every list uses */
+const fbHit = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q.toLowerCase());
+
+const PAGE_SIZES = [10, 25, 50, 100];
+function pager(key, total, size = 25) {
+  U.pg = U.pg || {}; const s = U.pg[key] || (U.pg[key] = { p: 0, n: size }), n = s.n, pages = Math.max(1, Math.ceil(total / n));
+  s.p = Math.min(s.p, pages - 1); const a = s.p * n, b = Math.min(total, a + n);
+  if (total <= PAGE_SIZES[0]) return { a: 0, b: total, html: '', pages: 1 };
+  const nums = []; for (let i = 0; i < pages; i++) if (i === 0 || i === pages - 1 || Math.abs(i - s.p) <= 1) nums.push(i); else if (nums[nums.length - 1] !== -1) nums.push(-1);
+  const html = `<nav class="pager" aria-label="Pages" data-pager="${esc(key)}"><span class="pgc muted">${total ? `${a + 1}-${b} of ${total}` : '0 of 0'}</span><span class="pgn">${btn('Prev', { k: 'ghost', cls: 'sm', icon: 'back', act: 'pgGo', arg: key + '|' + (s.p - 1), dis: s.p === 0 })}${nums.map(i => i < 0 ? '<span class="pge muted">…</span>' : `<button type="button" class="pgb" aria-current="${i === s.p ? 'page' : 'false'}" data-act="pgGo" data-arg="${esc(key)}|${i}" data-k="pg:${esc(key)}:${i}">${i + 1}</button>`).join('')}${btn('Next', { k: 'ghost', cls: 'sm', icon: 'chev', act: 'pgGo', arg: key + '|' + (s.p + 1), dis: s.p >= pages - 1 })}</span><select class="inp fbsel" data-in="pgs" data-pg="${esc(key)}" data-k="pgs:${esc(key)}" aria-label="Rows per page">${PAGE_SIZES.map(x => `<option value="${x}"${x === n ? ' selected' : ''}>${x} per page</option>`).join('')}</select></nav>`;
+  return { a, b, html, pages };
+}
+A.pgGo = a => { const [k, i] = a.split('|'); U.pg[k].p = Math.max(0, +i); render(); };
+IN.pgs = (v, el) => { const s = U.pg[el.dataset.pg]; s.n = +v; s.p = 0; render(); };
+
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== review-2 pages: Side by side, Benchmarks, Versions, Doctor; tooltips that stay inside the window ===== */
 /* history lists: the profile/version a row belongs to, and a filter by it */
-const histFilter = (p, key) => {
-  const opts = [['all', 'All profiles and versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(v => [v.id, `${p.name} · ${vName(v)}${v.id === p.cur ? ' · current' : ''}`])];
-  const cur = (U.hf || {})[key] || 'all', now = (opts.find(o => o[0] === cur) || opts[0])[1];
-  return `<div class="hflt">${hsel('hf:' + key, opts.map(o => o[1]), now, l => { const o = opts.find(x => x[1] === l); U.hf = U.hf || {}; U.hf[key] = o ? o[0] : 'all'; render(); }, 'Show runs of')}</div>`;
+/* the history bar: the generic filter bar with a version select, a sort and a result count, and the paginator under the list */
+const histView = (p, key, all) => {
+  const k = 'h:' + key, f = fbGet(k, { s: 'new' }), pv = f.x.p || 'all', v = f.x.v || 'all';
+  const popts = [['all', 'All profiles'], [p.id, p.name]], vopts = [['all', 'All versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(x => [x.id, vName(x), x.id === p.cur ? 'current' : ''])];
+  let rows = v === 'all' ? all : all.filter(r => r.vid === v); if (f.s === 'old') rows = rows.slice().reverse();
+  const pg = pager(k, rows.length);
+  return { rows: rows.slice(pg.a, pg.b), bar: fbar(k, { search: false, sels: [['p', 'Profile', popts], ['v', 'Version', vopts]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [rows.length, all.length], noun: 'run' }), pager: pg.html };
 };
-const histOf = (p, key, rows) => { const f = (U.hf || {})[key] || 'all'; return f === 'all' ? rows : rows.filter(r => r.vid === f); };
 const curChip = (p, r) => r.vid === p.cur ? tag('current', 'acc') : '';
 
 /* the chart: fps over the last runs, with a y axis, a baseline, dates under it and a tooltip per run */
@@ -5204,8 +5309,8 @@ function benchV3() {
   const run = T.jb ? btn('Cancel', { k: 'ghost', icon: 'stop', act: 'cancelJob', arg: 'bench:' + p.id }) : `<span class="pacts split">${btn('Run', { k: 'sec', icon: 'play', act: 'benchGo', arg: '', dis: T.noMod, title: T.noMod ? T.noModWhy : 'Run the benchmark' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: 'bw', key: 'pmenu:bw', pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:bw'), title: 'Window and settings of the run' })}</span>`;
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
-  const rows = histOf(p, 'bench', p.bench.slice().reverse()).slice(0, 12);
-  const hist = `${histFilter(p, 'bench')}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+  const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
+  const hist = `${hv.bar}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
   return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'Results', 0, hist + (last ? `<div class="sec"><div class="sech"><span class="t">Routes walked</span></div>${routeMaps()}</div>` : '') + `<div>${benchChart(p)}</div>`], ['s', 'Settings', 0, benchSettingsV2(p)]]));
 }
 
@@ -5214,11 +5319,14 @@ function versionsV3(p) {
   { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
-  const rows = vs.map(v => {
+  const vf = fbGet('vers', { s: 'new' }), vsel = vf.x.v || 'all';
+  const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t))); if (vf.s === 'old') vall.reverse();
+  const vpg = pager('vers', vall.length), vbar = fbar('vers', { ph: 'Search versions', label: 'Search versions', sels: [['v', 'Status', [['all', 'Any status'], ['pass', 'Stable'], ['fail', 'Crashed'], ['untested', 'Not tested']]]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [vall.length, vs.length], noun: 'version' });
+  const rows = vall.slice(vpg.a, vpg.b).map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
     return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use this version' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
   }).join('');
-  return `<div class="vlist">${rows}</div>`;
+  return `${vbar}<div class="vlist">${rows || '<div class="empty">No version matches.</div>'}</div>${vpg.html}`;
 }
 PAGES.vers = (o => () => { if (!PROP()) return o(); const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, '', stableChip(p) + btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })) + recCard(p, 'mods') + versionsV3(p)); })(PAGES.vers);
 PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);
@@ -5265,8 +5373,8 @@ document.addEventListener('mouseover', ev => {
 
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
-  const rows = histOf(p, 'stab', p.stab.slice().reverse());
-  return `${histFilter(p, 'stab')}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
+  const hv = histView(p, 'stab', p.stab.slice().reverse()), rows = hv.rows;
+  return `${hv.bar}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
 }
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };

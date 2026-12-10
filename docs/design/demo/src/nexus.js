@@ -32,7 +32,7 @@ function nxSave() {
 /* where a key is kept, in words */
 const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Change it where it is set'], file: ['A private file only you can read', 'This computer has no keyring'], keyring: ['Your system keyring', ''] })[nxWhere()];
 
-/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋯" for the rest.
+/* One compact account card (docs/design/actions.md): who, the plan, one line of what it means, one "⋮" for the rest.
    Without a key: one primary to connect and a link to where the key is. The wizard's Mods step and Settings both use it. */
 function nxSettings() {
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;

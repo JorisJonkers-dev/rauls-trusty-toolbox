@@ -1040,6 +1040,58 @@ body{line-height:1.35}
 .pb.seg.incomplete{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--warn) 55%,transparent) 0 5px,color-mix(in srgb,var(--warn) 18%,transparent) 5px 10px)}
 .lodts .sub{color:var(--muted);font-size:.85rem}
 
+
+/* tab bar: the selected underline sits on the separator; one action area, centred, same right padding on every page */
+.utabs{border-bottom:0!important;box-shadow:inset 0 -1px 0 var(--line);margin-top:calc(-1 * var(--gap) - 8px);align-items:stretch}
+.utabs button{margin-bottom:0!important;border-bottom:2px solid transparent}
+.utabs button[aria-selected=true]{border-bottom-color:var(--accent)}
+.utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:8px;padding:0!important;margin:0 0 0 auto}
+.utabs .tabact .btn{height:32px}
+
+/* the filter bar and the paginator: one look everywhere */
+.fbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.fbar .srch{flex:1 1 200px;min-width:160px;max-width:360px}
+.fbar .fbn{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fbsel{height:var(--btn-h,32px);border-radius:var(--btn-r,8px);padding:0 28px 0 10px;min-width:0;max-width:100%}
+.fbar.compact{flex-wrap:nowrap}.fbar.compact .srch{flex:1 1 0;min-width:0}.fbar.compact .fbsel{flex:1 1 0}
+.fbar.compact .fbn{margin-left:0}
+.pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 4px 2px}
+.pager .pgc{font-variant-numeric:tabular-nums;min-width:90px}
+.pager .pgn{display:flex;align-items:center;gap:4px;margin:0 auto}
+.pager .pgb{min-width:32px;height:28px;border-radius:var(--btn-r,8px);background:none;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager .pgb[aria-current=page]{background:var(--sel);color:var(--text)}
+.pager .pgb:hover{color:var(--text)}
+.pager .pge{padding:0 4px}
+
+/* Collections: one rich card-row per collection, full width */
+.crows{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.crow{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(180px,260px) auto;gap:16px;align-items:center;min-height:96px;padding:14px 16px;background:var(--raise);border-radius:12px;cursor:pointer}
+.crow:hover{background:var(--hover)}
+.crow .cico{width:64px;height:64px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent)}
+.crow .cnm{font-size:1.15rem;font-weight:700}
+.crow .cmeta{display:flex;flex-wrap:wrap;gap:4px 0;margin-top:4px;font-size:.85rem}
+.crow .cmeta span+span::before{content:"·";margin:0 8px}
+.crow .cstate{display:flex;flex-direction:column;gap:6px;min-width:0}
+.crow .cs{display:inline-flex;gap:6px;align-items:center;font-size:.9rem}
+.crow .cbar .pb{height:8px}.crow .cn{font-size:.85rem;font-variant-numeric:tabular-nums}
+.addc .addrow{min-height:56px}
+
+/* room under the content only where a floating action bar needs it: a page that fits gets no scrollbar */
+.mscroll{padding-bottom:var(--pad)!important}
+.mscroll.withbar{padding-bottom:72px!important}
+
+/* the shared dropdown menu: as wide as its trigger, grows to the longest item up to 360px, then truncates; the selected row is highlighted in full with a check */
+.hlist{right:auto;min-width:100%;width:max-content;max-width:360px;padding:4px 0}
+.hlist li{padding:0 10px;gap:8px;white-space:nowrap}
+.hlist li .ht{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hlist li .hchip{font-style:normal;font-size:.75rem;line-height:18px;padding:0 8px;border-radius:999px;background:var(--raise2);color:var(--muted)}
+.hlist li.on .hchip{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent)}
+.hlist li .hck{display:inline-flex;width:16px;color:var(--accent)}
+.hlist li.on{background:var(--sel)}
+.hsel b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar .hsel{min-width:170px;max-width:260px}
+.fbar.compact .hsel{flex:1 1 0;min-width:0;max-width:none}
+
 /* ===== calm direction: the old demo's look and room (sections as cards, raised rows, roomy type), keeping the new top bar,
    the pinned tab row with the page's actions, and the shared components. Everything below only overrides. ===== */
 :root{--fs:14px;--gap:16px;--cpad:16px;--rgap:6px}
@@ -1122,7 +1174,6 @@ body{line-height:1.45}
 .gsec>.gsh+.grow{border-top:0}
 .gsgap{height:16px;border-bottom:1px solid var(--line);margin-bottom:0}
 .gsgap+.grow{border-top:0}
-.gset>div:last-child{padding-bottom:50vh}
 .gset .hsel,.gset .hsel[aria-disabled=true]{width:200px;min-width:200px;flex:none}
 .gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
 .gset .hsel[aria-disabled=true] .car{visibility:hidden}
@@ -1130,3 +1181,9 @@ body{line-height:1.45}
 .mscroll .gsgap{height:10px;border-bottom:0}
 .mscroll .grow .hsel:not([aria-disabled=true]),.mscroll .grow .inp{background:var(--bg)}
 .mscroll .gl .tag.pend{background:var(--bg)}
+/* calm: the collection card keeps its meta on one line at the roomier type size */
+.crow{grid-template-columns:56px minmax(0,1fr) minmax(160px,220px) auto;border-radius:16px}
+.crow .cico{width:56px;height:56px}
+.crow .cmeta{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
+.crow .cmeta span{flex:none}.crow .cmeta span:last-child{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.crow .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

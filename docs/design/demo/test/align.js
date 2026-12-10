@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
-const LISTS = ['colls', 'coll-dl', 'coll-rd', 'coll-in', 'mods', 'vers', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
+const LISTS = ['coll-dl', 'coll-rd', 'coll-in', 'mods', 'vers', 'load', 'stab-p', 'sys-f', 'doctor', 'settings', 'system', 'coll-log', 'coll-ch'];
 const STEPS = [
   ['colls', 'UM.open = null; nav("colls")'], ['coll-dl', 'nav("colls"); A.mlOpen("beautiful"); A.mlTab("dl")'], ['coll-rd', 'A.mlTab("rd")'], ['coll-in', 'A.mlTab("in")'], ['coll-hand', 'A.mlTab("hand")'], ['coll-ch', 'A.mlTab("ch")'],
   ['coll-log', 'S.g.scen.runSample = true; A.mlTab("log")'],
@@ -68,5 +68,11 @@ const STEPS = [
   const row = await pg.$('.mrow.calm .r'); if (row) { await row.hover(); await pg.waitForTimeout(200); }
   const over = await pg.evaluate(() => { const r = document.querySelector('.mrow.calm>.r'); if (!r) return 0; const bs = [...r.querySelectorAll('.ra .btn')].map(b => b.getBoundingClientRect()), others = [...r.querySelectorAll('.nm,.src,.num')].map(e => e.getBoundingClientRect()); return bs.filter(a => others.some(o => a.left < o.right && a.right > o.left && a.top < o.bottom && a.bottom > o.top && o.width)).length; });
   ok(over === 0, 'hover actions do not overlap other text in the row');
+  /* Collections: one rich card-row per collection, 88-110px tall, no options menu, no Export profile */
+  await pg.evaluate('UM.open = null; nav("colls")'); await pg.waitForTimeout(300);
+  const cr = await pg.evaluate(() => { const r = [...document.querySelectorAll('.crow')]; return { n: r.length, h: r.map(e => Math.round(e.getBoundingClientRect().height)), ico: r.every(e => e.querySelector('.cico')), act: r.every(e => e.querySelector('.cact .btn')), jbar: r.some(e => e.querySelector('.pb') || e.querySelector('.okc')), menu: !!document.querySelector('[data-act=pmenu]'), exp: /Export profile/.test(document.body.innerText) }; });
+  ok(cr.n >= 1 && cr.h.every(h => h >= 88 && h <= 110), `collections: card-rows ${cr.h} tall`);
+  ok(cr.ico && cr.act && cr.jbar, 'collections: icon, progress or installed state, and a primary action on each card');
+  ok(!cr.menu && !cr.exp, 'collections: no options menu and no Export profile');
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();
