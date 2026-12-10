@@ -26,7 +26,7 @@ function wizHTML() {
 const wbar = (next, o = {}) => abar(wizFoot(next, { ...o, back: S.wiz.step > 0 && !o.noBack }));
 /* one question per step: an icon, the question, at most one line under it */
 const wq = (icon, q, sub = '') => `<div class="wq"><span class="wqi">${ic(icon, 22)}</span><div><h2>${q}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div></div>`;
-const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div style="flex:1;min-width:0"><div class="nm">${name}</div>${sub ? `<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</div>` : ''}</div><span class="end">${end}</span></div>`;
+const wrow = (name, sub, end) => row({ name, sub, acts: end });
 /* the status of a path row sits in one fixed column, so Browse and Find line up across rows */
 const wstat = h => `<span style="min-width:150px;display:inline-flex;justify-content:flex-end">${h}</span>`;
 const ttwFileOk = () => UT.found || !S.g.scen.ttwFile;

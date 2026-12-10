@@ -99,7 +99,7 @@ function nxCard(L, r) {
   const stage = r.stage === 'check' ? 'Checking the file' : r.stage === 'bad' ? 'The file was damaged. Downloading it again' : 'Downloading';
   if (r.state === 'running' || r.state === 'paused') {
     const pb = Object.assign(r.pb ||= {}, { start: r.t0 || Date.now(), p: done / Math.max(1, tot) });
-    const queued = r.queue.slice(r.i + 1, r.i + 4).map(id => `<div class="r" style="min-height:40px"><span class="nm">${esc(L.mods.find(m => m.id === id).name)}</span><span class="end">${stt('wait', 'Queued')}</span></div>`).join('');
+    const queued = r.queue.slice(r.i + 1, r.i + 4).map(id => row({ name: esc(L.mods.find(m => m.id === id).name), meta: [stt('wait', 'Queued')], mw: ['200px'] })).join('');
     return jobCard({ kind: 'dl', title: `Downloading ${L.name}`, state: r.state === 'paused' ? 'paused' : 'running', stateText: r.stopping ? 'Stopping…' : r.state === 'paused' ? 'Paused' : r.stage === 'check' ? 'Checking' : r.stage === 'bad' ? 'File damaged, downloading again' : null, j: pb,
       bar: { kind: 'download', left: `File ${Math.min(r.i + 1, N)} of ${N}${cur ? ' · ' + esc(cur.name) : ''}`, right: s => [`${mlSz(done)} of ${mlSz(tot)}`, r.state === 'running' ? `${speed} MB/s` : '', s.etaText].filter(Boolean).join(' · ') },
       act: r.state === 'running' ? btn(r.stopping ? 'Stopping…' : 'Cancel', { k: 'ghost', act: 'nxStopRun', arg: '', dis: !!r.stopping }) : '',
@@ -215,7 +215,7 @@ function nxcCard() {
   const a = MLS().add, L = a && mlGet(a.list), p = a && prof(a.pid); if (!L || !p) return '';
   if (a.state === 'done') return `${notice('ok', `${esc(L.name)} is in ${esc(p.name)}`, { icon: 'ok', details: `Installed, sorted, and the LOD is built with the default settings.`, acts: `${S.active !== a.pid ? btn(`Switch to ${esc(p.name)}`, { k: 'primary', act: 'profSwitch', arg: a.pid }) : ''}${btn('Done', { k: 'ghost', act: 'nxcDone', arg: '' })}` })}`;
   const idx = NXC_STAGES.indexOf(a.stage), names = ['Download', 'Install', 'Sort the load order', 'Build the LOD'];
-  const rows = names.map((t, i) => `<div class="r"><span class="nm">${t}</span><span class="end">${i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', 'Waiting for the files') : stt('warn', 'Paused')}</span></div>`).join('');
+  const rows = names.map((t, i) => row({ name: t, meta: [i < idx ? stt('ok', 'Done') : i > idx ? stt('wait', 'Waiting') : a.state === 'running' ? stt('run', `${Math.round(a.p * 100)} %`) : a.state === 'hand' ? stt('wait', 'Waiting for the files') : stt('warn', 'Paused')], mw: ['200px'] })).join('');
   const acts = a.state === 'hand' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) : a.state === 'paused' ? btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' }) + btn('Resume', { k: 'sec', icon: 'play', act: 'nxcContinue', arg: '' }) : btn('Cancel', { k: 'ghost', act: 'nxcCancel', arg: '' });
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div>${a.state === 'hand' ? `<div style="margin-top:10px">${mdwBar(L, mlCounts(L, p), 'nxcManual')}</div>` : ''}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }

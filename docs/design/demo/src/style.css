@@ -1392,3 +1392,8 @@ body{line-height:1.35}
 .rows:not(.wrows)>.r:last-child{border-bottom:0}
 .rows:not(.wrows)>.r.click:hover{background:var(--hover)!important}
 .mrow .r:has(.sub){padding-top:8px;padding-bottom:8px}
+/* Side by side places: the same underline tabs as the page bar, never a filled chip */
+.places .pchip{height:var(--h,32px)!important;padding:0 12px!important;color:var(--muted)!important;background:none!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;box-shadow:none!important}
+.places .pchip:hover{color:var(--text)!important}
+.places .pchip.on,.places .pchip[aria-selected=true]{color:var(--text)!important;border-bottom-color:var(--accent)!important}
+.pchips .segc{background:none}

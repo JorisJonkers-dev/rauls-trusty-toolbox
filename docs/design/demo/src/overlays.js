@@ -71,7 +71,7 @@ function dlgHTML() {
     return wrap(`Enable ${esc(L.name)}`, `<div class="copts" role="radiogroup" aria-label="How to enable">${opt('only', 'Only this collection', 'Mods not in this collection will be disabled.')}${opt('top', 'Add on top of what you have', 'All mods in this collection will be enabled.')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Enable', { k: 'primary', act: 'collOnGo', arg: '', key: 'dlgok' }));
   }
   if (d.t === 'tech') return techDlg(wrap);
-  if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+  if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => row({ lead: `<span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span>`, lw: '120px', name: k[1] })).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'mdw') return mdwDlg(d, wrap);
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
