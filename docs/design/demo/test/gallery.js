@@ -48,5 +48,15 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     ok(s === 'mod.pub|Nexus Mods|GitHub|example.com', 'siteName maps known hosts and falls back to the bare host (' + s + ')');
     const names = await pg.evaluate(() => mlBeautiful().mods.filter(m => /^Gear Checklist|^Unfound Loot/.test(m.name)).map(m => m.name + ':' + siteName(m.url)).sort().join('|'));
     ok(names === 'Gear Checklist:mod.pub|Unfound Loot:mod.pub', 'the demo data has mod.pub entries (' + names + ')'); await pg.close(); }
+  { const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(400);
+    const r = await pg.evaluate(() => {
+      const bad = [], right = e => Math.round(e.getBoundingClientRect().right);
+      document.querySelectorAll('.pl-head, .sec.grp > .sech').forEach(() => {});
+      const lists = new Set([...document.querySelectorAll('.pl-head .cnt, .sec.grp > .sech .cnt')].map(c => c.closest('.gal-var, .gmock, .pl-list, .rows-wrap') || c.parentElement.parentElement.parentElement.parentElement));
+      let n = 0;
+      lists.forEach(l => { const e = [...l.querySelectorAll('.pl-head .cnt, .sec.grp > .sech .cnt')].map(right); if (e.length > 1) { n++; if (new Set(e).size > 1) bad.push(e.join(',')); } });
+      return { bad, n };
+    });
+    ok(r.bad.length === 0 && r.n > 0, 'group-header count chips share one right edge within each list (' + r.n + ' lists, bad: ' + r.bad.join(' / ') + ')'); await pg.close(); }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

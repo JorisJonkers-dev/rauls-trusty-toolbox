@@ -21,6 +21,10 @@ with Export profile, Add from Nexus and Import collection) plus the same import 
 
 ## Audit
 
+Counts of a set are ONE form: the quiet count chip (`cnt`, helper `cntOf(x, y, verb, {warn, err})`) carrying the
+full text "X of Y verb" ("12 of 30 downloaded", "8 of 12 enabled"), at the top right of group headers, card headers and
+tab rows. Tint: ok when complete, amber when some need attention, red when some failed. No bare numbers for a set.
+
 Buttons counts are the visible buttons beside the content (floating bar plus header and body call-to-actions).
 
 | Page | Does now | Floating bars | Visible buttons | Moves where |

@@ -45,6 +45,8 @@ const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="
 /* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog. Footer: the meta as plain muted text, the action on the right in a fixed slot (the Install button, or status('ok', 'Installed')). */
 const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
+/* count chip carrying the full "X of Y verb" text; the tint follows the state: ok when complete, err when some failed, warn when some need attention, quiet otherwise */
+const cntOf = (x, y, verb, o = {}) => cnt(`${x} of ${y} ${verb}`, 'gcnt ' + (o.err ? 'err' : o.warn ? 'warn' : y > 0 && x >= y ? 'ok' : ''), o.title);
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 /* siteName(url): the site a mod comes from, from the host of its link. One map of known hosts; any other host is shown bare. */
 const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };

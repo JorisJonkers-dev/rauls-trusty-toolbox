@@ -567,7 +567,7 @@ body{line-height:1.35}
 .lg b{font-variant-numeric:tabular-nums}
 .sec.grp.coll .gh{display:grid;grid-template-columns:200px minmax(200px,420px) 72px 150px 32px;gap:14px;align-items:center;top:68px;z-index:3;background:var(--bg)}
 .sec.grp.coll .gh .t{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gcnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.gcnt{white-space:nowrap}
 .gact{display:flex;justify-content:flex-end}
 .utabs{z-index:6}
 .mscroll .pg>.phdr{z-index:30}
@@ -995,7 +995,7 @@ body{line-height:1.35}
 .mscroll .sec.grp:not(.coll)>.sech .grip{grid-column:1}
 .mscroll .sec.grp:not(.coll)>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
 .mscroll .sec.grp:not(.coll)>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
-.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
+.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:6;justify-self:start}
 .mscroll .sec.grp:not(.coll)>.sech .r8 .btn{grid-column:7;justify-self:center}
 .mscroll .sec.grp:not(.coll)>.sech .fold{grid-column:8;justify-self:center}
 .mscroll .sec.grp:not(.coll)>.sech:hover{background:none}
@@ -1101,7 +1101,7 @@ body{line-height:1.35}
 .sec.grp.coll>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sec.grp.coll .gbar{display:flex;align-items:center;gap:10px;min-width:0}
 .sec.grp.coll .gbar .pb{flex:1;min-width:0}
-.sec.grp.coll .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec.grp.coll .gbar .gcnt{flex:none}
 .sec.grp.coll .gact{display:flex;justify-content:flex-end}
 .sec.grp.coll .gact .btn{white-space:nowrap}
 .mrow.coll>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
@@ -1145,7 +1145,7 @@ body{line-height:1.35}
 .cnt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
-.sec.grp.coll .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
+.sec.grp.coll .gbar .gcnt{flex:none;width:auto}
 
 
 /* long dropdown: a searchable popover with grouped, two-line items */
@@ -1313,9 +1313,6 @@ body{line-height:1.35}
 .jp.xbar{width:100%}
 
 /* group counts are plain muted text in the "X of Y verb" form, never a chip */
-.gcnt{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.88rem;font-weight:400}
-.gcnt.warnc{color:var(--warn)}
-.sec.grp.coll .gbar .gcnt{flex:none;width:160px;min-width:0;text-align:right;background:none;padding:0}
 .sech .btn.ghost,.pl-hact .btn{background:none;border:0;box-shadow:none}
 .sech .btn.ghost:hover,.pl-hact .btn:hover{background:var(--hover)}
 /* rows are always square: the hover and selected fills change colour only */
@@ -1324,3 +1321,15 @@ body{line-height:1.35}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
 /* the floating bar keeps its own 36px height: an icon button in it matches the others */
 .abar .btn.icon{width:36px;height:36px}
+
+/* "X of Y verb" count chip: never wraps, sits at the end of the header */
+.cnt{white-space:nowrap;flex:none}
+.sec.grp.coll .gbar .cnt{width:auto}
+.pl-hmid .cnt{margin-right:4px}
+
+/* the chip slot: the "X of Y" chip is right-aligned in a fixed track, so it never shifts between headers */
+.pl-hmid .pb,.pl-hmid .jp,.pl-hmid>span[style*="flex:1"]{order:1}
+.pl-hmid .pl-hact{order:3;margin-left:0;width:130px;flex:none;display:flex;justify-content:flex-end}
+.pl-hmid .pl-chipslot{order:2;flex:none;width:170px;display:flex;justify-content:flex-end}
+.sec.grp.coll .gbar{justify-content:flex-end}
+.sec.grp.coll .gbar .pl-chipslot{order:0;width:170px;flex:none;display:flex;justify-content:flex-end}

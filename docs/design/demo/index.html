@@ -574,7 +574,7 @@ body{line-height:1.35}
 .lg b{font-variant-numeric:tabular-nums}
 .sec.grp.coll .gh{display:grid;grid-template-columns:200px minmax(200px,420px) 72px 150px 32px;gap:14px;align-items:center;top:68px;z-index:3;background:var(--bg)}
 .sec.grp.coll .gh .t{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gcnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.gcnt{white-space:nowrap}
 .gact{display:flex;justify-content:flex-end}
 .utabs{z-index:6}
 .mscroll .pg>.phdr{z-index:30}
@@ -1002,7 +1002,7 @@ body{line-height:1.35}
 .mscroll .sec.grp:not(.coll)>.sech .grip{grid-column:1}
 .mscroll .sec.grp:not(.coll)>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
 .mscroll .sec.grp:not(.coll)>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
-.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
+.mscroll .sec.grp:not(.coll)>.sech .gcnt{grid-column:6;justify-self:start}
 .mscroll .sec.grp:not(.coll)>.sech .r8 .btn{grid-column:7;justify-self:center}
 .mscroll .sec.grp:not(.coll)>.sech .fold{grid-column:8;justify-self:center}
 .mscroll .sec.grp:not(.coll)>.sech:hover{background:none}
@@ -1108,7 +1108,7 @@ body{line-height:1.35}
 .sec.grp.coll>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sec.grp.coll .gbar{display:flex;align-items:center;gap:10px;min-width:0}
 .sec.grp.coll .gbar .pb{flex:1;min-width:0}
-.sec.grp.coll .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec.grp.coll .gbar .gcnt{flex:none}
 .sec.grp.coll .gact{display:flex;justify-content:flex-end}
 .sec.grp.coll .gact .btn{white-space:nowrap}
 .mrow.coll>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
@@ -1152,7 +1152,7 @@ body{line-height:1.35}
 .cnt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
-.sec.grp.coll .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
+.sec.grp.coll .gbar .gcnt{flex:none;width:auto}
 
 
 /* long dropdown: a searchable popover with grouped, two-line items */
@@ -1320,9 +1320,6 @@ body{line-height:1.35}
 .jp.xbar{width:100%}
 
 /* group counts are plain muted text in the "X of Y verb" form, never a chip */
-.gcnt{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.88rem;font-weight:400}
-.gcnt.warnc{color:var(--warn)}
-.sec.grp.coll .gbar .gcnt{flex:none;width:160px;min-width:0;text-align:right;background:none;padding:0}
 .sech .btn.ghost,.pl-hact .btn{background:none;border:0;box-shadow:none}
 .sech .btn.ghost:hover,.pl-hact .btn:hover{background:var(--hover)}
 /* rows are always square: the hover and selected fills change colour only */
@@ -1331,6 +1328,18 @@ body{line-height:1.35}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
 /* the floating bar keeps its own 36px height: an icon button in it matches the others */
 .abar .btn.icon{width:36px;height:36px}
+
+/* "X of Y verb" count chip: never wraps, sits at the end of the header */
+.cnt{white-space:nowrap;flex:none}
+.sec.grp.coll .gbar .cnt{width:auto}
+.pl-hmid .cnt{margin-right:4px}
+
+/* the chip slot: the "X of Y" chip is right-aligned in a fixed track, so it never shifts between headers */
+.pl-hmid .pb,.pl-hmid .jp,.pl-hmid>span[style*="flex:1"]{order:1}
+.pl-hmid .pl-hact{order:3;margin-left:0;width:130px;flex:none;display:flex;justify-content:flex-end}
+.pl-hmid .pl-chipslot{order:2;flex:none;width:170px;display:flex;justify-content:flex-end}
+.sec.grp.coll .gbar{justify-content:flex-end}
+.sec.grp.coll .gbar .pl-chipslot{order:0;width:170px;flex:none;display:flex;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -1566,6 +1575,8 @@ const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="
 /* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog. Footer: the meta as plain muted text, the action on the right in a fixed slot (the Install button, or status('ok', 'Installed')). */
 const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
+/* count chip carrying the full "X of Y verb" text; the tint follows the state: ok when complete, err when some failed, warn when some need attention, quiet otherwise */
+const cntOf = (x, y, verb, o = {}) => cnt(`${x} of ${y} ${verb}`, 'gcnt ' + (o.err ? 'err' : o.warn ? 'warn' : y > 0 && x >= y ? 'ok' : ''), o.title);
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 /* siteName(url): the site a mod comes from, from the host of its link. One map of known hosts; any other host is shown bare. */
 const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };
@@ -2497,7 +2508,7 @@ PAGES.colls = () => listsTab(P());
 /* ---------- Installed ---------- */
 PAGES.mods = () => {
   const p = P(), on = p.mods.filter(m => m.on).length;
-  const head = hdr('mods', 'Installed', `${on} of ${p.mods.length} enabled`, stableChip(p));
+  const head = hdr('mods', 'Installed', cntOf(on, p.mods.length, 'enabled'), stableChip(p));
   return pageWrap('mods-list', head + recCard(p, 'mods') + modList(p));
 };
 PAGES.vers = () => { const p = P(); abar(btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, `${plural(p.versions.length, 'version')} · ${GB(profSize(p))}`, stableChip(p)) + `<p class="muted" style="margin:-6px 6px 12px">Saved points of this profile. Go back to any of them.</p>` + recCard(p, 'mods') + versionsTab(p)); };
@@ -2547,25 +2558,25 @@ function modList(p) {
   const bar = fbar('inst', { ph: 'Search mods', label: 'Search mods', chips: [['all', 'All', cnt.all], ['on', 'Enabled', cnt.on], ['off', 'Disabled', cnt.off], ['att', 'Attention', cnt.att]], count: [mods.filter(m => modMatches(m, q, filt, p)).length, p.mods.length], noun: 'mod' });
   /* the engine, Tale of Two Wastelands and the generated LOD look like groups of mods */
   const sysRow = (o) => `<div class="mrow ${o.open ? 'open' : ''}"><div class="r ${o.act ? 'click' : ''}" ${o.act ? `data-act="rowOpen" data-arg="${o.act}"` : ''}><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${o.n}</span>${o.act ? `<button type="button" class="nm" style="text-align:left;${o.dim ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="${o.act}" data-k="${o.k}" aria-expanded="${!!o.open}">${o.ico ? `<span class="nic">${o.ico}</span>` : ''}${o.name}</button>` : `<span class="nm" style="${o.dim ? 'color:var(--muted)' : ''}">${o.ico ? `<span class="nic">${o.ico}</span>` : ''}${o.name}</span>`}<span class="end"><span class="tg">${o.end || ''}</span><span class="ver">${o.ver || ''}</span><span class="swc">${o.sw || ''}</span><span class="mspace"></span>${o.act ? `<button type="button" class="chev ${o.open ? 'on' : ''}" data-act="rowOpen" data-arg="${o.act}" aria-label="Details" tabindex="-1">${ic('chev', 16)}</button>` : '<span class="chev"></span>'}</span></div>${o.open ? o.det : ''}</div>`;
-  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8"><span class="gcnt">${count}</span>${/class="sw/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
+  const sysGroup = (title, key, open, count, ctl, rowsH) => `<div class="sec grp g-${key}"><div class="sech click" data-act="sec" data-arg="${key}"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" data-act="sec" data-arg="${key}" data-k="grp:${key}" aria-expanded="${open}">${title}</button><span class="r8">${count}${/class="sw/.test(ctl) ? '' : `<span class="cblock muted" title="Cannot be switched off">${ic('lock', 16)}</span>`}${ctl}</span>${fold(open, 'sec', key, (open ? 'Fold ' : 'Unfold ') + title)}</div>${open ? `<div class="rows">${rowsH}</div>` : ''}</div>`;
   const lockCtl = `<span class="muted" title="Always enabled with TTW" style="display:inline-flex;width:22px;justify-content:center">${ic('lock', 16)}</span>`;
   /* built into the engine */
   const bo = U.secs.builtin;
   const bRows = BUILTIN.filter(b => !q || b[0].toLowerCase().includes(q.toLowerCase()));
-  const builtin = sysGroup('Built into the engine', 'builtin', bo, `${BUILTIN.length} of ${BUILTIN.length} enabled`, tag('Always enabled', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end"><span class="tg">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}</span><span class="ver"></span><span class="swc">${lockCtl}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
+  const builtin = sysGroup('Built into the engine', 'builtin', bo, cntOf(BUILTIN.length, BUILTIN.length, 'enabled'), tag('Always enabled', 'ok', 'lock'), bRows.map((b, i) => `<div class="mrow"><div class="r"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${i + 1}</span><span class="nm">${hl(b[0], q)}</span><span class="sub">${b[2]}</span><span class="end"><span class="tg">${tag(b[1], b[1] === 'Built in' ? 'ok' : 'info')}</span><span class="ver"></span><span class="swc">${lockCtl}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'ext', act: 'openLink', arg: 'orig:' + b[0], title: `Original mod: ${b[0]}` })}${btn('', { k: 'ghost', cls: 'icon', icon: 'code', act: 'openLink', arg: 'ours:' + b[0], title: `Our version of ${b[0]}` })}</span></div></div>`).join(''));
   /* TTW */
   const tOpen = U.open.ttw, tg = U.secs.ttwgrp;
   const TTWD = [['anchorage', 'Operation Anchorage', 'Anchorage.esm'], ['pitt', 'The Pitt', 'ThePitt.esm'], ['steel', 'Broken Steel', 'BrokenSteel.esm'], ['lookout', 'Point Lookout', 'PointLookout.esm'], ['zeta', 'Mothership Zeta', 'Zeta.esm']];
   const tparts = p.ttwParts || {}, tpOn = id => p.ttwOn && tparts[id] !== false;
   let ttw;
-  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, '0 of 1 enabled', '', sysRow({ n: 1, ico: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
+  if (!S.g.ttwInstalled) ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, cntOf(0, 1, 'enabled'), '', sysRow({ n: 1, ico: ic('ttw', 20), name: 'Tale of Two Wastelands', end: `<span class="sub">Fallout 3 inside New Vegas</span>${tag('Not installed')}${btn('Install…', { k: 'sec', cls: 'sm', icon: 'plus', act: 'ttwStart', arg: '' })}` }));
   else {
     const tdet = `<div class="mdet"><dl class="kv"><dt>What it does</dt><dd>Fallout 3 and its DLC inside New Vegas</dd><dt>Plugins</dt><dd>${ttwFiles(p).length} · always load first</dd><dt>Disabled</dt><dd>Plain New Vegas. TTW stays installed.</dd></dl><div class="acts">${btn(S.g.ttwUpdate ? 'Update TTW…' : 'Check for TTW update', { k: S.g.ttwUpdate ? 'primary' : 'sec', act: S.g.ttwUpdate ? 'ttwStart' : 'ttwCheck', arg: 'update', busy: !!J.ttwcheck })}</div></div>`;
     const lockRow = (n, name, file) => sysRow({ n, sw: lockCtl, name, dim: !p.ttwOn, end: '', ver: file });
     const trows = sysRow({ n: 1, sw: sw(p.ttwOn, 'ttwToggle', '', `Tale of Two Wastelands ${p.ttwOn ? 'enabled' : 'disabled'}`), name: 'Tale of Two Wastelands', act: 'ttw', k: 'rowOpen:ttw', open: tOpen, det: tdet, end: `${S.g.ttwUpdate ? tag('Update available', 'info') : ''}${tag('Bundle', '', 'pin')}`, ver: S.g.ttwVer })
       + TTWD.map(([id, nm, f], i) => sysRow({ n: i + 2, sw: sw(tpOn(id), 'ttwPart', id, `${nm} ${tpOn(id) ? 'enabled' : 'disabled'}`), name: nm, dim: !tpOn(id), end: tag('Fallout 3 DLC'), ver: f })).join('')
       + lockRow(TTWD.length + 2, 'Fallout 3', 'Fallout3.esm') + lockRow(TTWD.length + 3, 'TTW core files', 'TaleOfTwoWastelands.esm');
-    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, `${p.ttwOn ? 1 + TTWD.filter(d => tpOn(d[0])).length + 2 : 0} of ${TTWD.length + 3} enabled`, sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
+    ttw = sysGroup('Tale of Two Wastelands', 'ttwgrp', tg, cntOf(p.ttwOn ? 1 + TTWD.filter(d => tpOn(d[0])).length + 2 : 0, TTWD.length + 3, 'enabled'), sw(p.ttwOn ? (TTWD.some(d => !tpOn(d[0])) ? 'mixed' : true) : false, 'ttwToggle', '', p.ttwOn ? 'Tale of Two Wastelands enabled. Disabled: plain New Vegas, TTW stays installed.' : 'Tale of Two Wastelands disabled'), trows);
   }
   /* groups */
   let n = 0; const filtered = !!q || filt !== 'all';
@@ -2597,7 +2608,7 @@ function modList(p) {
     return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
-      <span class="r8"><span class="gcnt ${someOn && !allOn ? 'warnc' : ''}">${gm.length ? `${gm.filter(x => x.on).length} of ${gm.length} enabled` : '0 of 0 enabled'}</span>${gm.length ? sw(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
+      <span class="r8">${cntOf(gm.filter(x => x.on).length, gm.length, 'enabled', { warn: someOn && !allOn })}${gm.length ? sw(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
       ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
@@ -2609,7 +2620,7 @@ function modList(p) {
     const gst = genState(p), gb = p.far.built, goff = !!p.far.genOff, mshow = !q && filt === 'all';
     const mrows = mshow ? sysRow({ n: '', ico: ic('chip', 18), name: 'Engine', sw: lockCtl, end: '', ver: `${BUILTIN.length} plugins built in` })
       + (gst ? sysRow({ n: '', ico: ic('lod', 18), name: `LOD · ${esc(p.name)}`, dim: goff, end: `${goff ? tag('Disabled') : ''}<span class="rowact">${btn('', { k: 'ghost', cls: 'icon', icon: 'refresh', act: 'nav', arg: 'far', title: 'Regenerate on the LOD page' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'trash', act: 'genDelete', arg: '', title: 'Delete the generated LOD' })}</span>`, ver: `${fdate(gb.t)} ${ftime(gb.t)} · ${QUAL[gb.q] ? QUAL[gb.q][0] : 'Custom'}` }) : '') : '';
-    const mg = mshow ? sysGroup('Managed by the Toolbox', 'managed', U.secs.managed, `${gst && !goff ? 2 : 1} of ${gst ? 2 : 1} enabled`, '', mrows) : '';
+    const mg = mshow ? sysGroup('Managed by the Toolbox', 'managed', U.secs.managed, cntOf(gst && !goff ? 2 : 1, gst ? 2 : 1, 'enabled'), '', mrows) : '';
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + `<button type="button" class="newgrp" data-act="newGroup" data-arg="" data-k="newgrp">${ic('plus', 14)} New group</button>` + none + ghost;
   }
   return bar + builtin + genRow(p, q, filt) + (p.mods.length || filtered ? '' : `<div class="banner info"><span class="bi">${ic('mods', 22)}</span><div><div class="bt">No mods in ${esc(p.name)} yet</div><div class="bs">Install one from an archive. The engine already has the script extenders built in.</div></div><div class="ba">${btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' })}</div></div>`) + ttw + groupsH + none + ghost;
@@ -2740,7 +2751,7 @@ PAGES.load = () => {
       ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>
       <div style="min-width:0;flex:1"><span class="mono" tabindex="0" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</span><div class="sub">${esc(modName)}</div>
       ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
-      <span class="end">${!x.on ? `${tag('Off in Installed', '', 'off')}${inf.mod ? btn('Show', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'plugShow', arg: x.f, title: 'Show the mod in Installed, where it is switched on' }) : ''}` : ''}${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
+      <span class="end">${x.on ? stt('ok', 'Active') : ''}${!x.on ? `${tag('Off in Installed', '', 'off')}${inf.mod ? btn('Show', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'plugShow', arg: x.f, title: 'Show the mod in Installed, where it is switched on' }) : ''}` : ''}${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
   }).join('') + (D && D.moved && D.kind === 'plugin' && D.to === order.length - 1 ? '<div class="dropline"></div>' : '');
   const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always enabled`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => `<div class="r dim"><span class="grip">${ic('lock', 14)}</span><span class="num">${(key === 'lttw' ? BASE.length : 0) + i + 1}</span><span class="mono">${f}</span></div>`).join('')}</div>` : ''}</div>`; };
   const ust = U.undo[p.id] || [];
@@ -3490,8 +3501,8 @@ function mlPlanParts(p, L) {
       const sb = segbar([['ok', done, 'Installed'], ['ready', rd, 'Not installed'], ['fail', fl, 'Failed']], tl);
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download (${miss})`, { k: 'ghost', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'g:' + g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'ghost', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'in' || tb === 'hand' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
-      const cnt = tb === 'dl' ? `${gm.length - miss} of ${gm.length} downloaded` : tb === 'rd' ? `${rd} of ${gm.length} ready to install` : tb === 'hand' ? `${hn} of ${gm.length} manual` : `${done} of ${gm.length} installed`;
-      return `<div class="sec grp coll"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows collrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      const cnt = tb === 'dl' ? cntOf(gm.length - miss, gm.length, 'downloaded', { err: fl > 0 }) : tb === 'rd' ? cntOf(rd, gm.length, 'ready to install', { warn: rd > 0 }) : tb === 'hand' ? cntOf(hn, gm.length, 'manual', { warn: hn > 0 }) : cntOf(done, gm.length, 'installed', { err: fl > 0 });
+      return `<div class="sec grp coll"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="pl-chipslot">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows collrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -3521,7 +3532,7 @@ function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: mlDlIds(L, 'all').length, rd: c.ready, in: c.present, hand: handN };
-  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]}</i>` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]} of ${L.mods.length}</i>` : ''}</button>`).join('')}</div>`;
   const sch0 = fbar('ml', { ph: 'Search', label: 'Search the collection', chips: null, compact: false }) + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
   const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';

@@ -20,7 +20,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   const bw = await pg.evaluate(() => [...document.querySelectorAll('.sec.grp.coll .gact .btn')].map(e => Math.round(e.getBoundingClientRect().right)));
   ok(bw.length > 0 && new Set(bw).size === 1, `download buttons share their right edge ${[...new Set(bw)]}`);
   ok(await pg.evaluate(() => { const r = document.querySelector('.mrow.coll .r'); const k = [...r.children].map(c => c.className.split(' ')[0]); return k.indexOf('num') === 0 && k.indexOf('stc') > k.indexOf('nm') || k.indexOf('stc') > 1; }), 'row: number first, the status and download icons trail the name');
-  const cn = await pg.evaluate(() => ({ tab: +document.querySelector('[data-arg=dl].utabs button, .utabs [data-arg=dl]').textContent.replace(/\D/g, ''), all: +(document.body.innerText.match(/Download all \((\d+)\)/) || [])[1], groups: [...document.querySelectorAll('.sec.grp.coll .gact .btn')].map(e => +(e.textContent.match(/\((\d+)\)/) || [])[1]) }));
+  const cn = await pg.evaluate(() => ({ tab: +document.querySelector('[data-arg=dl].utabs button, .utabs [data-arg=dl]').querySelector('.cnt').textContent.split(' of ')[0].replace(/\D/g, ''), all: +(document.body.innerText.match(/Download all \((\d+)\)/) || [])[1], groups: [...document.querySelectorAll('.sec.grp.coll .gact .btn')].map(e => +(e.textContent.match(/\((\d+)\)/) || [])[1]) }));
   ok(cn.tab === cn.all, `counts agree: tab ${cn.tab}, Download all ${cn.all}`);
   ok(await pg.evaluate(() => { const b = document.querySelector('.sec.grp.coll .pb'), n = document.querySelector('.sec.grp.coll .t'); return b.getBoundingClientRect().left - n.getBoundingClientRect().left >= 200 && b.classList.contains('seg'); }), 'the bar sits in the middle track and is the shared bar');
   ok(await pg.evaluate(() => { const r = document.querySelector('.rows.nohit .mrow.coll .r'); const n = r.querySelector('.nm').getBoundingClientRect().left - r.querySelector('.num').getBoundingClientRect().right; return n < 30; }), 'row: the name follows the number directly');
@@ -30,5 +30,6 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   ok(await pg.evaluate(() => /Waiting for you in the browser/.test(document.body.innerText)), 'by hand: the row waits for you in the browser');
   await pg.evaluate(() => { const n = nxState(); n.key = true; n.check = 'premium'; A.mlDl('all'); }); await pg.waitForTimeout(500);
   ok(await pg.evaluate(() => !U.dlg && !!nxState().run && nxState().run.state === 'running'), 'with a key: Download starts the automatic download, no modal');
+  ok(await pg.evaluate(() => { const e = [...document.querySelectorAll('.sec.grp.coll > .sech .cnt')].map(c => Math.round(c.getBoundingClientRect().right)); return e.length > 1 && new Set(e).size === 1; }), 'collection: every group header count chip has the same right edge');
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

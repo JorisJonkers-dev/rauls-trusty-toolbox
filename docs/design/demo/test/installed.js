@@ -29,5 +29,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   ok(r.mono === 0, 'versions are sans, not mono');
   await pg.evaluate(() => A.modNewGroup(P().mods[0].id)); await pg.waitForTimeout(200);
   ok(await pg.evaluate(() => !!U.dlg), 'Move to new group opens the name dialog');
+  { const e = await pg.evaluate(() => [...document.querySelectorAll('.sec.grp > .sech .cnt')].map(c => Math.round(c.getBoundingClientRect().right)));
+    ok(e.length > 2 && new Set(e).size === 1, 'Installed: every group header count chip has the same right edge (' + e.join(',') + ')'); }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();
