@@ -1393,6 +1393,13 @@ body{line-height:1.35}
 /* pictures keep the game's 16:9, never stretched or squared */
 .pg .pic,.pg .pic.fit{aspect-ratio:16/9!important;height:auto!important;max-height:none!important;flex:none!important;width:100%}
 .pg .pic>svg,.pg .pic>img,.pg .pic>canvas{width:100%;height:100%;object-fit:cover}
+/* one list look: every plain list of .r rows (cards, dialogs, panels) draws like the approved list row: no fill, square, a divider between rows.
+   The setup wizard's card rows (.wrows) keep their own look. */
+.rows:not(.wrows){gap:0}
+.rows:not(.wrows)>.r{background:transparent!important;border-radius:0!important;border-bottom:1px solid var(--line);min-height:var(--h,40px);padding:6px 8px}
+.rows:not(.wrows)>.r:last-child{border-bottom:0}
+.rows:not(.wrows)>.r.click:hover{background:var(--hover)!important}
+.mrow .r:has(.sub){padding-top:8px;padding-bottom:8px}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -5555,7 +5562,7 @@ function sysTabs(html) {
   const { ph, rest } = parts2(html), secs = rest.filter(k => k.classList.contains('sec')), top = rest.filter(k => !k.classList.contains('sec'));
   const g = S.g, ml = J.ml, old = g.mlNew ? 'new rules available' : `updated ${ago(g.mlAt)}`;
   const mlO = U.vopen === 'ml', mlLog = [['Rules', g.mlNew ? '+14 rules, 3 changed, 2 removed since your copy' : '+9 rules, 2 changed, 1 removed in the last update'], ['Masterlist', g.mlNew ? 'version 7.4.2, published today' : 'version 7.4.1, published ' + ago(g.mlAt)], ['Order', 'Plugins keep their order; only the rule list changes'], ['Groups', 'New group “Late fixes” sorts after the weather mods'], ['Check', 'Nothing in your load order breaks with these rules']];
-  const mlRow = row({ open: mlO, lead: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', act: 'vopen', arg: 'ml', k: 'vopen:ml', label: 'Load order rules', meta: [ml ? stt('run', 'Updating…') : g.mlNew ? stt('dl', 'Update available · new rules') : stt('ok', `Up to date · ${old}`)], mw: ['300px'], acts: btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }), aw: '200px', chev: true,
+  const mlRow = row({ open: mlO, lead: ic('load', 20), name: 'Load order rules', sub: 'Keeps mods in the right order', act: 'vopen', arg: 'ml', k: 'vopen:ml', label: 'Load order rules', meta: [ml ? stt('run', 'Updating…') : g.mlNew ? stt('dl', 'Update available · new rules') : stt('ok', `Up to date · ${old}`)], mw: ['300px'], acts: g.mlNew || ml ? btn('Update', { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlUpdate', arg: '', dis: !!ml }) : '', aw: '200px', chev: true,
     detail: `<div class="mdet" style="display:block;padding-left:48px"><div class="muted" style="margin:4px 0">What’s new</div>${mlLog.map(l => `<div style="display:flex;gap:10px;align-items:center;padding:3px 0"><b style="min-width:84px">${l[0]}</b><span>${l[1]}</span></div>`).join('')}</div>` });
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
   const fr = (kind, n, path, st, note) => locRow(n, path, stt(st, note), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }), '', 'Not set');
@@ -5590,7 +5597,6 @@ stabV2 = (function (o) { return function () {
   const sec = (t, b) => `<div class="gh2" style="padding:0 0 4px">${t}</div>${b}`;
   const overview = STAB_HERO + tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', p.stab.length >= 2 ? `<div class="rows">${runs}</div>` : p.stab.length ? `<div class="muted" style="padding:6px 0">One run so far: ${(() => { const r = p.stab[0]; return `${fdate(r.t)} · ${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}${r.mins ? ' · ' + r.mins + ' min' : ''}`; })()}.</div>` : '<div class="muted" style="padding:6px 0">No runs yet.</div>')}</div>`;
   const sorted = sortBy(pl, 'places', { name: x => x.n, time: x => x.s, hitch: x => x.h });
-  const th = (k, l, al) => `<button type="button" class="th ${key === k ? 'on' : ''}" data-act="plSort" data-arg="${k}" data-k="plsort:${k}" style="text-align:${al || 'left'}">${l}${key === k ? ' ↓' : ''}</button>`;
   const PRC = { lead: '', meta: ['', ''], mw: ['100px', '90px'] };
   const places = `${shead('places', [{ label: '' }, { id: 'name', label: 'Location', sort: true }, { id: 'time', label: 'Load', sort: true }, { id: 'hitch', label: 'Hitches', sort: true }], { rc: PRC })}<div class="rows">${sorted.map(x => row({ ...PRC, lead: `<span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span>`, name: `${esc(x.n)} <span class="muted">${esc(x.reg)}</span>`, meta: [`<span style="display:block;text-align:right">${x.s} s</span>`, `<span class="muted" style="display:block;text-align:right">${x.h}</span>`] })).join('')}</div>`;
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
@@ -5883,7 +5889,7 @@ PAGES.doctor = () => {
   const sum = j ? stt('run', `Checking ${Math.min(keys.length, Math.floor(j.p * keys.length) + 1)} of ${keys.length}`) : !ran ? '<span class="muted">Not run yet</span>' : f ? stt('fail', plural(f, 'problem')) + (w ? stt('warn', plural(w, 'warning')) : '') : w ? stt('warn', plural(w, 'warning')) : stt('ok', 'All good');
   const run = j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'doctor' }) : btn(ran ? 'Run again' : 'Run all checks', { k: ran ? 'sec' : 'primary', icon: 'refresh', act: 'docRun', arg: '' });
   const drow = x => row({ name: x.v.n, meta: [x.cur ? stt('run', 'Checking…') : !x.done ? stt('wait', 'Not checked') : stt(x.v.st, x.v.t)], mw: ['260px'], acts: x.done && x.v.fix && x.v.st !== 'ok' ? btn(x.v.fix[0], { k: 'sec', cls: 'sm', act: x.v.fix[1], arg: x.v.fix[2] }) : '', aw: '150px', cls: 'dr ' + (x.done ? x.v.st : 'wait') });
-  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap">${!ran && !j ? '' : `<div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>`}${!ran && !j ? `<div class="empty" style="padding:28px 8px 12px"><div style="font-weight:600;margin-bottom:6px">Run the checks to see how your setup is doing</div><div class="muted" style="margin-bottom:14px">${keys.map(k => esc(it[k].n)).join(' · ')}</div>${btn('Run checks', { k: 'sec', icon: 'refresh', act: 'docRun', arg: '' })}</div>` : list.map(drow).join('')}</div>`);
+  return pageWrap('doctor', hdr('doctor', 'Doctor', '', run) + `<div class="dwrap">${!ran && !j ? '' : `<div class="dsum">${sum}${ran && !j ? `<span class="muted">Ran ${ago(ran)} · ${esc(p.name)}</span>` : ''}</div>`}${!ran && !j ? `<div class="empty" style="padding:28px 8px 12px"><div style="font-weight:600;margin-bottom:6px">Run the checks to see how your setup is doing</div><div class="muted" style="margin-bottom:14px">${keys.map(k => esc(it[k].n)).join(' · ')}</div>${''}</div>` : list.map(drow).join('')}</div>`);
 };
 
 /* Side by side: the locations as a strip of chips (arrow keys step through them); no zoom */
@@ -6806,9 +6812,8 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const pgHtml = (page, set) => G.with((S, U) => { U.page = page; if (set) set(); }, () => PAGES[page]());
   const now = r => () => pageTopNow(pgHtml(r[1], r[2])) || AP.na('this page has no bar');
   const one = r => () => pageBar(pageBarFrom(pgHtml(r[1], r[2])));
-  AP.add({ id: 'page-bar', title: 'Page bar', use: 'The bar at the top of every page: its title, chips, tabs, actions, and the search and filters of its list. Option A is each page as it is today, with separate header, tab and filter bars; option B is the one page bar, configured for that page from the same content.', configs: PB.map(r => r[0]), layout: 'cols', fit: apFit(1000), options: [
-    { name: 'Separate bars, as today', r: Object.fromEntries(PB.map(r => [r[0], now(r)])) },
-    { name: 'One page bar (pageBar)', r: Object.fromEntries(PB.map(r => [r[0], one(r)])) }
+  AP.add({ id: 'page-bar', title: 'Page bar', use: 'The bar at the top of every page: its title, chips, tabs, actions, and the search and filters of its list. Option A is each page as it is today, with separate header, tab and filter bars; option B is the one page bar, configured for that page from the same content.', configs: PB.map(r => r[0]), layout: 'rows', fit: apFit(1000), decided: 'B', decidedNote: 'list tools float right, the search keeps its bottom line', options: [
+    { key: 'B', name: 'One page bar (pageBar), as every page now draws it', r: Object.fromEntries(PB.map(r => [r[0], one(r)])) }
   ] });
 }
 
@@ -6820,10 +6825,8 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const map = f => ({ [C[0]]: () => f(D.sys), [C[1]]: () => f(D.log), [C[2]]: () => f(D.ok), [C[3]]: () => f(D.miss), [C[4]]: () => f(D.long), [AP_NARROW]: () => f(D.ok) });
   /* the settings row has no builder: the markup Game settings rows use (.gset .grow) */
   const gr = ([a, b, s, act]) => `<div class="gset one"><div class="grow"><span class="gl">${esc(a)}</span><span class="gc"><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(b)}</span>${s}${act()}</span></div></div>`;
-  AP.add({ id: 'row-builders', title: 'Rows for system, log and location lists', use: 'A labelled row with a value, its state and an action: engine versions, log lines, folders.', configs: C, layout: 'rows', fit: apFit(900), options: [
-    { name: 'List row (row)', r: map(([a, b, s, act]) => lrowsOf(row({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, meta: [s], mw: ['160px'], acts: act(), aw: '120px' }))) },
-    { name: 'Settings row (.grow)', r: map(gr) },
-    { name: 'Location row (locRow, the same row())', r: map(([a, b, s, act]) => `<div class="rows">${locRow(esc(a), esc(b), s, act())}</div>`) }
+  AP.add({ id: 'row-builders', title: 'Rows for system, log and location lists', use: 'A labelled row with a value, its state and an action: engine versions, log lines, folders.', configs: C, layout: 'rows', fit: apFit(900), decided: 'A', decidedNote: 'follows the list-row decision: these are the one row()', options: [
+    { key: 'A', name: 'List row (row), the approved row', r: map(([a, b, s, act]) => lrowsOf(row({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, meta: [s], mw: ['160px'], acts: act(), aw: '120px' }))) }
   ] });
 }
 
@@ -6855,12 +6858,12 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const C = ['1280 window', '860 window'];
   Object.keys(NAMES).forEach(page => {
     /* decided: the Installed page is option A (page actions in the bar at the bottom); the proposal version is gone */
-    const layers = page === 'mods' ? [['Installed page (approved)', 'cur']] : LAYERS[page] || [['Without the proposal', 'base'], ['Current (with the proposal)', 'cur']];
+    const layers = page === 'mods' ? [['Installed page (approved)', 'cur']] : [[NAMES[page] + ' page (approved: the current version)', 'cur']];
     let differ = true;
     try { const seen = layers.map(l => body(page, l[1])); differ = new Set(seen).size > 1; } catch (e) { differ = true; }
-    if (page === 'mods') differ = true;
+    differ = true;
     if (!differ) { AP.skipped.push(NAMES[page] + ' (' + page + ')'); return; }
-    AP.add({ id: 'page-' + page, title: 'Page: ' + NAMES[page], use: page === 'mods' ? 'The Installed page. Decided: option A, the version without the proposal (page actions in the bar at the bottom), built on the one list row.' : `The ${NAMES[page]} page exists in ${layers.length} versions; the app shows the last one.`, approved: page === 'mods' ? 'A' : undefined, configs: C, layout: 'rows', fit: 0,
+    AP.add({ id: 'page-' + page, title: 'Page: ' + NAMES[page], use: page === 'mods' ? 'The Installed page. Decided: option A, the version without the proposal (page actions in the bar at the bottom), built on the one list row.' : `The ${NAMES[page]} page. Decided: the current version; the older layouts are gone from the comparison.`, approved: 'A', configs: C, layout: 'rows', fit: 0,
       options: layers.map(([name, layer]) => ({ name, r: { [C[0]]: () => apPage(page, layer, 1280), [C[1]]: () => apPage(page, layer, 860) } })) });
   });
 }

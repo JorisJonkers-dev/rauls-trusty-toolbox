@@ -129,9 +129,8 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const pgHtml = (page, set) => G.with((S, U) => { U.page = page; if (set) set(); }, () => PAGES[page]());
   const now = r => () => pageTopNow(pgHtml(r[1], r[2])) || AP.na('this page has no bar');
   const one = r => () => pageBar(pageBarFrom(pgHtml(r[1], r[2])));
-  AP.add({ id: 'page-bar', title: 'Page bar', use: 'The bar at the top of every page: its title, chips, tabs, actions, and the search and filters of its list. Option A is each page as it is today, with separate header, tab and filter bars; option B is the one page bar, configured for that page from the same content.', configs: PB.map(r => r[0]), layout: 'cols', fit: apFit(1000), options: [
-    { name: 'Separate bars, as today', r: Object.fromEntries(PB.map(r => [r[0], now(r)])) },
-    { name: 'One page bar (pageBar)', r: Object.fromEntries(PB.map(r => [r[0], one(r)])) }
+  AP.add({ id: 'page-bar', title: 'Page bar', use: 'The bar at the top of every page: its title, chips, tabs, actions, and the search and filters of its list. Option A is each page as it is today, with separate header, tab and filter bars; option B is the one page bar, configured for that page from the same content.', configs: PB.map(r => r[0]), layout: 'rows', fit: apFit(1000), decided: 'B', decidedNote: 'list tools float right, the search keeps its bottom line', options: [
+    { key: 'B', name: 'One page bar (pageBar), as every page now draws it', r: Object.fromEntries(PB.map(r => [r[0], one(r)])) }
   ] });
 }
 
@@ -143,10 +142,8 @@ const apGrp = id => `[data-groupcard="${id}"]`;
   const map = f => ({ [C[0]]: () => f(D.sys), [C[1]]: () => f(D.log), [C[2]]: () => f(D.ok), [C[3]]: () => f(D.miss), [C[4]]: () => f(D.long), [AP_NARROW]: () => f(D.ok) });
   /* the settings row has no builder: the markup Game settings rows use (.gset .grow) */
   const gr = ([a, b, s, act]) => `<div class="gset one"><div class="grow"><span class="gl">${esc(a)}</span><span class="gc"><span class="mono muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(b)}</span>${s}${act()}</span></div></div>`;
-  AP.add({ id: 'row-builders', title: 'Rows for system, log and location lists', use: 'A labelled row with a value, its state and an action: engine versions, log lines, folders.', configs: C, layout: 'rows', fit: apFit(900), options: [
-    { name: 'List row (row)', r: map(([a, b, s, act]) => lrowsOf(row({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, meta: [s], mw: ['160px'], acts: act(), aw: '120px' }))) },
-    { name: 'Settings row (.grow)', r: map(gr) },
-    { name: 'Location row (locRow, the same row())', r: map(([a, b, s, act]) => `<div class="rows">${locRow(esc(a), esc(b), s, act())}</div>`) }
+  AP.add({ id: 'row-builders', title: 'Rows for system, log and location lists', use: 'A labelled row with a value, its state and an action: engine versions, log lines, folders.', configs: C, layout: 'rows', fit: apFit(900), decided: 'A', decidedNote: 'follows the list-row decision: these are the one row()', options: [
+    { key: 'A', name: 'List row (row), the approved row', r: map(([a, b, s, act]) => lrowsOf(row({ name: esc(a), sub: `<span class="mono">${esc(b)}</span>`, meta: [s], mw: ['160px'], acts: act(), aw: '120px' }))) }
   ] });
 }
 
