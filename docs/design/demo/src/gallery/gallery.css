@@ -49,3 +49,20 @@ html,body{height:100%;overflow:hidden}
 .gal .gstatic .menu{position:static;display:inline-block;animation:none}
 .gal .gstatic .toasts{position:static;transform:none;width:100%;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:8px}
 .gal .gstatic .toast{animation:none}
+/* Proposed: one list. Moves to style.css if chosen. */
+.pl-row,.pl-head{display:grid;grid-template-columns:var(--pl);align-items:center;column-gap:8px;min-height:var(--h,44px);padding:0 8px;border-bottom:1px solid var(--line)}
+.pl-head{background:var(--raise);border-radius:8px 8px 0 0;border-bottom:0;font-weight:600}
+.pl-grp{margin-bottom:14px}
+.pl-row:hover:not(.pl-th){background:var(--hover)}
+.pl-row.on{background:var(--sel)}
+.pl-th{min-height:32px;color:var(--muted);font-size:.78rem;border-bottom:1px solid var(--line)}
+.pl-c{display:flex;align-items:center;min-width:0}
+.pl-idx,.pl-chev{justify-content:center}
+.pl-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px}
+.pl-name b,.pl-name span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-tags{gap:6px;overflow:hidden}
+.pl-act{justify-content:flex-end}
+.pl-hname{display:flex;align-items:center;gap:8px;min-width:0}
+.pl-hmid{display:flex;align-items:center;gap:12px;min-width:0}
+.pl-hmid .sbar{flex:1}
+.pl-hact{margin-left:auto}
