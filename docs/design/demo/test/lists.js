@@ -45,7 +45,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => P().name === 'Beautiful' && P().mods.length === 0), 'Beautiful starts with no mods until the collection installs, and keeps its name');
   ok((await pg.locator(act('mlInstall') + ':not([disabled])').count()) === 0, 'Install is not offered while TTW is not installed');
   await crop('plan-needs-ttw');
-  await click(act('mlBack')); ok(await has('Install a collection'), 'back goes to the lists');
+  await click(act('histBack')); ok(await has('Install a collection'), 'back goes to the lists');
 
   // ---------- choose ----------
   await ready();
@@ -134,7 +134,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   await ev(() => { UM.row['beautiful:' + document.querySelector('.mrow .nm').dataset.arg] = false; }); await ev(() => { const m = mlBeautiful().mods.find(x => x.src === 'manual'); UM.q = ''; UM.filt = 'all'; UM.g.hand = true; UM.row['beautiful:' + m.id] = true; render(); });
   await w(200); ok(await has('A cut of a larger mod') && await has('Source link'), 'a manual mod shows its note and a source link'); await crop('manual-mod');
 
-  await ready(); await openBeautiful(); await click(act('mlOpenTen')); await click(act('mlBack')); await openBeautiful();
+  await ready(); await openBeautiful(); await click(act('mlOpenTen')); await click(act('histBack')); await openBeautiful();
   ok(!(await has('Watching your Downloads folder')) && !(await has('Waiting for the file')), 'leaving the collection drops its waits');
 
 
@@ -272,7 +272,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await ev(() => !MLS().mine.some(l => l.name === 'Example list 3') && !UM.open), 'the list is gone from My collections'); await crop('choose-with-my-lists');
   // a real file, by Browse; and a drop
   await click(act('mlImport')); await pg.setInputFiles('#mlFile', { name: 'my-own.toml', mimeType: 'text/plain', buffer: Buffer.from('schema = "raul-modlist/1"\nid = "my-own"\nname = "My own"\ngame = "fnv"\ntarget = "vanilla"\nplugins = "loot"\n') });
-  await waitText('Nothing has changed yet', 3000); ok(await has('My own') && await has('0'), 'Browse: a real file with no mods reads fine'); await click(act('mlKeep', '')); await click(act(' mlOpen'.trim(), 'my-own')); ok(await has('This collection has no mods'), 'an empty list shows its empty state'); await crop('plan-empty-list'); await click(act('mlBack'));
+  await waitText('Nothing has changed yet', 3000); ok(await has('My own') && await has('0'), 'Browse: a real file with no mods reads fine'); await click(act('mlKeep', '')); await click(act(' mlOpen'.trim(), 'my-own')); ok(await has('This collection has no mods'), 'an empty list shows its empty state'); await crop('plan-empty-list'); await click(act('histBack'));
   await click(act('mlImport')); await pg.setInputFiles('#mlFile', { name: 'bad.toml', mimeType: 'text/plain', buffer: Buffer.from('schema = "raul-modlist/1"\nname = [1, 2\n') }); await waitText('This is not a TOML file', 3000); ok(await has('Line 2'), 'a real broken file names its line');
   await ev(() => { const dt = new DataTransfer(); dt.items.add(new File(['x = 1\n'], 'dropped.toml', { type: 'text/plain' })); document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }); await w(100);
   await click(act('mlAgain')); await ev(() => { const dt = new DataTransfer(); dt.items.add(new File(['x = 1\n'], 'dropped.toml', { type: 'text/plain' })); document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }); await waitText('This collection has no format line', 3000); ok(true, 'a dropped file is read too'); await pg.keyboard.press('Escape');

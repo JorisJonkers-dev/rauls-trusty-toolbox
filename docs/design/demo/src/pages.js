@@ -99,7 +99,27 @@ function versionBar() {
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Install Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
+/* browser-style history: every place the player has been (a page, or one collection inside Collections); back and forward sit in the top bar */
+const HIST = { back: [], fwd: [], cur: null, moving: false };
+const histLoc = () => ({ page: U.page, open: U.page === 'colls' ? UM.open : null });
+const histKey = l => l.page + (l.open ? ':' + l.open : '');
+function histTrack() {
+  const l = histLoc();
+  if (!HIST.cur) HIST.cur = l;
+  else if (histKey(l) !== histKey(HIST.cur)) {
+    if (!HIST.moving) {
+      HIST.back.push(HIST.cur); HIST.fwd = [];
+      /* a detail reached from anywhere but its list still has the list one step back */
+      if (l.open && !(HIST.cur.page === l.page && !HIST.cur.open)) HIST.back.push({ page: l.page, open: null });
+      if (HIST.back.length > 50) HIST.back.shift();
+    }
+    HIST.cur = l;
+  }
+  HIST.moving = false;
+}
+const histGo = l => { HIST.moving = true; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
 function topHTML() {
+  histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
   let play;
   if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(sinceMins(run.start))}</span></button>`;
@@ -107,7 +127,7 @@ function topHTML() {
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
-  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div>
+  return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
   <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
   <span class="tsp"></span>
   <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;

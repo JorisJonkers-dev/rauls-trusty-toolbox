@@ -297,7 +297,7 @@ function gameJob() { return J.game || null; }
 function moveActions() {
   document.querySelectorAll('.mscroll .pg').forEach(pgE => {
     const h = pgE.querySelector(':scope > .phdr'), t = pgE.querySelector(':scope > .utabs:not(.inner)');
-    if (!h || !t || h.querySelector('[data-act=mlBack]') || t.querySelector('.tabact')) return;
+    if (!h || !t || h.classList.contains('detail') || t.querySelector('.tabact')) return;
     const acts = [...h.children].filter(c => !c.matches('.ico,h1,.st'));
     if (!acts.length) { h.classList.add('moved'); return; }
     const box = document.createElement('span'); box.className = 'tabact'; acts.forEach(a => box.appendChild(a)); t.appendChild(box); h.classList.add('moved');
@@ -310,3 +310,9 @@ function moveActions() {
 function listRow({ icon = '', name, sub = '', cols = [], cw = '', aw = '', action = '', chevron = false, open = null, attrs = '', cls = '', noact = false }) {
   return `<div class="lrow ${cls} ${noact ? 'noact' : ''}" style="--cw:${cw || 'auto'}${aw ? ';--aw:' + aw : ''}" ${attrs}><span class="li">${icon}</span><div class="ln"><div class="nm">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${cols.map(c => `<span class="lc">${c}</span>`).join('')}<span class="la">${action}</span><span class="lch">${chevron ? `<span class="chev ${open ? 'on' : ''}">${ic('chev', 16)}</span>` : ''}</span></div>`;
 }
+/* history: back and forward (HIST lives in pages.js next to the top bar) */
+A.histBack = () => { if (!HIST.back.length) return; HIST.fwd.push(HIST.cur); histGo(HIST.back.pop()); };
+A.histFwd = () => { if (!HIST.fwd.length) return; HIST.back.push(HIST.cur); histGo(HIST.fwd.pop()); };
+/* history keys: Alt+Left and Alt+Right, and the mouse's back and forward buttons */
+document.addEventListener('keydown', ev => { if (!ev.altKey || !S.wiz.done || /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return; if (ev.key === 'ArrowLeft') { ev.preventDefault(); A.histBack(); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); A.histFwd(); } });
+document.addEventListener('mouseup', ev => { if (!S.wiz.done) return; if (ev.button === 3) { ev.preventDefault(); A.histBack(); } else if (ev.button === 4) { ev.preventDefault(); A.histFwd(); } });

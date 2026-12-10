@@ -56,8 +56,8 @@ const galClone = o => {
 };
 const galPut = (dst, src) => { for (const k of Object.keys(dst)) delete dst[k]; Object.assign(dst, src); };
 G.with = (setup, fn) => {
-  const s = galClone(S), u = galClone(U), j = galClone(J), um = galClone(UM), ab = ABAR, sd = SIDE;
-  try { if (setup) setup(S, U, J); return fn(); } finally { S = s; galPut(U, u); galPut(J, j); galPut(UM, um); ABAR = ab; SIDE = sd; }
+  const s = galClone(S), u = galClone(U), j = galClone(J), um = galClone(UM), hs = galClone(HIST), ab = ABAR, sd = SIDE;
+  try { if (setup) setup(S, U, J); return fn(); } finally { S = s; galPut(U, u); galPut(J, j); galPut(UM, um); galPut(HIST, hs); ABAR = ab; SIDE = sd; }
 };
 /* a whole window at the chosen width: the same composition draw() uses, plus the overlays; scaled to fit its cell by galFit */
 G.shell = (setup, o = {}) => G.with(setup, () => {

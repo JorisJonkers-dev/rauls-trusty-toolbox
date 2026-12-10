@@ -773,9 +773,9 @@ body{line-height:1.35}
 .stepper .on .sn{background:var(--accent);color:var(--on-accent);font-weight:700}.stepper .dn .sn{background:var(--ok);color:#04201c}
 .stepper .sline{flex:0 0 24px;height:1px;background:var(--line)}
 /* top-level pages have no title bar (the sidebar names the page); what is left is a slim toolbar, or nothing */
-.mscroll .pg>.phdr:not(:has([data-act=mlBack])) :is(.ico,h1,.st){display:none}
-.mscroll .pg>.phdr:not(:has([data-act=mlBack])){justify-content:flex-end;height:44px;min-height:44px}
-.mscroll .pg>.phdr:not(:has([data-act=mlBack])):not(:has(.btn,.srch,.seg,input)){display:none}
+.mscroll .pg>.phdr:not(.detail) :is(.ico,h1,.st){display:none}
+.mscroll .pg>.phdr:not(.detail){justify-content:flex-end;height:44px;min-height:44px}
+.mscroll .pg>.phdr:not(.detail):not(:has(.btn,.srch,.seg,input)){display:none}
 /* review 2: wizard centred and narrow, hairline rows; Game settings one sub-nav, centred pane */
 .wiz .inner{max-width:720px;display:flex;flex-direction:column}
 .wiz .inner .pg.wizpg{margin:auto 0;padding-bottom:40px}
@@ -793,7 +793,7 @@ body{line-height:1.35}
 .utabs .tabact .btn{white-space:nowrap}
 .mscroll .pg>.phdr.moved{display:none}
 .mscroll .pg:has(>.phdr.moved)>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
-.mscroll .pg:has(>.phdr:not(:has([data-act=mlBack])):not(:has(.btn,.srch,.seg,input)))>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
+.mscroll .pg:has(>.phdr:not(.detail):not(:has(.btn,.srch,.seg,input)))>.utabs{margin-top:0;top:calc(-1 * var(--pad))}
 .utabs .tabact .btn{height:32px}
 .rowact{display:inline-flex;gap:2px;margin-left:auto}
 .mscroll .sec.grp:not(.calm) .mrow>.r .tg .tag{background:var(--raise2);color:var(--muted)}
@@ -1129,7 +1129,7 @@ body{line-height:1.35}
 
 /* the tab row's page action: a quiet text button that sits in the row, never taller than a tab.
    Same height and baseline as the tabs (the row is var(--h) tall), no fill, no outline, an icon in front; a ⋮ follows it. */
-.utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:2px;margin-left:auto;padding:0!important}
+.utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:8px;margin-left:auto;padding:0!important}
 .utabs .tabact .btn,.utabs .tabact .btn.primary,.utabs .tabact .btn.sec,.mscroll .phdr.moved .btn.primary{height:var(--hsm)!important;padding:0 10px!important;border:0!important;border-radius:var(--btn-r)!important;background:none!important;box-shadow:none!important;color:var(--muted)!important;font-weight:600;align-self:center;margin:0!important}
 .utabs .tabact .btn.primary{color:var(--accent)!important}
 .utabs .tabact .btn:hover:not(:disabled){background:var(--hover)!important;color:var(--text)!important}
@@ -1193,3 +1193,12 @@ body{line-height:1.35}
 .hlist.pop,.hlist.pop li{text-align:left}
 .hlist.pop .hn{align-items:flex-start}
 .hlist.pop li:not(.hq){justify-content:flex-start}
+/* back and forward, browser-style, next to the brand on every page */
+.top .hnav{display:inline-flex;gap:8px;margin:0 8px 0 -4px}
+.top .hnav .btn.icon{width:var(--hsm);height:var(--hsm);color:var(--muted)}
+.top .hnav .btn.icon:hover:not(:disabled){color:var(--text);background:var(--hover)}
+.top .hnav .btn.icon:disabled{opacity:.35}
+/* the common page header: a page name only on detail pages, then its chips, then the primary action */
+.mscroll .pg>.phdr.detail{display:flex;align-items:center;gap:12px;min-height:44px}
+.mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}

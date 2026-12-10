@@ -22,7 +22,8 @@
   ], { desc: 'The desktop window frame. The app draws everything under it.' , id: 'window', group: 'Page shell' });
 
   sec('Top bar', [
-    ...both('Idle: brand, profile switcher closed, search, Play', top()),
+    ...both('Idle: brand, back and forward, profile switcher closed, search, Play', top()),
+    { label: 'Back and forward both available (after going back once)', html: top((S, U) => { U.page = 'mods'; HIST.cur = { page: 'mods', open: null }; HIST.back = [{ page: 'home', open: null }]; HIST.fwd = [{ page: 'colls', open: 'beautiful' }]; }), raw: true, wide: true, note: 'Browser-style history on every page: a page, or one collection inside Collections, is a place. Alt+Left / Alt+Right and the mouse’s back and forward buttons work too.' },
     { label: 'Profile switcher open', html: top((S, U) => { U.menu = { id: 'prof', anchor: 'profMenu:top' }; }, { h: 320 }), raw: true, wide: true },
     { label: 'Play: checking the profile', html: top((S, U) => { U.play = { state: 'checking', i: 2, list: [1, 2, 3, 4, 5] }; }), raw: true, wide: true },
     { label: 'Play: starting (disabled)', html: top((S, U) => { U.play = { state: 'starting' }; }), raw: true, wide: true },
@@ -61,7 +62,7 @@
   ], { min: '100%' , id: 'toolbar', group: 'Page shell' });
 
   sec('Detail page top bar', [
-    ...both('A collection: back, name, chips, primary', head((S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }, 2), { wide: true })
+    ...both('A collection: name, chips, primary (back is in the top bar)', head((S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }, 2), { wide: true })
   ], { min: '100%' , id: 'detail-bar', group: 'Page shell' });
 
   sec('Footer', [
@@ -80,7 +81,7 @@
     page('Top-level page with tabs (Benchmarks)', (S, U) => { U.page = 'bench'; }),
     page('Top-level page with tabs (Benchmarks) · calm', (S, U) => { U.page = 'bench'; }, { calm: true }),
     page('Page without tabs (Load order)', (S, U) => { U.page = 'load'; }),
-    page('Detail page (a collection)', (S, U) => { U.page = 'colls'; UM.open = 'beautiful'; }),
+    page('Detail page (a collection), reached from Collections: Back is lit', (S, U) => { U.page = 'colls'; UM.open = 'beautiful'; HIST.cur = { page: 'colls', open: 'beautiful' }; HIST.back = [{ page: 'colls', open: null }]; HIST.fwd = []; }),
     page('Settings-style page with a sub-nav (Game settings)', (S, U) => { U.page = 'game'; }),
     page('Wizard step', (S, U) => { S.wiz.done = false; S.wiz.step = 2; }),
     page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.filter(g => g.id !== 'gal-empty').map(g => ({ ...g, ids: [] })); })
