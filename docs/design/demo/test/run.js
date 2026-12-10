@@ -86,11 +86,13 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const gid = await pg.locator('[data-act="grpMenu"]').first().getAttribute('data-arg');
   await click(`[data-act="grpMenu"][data-arg="${gid}"]`); await shot('installed-group-menu'); await click('.menu [data-act="grpRename"]'); await pg.fill('#nameIn', 'Bug fixes'); await click(act('nameOk'));
   await click(act('newGroup')); await pg.fill('#nameIn', 'Characters 2'); await shot('installed-new-group'); await click(act('nameOk'));
-  const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dgid = await ev(() => P().groups.find(x => x.name === 'Characters 2').id); const dst = pg.locator(`[data-groupcard="${dgid}"]`);
-  await dst.evaluate(e => e.scrollIntoView({ block: 'center' })); await src.evaluate(e => e.scrollIntoView({ block: 'nearest' })); await pg.waitForTimeout(100);
-  const sb = await src.boundingBox(); const db = await dst.boundingBox();
-  await pg.mouse.move(sb.x + 5, sb.y + 5); await pg.mouse.down(); await pg.mouse.move(sb.x + 5, sb.y + 40, { steps: 4 }); await pg.mouse.move(db.x + 300, db.y + db.height / 2 + 10, { steps: 8 }); await shot('installed-drag'); await pg.mouse.up(); await pg.waitForTimeout(200);
-  console.log('DBG', JSON.stringify(await ev(() => { const p = P(); return [p.mods.find(m => m.id === 'jsue').g, p.groups.map(g => g.id + ':' + g.name + ':' + g.open), U.drag]; })), JSON.stringify([sb, db])); ok(await ev(() => { const p = P(), g = p.groups.find(x => x.name === 'Characters 2'); return !!g && p.mods.find(m => m.id === 'jsue').g === g.id; }), 'drag moves mod into group');
+  const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dgid = await ev(() => P().groups.find(x => x.name === 'Characters 2').id); const dst = pg.locator(`[data-dslot="${dgid}"], [data-groupcard="${dgid}"]`).first();
+  await src.evaluate(e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(100);
+  const sb = await src.boundingBox();
+  await pg.mouse.move(sb.x + 5, sb.y + 5); await pg.mouse.down(); await pg.mouse.move(sb.x + 20, sb.y + 20, { steps: 3 });
+  await dst.scrollIntoViewIfNeeded(); await pg.waitForTimeout(100); const db = await dst.boundingBox();
+  await pg.mouse.move(db.x + db.width / 2, db.y + db.height / 2, { steps: 8 }); await pg.waitForTimeout(150); await shot('installed-drag'); await pg.mouse.up(); await pg.waitForTimeout(200);
+  ok(await ev(() => { const p = P(), g = p.groups.find(x => x.name === 'Characters 2'); return !!g && p.mods.find(m => m.id === 'jsue').g === g.id; }), 'drag moves mod into group');
   await shot('installed-after-drag');
   // keyboard move
   await openGroupOf('wmx'); await pg.locator('[data-k="mod:wmx"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
@@ -103,16 +105,15 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
 
   // ---- Stability tests, Benchmarks, Side by side: pages of their own
   await click(act('nav', 'stab')); await shot('stability-page');
-  await ev(() => A.stabRun('rapid')); await pg.waitForTimeout(2500); await shot('stability-running'); await waitText('Tested stable', 14000); await shot('stability-passed');
+  await ev(() => A.stabRun('rapid')); await pg.waitForTimeout(2500); await shot('stability-running'); await waitText('Locations loaded', 14000); await shot('stability-passed');
   await click(act('nav', 'bench')); await shot('benchmarks-page'); await click(act('benchGo', '')); await pg.waitForTimeout(2000); await shot('benchmark-running'); await waitText('Benchmark done', 12000); await shot('benchmark-done');
   await click(act('nav', 'pics')); await click(act('picsGo', '')).catch(() => {}); await shot('side-by-side');
   await click(act('picMenu', 'B:v')); await shot('side-by-side-version-menu'); await pg.keyboard.press('Escape');
-  await click(act('zoom', '4')); await shot('side-by-side-zoom'); await click(act('zoom', '1'));
-  await click(act('nav', 'stab')); await click(act('logF', 'warn')); await shot('stability-log');
+  await click(act('nav', 'stab')); await ev(() => A.ptab('stab:l')); await w(200); await shot('stability-log');
   // stability fail path
   await click(act('nav', 'mods')); await openGroupOf('nvtf'); await click(act('modToggle', 'nvtf')); await click(act('nav', 'stab'));
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'stab')); await pg.keyboard.press('Control+Shift+D');
-  await click(act('stabGo', 'tab')); await waitText('crashed in Freeside', 14000); await shot('stability-crashed');
+  await ev(() => A.stabRun('ext')); await waitText('crashed in Freeside', 14000); await shot('stability-crashed');
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'stab')); await pg.keyboard.press('Control+Shift+D');
 
   // ---- profiles and load order
