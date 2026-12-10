@@ -25,7 +25,7 @@ html,body{height:100%;overflow:hidden}
 .gal .gvar>.gv.block{display:block}
 .gal .gvar>.gv .mscroll{overflow:visible;height:auto;padding:0!important;width:100%}
 .gal .gvar>.gv .mscroll .pg{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
-.gal .gvar>.gv.block .mscroll .pg{display:block}
+.gal .gvar>.gv.block .mscroll .pg{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--gap)}
 .gal .gvar>.gnote{padding:0 14px 12px;color:var(--muted);font-size:.82rem}
 .gal .gdlg{position:relative;display:flex;justify-content:center;padding:8px;background:rgba(0,0,0,.35);border-radius:10px;width:100%}
 .gal .gdlg .dlg{position:static;transform:none;margin:0;max-width:100%}
