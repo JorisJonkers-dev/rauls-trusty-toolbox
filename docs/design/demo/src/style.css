@@ -416,7 +416,7 @@ details.det>summary{cursor:pointer;color:var(--muted);padding:8px 4px;font-weigh
 .mrow .ra .btn{background:transparent;box-shadow:none}
 .mrow .ra .btn:hover{background:var(--hover)}
 /* the setup wizard is a flow: its Back and Next sit in a flat footer, not a floating pill */
-.wizm .abar{left:0;right:0;bottom:0;height:64px;border-radius:0;box-shadow:none;border-top:1px solid var(--line);background:var(--bg);justify-content:flex-end;padding:0 24px}
+.wizm .abar{left:0;right:0;max-width:none;bottom:0;height:64px;border-radius:0;box-shadow:none;border-top:1px solid var(--line);background:var(--bg);justify-content:flex-end;padding:0 24px}
 /* rows: their actions show on hover or focus */
 .mrow[data-plugin] .end .btn,.tl .mrow .end .btn{opacity:0}
 .mrow[data-plugin]:hover .end .btn,.mrow[data-plugin]:focus-within .end .btn,.tl .mrow:hover .end .btn,.tl .mrow:focus-within .end .btn{opacity:1}
@@ -1039,3 +1039,7 @@ body{line-height:1.35}
 .lodts .ltb .pb{height:10px}
 .pb.seg.incomplete{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--warn) 55%,transparent) 0 5px,color-mix(in srgb,var(--warn) 18%,transparent) 5px 10px)}
 .lodts .sub{color:var(--muted);font-size:.85rem}
+
+.r .end.wspace{flex:1;margin-left:16px;gap:14px}
+.wspace .wsbar{flex:1;min-width:80px;display:block}
+.wspace .wsbar>*{width:100%}
