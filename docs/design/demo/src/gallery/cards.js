@@ -41,11 +41,11 @@ G.section('Dialogs', [
 ], { group: 'Containers', min: '500px' });
 G.section('Filter bar, paginator, tooltip, toast', [
   { label: 'filter bar: search + chips + count', wide: true, block: true, html: () => fbar('gal-f1', { ph: 'Search mods', chips: [['all', 'All', 15], ['on', 'Enabled', 10], ['off', 'Disabled', 5]], count: [15, 15], noun: 'mod' }) },
-  { label: 'filter bar: sort only (compact)', block: true, html: () => `<div style="width:260px">${fbar('gal-f2', { search: false, compact: true, sort: [['name', 'Name'], ['state', 'State']] })}</div>` },
-  { label: 'filter bar: dropdown filters + sort + count', wide: true, block: true, html: () => fbar('gal-f3', { search: false, sels: [['p', 'Profile', [['all', 'All profiles'], ['b', 'Beautiful']]], ['v', 'Version', [['all', 'All versions'], ['v1', 'Wasteland Flora Overhaul enabled', 'current'], ['v0', 'First version']]]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [60, 60], noun: 'run' }) },
+  { label: 'column header row: sortable columns', wide: true, block: true, opts: 'shead(key, [{ id, label, sort: true }])', note: 'Sorting is on the header row, never in the filter bar. A click cycles ascending, then descending; both arrows are muted while idle.', html: () => shead('gal-f2', [{ id: 'name', label: 'Mod', sort: true }, { id: 'state', label: 'State', sort: true }, { label: 'Version' }], { style: 'padding:0 8px' }) },
+  { label: 'filter bar: dropdown filters + count', wide: true, block: true, html: () => fbar('gal-f3', { search: false, sels: [['p', 'Profile', [['all', 'All profiles'], ['b', 'Beautiful']]], ['v', 'Version', [['all', 'All versions'], ['v1', 'Wasteland Flora Overhaul enabled', 'current'], ['v0', 'First version']]]], count: [60, 60], noun: 'run' }) },
   { label: 'filter bar: search only', block: true, html: () => fbar('gal-f4', { ph: 'Search the log', label: 'Search the log' }) },
-  { label: 'paginator: first page', wide: true, block: true, html: () => pager('gal-p1', 140, 25).html },
-  { label: 'paginator: middle (ellipsis)', wide: true, block: true, html: () => { U.pg = U.pg || {}; (U.pg['gal-p2'] = U.pg['gal-p2'] || { p: 4, n: 25 }); return pager('gal-p2', 400, 25).html; } },
+  { label: 'paginator: first page', wide: true, block: true, html: () => pager('gal-p1', 140, 10).html },
+  { label: 'paginator: middle (ellipsis)', wide: true, block: true, html: () => { U.pg = U.pg || {}; (U.pg['gal-p2'] = U.pg['gal-p2'] || { p: 4, n: 10 }); return pager('gal-p2', 400, 10).html; } },
   { label: 'tooltip', html: () => `<button type="button" class="btn sec" data-tip="A short helpful hint">Hover me</button><button type="button" class="btn sec" data-tip="Clips inside the window at the left edge" data-tipx="l">Left edge</button>` },
   { label: 'toast (live)', html: () => btn('Show a toast', { k: 'sec', act: 'galToast', arg: '' }) + btn('Toast with Undo', { k: 'sec', act: 'galToastU', arg: '' }) }
 ], { group: 'Containers' });

@@ -24,6 +24,7 @@ const I = {
   stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
   chev:'<path d="M9 5l7 7-7 7"/>',
   chevd:'<path d="M5 9l7 7 7-7"/>',
+  chevu:'<path d="M5 15l7-7 7 7"/>',
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
   grip:'<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',

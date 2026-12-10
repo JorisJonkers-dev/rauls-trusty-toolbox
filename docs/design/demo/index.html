@@ -1284,8 +1284,6 @@ body{line-height:1.35}
 .fbar .hsel b{flex:none;font-weight:500;text-align:left}
 .fbar .hsel .ar{display:none}
 .fbar .hsel:hover,.fbar .hsel.open{background:var(--hover);color:var(--text)}
-.fbar .hsel[data-hsel$=":_sort"] .car{font-size:0}
-.fbar .hsel[data-hsel$=":_sort"] .car::after{content:"\2195";font-size:.9rem}
 .fbar .hsel .hlist{min-width:180px}
 .fbar.compact .hsel{flex:0 0 auto}
 /* the page-size control is plain text with a caret */
@@ -1332,7 +1330,6 @@ body{line-height:1.35}
 /* "X of Y verb" count chip: never wraps, sits at the end of the header */
 .cnt{white-space:nowrap;flex:none}
 .sec.grp.coll .gbar .cnt{width:auto}
-.pl-hmid .cnt{margin-right:4px}
 
 /* the chip slot: the "X of Y" chip is right-aligned in a fixed track, so it never shifts between headers */
 .pl-hmid .pb,.pl-hmid .jp,.pl-hmid>span[style*="flex:1"]{order:1}
@@ -1354,6 +1351,25 @@ body{line-height:1.35}
 /* an open menu keeps its trigger visible and marked, whatever the pointer or focus does */
 .mrow[data-plugin] .end .btn[aria-expanded=true],.tl .mrow .end .btn[aria-expanded=true]{opacity:1}
 .btn[aria-expanded=true],.ib[aria-expanded=true]{background:var(--hover)}
+
+/* column header row: sortable labels with a stacked up/down chevron pair */
+.shead{display:grid;align-items:center;column-gap:12px;min-height:32px;color:var(--muted);font-size:.82rem;font-weight:600}
+.shead:not(.lrow):not(.btr):not(.chsh){grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.shead.chsh{display:flex;justify-content:space-between;padding:0 8px;border-bottom:1px solid var(--line)}
+.shc{min-width:0;display:flex;align-items:center}
+.shb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px;margin-left:-4px;background:none;border:0;border-radius:0;color:inherit;font:inherit;cursor:pointer}
+.shb:hover{color:var(--text)}
+.sarr{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:0;gap:0}
+.sarr svg{display:block;margin:-2px 0;color:var(--muted);opacity:.55}
+.sarr[data-d=asc] svg:first-child,.sarr[data-d=desc] svg:last-child{color:var(--accent);opacity:1}
+.shc[aria-sort=ascending] .shb,.shc[aria-sort=descending] .shb{color:var(--text)}
+.shead.lrow{min-height:32px;border-bottom:1px solid var(--line)}
+.shc.n{justify-content:flex-end}
+/* the list header bar's search: square, on the divider like the filter tabs */
+.fbar .srch{border-radius:0;border:0;background:color-mix(in srgb,var(--text) 5%,transparent);align-self:stretch;height:auto;margin:0 8px 0 0;margin-bottom:-1px;border-bottom:2px solid transparent;padding:0 10px;min-height:0}
+.fbar .srch:focus-within{border-bottom-color:var(--accent);box-shadow:none;outline:0}
+.fbar .srch input{height:100%}
+.hsel .car{display:inline-flex;align-items:center;font-size:0}
 </style>
 </head>
 <body>
@@ -1389,6 +1405,7 @@ const I = {
   stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
   chev:'<path d="M9 5l7 7-7 7"/>',
   chevd:'<path d="M5 9l7 7 7-7"/>',
+  chevu:'<path d="M5 15l7-7 7 7"/>',
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
   grip:'<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
@@ -5293,7 +5310,7 @@ const HSEL = {};
 const hsel = (key, opts, cur, set, label, dis) => {
   HSEL[key] = { opts: opts.map(o => String(o && o.t !== undefined ? o.t : o)), chips: opts.map(o => (o && o.chip) || ''), det: opts.map(o => (o && o.d) || ''), grp: opts.map(o => (o && o.g) || ''), set };
   const i = HSEL[key].opts.indexOf(String(cur)), open = U.hsel === key && !dis;
-  return `<span class="hsel ${open ? 'open' : ''}" ${dis ? 'aria-disabled="true"' : `tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="${open}" data-hsel="${esc(key)}" data-act="hselOpen" data-arg="${esc(key)}" data-k="hs:${esc(key)}"`} aria-label="${esc(label)}"><button type="button" tabindex="-1" class="ar" aria-label="Previous" data-act="hselStep" data-arg="${esc(key)}|-1" ${i <= 0 || dis ? 'disabled' : ''}>‹</button><b>${esc(String(cur))}</b><span class="car">▾</span><button type="button" tabindex="-1" class="ar" aria-label="Next" data-act="hselStep" data-arg="${esc(key)}|1" ${i >= HSEL[key].opts.length - 1 || dis ? 'disabled' : ''}>›</button>${open ? (() => { const H = HSEL[key], big = H.opts.length > 8 || H.det.some(Boolean); let lg = null; return `<ul class="hlist ${big ? 'pop' : ''}" role="listbox">${H.opts.length > 8 ? `<li class="hq" data-act="noop" data-arg="">${ic('search', 14)}<input type="search" data-hq placeholder="Search ${H.opts.length} items" aria-label="Search the list"></li>` : ''}${H.opts.map((o, n) => (H.grp[n] && H.grp[n] !== lg ? (lg = H.grp[n], `<li class="hg" role="presentation">${esc(lg)}</li>`) : '') + `<li role="option" aria-selected="${n === i}" data-act="hselSet" data-arg="${esc(key)}|${n}" data-k="hso:${esc(key)}:${n}" class="${n === i ? 'on' : ''}"><span class="hn"><span class="ht" title="${esc(o)}">${esc(o)}</span>${H.det[n] ? `<span class="hd">${esc(H.det[n])}</span>` : ''}</span>${H.chips[n] ? `<em class="hchip">${esc(H.chips[n])}</em>` : ''}${n === i ? `<span class="hck">${ic('check', 14)}</span>` : ''}</li>`).join('')}<li class="hz" role="presentation">No match</li></ul>`; })() : ''}</span>`;
+  return `<span class="hsel ${open ? 'open' : ''}" ${dis ? 'aria-disabled="true"' : `tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="${open}" data-hsel="${esc(key)}" data-act="hselOpen" data-arg="${esc(key)}" data-k="hs:${esc(key)}"`} aria-label="${esc(label)}"><button type="button" tabindex="-1" class="ar" aria-label="Previous" data-act="hselStep" data-arg="${esc(key)}|-1" ${i <= 0 || dis ? 'disabled' : ''}>‹</button><b>${esc(String(cur))}</b><span class="car">${ic('chevd', 14)}</span><button type="button" tabindex="-1" class="ar" aria-label="Next" data-act="hselStep" data-arg="${esc(key)}|1" ${i >= HSEL[key].opts.length - 1 || dis ? 'disabled' : ''}>›</button>${open ? (() => { const H = HSEL[key], big = H.opts.length > 8 || H.det.some(Boolean); let lg = null; return `<ul class="hlist ${big ? 'pop' : ''}" role="listbox">${H.opts.length > 8 ? `<li class="hq" data-act="noop" data-arg="">${ic('search', 14)}<input type="search" data-hq placeholder="Search ${H.opts.length} items" aria-label="Search the list"></li>` : ''}${H.opts.map((o, n) => (H.grp[n] && H.grp[n] !== lg ? (lg = H.grp[n], `<li class="hg" role="presentation">${esc(lg)}</li>`) : '') + `<li role="option" aria-selected="${n === i}" data-act="hselSet" data-arg="${esc(key)}|${n}" data-k="hso:${esc(key)}:${n}" class="${n === i ? 'on' : ''}"><span class="hn"><span class="ht" title="${esc(o)}">${esc(o)}</span>${H.det[n] ? `<span class="hd">${esc(H.det[n])}</span>` : ''}</span>${H.chips[n] ? `<em class="hchip">${esc(H.chips[n])}</em>` : ''}${n === i ? `<span class="hck">${ic('check', 14)}</span>` : ''}</li>`).join('')}<li class="hz" role="presentation">No match</li></ul>`; })() : ''}</span>`;
 };
 A.hselOpen = a => { U.hsel = U.hsel === a ? null : a; U.focus = 'hs:' + a; render(); if (U.hsel) setTimeout(() => { const q = document.querySelector('.hlist .hq input'); if (q) q.focus(); }, 0); };
 /* the search field of a long list filters its items in place */
@@ -5457,8 +5474,8 @@ A.chReset = () => { delete U.chEdit[CH_MODS[U.chSel].id]; U.menu = null; render(
 A.chSave = () => { U.chEdit = {}; toast('Choices saved'); render(); };
 const chState = m => U.chEdit[m.id] ? ['custom', 'edit', 'accc', 'Changed by you'] : m.ask ? ['asks', 'warn', 'warnc', 'Not configured'] : ['baked', 'ok', 'okc', 'Configured'];
 function choicesV2(L, p) {
-  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), chs = fbGet('chs', { s: 'name' }), ORD = { baked: 0, asks: 1, custom: 2 }, flt = sm.slice().sort((a, b) => chs.s === 'state' ? (ORD[a.s[0]] - ORD[b.s[0]]) || a.m.n.localeCompare(b.m.n) : a.m.n.localeCompare(b.m.n));
-  const master = `<div class="chm"><div class="chh"><b>Installers</b>${btn('Check all', { k: 'ghost', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div>${fbar('chs', { search: false, compact: true, sort: [['name', 'Name'], ['state', 'State']] })}${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}<small class="muted">${s[3]}${s[0] === 'asks' ? ' · you’ll be asked during install' : ''}</small></span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}</button>`; }).join('')}</div>`;
+  const sm = CH_MODS.map(m => ({ m, s: chState(m) })), chs = fbGet('chs', { s: 'name', d: 'asc' }), ORD = { baked: 0, asks: 1, custom: 2 }, flt = sm.slice().sort((a, b) => { const c = chs.s === 'state' ? (ORD[a.s[0]] - ORD[b.s[0]]) || a.m.n.localeCompare(b.m.n) : a.m.n.localeCompare(b.m.n); return chs.d === 'desc' ? -c : c; });
+  const master = `<div class="chm"><div class="chh"><b>Installers</b>${btn('Check all', { k: 'ghost', cls: 'sm', icon: 'shield', act: 'chCheck', arg: '', title: 'Validate every choice against its archive' })}</div>${shead('chs', [{ id: 'name', label: 'Installer', sort: true }, { id: 'state', label: 'State', sort: true }], { cls: 'chsh' })}${flt.map(({ m, s }) => { const i = CH_MODS.indexOf(m), bad = U.chChecked && m.steps.some(st => st.g.some(g => g.o.some(o => o.bad && (U.chEdit[m.id] ? U.chEdit[m.id][o.id] : o.on)))); return `<button type="button" class="chr ${i === U.chSel ? 'on' : ''}" data-act="chSel" data-arg="${i}" data-k="chs:${m.id}"><span class="${s[2]}" style="display:inline-flex">${ic(s[1], 16)}</span><span class="chn">${esc(m.n)}<small class="muted">${s[3]}${s[0] === 'asks' ? ' · you’ll be asked during install' : ''}</small></span>${bad ? `<span class="warnc" title="The archive has no such option" style="display:inline-flex">${ic('warn', 15)}</span>` : ''}</button>`; }).join('')}</div>`;
   const m = CH_MODS[U.chSel] || CH_MODS[0], e = U.chEdit[m.id] || {}, st = m.steps[Math.min(U.chStep, m.steps.length - 1)], si = m.steps.indexOf(st), cur = o => (e[o.id] !== undefined ? e[o.id] : !!o.on);
   const SRC = { WSG: 'info', Recommended: 'ok', "Owner's choice": 'acc', Required: 'warn' };
   const steps = `<div class="stepper" role="list" aria-label="Installer steps">${m.steps.map((x, i) => `<button type="button" role="listitem" class="${i === si ? 'on' : i < si ? 'dn' : ''}" aria-current="${i === si ? 'step' : 'false'}" data-act="chStep" data-arg="${i}" data-k="chst:${i}"><span class="sn">${i < si ? ic('check', 11) : i + 1}</span>${x.t}</button>`).join('<span class="sline"></span>')}</div>`;
@@ -5559,18 +5576,30 @@ A.noticeMore = id => { U.dlg = { t: 'notice', id }; U.focus = 'dlgok'; render();
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== the one filter bar and the one paginator (docs/design/actions.md) =====
-   fbar(key, { ph, chips, sels, sort, count, search }) draws: search field, filter chips, dropdown filters, a sort select and a result count.
-   Every part is optional: sort-only mode is fbar(key, { search: false, sort: [...] }). The state lives in U.fb[key] = { q, f, s, x }.
+   fbar(key, { ph, chips, sels, count, search }) draws: search field, filter chips, dropdown filters and a result count. It never sorts:
+   sorting lives on the column header row, shead(key, cols). The state lives in U.fb[key] = { q, f, s, d, x } (s: sorted column, d: 'asc' | 'desc').
    pager(key, total) returns { a, b, html } for rows.slice(a, b). Its state lives in U.pg[key] = { p, n }. */
 /* some lists keep their search and filter in a state object the rest of the demo reads (U.q, UM.filt ...): the bar binds to it */
 const FB_BIND = { inst: () => [U, 'q', 'filt'], ml: () => [UM, 'q', 'filt'], load: () => [U, 'lq', 'lfilt'], log: () => [U, 'logQ', 'logF'], rl: () => [U, 'rlq', 'rlf'] };
 const fbGet = (key, d = {}) => {
-  U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.s === undefined) s.s = d.s || ''; if (!s.x) s.x = { ...(d.x || {}) };
+  U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.s === undefined) s.s = d.s || ''; if (s.d === undefined) s.d = d.d || 'asc'; if (!s.x) s.x = { ...(d.x || {}) };
   if (FB_BIND[key]) { const [o, qk, fk] = FB_BIND[key](); if (!s.bound) { Object.defineProperty(s, 'q', { get: () => o[qk] || '', set: v => { o[qk] = v; }, enumerable: true }); Object.defineProperty(s, 'f', { get: () => o[fk] || 'all', set: v => { o[fk] = v; }, enumerable: true }); s.bound = true; } return s; }
   if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; return s;
 };
 const fbSet = (key, patch) => { const s = fbGet(key); Object.assign(s, patch); if (U.pg && U.pg[key]) U.pg[key].p = 0; render(); };
-/* o.chips: [[value, label, count?]]; o.sels: [[id, label, [[value, label]]]]; o.sort: [[value, label]]; o.count: [shown, total] */
+/* the column header row: shead(key, cols, { cls, style }) with cols [{ id, label, sort?: true, cls? }]. A sortable label is a button with a stacked
+   up/down chevron pair (both muted when idle, the active direction lit); a click cycles asc, then desc. aria-sort sits on the cell. */
+const sortArrows = d => `<span class="sarr" data-d="${d || 'none'}" aria-hidden="true">${ic('chevu', 10)}${ic('chevd', 10)}</span>`;
+function shead(key, cols, o = {}) {
+  const s = fbGet(key);
+  return `<div class="shead ${o.cls || ''}" role="row" data-shead="${esc(key)}" style="${o.style || ''}">${cols.map(c => c.sort
+    ? `<span class="shc ${c.cls || ''}" role="columnheader" aria-sort="${s.s === c.id ? (s.d === 'desc' ? 'descending' : 'ascending') : 'none'}"><button type="button" class="shb" data-act="fbSort" data-arg="${esc(key)}|${esc(c.id)}" data-k="sh:${esc(key)}:${esc(c.id)}">${c.label}${sortArrows(s.s === c.id ? (s.d === 'desc' ? 'desc' : 'asc') : '')}</button></span>`
+    : `<span class="shc ${c.cls || ''}" role="columnheader">${c.label || ''}</span>`).join('')}</div>`;
+}
+A.fbSort = a => { const [k, id] = a.split('|'), s = fbGet(k); if (s.s === id) s.d = s.d === 'asc' ? 'desc' : 'asc'; else { s.s = id; s.d = 'asc'; } if (U.pg && U.pg[k]) U.pg[k].p = 0; render(); };
+/* sort rows by the column in state: get = { id: row => value } */
+const sortBy = (rows, key, get) => { const s = fbGet(key), g = get[s.s]; if (!g) return rows; const m = s.d === 'desc' ? -1 : 1; return rows.map((r, i) => [r, i]).sort((a, b) => { const x = g(a[0]), y = g(b[0]); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * m || a[1] - b[1]; }).map(x => x[0]); };
+/* o.chips: [[value, label, count?]]; o.sels: [[id, label, [[value, label]]]]; o.count: [shown, total] */
 function fbar(key, o = {}) {
   const s = fbGet(key, { s: o.sort && o.sort[0] ? o.sort[0][0] : '' });
   const search = o.search === false ? '' : srch(o.label || 'Search', o.ph || 'Search', s.q, 'fbq', 'fb:' + key, `data-fb="${esc(key)}"`);
@@ -5578,9 +5607,8 @@ function fbar(key, o = {}) {
   /* the shared dropdown (hsel): opts [[value, label, chip?]] */
   const dd = (id, label, opts, cur) => { const c = opts.find(x => String(x[0]) === String(cur)) || opts[0]; return hsel(`fb:${key}:${id}`, opts.map(x => ({ t: x[1], chip: x[2] })), c[1], l => { const x = opts.find(y => y[1] === l); if (!x) return; if (id === '_sort') fbSet(key, { s: x[0] }); else { s.x[id] = x[0]; fbSet(key, {}); } }, label); };
   const sels = (o.sels || []).map(([id, l, opts]) => dd(id, l, opts, s.x[id] === undefined ? opts[0][0] : s.x[id])).join('');
-  const sort = o.sort ? dd('_sort', 'Sort', o.sort.map(([v, t]) => [v, 'Sort: ' + t]), s.s) : '';
   const cnt = o.count ? `<span class="fbn cnt" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
-  return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${sort}${cnt}</div>`;
+  return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${cnt}</div>`;
 }
 A.fbf = a => { const [k, v] = a.split('|'); fbSet(k, { f: v }); };
 IN.fbq = (v, el) => { fbGet(el.dataset.fb).q = v; if (U.pg && U.pg[el.dataset.fb]) U.pg[el.dataset.fb].p = 0; render(); };
@@ -5588,7 +5616,7 @@ IN.fbq = (v, el) => { fbGet(el.dataset.fb).q = v; if (U.pg && U.pg[el.dataset.fb
 const fbHit = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q.toLowerCase());
 
 const PAGE_SIZES = [10, 25, 50, 100];
-function pager(key, total, size = 25) {
+function pager(key, total, size = 10) {
   U.pg = U.pg || {}; const s = U.pg[key] || (U.pg[key] = { p: 0, n: size }), n = s.n, pages = Math.max(1, Math.ceil(total / n));
   s.p = Math.min(s.p, pages - 1); const a = s.p * n, b = Math.min(total, a + n);
   if (total <= PAGE_SIZES[0]) return { a: 0, b: total, html: '', pages: 1 };
@@ -5629,11 +5657,11 @@ const fieldEye = id => btn('', { k: 'ghost', cls: 'icon sm', icon: 'eye', act: '
 /* history lists: the profile/version a row belongs to, and a filter by it */
 /* the history bar: the generic filter bar with a version select, a sort and a result count, and the paginator under the list */
 const histView = (p, key, all) => {
-  const k = 'h:' + key, f = fbGet(k, { s: 'new' }), pv = f.x.p || 'all', v = f.x.v || 'all';
+  const k = 'h:' + key, f = fbGet(k, { s: 't', d: 'desc' }), pv = f.x.p || 'all', v = f.x.v || 'all';
   const popts = [['all', 'All profiles'], [p.id, p.name]], vopts = [['all', 'All versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(x => [x.id, vName(x), x.id === p.cur ? 'current' : ''])];
-  let rows = v === 'all' ? all : all.filter(r => r.vid === v); if (f.s === 'old') rows = rows.slice().reverse();
+  let rows = sortBy(v === 'all' ? all : all.filter(r => r.vid === v), k, { t: r => r.t, avg: r => r.avg || 0, name: r => benchNm(p, r) });
   const pg = pager(k, rows.length);
-  return { rows: rows.slice(pg.a, pg.b), bar: fbar(k, { search: false, sels: [['p', 'Profile', popts], ['v', 'Version', vopts]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [rows.length, all.length], noun: 'run' }), pager: pg.html };
+  return { rows: rows.slice(pg.a, pg.b), bar: fbar(k, { search: false, sels: [['p', 'Profile', popts], ['v', 'Version', vopts]], count: [rows.length, all.length], noun: 'run' }), pager: pg.html, key: k };
 };
 const curChip = (p, r) => r.vid === p.cur ? tag('current', 'acc') : '';
 
@@ -5657,7 +5685,7 @@ function benchV3() {
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
   const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
-  const hist = `${hv.bar}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
+  const hist = `${hv.bar}<div class="btab">${shead(hv.key, [{ id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { id: 'avg', label: 'FPS', sort: true, cls: 'n' }, { label: '1 % low', cls: 'n' }, { label: 'Status', cls: 'bl' }], { cls: 'btr bth' })}${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
   return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
 }
 
@@ -5666,14 +5694,16 @@ function versionsV3(p) {
   { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
-  const vf = fbGet('vers', { s: 'new' }), vsel = vf.x.v || 'all';
-  const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t))); if (vf.s === 'old') vall.reverse();
-  const vpg = pager('vers', vall.length), vbar = fbar('vers', { ph: 'Search versions', label: 'Search versions', sels: [['v', 'Status', [['all', 'Any status'], ['pass', 'Stable'], ['fail', 'Crashed'], ['untested', 'Not tested']]]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [vall.length, vs.length], noun: 'version' });
-  const rows = vall.slice(vpg.a, vpg.b).map(v => {
+  const vf = fbGet('vers', { s: 't', d: 'desc' }), vsel = vf.x.v || 'all';
+  const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t)));
+  const vorder = { pass: 0, untested: 1, fail: 2 }, vsorted = sortBy(vall, 'vers', { t: v => v.t, name: v => vName(v), fps: v => { const b = p.bench.filter(r => r.vid === v.id).slice(-1)[0]; return b ? b.avg : 0; }, state: v => vorder[vStatus(p, v)] ?? 3, size: v => vSize(p, v) });
+  const vpg = pager('vers', vsorted.length), vbar = fbar('vers', { ph: 'Search versions', label: 'Search versions', sels: [['v', 'Status', [['all', 'Any status'], ['pass', 'Stable'], ['fail', 'Crashed'], ['untested', 'Not tested']]]], count: [vall.length, vs.length], noun: 'version' });
+  const rows = vsorted.slice(vpg.a, vpg.b).map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
     return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use this version' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
   }).join('');
-  return `${vbar}<div class="vlist">${rows || '<div class="empty">No version matches.</div>'}</div>${vpg.html}`;
+  const vhead = shead('vers', [{ label: '' }, { id: 't', label: 'Version', sort: true }, { id: 'fps', label: 'FPS', sort: true }, { id: 'state', label: 'Status', sort: true }, { id: 'size', label: 'Size', sort: true }, { label: '' }, { label: '' }], { cls: 'lrow', style: '--cw:84px 118px 72px;--aw:300px' });
+  return `${vbar}${vhead}<div class="vlist">${rows || '<div class="empty">No version matches.</div>'}</div>${vpg.html}`;
 }
 PAGES.vers = (o => () => { if (!PROP()) return o(); const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, '', stableChip(p) + btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })) + recCard(p, 'mods') + versionsV3(p)); })(PAGES.vers);
 PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);
@@ -5732,7 +5762,7 @@ document.addEventListener('keydown', ev => {
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
   const hv = histView(p, 'stab', p.stab.slice().reverse()), rows = hv.rows;
-  return `${hv.bar}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
+  return `${hv.bar}<div class="btab">${shead(hv.key, [{ label: '' }, { id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { label: 'Test' }, { label: 'Time', cls: 'n' }, { label: 'Result', cls: 'n' }], { cls: 'btr sth bth' })}${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
 }
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };

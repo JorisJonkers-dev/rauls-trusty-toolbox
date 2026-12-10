@@ -3,11 +3,11 @@
 /* history lists: the profile/version a row belongs to, and a filter by it */
 /* the history bar: the generic filter bar with a version select, a sort and a result count, and the paginator under the list */
 const histView = (p, key, all) => {
-  const k = 'h:' + key, f = fbGet(k, { s: 'new' }), pv = f.x.p || 'all', v = f.x.v || 'all';
+  const k = 'h:' + key, f = fbGet(k, { s: 't', d: 'desc' }), pv = f.x.p || 'all', v = f.x.v || 'all';
   const popts = [['all', 'All profiles'], [p.id, p.name]], vopts = [['all', 'All versions'], ...p.versions.slice().sort((a, b) => b.t - a.t).map(x => [x.id, vName(x), x.id === p.cur ? 'current' : ''])];
-  let rows = v === 'all' ? all : all.filter(r => r.vid === v); if (f.s === 'old') rows = rows.slice().reverse();
+  let rows = sortBy(v === 'all' ? all : all.filter(r => r.vid === v), k, { t: r => r.t, avg: r => r.avg || 0, name: r => benchNm(p, r) });
   const pg = pager(k, rows.length);
-  return { rows: rows.slice(pg.a, pg.b), bar: fbar(k, { search: false, sels: [['p', 'Profile', popts], ['v', 'Version', vopts]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [rows.length, all.length], noun: 'run' }), pager: pg.html };
+  return { rows: rows.slice(pg.a, pg.b), bar: fbar(k, { search: false, sels: [['p', 'Profile', popts], ['v', 'Version', vopts]], count: [rows.length, all.length], noun: 'run' }), pager: pg.html, key: k };
 };
 const curChip = (p, r) => r.vid === p.cur ? tag('current', 'acc') : '';
 
@@ -31,7 +31,7 @@ function benchV3() {
   const delta = last && prev ? Math.round((last.avg - prev.avg) / prev.avg * 100) : null;
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
   const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
-  const hist = `${hv.bar}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
+  const hist = `${hv.bar}<div class="btab">${shead(hv.key, [{ id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { id: 'avg', label: 'FPS', sort: true, cls: 'n' }, { label: '1 % low', cls: 'n' }, { label: 'Status', cls: 'bl' }], { cls: 'btr bth' })}${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
   return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
 }
 
@@ -40,14 +40,16 @@ function versionsV3(p) {
   { const a = U.menu && U.menu.anchor; if (a && a.startsWith('pmenu:vm:')) { const id = a.slice(9); U.pactItems = [{ label: 'Delete version…', icon: 'trash', danger: 1, act: 'vDelete', arg: id }]; } }
   const vs = p.versions.slice().sort((a, b) => b.t - a.t), curV = p.versions.find(v => v.id === p.cur);
   const chip = st => st === 'pass' ? tag('Stable', 'ok', 'shield') : st === 'fail' ? tag('Crashed', 'err', 'err') : tag('Not tested', '', 'off');
-  const vf = fbGet('vers', { s: 'new' }), vsel = vf.x.v || 'all';
-  const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t))); if (vf.s === 'old') vall.reverse();
-  const vpg = pager('vers', vall.length), vbar = fbar('vers', { ph: 'Search versions', label: 'Search versions', sels: [['v', 'Status', [['all', 'Any status'], ['pass', 'Stable'], ['fail', 'Crashed'], ['untested', 'Not tested']]]], sort: [['new', 'Newest first'], ['old', 'Oldest first']], count: [vall.length, vs.length], noun: 'version' });
-  const rows = vall.slice(vpg.a, vpg.b).map(v => {
+  const vf = fbGet('vers', { s: 't', d: 'desc' }), vsel = vf.x.v || 'all';
+  const vall = vs.filter(v => vsel === 'all' || vStatus(p, v) === vsel).filter(v => fbHit(vf.q, vName(v), vLabel(v.t)));
+  const vorder = { pass: 0, untested: 1, fail: 2 }, vsorted = sortBy(vall, 'vers', { t: v => v.t, name: v => vName(v), fps: v => { const b = p.bench.filter(r => r.vid === v.id).slice(-1)[0]; return b ? b.avg : 0; }, state: v => vorder[vStatus(p, v)] ?? 3, size: v => vSize(p, v) });
+  const vpg = pager('vers', vsorted.length), vbar = fbar('vers', { ph: 'Search versions', label: 'Search versions', sels: [['v', 'Status', [['all', 'Any status'], ['pass', 'Stable'], ['fail', 'Crashed'], ['untested', 'Not tested']]]], count: [vall.length, vs.length], noun: 'version' });
+  const rows = vsorted.slice(vpg.a, vpg.b).map(v => {
     const st = vStatus(p, v), cur = v.id === p.cur, b = p.bench.filter(r => r.vid === v.id).slice(-1)[0], later = curV && v.t > curV.t, sn = v.snap, on = sn.mods.filter(m => m.on).length;
     return listRow({ icon: '<span class="vdot"></span>', name: esc(vName(v)) + (cur ? tag('Current', 'acc') : ''), sub: `${vLabel(v.t)} · ${on} of ${sn.mods.length} mods on`, cols: [b ? `<b>${b.avg}</b> fps` : '<span class="muted">No run</span>', chip(st), `<span class="muted" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span>`], cw: '84px 118px 72px', aw: '300px', action: `<span class="va">${cur ? '<span></span>' : btn(later ? 'Use this version' : 'Restore', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id })}${btn('Compare', { k: 'ghost', cls: 'sm', icon: 'camera', act: 'nav', arg: 'pics' })}${cur ? '<span></span>' : btn('', { k: 'ghost', cls: 'icon sm', icon: 'more', act: 'pmenu', arg: 'vm:' + v.id, key: 'pmenu:vm:' + v.id, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:vm:' + v.id), title: 'More: delete this version' })}</span>`, cls: 'vr ' + (cur ? 'cur ' : '') + st });
   }).join('');
-  return `${vbar}<div class="vlist">${rows || '<div class="empty">No version matches.</div>'}</div>${vpg.html}`;
+  const vhead = shead('vers', [{ label: '' }, { id: 't', label: 'Version', sort: true }, { id: 'fps', label: 'FPS', sort: true }, { id: 'state', label: 'Status', sort: true }, { id: 'size', label: 'Size', sort: true }, { label: '' }, { label: '' }], { cls: 'lrow', style: '--cw:84px 118px 72px;--aw:300px' });
+  return `${vbar}${vhead}<div class="vlist">${rows || '<div class="empty">No version matches.</div>'}</div>${vpg.html}`;
 }
 PAGES.vers = (o => () => { if (!PROP()) return o(); const p = P(); return pageWrap('mods-versions', hdr('clock', `Versions of ${esc(p.name)}`, '', stableChip(p) + btn('Create version…', { k: 'sec', icon: 'plus', act: 'vCreateNew', arg: '' })) + recCard(p, 'mods') + versionsV3(p)); })(PAGES.vers);
 PAGES.bench = (o => () => PROP() ? benchV3() : o())(PAGES.bench);
@@ -106,7 +108,7 @@ document.addEventListener('keydown', ev => {
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
   const hv = histView(p, 'stab', p.stab.slice().reverse()), rows = hv.rows;
-  return `${hv.bar}<div class="btab"><div class="btr sth bth"><span></span><span>Date</span><span>Profile · Version</span><span>Test</span><span class="n">Time</span><span class="n">Result</span></div>${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
+  return `${hv.bar}<div class="btab">${shead(hv.key, [{ label: '' }, { id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { label: 'Test' }, { label: 'Time', cls: 'n' }, { label: 'Result', cls: 'n' }], { cls: 'btr sth bth' })}${rows.map(r => `<div class="btr sth"><span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><span>${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}</span><span class="n muted">${r.mins ? r.mins + ' min' : ''}</span><span class="n muted">${r.ok ? (r.hitches || 0) + ' hitches' : 'Crashed'}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
 }
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };

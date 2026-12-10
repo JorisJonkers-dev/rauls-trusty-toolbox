@@ -58,5 +58,8 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
       return { bad, n };
     });
     ok(r.bad.length === 0 && r.n > 0, 'group-header count chips share one right edge within each list (' + r.n + ' lists, bad: ' + r.bad.join(' / ') + ')'); await pg.close(); }
+  { const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(400);
+    const o = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.pl-head .cnt, .sec.grp > .sech .cnt')].filter(c => !c.closest('.gmock')).map(c => Math.round(c.closest('.pl-head, .sech').getBoundingClientRect().right - c.getBoundingClientRect().right)))]);
+    ok(o.length === 1, 'every unscaled group header puts its count chip at the same distance from the right edge (' + o.join(',') + ')'); await pg.close(); }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

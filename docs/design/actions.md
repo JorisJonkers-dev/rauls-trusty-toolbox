@@ -210,3 +210,13 @@ One set of tokens in `demo/src/style.css` (last block, "THE BUTTON SYSTEM"); `de
 - **Top bar** carries the brand, the profile switcher, search and Play. The engine version lives on System.
 - **No needless scrollbar:** the page area reserves room for the floating action bar only when the page has one (`.mscroll.withbar`). `demo/test/noscroll.js` checks every page at 1280x860.
 - **Collections** are rich card-rows (`.crow`, 88-110 px): icon, name, description, a meta line, installed progress (or "Installed") with an attention chip, and one primary action. The install call to action appears only on Overview (the next-step card) and Not installed.
+
+## Icons: one per meaning
+
+- **Sort**: a stacked up/down chevron pair on the label of a sortable column in the column header row (`shead`). Idle: both muted;
+  active: the direction lit. A click cycles ascending, then descending; `aria-sort` is on the column header cell. The filter bar never sorts.
+- **Dropdown or select**: a single chevron down (`chevd`), not circled, never a text glyph.
+- **Expand or fold**: a chevron right that rotates to down (animated).
+- **Menu**: three dots (`more`).
+- **Navigation**: a left and a right chevron.
+- No `▾`, `↕` or other text glyphs stand in for an icon.

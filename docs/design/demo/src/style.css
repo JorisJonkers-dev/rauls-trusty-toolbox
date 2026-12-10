@@ -1277,8 +1277,6 @@ body{line-height:1.35}
 .fbar .hsel b{flex:none;font-weight:500;text-align:left}
 .fbar .hsel .ar{display:none}
 .fbar .hsel:hover,.fbar .hsel.open{background:var(--hover);color:var(--text)}
-.fbar .hsel[data-hsel$=":_sort"] .car{font-size:0}
-.fbar .hsel[data-hsel$=":_sort"] .car::after{content:"\2195";font-size:.9rem}
 .fbar .hsel .hlist{min-width:180px}
 .fbar.compact .hsel{flex:0 0 auto}
 /* the page-size control is plain text with a caret */
@@ -1325,7 +1323,6 @@ body{line-height:1.35}
 /* "X of Y verb" count chip: never wraps, sits at the end of the header */
 .cnt{white-space:nowrap;flex:none}
 .sec.grp.coll .gbar .cnt{width:auto}
-.pl-hmid .cnt{margin-right:4px}
 
 /* the chip slot: the "X of Y" chip is right-aligned in a fixed track, so it never shifts between headers */
 .pl-hmid .pb,.pl-hmid .jp,.pl-hmid>span[style*="flex:1"]{order:1}
@@ -1347,3 +1344,22 @@ body{line-height:1.35}
 /* an open menu keeps its trigger visible and marked, whatever the pointer or focus does */
 .mrow[data-plugin] .end .btn[aria-expanded=true],.tl .mrow .end .btn[aria-expanded=true]{opacity:1}
 .btn[aria-expanded=true],.ib[aria-expanded=true]{background:var(--hover)}
+
+/* column header row: sortable labels with a stacked up/down chevron pair */
+.shead{display:grid;align-items:center;column-gap:12px;min-height:32px;color:var(--muted);font-size:.82rem;font-weight:600}
+.shead:not(.lrow):not(.btr):not(.chsh){grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.shead.chsh{display:flex;justify-content:space-between;padding:0 8px;border-bottom:1px solid var(--line)}
+.shc{min-width:0;display:flex;align-items:center}
+.shb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px;margin-left:-4px;background:none;border:0;border-radius:0;color:inherit;font:inherit;cursor:pointer}
+.shb:hover{color:var(--text)}
+.sarr{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:0;gap:0}
+.sarr svg{display:block;margin:-2px 0;color:var(--muted);opacity:.55}
+.sarr[data-d=asc] svg:first-child,.sarr[data-d=desc] svg:last-child{color:var(--accent);opacity:1}
+.shc[aria-sort=ascending] .shb,.shc[aria-sort=descending] .shb{color:var(--text)}
+.shead.lrow{min-height:32px;border-bottom:1px solid var(--line)}
+.shc.n{justify-content:flex-end}
+/* the list header bar's search: square, on the divider like the filter tabs */
+.fbar .srch{border-radius:0;border:0;background:color-mix(in srgb,var(--text) 5%,transparent);align-self:stretch;height:auto;margin:0 8px 0 0;margin-bottom:-1px;border-bottom:2px solid transparent;padding:0 10px;min-height:0}
+.fbar .srch:focus-within{border-bottom-color:var(--accent);box-shadow:none;outline:0}
+.fbar .srch input{height:100%}
+.hsel .car{display:inline-flex;align-items:center;font-size:0}
