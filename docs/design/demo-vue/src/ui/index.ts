@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/* the whole component set; pages import from here only */
+export { default as UiButton } from './UiButton.vue'
+export { default as UiCard } from './UiCard.vue'
+export { default as UiChip } from './UiChip.vue'
+export { default as UiField } from './UiField.vue'
+export { default as UiGroup } from './UiGroup.vue'
+export { default as UiIcon } from './UiIcon.vue'
+export { default as UiLink } from './UiLink.vue'
+export { default as UiPage } from './UiPage.vue'
+export { default as UiPageBar } from './UiPageBar.vue'
+export { default as UiPath } from './UiPath.vue'
+export { default as UiProgress } from './UiProgress.vue'
+export { default as UiRow } from './UiRow.vue'
+export { default as UiSeg } from './UiSeg.vue'
+export { default as UiSelect } from './UiSelect.vue'
+export { default as UiStatus } from './UiStatus.vue'
+export { default as UiSwitch } from './UiSwitch.vue'

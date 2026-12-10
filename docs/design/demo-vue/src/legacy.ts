@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
+export interface MenuItem { label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
+export interface GameSettings {
+  hc?: boolean
+  motion?: boolean
+  big?: boolean
+  gamePath?: string
+  fo3Path?: string
+  storePath?: string
+  storeFree?: number
+  ttwInstalled?: boolean
+  autoCheck?: boolean
+  engChan?: string
+  scen: { game?: boolean; fo3?: boolean }
+}
+export interface UiState {
+  page: string
+  quit?: boolean
+  focus: string | null
+  scrollTop?: boolean
+  secs: Record<string, boolean | undefined>
+  ptab?: Record<string, string>
+  menu: { anchor: string } | null
+  pactItems?: MenuItem[]
+}
+export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
+export interface Legacy {
+  S: { g: GameSettings; wiz: { done: boolean } }
+  U: UiState
+  J: Record<string, unknown>
+  NX: { phase?: string | null; replacing?: boolean }
+  PAGES: Record<string, () => string>
+  ABAR: string
+  SIDE: string
+  ic: (name: string, size?: number, cls?: string) => string
+  status: (kind: string, label: string, o?: { title?: string }) => string
+  cntOf: (x: number, y: number, verb: string, o?: { warn?: boolean; err?: boolean; title?: string }) => string
+  cnt: (n: string) => string
+  pbar: (p: number, tone?: string) => string
+  hsel: (id: string, opts: string[], cur: string, set: (v: string) => void, label: string, dis?: boolean) => string
+  render: () => void
+  morph: (a: Element, b: Element) => void
+  placeMenu: () => void
+  placeBars: () => void
+  wizHTML: () => string
+  PROP: () => boolean
+  headActions: (html: string) => string
+  pageBarApply: (html: string) => string
+  pageTitle: () => string
+  topHTML: () => string
+  sideHTML: () => string
+  versionBar: () => string
+  footHTML: () => string
+  overlays: () => string
+  gameOk: () => boolean
+  storeLow: () => boolean
+  nxState: () => NexusState
+  nxHas: () => boolean
+  nxEnv: () => boolean
+  nxKept: () => [string, string]
+}

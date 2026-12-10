@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Builds the demo into one self-contained dist/index.html. The legacy demo (../demo/src) is inlined as a classic script and style
+// before the Vue bundle: it holds the state, the actions and the pages not yet ported. Vue owns #app and every ported page.
+import type { Plugin } from 'vite'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+
+const LEGACY = resolve(import.meta.dirname, '../demo/src')
+const ORDER = [
+  'icons',
+  'data',
+  'core',
+  'row',
+  'art',
+  'pages',
+  'wizard',
+  'overlays',
+  'lists',
+  'nexus',
+  'import',
+  'extras',
+  'game',
+  'actions',
+  'proposal',
+  'v2',
+  'filterbar',
+  'mine',
+  'manual',
+  'pagebar',
+]
+
+function legacy(): Plugin {
+  return {
+    name: 'raul-legacy',
+    transformIndexHtml(html) {
+      const css = readFileSync(`${LEGACY}/style.css`, 'utf8')
+      const body = readFileSync(`${LEGACY}/body.html`, 'utf8')
+      const files = ORDER.map((f) => readFileSync(`${LEGACY}/${f}.js`, 'utf8')).join('\n')
+      /* the Vue side reads and writes the legacy globals by name: let and const of a classic script are not window properties */
+      const access = [
+        'globalThis.__legacyGet = (n) => eval(n);',
+        'globalThis.__legacySet = (n, v) => { globalThis.__legacyV = v; eval(n + " = globalThis.__legacyV"); };',
+      ].join('\n')
+      const js = `"use strict";\n${files}\n${access}\n`
+      return html
+        .replace('<!--legacy-style-->', () => `<style>\n${css}\n</style>`)
+        .replace('<!--legacy-body-->', () => `${body}\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`)
+    },
+  }
+}
+
+/* puts the built JS and CSS inside index.html, so the artifact is one file */
+function singleFile(): Plugin {
+  return {
+    name: 'raul-single-file',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const html = Object.values(bundle).find((a) => a.fileName === 'index.html')
+      if (!html || html.type !== 'asset' || typeof html.source !== 'string') return
+      let src = html.source
+      for (const [name, a] of Object.entries(bundle)) {
+        if (a.type === 'chunk' && a.isEntry) {
+          src = src.replace(new RegExp(`<script type="module" crossorigin src="[^"]*${a.fileName}"></script>`), () => `<script type="module">\n${a.code.replace(/<\/script/gi, '<\\/script')}\n</script>`)
+          delete bundle[name]
+        } else if (a.type === 'asset' && name.endsWith('.css')) {
+          src = src.replace(new RegExp(`<link rel="stylesheet" crossorigin href="[^"]*${a.fileName}">`), () => `<style>\n${a.source}\n</style>`)
+          delete bundle[name]
+        }
+      }
+      html.source = src
+    },
+  }
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    vue(),
+    legacy(),
+    singleFile(),
+  ],
+  build: {
+    cssCodeSplit: false,
+    assetsInlineLimit: 100000000,
+    modulePreload: false,
+    target: 'es2022',
+  },
+})

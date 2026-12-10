@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The component layer. The approved look comes from the shared stylesheet; this file only holds what the Vue components add,
+   and the one corner rule: lists, rows and groups are square with dividers; controls and cards are rounded 6px. */
+.ui-ic{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ui-st,.ui-chip,.ui-sel{display:contents}
+.ui-note{font-weight:400}
+
+/* corners */
+.mrow,.mrow>.r,.rows>.r,.sec.grp,.sec.grp>.sech,.ui-group,.ui-group>.sech{border-radius:0!important}
+.btn,.ui-field,.cnt,.tag,.card,.hsel,.segc,.jcard,.dlg,.menu{border-radius:6px}
+.sw{border-radius:999px}
+
+/* the field: 36px, square-ish, rounded 6px, placeholder in muted */
+.ui-field{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px;background:var(--sunk);border:1px solid var(--line);color:var(--muted);box-sizing:border-box;max-width:100%}
+.ui-field:focus-within{border-color:var(--accent);color:var(--text)}
+.ui-field input{flex:1;min-width:0;height:34px;background:none;border:0;outline:0;color:var(--text);font:inherit;padding:0}
+.ui-field input::placeholder{color:var(--muted);opacity:1}
+
+/* a link inside running text */
+.ui-link{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit}
+.ui-link:hover{text-decoration:underline}
+.ui-body{display:flex;flex-direction:column;gap:10px}
+.ui-body>.sec{margin:0}
+.ui-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;display:inline-block;max-width:60%;vertical-align:bottom}
+.sub .ui-link{margin-left:8px}
+.ui-body>.sec{margin:0!important}
