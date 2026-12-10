@@ -40,7 +40,7 @@
 
   const tabsOf = (n, o = {}) => () => {
     const T = [['a', 'Results', o.count ? 12 : 0], ['b', 'Settings', 0], ['c', 'Log', 0], ['d', 'Routes', 0], ['e', 'History', o.count ? 3 : 0]].slice(0, n).map(t => [...t, '']);
-    const acts = o.more ? `<span class="pacts">${btn('Run', { k: 'primary', icon: 'play', act: 'noop', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'noop', arg: '', title: 'More actions', pop: 'menu' })}</span>` : o.action ? `<span class="pacts">${btn('Run', { k: 'primary', icon: 'play', act: 'noop', arg: '' })}</span>` : '';
+    const acts = o.more ? `<span class="pacts">${btn('Update all', { k: 'primary', icon: 'dl', act: 'noop', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'noop', arg: '', title: 'More actions', pop: 'menu' })}</span>` : o.action ? `<span class="pacts">${btn('Update all', { k: 'primary', icon: 'dl', act: 'noop', arg: '' })}</span>` : '';
     const html = G.notes(o.dot ? [{ nav: 'x', sev: o.dot, text: 'The log has warnings', tab: 'gt' + n + ':c' }] : [], () => G.with((S, U) => { U.ptab['gt' + n] = 'a'; }, () => utabs('gt' + n, T)));
     return `<div class="main"><div class="mscroll gctx"><div class="pg">${acts ? `<div class="phdr">${acts}</div>` : ''}${html}</div></div></div>`;
   };

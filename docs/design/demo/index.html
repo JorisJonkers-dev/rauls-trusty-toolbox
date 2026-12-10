@@ -1135,6 +1135,15 @@ body{line-height:1.35}
 .mscroll .mrow .grip,.mscroll .sec.grp:not(.calm)>.sech .grip[data-grip]{opacity:.5;transition:opacity .12s}
 .mscroll .mrow:hover .grip,.mscroll .sec.grp>.sech:hover .grip{opacity:1}
 .mscroll .sec.grp:not(.calm)>.sech .cblock{grid-column:3;grid-row:1;justify-self:start;margin-left:5px;display:inline-flex;width:24px;justify-content:center}
+
+/* the tab row's page action: a quiet text button that sits in the row, never taller than a tab.
+   Same height and baseline as the tabs (the row is var(--h) tall), no fill, no outline, an icon in front; a ⋮ follows it. */
+.utabs .tabact{align-self:stretch;display:flex;align-items:center;gap:2px;margin-left:auto;padding:0!important}
+.utabs .tabact .btn,.utabs .tabact .btn.primary,.utabs .tabact .btn.sec,.mscroll .phdr.moved .btn.primary{height:var(--hsm)!important;padding:0 10px!important;border:0!important;border-radius:var(--btn-r)!important;background:none!important;box-shadow:none!important;color:var(--muted)!important;font-weight:600;align-self:center;margin:0!important}
+.utabs .tabact .btn.primary{color:var(--accent)!important}
+.utabs .tabact .btn:hover:not(:disabled){background:var(--hover)!important;color:var(--text)!important}
+.utabs .tabact .btn.primary:hover:not(:disabled){color:var(--accent)!important}
+.utabs .tabact .btn.icon{width:var(--hsm)!important;padding:0!important}
 </style>
 </head>
 <body>
