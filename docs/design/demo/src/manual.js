@@ -26,36 +26,50 @@ const mdwNext = w => { const i = w.ids.findIndex(id => !['done', 'skipped'].incl
 const mdwBarHTML = w => { const n = mdwCounts(w); return xbarHTML({ total: Math.max(1, n.total), done: n.done, skipped: n.skipped, kind: 'time', label: `${n.done} of ${n.total} downloaded`, left: '', centre: '', right: '' }); };
 const mdwStepText = w => w.step === 'intro' ? 'Before we start' : w.step === 'done' ? 'All done' : `Mod ${w.i + 1} of ${w.ids.length}`;
 /* the body for one state of one mod; used by the dialog and the gallery */
+const mdwSize = (m, i) => mdwFile(m, i).size, mdwMB = s => parseFloat(String(s)) || 0;
 function mdwModHTML(L, m, i, state, wrongText) {
   const f = mdwFile(m, i), site = siteName(m.url) || 'the mod page';
-  const fileBox = `<dl class="kv mdwf"><dt>Pick this file</dt><dd class="mono">${esc(f.name)}</dd><dt>Version</dt><dd>${esc(f.ver)}</dd><dt>Size</dt><dd>${esc(f.size)}</dd></dl>`;
-  const open = btn(state === 'waiting' || state === 'wrong' ? 'Open page again' : 'Open page', { k: state === 'pending' ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id });
   const status = state === 'waiting' ? `<div class="mdws" role="status">${ic('refresh', 18, 'spin accc')}<b>Watching Downloads…</b><span class="muted">It moves on by itself when the file is here.</span></div>`
-    : state === 'found' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Found ${esc(f.name)}</b><span class="muted">It is the right version. Moving on…</span></div>`
-    : state === 'wrong' ? `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">${esc(wrongText || `This is v${f.old}, the collection needs v${f.ver}`)}</div><div class="bs">Download the right file from the page, or pick the file yourself.</div></div></div>`
-    : state === 'skipped' ? `<div class="mdws muted" role="status">${ic('off', 18)}<b>Skipped</b><span>You can come back to it from the summary.</span></div>` : '';
-  return `<div class="mdwm"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${siteMark(site)}${esc(site)}</span></div>${fileBox}${status}<div class="mdwa">${state === 'skipped' ? btn('Open page', { k: 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id }) : open}${btn('I already have it, choose file…', { k: 'ghost', icon: 'folder', act: 'mdwChoose', arg: m.id })}${state === 'skipped' ? '' : btn('Skip this mod', { k: 'ghost', act: 'mdwSkip', arg: m.id })}</div></div>`;
+    : state === 'found' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Found ${esc(f.name)}</b><span class="muted">The right version. Moving on…</span></div>`
+    : state === 'done' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Downloaded</b><span class="muted">${esc(f.name)}</span></div>`
+    : state === 'wrong' ? `<div class="wnote warn" role="alert">${ic('warn', 16)}<span><b>${esc(wrongText || `This is v${f.old}, the collection needs v${f.ver}`)}</b><br>Download the right file from the page, or pick the file yourself.</span></div>`
+    : state === 'skipped' ? `<div class="mdws muted" role="status">${ic('off', 18)}<b>Skipped</b><span>You can come back to it from the summary.</span></div>`
+    : `<div class="mdws muted" role="status">${ic('clock', 18)}<span>Open the page, download the file, and we pick it up from your Downloads folder.</span></div>`;
+  const open = btn(state === 'waiting' || state === 'wrong' || state === 'skipped' ? 'Open page again' : 'Open page', { k: state === 'pending' ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id });
+  return `<div class="card mdwcard"><div class="mdwth" aria-hidden="true">${ic('box', 30)}</div><div class="mdwc"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${siteMark(site)}${esc(site)}</span></div>
+    <div class="mdwpick"><span class="mdwpl">Pick this file</span><b class="mono">${esc(f.name)}</b><span class="muted">Version ${esc(f.ver)} · ${esc(f.size)}</span></div>
+    ${status}<div class="mdwa">${open}${btn('I already have it, choose file…', { k: 'ghost', icon: 'folder', act: 'mdwChoose', arg: m.id })}</div></div></div>`;
 }
-function mdwIntroHTML(w) {
-  return `<div class="mdwi"><p>We open each mod's page. Download the file there, and the Toolbox picks it up from your Downloads folder by itself.</p><div class="mdwfold"><span class="muted">Watching</span><b class="mono">${esc(MDW_FOLDERS[w.folder])}</b>${btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' })}</div><p class="muted">${w.ids.length} ${w.ids.length === 1 ? 'mod' : 'mods'} to download this way.</p></div>`;
+function mdwIntroHTML(L, w) {
+  const mods = w.ids.map(id => L.mods.find(x => x.id === id)), total = mods.reduce((a, m, i) => a + mdwMB(mdwSize(m, i)), 0);
+  const how = [['ext', 'Open the page', 'One mod at a time, on its own site.'], ['dl', 'Download the file', 'Pick the file we name for you.'], ['ok', 'We pick it up', 'From your Downloads folder, by itself.']];
+  return wq('hand', 'Download these mods by hand', `${mods.length} ${mods.length === 1 ? 'mod' : 'mods'} cannot come automatically. About a minute each.`)
+    + `<div class="mdwhow">${how.map(([i, t, s], k) => `<div class="card mdwstepc"><span class="wqi">${ic(i, 20)}</span><div><b>${k + 1}. ${t}</b><div class="muted">${s}</div></div></div>`).join('')}</div>`
+    + `<div class="rows wrows">${wrow('Watching this folder', '', pth(MDW_FOLDERS[w.folder]) + btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' }))}</div>`
+    + `<div class="mdwlh"><b>${mods.length} ${mods.length === 1 ? 'mod' : 'mods'}</b><span class="muted">${Math.round(total)} MB in total</span></div>`
+    + `<div class="rows wrows mdwlist" role="list">${mods.map((m, i) => `<div class="r" role="listitem"><span class="nm">${esc(m.name)}</span><span class="end muted">${esc(siteName(m.url) || 'Mod page')} · ${esc(mdwSize(m, i))}</span></div>`).join('')}</div>`;
 }
 function mdwDoneHTML(L, w) {
   const n = mdwCounts(w), sk = w.ids.filter(id => w.st[id] === 'skipped').map(id => L.mods.find(m => m.id === id));
-  return `<div class="mdwd"><div class="mdws okc">${ic('ok', 22)}<b>${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}</b></div>${sk.length ? `<div class="mdwsk"><div class="muted">Skipped</div>${sk.map(m => `<div class="mdwsr">${esc(m.name)}${btn('Open page', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: m.id })}</div>`).join('')}</div>` : ''}</div>`;
+  return wq(n.skipped ? 'warn' : 'ok', `${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}`, n.done ? 'They wait in your Downloads folder, ready to install.' : 'Nothing was downloaded yet.')
+    + (sk.length ? `<div class="mdwlh"><b>Skipped</b><span class="muted">${sk.length}</span></div><div class="rows wrows mdwlist">${sk.map(m => `<div class="r"><span class="nm">${esc(m.name)}</span><span class="end">${btn('Open page', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: m.id })}</span></div>`).join('')}</div>` : '');
 }
 function mdwBody(L, w) {
-  if (w.step === 'intro') return mdwIntroHTML(w);
+  if (w.step === 'intro') return mdwIntroHTML(L, w);
   if (w.step === 'done') return mdwDoneHTML(L, w);
   const m = L.mods.find(x => x.id === w.ids[w.i]);
   return mdwModHTML(L, m, w.i, w.st[m.id], w.wrong[m.id]);
 }
+const MDW_STEPS = [['Start', 0], ['Download', 1], ['Done', 2]];
 function mdwDlg(d, wrap) {
   const L = mlGet(d.list), w = UM.mw[d.list]; if (!L || !w) return '';
-  const head = `<div class="mdwtop"><span class="mdwstep">${mdwStepText(w)}</span>${mdwBarHTML(w)}</div>`;
-  const acts = w.step === 'intro' ? btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
-    : w.step === 'done' ? btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
-    : btn('Close, resume later', { k: 'ghost', act: 'dlgClose', arg: '' });
-  return wrap('Download manually', `<div class="mdw">${head}${mdwBody(L, w)}</div>`, acts, 'xl');
+  const cur = w.step === 'intro' ? 0 : w.step === 'mod' ? 1 : 2, st = w.step === 'mod' ? w.st[w.ids[w.i]] : '', gotIt = st === 'found' || st === 'done';
+  const next = w.step === 'intro' ? btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
+    : w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
+    : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
+  const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwBarHTML(w)}</div>`;
+  const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
+  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2><span class="tchip" style="cursor:default">${mdwStepText(w)}</span><span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c) => {
@@ -64,10 +78,11 @@ const mdwBar = (L, c) => {
   return `<div class="mdwbar">${cntOf(total - rest.length, total, 'manual', { warn: rest.length > 0 })}${rest.length ? btn(w && w.ids.length !== rest.length ? `Continue, ${rest.length} left` : `Download ${rest.length} manually`, { k: 'sec', icon: 'hand', act: 'mdwOpen', arg: 'rest' }) : ''}</div>`;
 };
 const mdwSet = (L, id, st) => { const w = UM.mw[L.id]; w.st[id] = st; if (st === 'done') MLS().dl[L.id + ':' + id] = 'ready'; };
-const mdwAdvance = L => { const w = UM.mw[L.id], i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
+const mdwFirst = L => { const w = UM.mw[L.id], i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
+const mdwAdvance = L => { const w = UM.mw[L.id], open = id => !['done', 'skipped'].includes(w.st[id]); let i = w.ids.findIndex((id, k) => k > w.i && open(id)); if (i < 0) i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
 Object.assign(A, {
-  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwAdvance(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
-  mdwStart: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; mdwAdvance(L); render(); },
+  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
+  mdwStart: () => { mdwFirst(mlGet(UM.open)); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
   mdwOpenPage: a => {
     const L = mlGet(UM.open), w = UM.mw[L.id], m = L.mods.find(x => x.id === a); if (!m) return;
@@ -86,6 +101,8 @@ Object.assign(A, {
     mdwSet(L, id, 'found'); render();
     setTimeout(() => { if (UM.mw[L.id] !== w || w.st[id] !== 'found') return; mdwSet(L, id, 'done'); if (w.ids[w.i] === id) mdwAdvance(L); render(); }, 900);
   },
+  mdwNext: () => { const L = mlGet(UM.open), w = UM.mw[L.id], id = w.ids[w.i]; clearTimeout(w.t); if (w.st[id] === 'found') mdwSet(L, id, 'done'); else if (w.st[id] !== 'done') mdwSet(L, id, 'skipped'); mdwAdvance(L); render(); },
+  mdwBack: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; if (w.step === 'done') { w.step = 'mod'; w.i = w.ids.length - 1; } else if (w.i > 0) w.i--; else w.step = 'intro'; render(); },
   mdwChoose: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwSet(L, a, 'done'); delete w.wrong[a]; if (w.ids[w.i] === a) mdwAdvance(L); toast('File chosen'); render(); },
   mdwSkip: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwSet(L, a, 'skipped'); if (w.ids[w.i] === a) mdwAdvance(L); render(); },
   mdwInstall: () => { closeDlg(); A.mlInstall(); }

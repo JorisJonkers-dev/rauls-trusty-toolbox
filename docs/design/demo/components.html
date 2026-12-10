@@ -1384,6 +1384,36 @@ body{line-height:1.35}
 .mdws{display:flex;align-items:center;gap:10px;min-height:32px}
 .mdwbar{display:flex;align-items:center;gap:12px;justify-content:flex-end;padding:8px 0}
 .mdwsr{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+
+/* manual download wizard: the setup wizard's rail, question, cards and footer, inside the dialog */
+.dlg.mdw{padding:18px 22px 16px}
+.mdwhd{display:flex;align-items:center;gap:12px;margin-bottom:10px}.mdwhd h2{margin:0;font-size:1.2rem}
+.wizsh.wiz{padding:0;min-height:0;overflow:visible;display:block}.wizsh .inner{max-width:none;flex:none}
+.mdw .stp.wstp{margin-bottom:12px}
+.mdwtop{margin-bottom:12px}.mdwtop .jp{margin:0}
+.mdwhow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 12px}
+.mdwstepc{display:flex;gap:10px;align-items:flex-start;padding:12px;background:var(--raise2)}
+.mdwlh{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 4px}
+.mdwlist{max-height:240px;overflow:auto}
+.mdwlist .r{min-height:40px}
+.mdwcard{display:flex;gap:16px;align-items:flex-start;padding:16px;background:var(--raise2)}
+.mdwth{flex:none;width:72px;height:72px;border-radius:12px;background:var(--raise);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mdwc{display:flex;flex-direction:column;gap:12px;min-width:0;flex:1}
+.mdwh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.mdwh h3{margin:0;font-size:1.2rem}
+.mdwpick{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.mdwpl{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--accent);font-weight:700}
+.mdwpick .mono{font-size:1rem;overflow-wrap:anywhere}
+.wfoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mdw{min-height:0;gap:0;padding:0}
+.mdw .wizpg{padding:0;margin:0}
+.mdw .stp.wstp{padding:8px 18px;margin-bottom:8px}
+.mdw .wq{margin:0 0 8px}
+.mdw .mdwstepc{padding:8px 10px}
+.mdw .wrows .r{min-height:34px!important}
+.mdwlist{max-height:204px}
+.mdw .mdwlh{margin:8px 0 2px}
+.wfoot{margin-top:10px;padding-top:10px}
+.mdwhd{margin-bottom:6px}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -3083,18 +3113,23 @@ const wizSteps = () => WSTEPS.map((t, i) => [t, i]).filter(([t, i]) => i !== 6 |
 const wizModsLeft = (w = S.wiz) => { const L = wizListOf(w), T = wizTargetOf(w); if (!L || !T) return 0; const c = mlCounts(L, T); return [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; };
 /* the mods are not all in yet: the collection is still to be imported, or some of its mods are still to install */
 const wizModsOpen = (w = S.wiz) => wizHasMods(w) && (!wizListOf(w) || wizModsLeft(w) > 0);
+/* the shared wizard parts: the step rail (a check for a finished step, the number otherwise, every step named, the current one bold),
+   the shell around a step's question and cards, and the footer with Back on the left and Next on the right. The setup wizard and the manual download wizard both use them. */
+const wizStepper = (steps, cur, label = 'Setup steps') => `<div class="stp wstp" aria-label="${label}">${steps.map(([t, i], k) => `<div class="s ${i < cur ? 'done' : i === cur ? 'cur' : ''} ${i < cur ? 'on' : ''}" ${i === cur ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < cur ? ', done' : i === cur ? ', current' : ''}"><span class="n">${i < cur ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
+const wizardShell = ({ stepper = '', body = '', key = '' }) => `<div class="wiz wizsh"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
+const wizFoot = (next, o = {}) => (o.back === false ? '' : btn('Back', { k: 'ghost', icon: 'back', act: o.backAct || 'wizBack', arg: o.backArg || '', dis: o.busy })) + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next;
 function wizHTML() {
   ABAR = '';
   const W = S.wiz, s = W.step;
   const vis = wizSteps(), steps = vis.filter(([t, i]) => i > 0), pos = steps.findIndex(x => x[1] === s);
   /* the stepper lists the steps after Welcome: a check for a finished step, the number otherwise; every step has its name under it, the current one in bold. Numbers count the visible steps only */
-  const stepper = `<div class="stp wstp" aria-label="Setup steps">${steps.map(([t, i], k) => `<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i < s ? 'on' : ''}" ${i === s ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < s ? ', done' : i === s ? ', current' : ''}"><span class="n">${i < s ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
+  const stepper = wizStepper(steps, s);
   const body = WIZ[s]();
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup</span><span class="tsp"></span></header>
-  <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${s === 0 ? '' : stepper}<div class="pg wizpg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
+  <main class="main wizm" id="main" aria-label="Setup">${wizardShell({ stepper: s === 0 ? '' : stepper, body, key: 'wiz' + s })}${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
   <footer class="foot"><span class="sp"></span></footer>${overlays()}`;
 }
-const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', icon: 'back', act: 'wizBack', arg: '', dis: o.busy }) : '') + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next);
+const wbar = (next, o = {}) => abar(wizFoot(next, { ...o, back: S.wiz.step > 0 && !o.noBack }));
 /* one question per step: an icon, the question, at most one line under it */
 const wq = (icon, q, sub = '') => `<div class="wq"><span class="wqi">${ic(icon, 22)}</span><div><h2>${q}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div></div>`;
 const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div style="flex:1;min-width:0"><div class="nm">${name}</div>${sub ? `<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</div>` : ''}</div><span class="end">${end}</span></div>`;
@@ -5848,36 +5883,50 @@ const mdwNext = w => { const i = w.ids.findIndex(id => !['done', 'skipped'].incl
 const mdwBarHTML = w => { const n = mdwCounts(w); return xbarHTML({ total: Math.max(1, n.total), done: n.done, skipped: n.skipped, kind: 'time', label: `${n.done} of ${n.total} downloaded`, left: '', centre: '', right: '' }); };
 const mdwStepText = w => w.step === 'intro' ? 'Before we start' : w.step === 'done' ? 'All done' : `Mod ${w.i + 1} of ${w.ids.length}`;
 /* the body for one state of one mod; used by the dialog and the gallery */
+const mdwSize = (m, i) => mdwFile(m, i).size, mdwMB = s => parseFloat(String(s)) || 0;
 function mdwModHTML(L, m, i, state, wrongText) {
   const f = mdwFile(m, i), site = siteName(m.url) || 'the mod page';
-  const fileBox = `<dl class="kv mdwf"><dt>Pick this file</dt><dd class="mono">${esc(f.name)}</dd><dt>Version</dt><dd>${esc(f.ver)}</dd><dt>Size</dt><dd>${esc(f.size)}</dd></dl>`;
-  const open = btn(state === 'waiting' || state === 'wrong' ? 'Open page again' : 'Open page', { k: state === 'pending' ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id });
   const status = state === 'waiting' ? `<div class="mdws" role="status">${ic('refresh', 18, 'spin accc')}<b>Watching Downloads…</b><span class="muted">It moves on by itself when the file is here.</span></div>`
-    : state === 'found' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Found ${esc(f.name)}</b><span class="muted">It is the right version. Moving on…</span></div>`
-    : state === 'wrong' ? `<div class="banner warn" role="alert"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">${esc(wrongText || `This is v${f.old}, the collection needs v${f.ver}`)}</div><div class="bs">Download the right file from the page, or pick the file yourself.</div></div></div>`
-    : state === 'skipped' ? `<div class="mdws muted" role="status">${ic('off', 18)}<b>Skipped</b><span>You can come back to it from the summary.</span></div>` : '';
-  return `<div class="mdwm"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${siteMark(site)}${esc(site)}</span></div>${fileBox}${status}<div class="mdwa">${state === 'skipped' ? btn('Open page', { k: 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id }) : open}${btn('I already have it, choose file…', { k: 'ghost', icon: 'folder', act: 'mdwChoose', arg: m.id })}${state === 'skipped' ? '' : btn('Skip this mod', { k: 'ghost', act: 'mdwSkip', arg: m.id })}</div></div>`;
+    : state === 'found' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Found ${esc(f.name)}</b><span class="muted">The right version. Moving on…</span></div>`
+    : state === 'done' ? `<div class="mdws okc" role="status">${ic('ok', 18)}<b>Downloaded</b><span class="muted">${esc(f.name)}</span></div>`
+    : state === 'wrong' ? `<div class="wnote warn" role="alert">${ic('warn', 16)}<span><b>${esc(wrongText || `This is v${f.old}, the collection needs v${f.ver}`)}</b><br>Download the right file from the page, or pick the file yourself.</span></div>`
+    : state === 'skipped' ? `<div class="mdws muted" role="status">${ic('off', 18)}<b>Skipped</b><span>You can come back to it from the summary.</span></div>`
+    : `<div class="mdws muted" role="status">${ic('clock', 18)}<span>Open the page, download the file, and we pick it up from your Downloads folder.</span></div>`;
+  const open = btn(state === 'waiting' || state === 'wrong' || state === 'skipped' ? 'Open page again' : 'Open page', { k: state === 'pending' ? 'primary' : 'sec', icon: 'ext', act: 'mdwOpenPage', arg: m.id });
+  return `<div class="card mdwcard"><div class="mdwth" aria-hidden="true">${ic('box', 30)}</div><div class="mdwc"><div class="mdwh"><h3>${esc(m.name)}</h3><span class="mdwsite muted">${siteMark(site)}${esc(site)}</span></div>
+    <div class="mdwpick"><span class="mdwpl">Pick this file</span><b class="mono">${esc(f.name)}</b><span class="muted">Version ${esc(f.ver)} · ${esc(f.size)}</span></div>
+    ${status}<div class="mdwa">${open}${btn('I already have it, choose file…', { k: 'ghost', icon: 'folder', act: 'mdwChoose', arg: m.id })}</div></div></div>`;
 }
-function mdwIntroHTML(w) {
-  return `<div class="mdwi"><p>We open each mod's page. Download the file there, and the Toolbox picks it up from your Downloads folder by itself.</p><div class="mdwfold"><span class="muted">Watching</span><b class="mono">${esc(MDW_FOLDERS[w.folder])}</b>${btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' })}</div><p class="muted">${w.ids.length} ${w.ids.length === 1 ? 'mod' : 'mods'} to download this way.</p></div>`;
+function mdwIntroHTML(L, w) {
+  const mods = w.ids.map(id => L.mods.find(x => x.id === id)), total = mods.reduce((a, m, i) => a + mdwMB(mdwSize(m, i)), 0);
+  const how = [['ext', 'Open the page', 'One mod at a time, on its own site.'], ['dl', 'Download the file', 'Pick the file we name for you.'], ['ok', 'We pick it up', 'From your Downloads folder, by itself.']];
+  return wq('hand', 'Download these mods by hand', `${mods.length} ${mods.length === 1 ? 'mod' : 'mods'} cannot come automatically. About a minute each.`)
+    + `<div class="mdwhow">${how.map(([i, t, s], k) => `<div class="card mdwstepc"><span class="wqi">${ic(i, 20)}</span><div><b>${k + 1}. ${t}</b><div class="muted">${s}</div></div></div>`).join('')}</div>`
+    + `<div class="rows wrows">${wrow('Watching this folder', '', pth(MDW_FOLDERS[w.folder]) + btn('', { k: 'ghost', cls: 'icon', icon: 'edit', act: 'mdwFolder', arg: '', title: 'Change the folder' }))}</div>`
+    + `<div class="mdwlh"><b>${mods.length} ${mods.length === 1 ? 'mod' : 'mods'}</b><span class="muted">${Math.round(total)} MB in total</span></div>`
+    + `<div class="rows wrows mdwlist" role="list">${mods.map((m, i) => `<div class="r" role="listitem"><span class="nm">${esc(m.name)}</span><span class="end muted">${esc(siteName(m.url) || 'Mod page')} · ${esc(mdwSize(m, i))}</span></div>`).join('')}</div>`;
 }
 function mdwDoneHTML(L, w) {
   const n = mdwCounts(w), sk = w.ids.filter(id => w.st[id] === 'skipped').map(id => L.mods.find(m => m.id === id));
-  return `<div class="mdwd"><div class="mdws okc">${ic('ok', 22)}<b>${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}</b></div>${sk.length ? `<div class="mdwsk"><div class="muted">Skipped</div>${sk.map(m => `<div class="mdwsr">${esc(m.name)}${btn('Open page', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: m.id })}</div>`).join('')}</div>` : ''}</div>`;
+  return wq(n.skipped ? 'warn' : 'ok', `${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}`, n.done ? 'They wait in your Downloads folder, ready to install.' : 'Nothing was downloaded yet.')
+    + (sk.length ? `<div class="mdwlh"><b>Skipped</b><span class="muted">${sk.length}</span></div><div class="rows wrows mdwlist">${sk.map(m => `<div class="r"><span class="nm">${esc(m.name)}</span><span class="end">${btn('Open page', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: m.id })}</span></div>`).join('')}</div>` : '');
 }
 function mdwBody(L, w) {
-  if (w.step === 'intro') return mdwIntroHTML(w);
+  if (w.step === 'intro') return mdwIntroHTML(L, w);
   if (w.step === 'done') return mdwDoneHTML(L, w);
   const m = L.mods.find(x => x.id === w.ids[w.i]);
   return mdwModHTML(L, m, w.i, w.st[m.id], w.wrong[m.id]);
 }
+const MDW_STEPS = [['Start', 0], ['Download', 1], ['Done', 2]];
 function mdwDlg(d, wrap) {
   const L = mlGet(d.list), w = UM.mw[d.list]; if (!L || !w) return '';
-  const head = `<div class="mdwtop"><span class="mdwstep">${mdwStepText(w)}</span>${mdwBarHTML(w)}</div>`;
-  const acts = w.step === 'intro' ? btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
-    : w.step === 'done' ? btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
-    : btn('Close, resume later', { k: 'ghost', act: 'dlgClose', arg: '' });
-  return wrap('Download manually', `<div class="mdw">${head}${mdwBody(L, w)}</div>`, acts, 'xl');
+  const cur = w.step === 'intro' ? 0 : w.step === 'mod' ? 1 : 2, st = w.step === 'mod' ? w.st[w.ids[w.i]] : '', gotIt = st === 'found' || st === 'done';
+  const next = w.step === 'intro' ? btn('Start', { k: 'primary', icon: 'play', act: 'mdwStart', arg: '' })
+    : w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
+    : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
+  const top = w.step === 'intro' ? '' : `<div class="mdwtop">${mdwBarHTML(w)}</div>`;
+  const foot = wizFoot(next, { back: w.step !== 'intro', backAct: 'mdwBack' });
+  return `<div class="dlg wide xl mdw" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="mdwhd"><h2 id="dlgT">Download manually</h2><span class="tchip" style="cursor:default">${mdwStepText(w)}</span><span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>${wizardShell({ stepper: wizStepper(MDW_STEPS, cur, 'Manual download steps'), body: top + mdwBody(L, w), key: 'mdw' + w.step })}<div class="cca wfoot">${foot}</div></div>`;
 }
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c) => {
@@ -5886,10 +5935,11 @@ const mdwBar = (L, c) => {
   return `<div class="mdwbar">${cntOf(total - rest.length, total, 'manual', { warn: rest.length > 0 })}${rest.length ? btn(w && w.ids.length !== rest.length ? `Continue, ${rest.length} left` : `Download ${rest.length} manually`, { k: 'sec', icon: 'hand', act: 'mdwOpen', arg: 'rest' }) : ''}</div>`;
 };
 const mdwSet = (L, id, st) => { const w = UM.mw[L.id]; w.st[id] = st; if (st === 'done') MLS().dl[L.id + ':' + id] = 'ready'; };
-const mdwAdvance = L => { const w = UM.mw[L.id], i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
+const mdwFirst = L => { const w = UM.mw[L.id], i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
+const mdwAdvance = L => { const w = UM.mw[L.id], open = id => !['done', 'skipped'].includes(w.st[id]); let i = w.ids.findIndex((id, k) => k > w.i && open(id)); if (i < 0) i = mdwNext(w); if (i < 0) w.step = 'done'; else { w.i = i; w.step = 'mod'; } };
 Object.assign(A, {
-  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwAdvance(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
-  mdwStart: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; mdwAdvance(L); render(); },
+  mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } openDlg({ t: 'mdw', list: L.id }); },
+  mdwStart: () => { mdwFirst(mlGet(UM.open)); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
   mdwOpenPage: a => {
     const L = mlGet(UM.open), w = UM.mw[L.id], m = L.mods.find(x => x.id === a); if (!m) return;
@@ -5908,6 +5958,8 @@ Object.assign(A, {
     mdwSet(L, id, 'found'); render();
     setTimeout(() => { if (UM.mw[L.id] !== w || w.st[id] !== 'found') return; mdwSet(L, id, 'done'); if (w.ids[w.i] === id) mdwAdvance(L); render(); }, 900);
   },
+  mdwNext: () => { const L = mlGet(UM.open), w = UM.mw[L.id], id = w.ids[w.i]; clearTimeout(w.t); if (w.st[id] === 'found') mdwSet(L, id, 'done'); else if (w.st[id] !== 'done') mdwSet(L, id, 'skipped'); mdwAdvance(L); render(); },
+  mdwBack: () => { const L = mlGet(UM.open), w = UM.mw[L.id]; if (w.step === 'done') { w.step = 'mod'; w.i = w.ids.length - 1; } else if (w.i > 0) w.i--; else w.step = 'intro'; render(); },
   mdwChoose: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwSet(L, a, 'done'); delete w.wrong[a]; if (w.ids[w.i] === a) mdwAdvance(L); toast('File chosen'); render(); },
   mdwSkip: a => { const L = mlGet(UM.open), w = UM.mw[L.id]; clearTimeout(w.t); mdwSet(L, a, 'skipped'); if (w.ids[w.i] === a) mdwAdvance(L); render(); },
   mdwInstall: () => { closeDlg(); A.mlInstall(); }
@@ -6140,7 +6192,7 @@ const mdwGal = (o = {}) => {
   try { return galDlg({ t: 'mdw', list: L.id }); } finally { if (keep) UM.mw[L.id] = keep; else delete UM.mw[L.id]; }
 };
 G.section('Manual download wizard', [
-  { label: 'step 1: intro (the watched folder, with a pencil to change it)', wide: true, block: true, html: () => mdwGal({ step: 'intro' }), opts: 'mdwDlg: intro' },
+  { label: 'step 1: intro (how it works, the watched folder, the mods)', wide: true, block: true, html: () => mdwGal({ step: 'intro' }), opts: 'mdwDlg: intro' },
   { label: 'step 2: a mod, not opened yet', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2 }), opts: 'state: pending' },
   { label: 'step 2: waiting for the file (Watching Downloads…)', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2, state: 'waiting' }), opts: 'state: waiting' },
   { label: 'step 2: file detected (moves on by itself)', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2, state: 'found' }), opts: 'state: found' },

@@ -1376,3 +1376,33 @@ body{line-height:1.35}
 .mdws{display:flex;align-items:center;gap:10px;min-height:32px}
 .mdwbar{display:flex;align-items:center;gap:12px;justify-content:flex-end;padding:8px 0}
 .mdwsr{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+
+/* manual download wizard: the setup wizard's rail, question, cards and footer, inside the dialog */
+.dlg.mdw{padding:18px 22px 16px}
+.mdwhd{display:flex;align-items:center;gap:12px;margin-bottom:10px}.mdwhd h2{margin:0;font-size:1.2rem}
+.wizsh.wiz{padding:0;min-height:0;overflow:visible;display:block}.wizsh .inner{max-width:none;flex:none}
+.mdw .stp.wstp{margin-bottom:12px}
+.mdwtop{margin-bottom:12px}.mdwtop .jp{margin:0}
+.mdwhow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 12px}
+.mdwstepc{display:flex;gap:10px;align-items:flex-start;padding:12px;background:var(--raise2)}
+.mdwlh{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 4px}
+.mdwlist{max-height:240px;overflow:auto}
+.mdwlist .r{min-height:40px}
+.mdwcard{display:flex;gap:16px;align-items:flex-start;padding:16px;background:var(--raise2)}
+.mdwth{flex:none;width:72px;height:72px;border-radius:12px;background:var(--raise);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mdwc{display:flex;flex-direction:column;gap:12px;min-width:0;flex:1}
+.mdwh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.mdwh h3{margin:0;font-size:1.2rem}
+.mdwpick{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.mdwpl{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--accent);font-weight:700}
+.mdwpick .mono{font-size:1rem;overflow-wrap:anywhere}
+.wfoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mdw{min-height:0;gap:0;padding:0}
+.mdw .wizpg{padding:0;margin:0}
+.mdw .stp.wstp{padding:8px 18px;margin-bottom:8px}
+.mdw .wq{margin:0 0 8px}
+.mdw .mdwstepc{padding:8px 10px}
+.mdw .wrows .r{min-height:34px!important}
+.mdwlist{max-height:204px}
+.mdw .mdwlh{margin:8px 0 2px}
+.wfoot{margin-top:10px;padding-top:10px}
+.mdwhd{margin-bottom:6px}

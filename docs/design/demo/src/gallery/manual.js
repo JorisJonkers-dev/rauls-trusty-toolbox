@@ -9,7 +9,7 @@ const mdwGal = (o = {}) => {
   try { return galDlg({ t: 'mdw', list: L.id }); } finally { if (keep) UM.mw[L.id] = keep; else delete UM.mw[L.id]; }
 };
 G.section('Manual download wizard', [
-  { label: 'step 1: intro (the watched folder, with a pencil to change it)', wide: true, block: true, html: () => mdwGal({ step: 'intro' }), opts: 'mdwDlg: intro' },
+  { label: 'step 1: intro (how it works, the watched folder, the mods)', wide: true, block: true, html: () => mdwGal({ step: 'intro' }), opts: 'mdwDlg: intro' },
   { label: 'step 2: a mod, not opened yet', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2 }), opts: 'state: pending' },
   { label: 'step 2: waiting for the file (Watching Downloads…)', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2, state: 'waiting' }), opts: 'state: waiting' },
   { label: 'step 2: file detected (moves on by itself)', wide: true, block: true, html: () => mdwGal({ i: 2, done: 2, state: 'found' }), opts: 'state: found' },

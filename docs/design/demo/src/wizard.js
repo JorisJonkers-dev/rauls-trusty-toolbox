@@ -7,18 +7,23 @@ const wizSteps = () => WSTEPS.map((t, i) => [t, i]).filter(([t, i]) => i !== 6 |
 const wizModsLeft = (w = S.wiz) => { const L = wizListOf(w), T = wizTargetOf(w); if (!L || !T) return 0; const c = mlCounts(L, T); return [...c.st.values()].filter(s => s === 'missing' || s === 'ready' || s === 'failed' || s === 'asks').length; };
 /* the mods are not all in yet: the collection is still to be imported, or some of its mods are still to install */
 const wizModsOpen = (w = S.wiz) => wizHasMods(w) && (!wizListOf(w) || wizModsLeft(w) > 0);
+/* the shared wizard parts: the step rail (a check for a finished step, the number otherwise, every step named, the current one bold),
+   the shell around a step's question and cards, and the footer with Back on the left and Next on the right. The setup wizard and the manual download wizard both use them. */
+const wizStepper = (steps, cur, label = 'Setup steps') => `<div class="stp wstp" aria-label="${label}">${steps.map(([t, i], k) => `<div class="s ${i < cur ? 'done' : i === cur ? 'cur' : ''} ${i < cur ? 'on' : ''}" ${i === cur ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < cur ? ', done' : i === cur ? ', current' : ''}"><span class="n">${i < cur ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
+const wizardShell = ({ stepper = '', body = '', key = '' }) => `<div class="wiz wizsh"><div class="inner">${stepper}<div class="pg wizpg" data-key="${key}">${body}</div></div></div>`;
+const wizFoot = (next, o = {}) => (o.back === false ? '' : btn('Back', { k: 'ghost', icon: 'back', act: o.backAct || 'wizBack', arg: o.backArg || '', dis: o.busy })) + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next;
 function wizHTML() {
   ABAR = '';
   const W = S.wiz, s = W.step;
   const vis = wizSteps(), steps = vis.filter(([t, i]) => i > 0), pos = steps.findIndex(x => x[1] === s);
   /* the stepper lists the steps after Welcome: a check for a finished step, the number otherwise; every step has its name under it, the current one in bold. Numbers count the visible steps only */
-  const stepper = `<div class="stp wstp" aria-label="Setup steps">${steps.map(([t, i], k) => `<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i < s ? 'on' : ''}" ${i === s ? 'aria-current="step"' : ''} title="${t}" aria-label="${t}${i < s ? ', done' : i === s ? ', current' : ''}"><span class="n">${i < s ? ic('check', 14) : k + 1}</span><span class="lb">${t}</span></div>`).join('')}</div>`;
+  const stepper = wizStepper(steps, s);
   const body = WIZ[s]();
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup</span><span class="tsp"></span></header>
-  <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${s === 0 ? '' : stepper}<div class="pg wizpg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
+  <main class="main wizm" id="main" aria-label="Setup">${wizardShell({ stepper: s === 0 ? '' : stepper, body, key: 'wiz' + s })}${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
   <footer class="foot"><span class="sp"></span></footer>${overlays()}`;
 }
-const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', icon: 'back', act: 'wizBack', arg: '', dis: o.busy }) : '') + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next);
+const wbar = (next, o = {}) => abar(wizFoot(next, { ...o, back: S.wiz.step > 0 && !o.noBack }));
 /* one question per step: an icon, the question, at most one line under it */
 const wq = (icon, q, sub = '') => `<div class="wq"><span class="wqi">${ic(icon, 22)}</span><div><h2>${q}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div></div>`;
 const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div style="flex:1;min-width:0"><div class="nm">${name}</div>${sub ? `<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</div>` : ''}</div><span class="end">${end}</span></div>`;
