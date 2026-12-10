@@ -945,6 +945,12 @@ body{line-height:1.35}
 .clegend .lg.ch i{border-top:3px dotted var(--warn)}
 .bb:hover,.bb:focus-visible{background:var(--text)}
 .bb.w:hover{background:var(--warn);filter:brightness(1.25)}
+
+/* drag over an empty group: the placeholder is the slot, the size of a mod row, tinted with the accent */
+.mscroll .dslot{min-height:44px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:8px;margin:4px 0}
+.mscroll .dslot.dt{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);font-weight:600}
+.mscroll .sech.dt{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px}
+.mscroll .dslot{height:45px;min-height:0;padding:0}
 </style>
 </head>
 <body>
@@ -2042,13 +2048,16 @@ function modList(p) {
         <span class="end"><span class="tg">${a ? tag(a, 'err', 'err') : ''}${c.addon ? tag('Made by raul', 'acc') : ''}${c.kind === 'dll' ? tag('Engine plugin') : c.kind === 'assets' ? tag('Files only') : ''}</span><span class="ver">${c.ver}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'modMenu', arg: m.id, title: `${c.name} options`, pop: 'menu' })}<button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="${m.id}" aria-label="Details for ${esc(c.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>
         ${o ? modDetail(p, m) : ''}</div>`;
     }).join('');
-    const endDrop = D && D.moved && D.kind === 'mod' && D.toG === g.id && D.toI === gm.filter(x => x.id !== D.id).length ? '<div class="dropline"></div>' : '';
+    const gmx0 = gm.filter(x => !D || x.id !== D.id), dragHere = !!(D && D.moved && D.kind === 'mod' && D.toG === g.id);
+    /* an empty group is itself the drop slot (no insertion line); a folded group highlights its header */
+    const slotOn = dragHere && !gm.length, headOn = dragHere && !open && !!gm.length;
+    const endDrop = dragHere && gmx0.length && D.toI === gmx0.length ? '<div class="dropline"></div>' : '';
     const isUG = g.id === 'ug';
-    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click" data-act="grpFold" data-arg="${g.id}">
+    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
       <span class="r8">${gm.length}${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
-      ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty">${isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
+      ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
   const ust = U.undo[p.id] || [];
@@ -4427,7 +4436,7 @@ document.addEventListener('pointermove', ev => {
   D.moved = true;
   if (D.kind === 'mod') {
     const els = document.elementsFromPoint(D.x, D.y); const card = els.map(e => e.closest && e.closest('[data-groupcard]')).find(Boolean);
-    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; }
+    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.length && !card.querySelector('.mrow[data-mod]') ? rows.length : rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; if (!rows.length) D.toI = 0; if (card.querySelector('.rows') === null) D.toI = P().mods.filter(m => m.g === D.toG && m.id !== D.id).length; }
   } else if (D.kind === 'group') {
     const cards = [...document.querySelectorAll('[data-groupcard]')].filter(c => c.dataset.groupcard !== D.id);
     D.to = cards.filter(c => { const b = c.getBoundingClientRect(); return b.top + Math.min(b.height / 2, 40) < D.y; }).length;

@@ -287,13 +287,16 @@ function modList(p) {
         <span class="end"><span class="tg">${a ? tag(a, 'err', 'err') : ''}${c.addon ? tag('Made by raul', 'acc') : ''}${c.kind === 'dll' ? tag('Engine plugin') : c.kind === 'assets' ? tag('Files only') : ''}</span><span class="ver">${c.ver}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'modMenu', arg: m.id, title: `${c.name} options`, pop: 'menu' })}<button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="${m.id}" aria-label="Details for ${esc(c.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>
         ${o ? modDetail(p, m) : ''}</div>`;
     }).join('');
-    const endDrop = D && D.moved && D.kind === 'mod' && D.toG === g.id && D.toI === gm.filter(x => x.id !== D.id).length ? '<div class="dropline"></div>' : '';
+    const gmx0 = gm.filter(x => !D || x.id !== D.id), dragHere = !!(D && D.moved && D.kind === 'mod' && D.toG === g.id);
+    /* an empty group is itself the drop slot (no insertion line); a folded group highlights its header */
+    const slotOn = dragHere && !gm.length, headOn = dragHere && !open && !!gm.length;
+    const endDrop = dragHere && gmx0.length && D.toI === gmx0.length ? '<div class="dropline"></div>' : '';
     const isUG = g.id === 'ug';
-    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click" data-act="grpFold" data-arg="${g.id}">
+    return `${dropBefore}<div class="sec grp ${D && D.kind === 'group' && D.id === g.id ? 'dragsrc' : ''}" data-groupcard="${g.id}" data-gi="${gi}"><div class="sech click ${headOn ? 'dt' : ''}" data-act="grpFold" data-arg="${g.id}">
       <span class="grip" data-grip="group" data-id="${g.id}" title="Drag to move the group">${ic('grip', 16)}</span>
       <button type="button" class="t" data-act="grpFold" data-arg="${g.id}" data-k="grp:${g.id}" data-move="group" aria-expanded="${open}">${esc(g.name)}</button>
       <span class="r8">${gm.length}${gm.length ? cbx(allOn ? true : someOn ? 'mixed' : false, 'grpToggle', g.id, `All mods in ${g.name}`) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'more', act: 'grpMenu', arg: g.id, title: `${g.name} options`, pop: 'menu' })}</span>${fold(open, 'grpFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.name)}</div>
-      ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty">${isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
+      ${open ? `<div class="rows">${rowsH || (gm.length ? '' : `<div class="empty dslot ${slotOn ? 'dt' : ''}" data-dslot="${g.id}">${slotOn ? 'Drop here' : isUG ? 'Mods without a group land here.' : 'Empty group. Drag mods here, or use Move to group in a mod’s details.'}</div>`)}${endDrop}</div>` : ''}</div>`;
   }).join('') + (D && D.moved && D.kind === 'group' && D.to === p.groups.length - 1 ? '<div class="dropline" style="margin:0 8px 8px"></div>' : '');
   const none = filtered && !mods.some(m => modMatches(m, q, filt, p)) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'clearFilt', arg: '' })}</div>` : '';
   const ust = U.undo[p.id] || [];

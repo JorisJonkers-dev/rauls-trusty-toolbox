@@ -433,7 +433,7 @@ document.addEventListener('pointermove', ev => {
   D.moved = true;
   if (D.kind === 'mod') {
     const els = document.elementsFromPoint(D.x, D.y); const card = els.map(e => e.closest && e.closest('[data-groupcard]')).find(Boolean);
-    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; }
+    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.length && !card.querySelector('.mrow[data-mod]') ? rows.length : rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; if (!rows.length) D.toI = 0; if (card.querySelector('.rows') === null) D.toI = P().mods.filter(m => m.g === D.toG && m.id !== D.id).length; }
   } else if (D.kind === 'group') {
     const cards = [...document.querySelectorAll('[data-groupcard]')].filter(c => c.dataset.groupcard !== D.id);
     D.to = cards.filter(c => { const b = c.getBoundingClientRect(); return b.top + Math.min(b.height / 2, 40) < D.y; }).length;

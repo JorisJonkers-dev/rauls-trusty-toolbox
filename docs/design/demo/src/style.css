@@ -938,3 +938,9 @@ body{line-height:1.35}
 .clegend .lg.ch i{border-top:3px dotted var(--warn)}
 .bb:hover,.bb:focus-visible{background:var(--text)}
 .bb.w:hover{background:var(--warn);filter:brightness(1.25)}
+
+/* drag over an empty group: the placeholder is the slot, the size of a mod row, tinted with the accent */
+.mscroll .dslot{min-height:44px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:8px;margin:4px 0}
+.mscroll .dslot.dt{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);font-weight:600}
+.mscroll .sech.dt{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px}
+.mscroll .dslot{height:45px;min-height:0;padding:0}
