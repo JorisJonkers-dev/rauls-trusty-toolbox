@@ -292,7 +292,7 @@ function mlPlanParts(p, L) {
       const hn = gm.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').length, tb = UM.tab || 'ov';
       const act = running ? '' : tb === 'dl' ? (miss ? btn(`Download (${miss})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'g:' + g.id }) : '') : tb === 'rd' ? (rd ? btn(`Install all (${rd})`, { k: 'sec', cls: 'sm', icon: 'box', act: 'mlInstall', arg: '' }) : '') : tb === 'in' || tb === 'hand' ? '' : (done === gm.length ? `<span class="okc" style="display:inline-flex" title="Everything here is installed">${ic('ok', 18)}</span>` : '');
       const cnt = tb === 'in' ? `${done} of ${gm.length}` : tb === 'dl' ? `${gm.length - miss} of ${gm.length}` : tb === 'rd' ? `${rd} of ${gm.length}` : tb === 'hand' ? `${hn} manual` : `${done} of ${gm.length}`;
-      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
+      return `<div class="sec grp calm"><div class="sech click gh" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="gbar">${sb}<span class="gcnt" title="Done of total">${cnt}</span></span><span class="gact">${act}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows calmrows ${tb === 'in' || tb === 'ov' ? '' : 'nohit'}">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
     }
     return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
@@ -321,7 +321,7 @@ const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
-  const n = { dl: Math.max(0, c.missing - handN), rd: c.ready, in: c.present, hand: handN };
+  const n = { dl: mlDlIds(L, 'all').length, rd: c.ready, in: c.present, hand: handN };
   const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]}</i>` : ''}</button>`).join('')}</div>`;
   const sch0 = fbar('ml', { ph: 'Search', label: 'Search the collection', chips: null, compact: false }) + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
   const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
@@ -331,7 +331,7 @@ function mlPlanTabs(p, L, x) {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
     body = x.top + ovExtra(L, p, c, x, handN);
   } else if (tab === 'dl') {
-    body = grpHead(`To download · ${c.missing}`, (c.missing ? btn(`Download all (${c.missing})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'all' }) : '') + (x.nxb && !/Download \d+ from Nexus/.test(x.nxb) ? x.nxb : '')) + sch + x.secs + x.none;
+    body = grpHead(`To download · ${c.missing}`, (mlDlIds(L, 'all').length ? btn(`Download all (${mlDlIds(L, 'all').length})`, { k: 'sec', cls: 'sm', icon: 'dl', act: 'mlDl', arg: 'all' }) : '') + (x.nxb && !/Download \d+ from Nexus/.test(x.nxb) ? x.nxb : '')) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
     body = grpHead(`Not installed · ${c.ready}`, btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'primary', cls: 'sm', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) + sch + x.secs + x.none;
   } else if (tab === 'in') {

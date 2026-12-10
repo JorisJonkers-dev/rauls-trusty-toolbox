@@ -20,6 +20,10 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   const bw = await pg.evaluate(() => [...document.querySelectorAll('.sec.grp.calm .gact .btn')].map(e => Math.round(e.getBoundingClientRect().right)));
   ok(bw.length > 0 && new Set(bw).size === 1, `download buttons share their right edge ${[...new Set(bw)]}`);
   ok(await pg.evaluate(() => { const r = document.querySelector('.mrow.calm .r'); const k = [...r.children].map(c => c.className.split(' ')[0]); return k.indexOf('num') === 0 && k.indexOf('stc') > k.indexOf('nm') || k.indexOf('stc') > 1; }), 'row: number first, the status and download icons trail the name');
+  const cn = await pg.evaluate(() => ({ tab: +document.querySelector('[data-arg=dl].utabs button, .utabs [data-arg=dl]').textContent.replace(/\D/g, ''), all: +(document.body.innerText.match(/Download all \((\d+)\)/) || [])[1], groups: [...document.querySelectorAll('.sec.grp.calm .gact .btn')].map(e => +(e.textContent.match(/\((\d+)\)/) || [])[1]) }));
+  ok(cn.tab === cn.all, `counts agree: tab ${cn.tab}, Download all ${cn.all}`);
+  ok(await pg.evaluate(() => { const b = document.querySelector('.sec.grp.calm .sbar'), n = document.querySelector('.sec.grp.calm .t'); return b.getBoundingClientRect().left - n.getBoundingClientRect().left >= 200 && !getComputedStyle(b).backgroundImage.includes('repeating'); }), 'the bar sits in the middle track and is plain, not hatched');
+  ok(await pg.evaluate(() => { const r = document.querySelector('.rows.nohit .mrow.calm .r'); const n = r.querySelector('.nm').getBoundingClientRect().left - r.querySelector('.num').getBoundingClientRect().right; return n < 30; }), 'row: the name follows the number directly');
   await pg.evaluate(() => A.mlDl('all')); await pg.waitForTimeout(200);
   ok(await pg.evaluate(() => !!U.dlg && /Connect Nexus to download automatically/.test(document.body.innerText) && /Download manually instead/.test(document.body.innerText) && /Connect and download/.test(document.body.innerText)), 'no key: the first Download opens the Connect Nexus modal');
   await pg.evaluate(() => A.dlManual()); await pg.waitForTimeout(300);
