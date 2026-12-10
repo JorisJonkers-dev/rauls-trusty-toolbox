@@ -195,3 +195,32 @@ One set of tokens in `demo/src/style.css` (last block, "THE BUTTON SYSTEM"); `de
 - **Padding:** 14 px default, 10 px compact, icon gap 6 px. No control has less than 10 px at the sides.
 - **Spacing:** buttons next to each other are at least 8 px apart; the only exceptions are the parts of a split button and a segmented control, which touch on purpose.
 - **Variants:** primary (solid teal, one per page), secondary (quiet fill), ghost (text), danger (red text). Tabs are not buttons: they are an underlined row with no radius.
+
+## Calm direction (second demo)
+
+A second direction, on the `design-calm` branch: the old demo's look and room (sections as raised cards with their accent
+heading, raised rows with space between them, roomy type), with three things lifted from the redesign: the top bar with
+the profile switcher, the pinned tab row that carries the page's actions (a slim toolbar when a page has no tabs), and no
+page-title bar on top-level pages. The redesign's agreed decisions stay (terms, the shared progress bar, location rows,
+notification dots, the button system, no Details disclosures, the collection catalog modal, the Doctor checklist).
+
+A page gets tabs only when it has two or three genuinely different, long areas. Otherwise it is one scrolling page with
+section headings.
+
+| Page | Tabs | What each holds |
+|---|---|---|
+| Home | none | |
+| Benchmarks | Results · Settings | Results: the history table, the routes walked, the chart. Run ▾ sits in the tab row. |
+| Stability tests | Results · Log | Results: the tiles, load time per location, locations with problems, every location, history. Run ▾ (Rapid, Extended) sits in the tab row. |
+| Game settings | none | One page with its section nav on the left (Display, Graphics, Audio, Controls, Gameplay, Advanced). |
+| Installed | none | |
+| Collections list | none | One card with the collections and "Install a collection". |
+| A collection | Mods · Installer choices · Run log | Mods: the progress card, what the collection needs, and every mod with a filter (All, To download, Not installed, Installed, Manual). |
+| Versions | none | |
+| Load order | none | |
+| LOD | Build · Settings | Build: the build card and the last build. Settings: quality, fine-tune and the plugins it uses. |
+| LOD settings | none | Fine-tune and the advanced settings on one page. |
+| Side by side | none | The location chips choose the place; they are not tabs. |
+| System | none | Updates (load order rules, the Toolbox, the engine), then Folders. |
+| Doctor | none | One checklist. |
+| Settings | none | Every section shown expanded on one page. |
