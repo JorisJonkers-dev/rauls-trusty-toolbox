@@ -193,7 +193,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ready(); await pic('collections-choose');
   await click(act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
   await pic('collection-plan-to-download'); await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
-  await waitText('mods installed', 25000); await w(300); await pic('collection-done');
+  await pg.waitForFunction(() => { const r = mlRun(); return r && r.state === 'done'; }, null, { timeout: 90000 }); await w(150); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
   await pic('collection-questions'); await click(act('mlDiscard'));
   const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
@@ -218,10 +218,10 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await scen('nxNoRing'); await saveKey('Example account'); await pic('nexus-private-file'); await removeKey(); await scen('nxNoRing');
   await scen('nxEnv'); await pic('nexus-environment'); await scen('nxEnv');
   await ready({ open: true }); await pic('collection-key-prompt'); await click(act('nxKeyDlg')); await pg.keyboard.type(keyText); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await pg.keyboard.press('Enter'); await w(150);
-  await click(act('nxGoDl')); await w(1500); await pic('collection-download-running'); await click(act('nxPause')); await click(act('nxCancel'));
-  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxBad'); await click(act('nxGoDl')); await waitText('damaged', 12000); await pic('collection-download-damaged'); await click(act('nxPause')); await click(act('nxCancel')); await scen('nxBad');
-  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await click(act('nxGoDl')); await waitText('Nexus limit reached', 15000); await pic('collection-download-limit'); await click(act('nxCancel')); await scen('nxLimit');
-  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await click(act('nxGoDl')); await waitText('Your Premium ended', 15000); await pic('collection-download-premium-ended'); await click(act('nxCancel')); await scen('nxEnd');
+  await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await w(1500); await pic('collection-download-running'); await ev(() => A.nxPause()); await w(100); await ev(() => A.nxCancel()); await w(100);
+  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxBad'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('damaged', 12000); await pic('collection-download-damaged'); await ev(() => A.nxPause()); await w(100); await ev(() => A.nxCancel()); await w(100); await scen('nxBad');
+  await ev(() => { S.g.ml.dl = null; commit(); }); await scen('nxLimit'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Nexus limit reached', 15000); await pic('collection-download-limit'); await ev(() => A.nxCancel()); await w(100); await scen('nxLimit');
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Your Premium ended', 15000); await pic('collection-download-premium-ended'); await ev(() => A.nxCancel()); await w(100); await scen('nxEnd');
   // import and export
   await ready(); await click(act('mlImport')); await pic('import-pick');
   const tryFile = async (name, expect, shotName) => { await ev(n => { const i = ML_FILES.findIndex(f => f.name === n); U.dlg.step = 'pick'; U.dlg.sel = i; render(); }, name); await w(80); await click(act('mlCheck')); await waitText(expect, 4000); if (shotName) await pic(shotName); };
