@@ -1030,3 +1030,7 @@ body{line-height:1.45}
 .mscroll .r{min-height:48px!important;padding:6px 14px}
 .mrow .r{background:transparent}
 .pg[data-key=system] .sech{display:flex}
+.addrow .t,.mscroll .addrow .t{text-transform:none!important;letter-spacing:0;font-size:inherit;font-weight:600}
+.addrow .t::before,.mscroll .addrow .t::before{display:none!important}
+.addrow{min-height:52px;border-radius:12px!important}
+.mscroll .hrow2{background:var(--raise2);border-radius:12px;border-bottom:0!important;min-height:52px;padding:4px 14px;margin-bottom:6px}
