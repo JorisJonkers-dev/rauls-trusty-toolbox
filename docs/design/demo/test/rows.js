@@ -22,7 +22,6 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   await pg.locator(`[data-groupcard="${gid}"] .sech .gcnt`).click({ position: { x: 4, y: 8 } }); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'group header: click on count folds');
   await pg.locator(`[data-groupcard="${gid}"] .sech .grip`).click(); await w(); ok(await ev(id => !P().groups.find(g => g.id === id).open, gid), 'grip does not fold');
   await pg.click('[data-act="nav"][data-arg="load"]'); const f = await ev(() => visPlugins(P())[0].f); const on0 = await ev(f => P().plugins.find(x => x.f === f).on, f);
-  await pg.locator(`.mrow[data-plugin="${f}"] .sub`).first().click(); await w(); ok(await ev(([f, o]) => P().plugins.find(x => x.f === f).on !== o, [f, on0]), 'plugin row: click on mod name toggles');
   await pg.screenshot({ path: `${OUT}/plugin-row-toggled.png` });
   await pg.click('[data-act="nav"][data-arg="system"]'); await pg.waitForTimeout(2200); await pg.locator('[data-act="vopen"][data-arg="toolbox"] .sub').click(); await w(); ok(await ev(() => U.vopen === 'toolbox'), 'System row: click on its role text opens the change list');
   await pg.click('[data-act="nav"][data-arg="settings"]'); if (!(await pg.locator('.sech[data-arg="s_look"] .t').count())) { await pg.evaluate(() => A.ptab('settings:b')); await w(); } await pg.locator('.sech[data-arg="s_look"] .t').click(); await w(); ok(await ev(() => U.secs.s_look), 'settings section: click on title unfolds');

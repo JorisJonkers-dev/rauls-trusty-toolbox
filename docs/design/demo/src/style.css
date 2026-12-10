@@ -1311,3 +1311,14 @@ body{line-height:1.35}
 .pb.seg .s-there{background:var(--info)}
 .xlg{display:flex;justify-content:center;gap:14px;font-size:.78rem;color:var(--muted)}.xlg span{display:inline-flex;align-items:center;gap:5px}.xlg i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .jp.xbar{width:100%}
+
+/* group counts are plain muted text in the "X of Y verb" form, never a chip */
+.gcnt{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.88rem;font-weight:400}
+.gcnt.warnc{color:var(--warn)}
+.sec.grp.coll .gbar .gcnt{flex:none;width:160px;min-width:0;text-align:right;background:none;padding:0}
+.sech .btn.ghost,.pl-hact .btn{background:none;border:0;box-shadow:none}
+.sech .btn.ghost:hover,.pl-hact .btn:hover{background:var(--hover)}
+/* rows are always square: the hover and selected fills change colour only */
+.mrow,.mrow:hover,.mrow.open,.mrow .r,.mrow .r.click,.mrow .r.click:hover,.pl-row,.dlist .lrow{border-radius:0!important}
+.mrow,.pl-row,.mrow .r,.lrow{transition:background-color .15s}
+.pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
