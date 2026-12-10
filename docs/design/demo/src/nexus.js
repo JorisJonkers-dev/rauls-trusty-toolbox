@@ -37,10 +37,12 @@ const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Cha
 function nxSettings() {
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
   const title = h => `<div class="sech"><span class="t">Nexus Mods</span><span class="r8"></span></div>${h}`;
-  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
+  /* no key yet: one row. The key is checked by itself once typing stops (debounced), so there is no Connect button. */
+  const link = `<button type="button" class="lnk" data-act="nxLink" data-arg="">Get your key</button>`;
+  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: 'Checking your key…', acts: stt('run', 'Checking…') })}</div>`)}</div>`;
   if (!has || NX.replacing) {
-    const field_ = `<div style="flex:1;min-width:220px">${field({ id: 'nxSet', label: 'Nexus key', type: 'password', icon: 'key', trail: fieldEye('nxSet'), attrs: 'data-in="nxKey" data-k="nxkey"', cls: 'nomb' })}</div>${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field_}</span></div></div><div style="margin:6px 8px 6px -10px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
+    const fld = `<span class="nxf">${field({ id: 'nxSet', label: 'Paste your Nexus key', type: 'password', icon: 'key', ph: 'Paste your Nexus key', attrs: 'data-in="nxKey" data-k="nxkey" aria-label="Nexus key"', cls: 'nomb' })}</span>${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
+    return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: `Premium accounts download everything by themselves. ${link}`, acts: fld })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
@@ -136,7 +138,7 @@ function nxStep() {
 function nxKick() { const n = nxState(), r = n.run; if (!r || r.state !== 'running') return; if (!J.nxdl) job('nxdl', 1e9, null, { label: 'Downloading' }); if (!NXT) NXT = setInterval(nxStep, 320); }
 
 function nxHooks(A, IN) {
-  IN.nxKey = v => { NX.draft = v; const b = document.querySelector('[data-act="nxSave"]'); if (b) b.disabled = !v.trim(); render(); };
+  IN.nxKey = v => { NX.draft = v; clearTimeout(NX.deb); if (v.trim().length >= 16) NX.deb = setTimeout(nxSave, 800); };
   Object.assign(A, {
     nxLink: () => toast('The Nexus page for your key opened in your browser'),
     nxSave: () => nxSave(),

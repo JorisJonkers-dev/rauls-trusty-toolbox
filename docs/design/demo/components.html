@@ -1405,6 +1405,15 @@ body{line-height:1.35}
 .places .pchip:hover{color:var(--text)!important}
 .places .pchip.on,.places .pchip[aria-selected=true]{color:var(--text)!important;border-bottom-color:var(--accent)!important}
 .pchips .segc{background:none}
+.nxf{display:inline-block;width:280px}
+.nxf .fld,.nxf .field{margin:0}
+.lnk{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit}
+.lnk:hover{text-decoration:underline}
+.nxf .fld{min-height:0;height:36px;border-radius:6px}
+.nxf .fld .fb{display:flex;align-items:center}
+.nxf .fld .fb label{display:none}
+.nxf .fld .fin{padding:0;height:34px}
+.nxf .fld .fin::placeholder{color:var(--muted);opacity:1}
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
 html,body{height:100%;overflow:hidden}
@@ -1756,7 +1765,7 @@ function xbar(id, o = {}) {
 /* field(o): THE text field. The label lives inside the field: where a placeholder would be while empty, small at the top-left once focused or filled, and it stays.
    o: { id, label, value, type, hint, error, icon, trail (html), dis, ro, mono, attrs (raw attributes: data-in, data-val, data-k, maxlength), cls }
    The hint or the error is one line under the field. Floating is pure CSS (:placeholder-shown), so a re-render never loses it. */
-const field = o => { const id = o.id || 'f' + Math.random().toString(36).slice(2, 7), bad = !!o.error; return `<div class="fldw ${o.cls || ''}"><div class="fld ${bad ? 'bad' : ''} ${o.dis ? 'dis' : ''} ${o.icon ? 'hasi' : ''} ${o.trail ? 'hast' : ''}">${o.icon ? `<span class="fi">${ic(o.icon, 18)}</span>` : ''}<div class="fb"><input id="${esc(id)}" class="fin ${o.mono ? 'mono' : ''}" type="${o.type || 'text'}" placeholder=" " value="${esc(o.value || '')}" autocomplete="off" spellcheck="false" ${o.dis ? 'disabled' : ''} ${o.ro ? 'readonly' : ''} ${bad ? 'aria-invalid="true"' : ''} ${o.hint || bad ? `aria-describedby="${esc(id)}-h"` : ''} ${o.attrs || ''}><label for="${esc(id)}">${o.label}</label></div>${o.trail ? `<span class="ft">${o.trail}</span>` : ''}</div>${o.hint || bad ? `<div class="fh ${bad ? 'err' : ''}" id="${esc(id)}-h" ${bad ? 'role="alert"' : ''}>${o.error || o.hint}</div>` : ''}</div>`; };
+const field = o => { const id = o.id || 'f' + Math.random().toString(36).slice(2, 7), bad = !!o.error; return `<div class="fldw ${o.cls || ''}"><div class="fld ${bad ? 'bad' : ''} ${o.dis ? 'dis' : ''} ${o.icon ? 'hasi' : ''} ${o.trail ? 'hast' : ''}">${o.icon ? `<span class="fi">${ic(o.icon, 18)}</span>` : ''}<div class="fb"><input id="${esc(id)}" class="fin ${o.mono ? 'mono' : ''}" type="${o.type || 'text'}" placeholder="${esc(o.ph || " ")}" value="${esc(o.value || '')}" autocomplete="off" spellcheck="false" ${o.dis ? 'disabled' : ''} ${o.ro ? 'readonly' : ''} ${bad ? 'aria-invalid="true"' : ''} ${o.hint || bad ? `aria-describedby="${esc(id)}-h"` : ''} ${o.attrs || ''}><label for="${esc(id)}">${o.label}</label></div>${o.trail ? `<span class="ft">${o.trail}</span>` : ''}</div>${o.hint || bad ? `<div class="fh ${bad ? 'err' : ''}" id="${esc(id)}-h" ${bad ? 'role="alert"' : ''}>${o.error || o.hint}</div>` : ''}</div>`; };
 /* the one search field: the same shaded pill, icon and height wherever it is used */
 const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
@@ -3916,10 +3925,12 @@ const nxKept = () => ({ env: ['The NEXUS_API_KEY setting of this computer', 'Cha
 function nxSettings() {
   const n = nxState(), has = nxHas(), env = nxEnv(), ph = NX.phase, ck = n.check;
   const title = h => `<div class="sech"><span class="t">Nexus Mods</span><span class="r8"></span></div>${h}`;
-  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px">${stt('run', 'Saving…')}</div></div>`)}</div>`;
+  /* no key yet: one row. The key is checked by itself once typing stops (debounced), so there is no Connect button. */
+  const link = `<button type="button" class="lnk" data-act="nxLink" data-arg="">Get your key</button>`;
+  if (ph === 'saving') return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: 'Checking your key…', acts: stt('run', 'Checking…') })}</div>`)}</div>`;
   if (!has || NX.replacing) {
-    const field_ = `<div style="flex:1;min-width:220px">${field({ id: 'nxSet', label: 'Nexus key', type: 'password', icon: 'key', trail: fieldEye('nxSet'), attrs: 'data-in="nxKey" data-k="nxkey"', cls: 'nomb' })}</div>${btn(has ? 'Save key' : 'Connect Nexus account', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim() })}${NX.replacing ? btn('Cancel', { k: 'ghost', act: 'nxReplace', arg: 'no' }) : ''}`;
-    return `<div class="sec">${title(`<div class="rows"><div class="r" style="min-height:64px;flex-wrap:wrap;gap:10px"><div style="flex:1 1 220px;min-width:200px"><div class="nm">${has ? 'Replace the key' : 'Connect your Nexus account'}</div><div class="sub">Premium downloads for you. Free accounts download manually.</div></div><span class="end" style="flex:1 1 320px;justify-content:flex-end">${field_}</span></div></div><div style="margin:6px 8px 6px -10px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`)}</div>`;
+    const fld = `<span class="nxf">${field({ id: 'nxSet', label: 'Paste your Nexus key', type: 'password', icon: 'key', ph: 'Paste your Nexus key', attrs: 'data-in="nxKey" data-k="nxkey" aria-label="Nexus key"', cls: 'nomb' })}</span>${NX.replacing ? btn('Cancel', { k: 'ghost', cls: 'sm', act: 'nxReplace', arg: 'no' }) : ''}`;
+    return `<div class="sec">${title(`<div class="rows">${row({ lead: ic('dl', 20), name: 'Automatic downloads', sub: `Premium accounts download everything by themselves. ${link}`, acts: fld })}</div>`)}</div>`;
   }
   const left = n.left ? `${n.left.h} requests left this hour` : '';
   const plan = ph === 'checking' ? stt('run', 'Checking…') : ck === 'premium' ? tag('Premium', 'ok', 'star') : ck === 'free' ? tag('Free', 'info') : ck === 'refused' || ck === 'offline' ? tag('Not checked', 'warn') : tag('Key saved');
@@ -4015,7 +4026,7 @@ function nxStep() {
 function nxKick() { const n = nxState(), r = n.run; if (!r || r.state !== 'running') return; if (!J.nxdl) job('nxdl', 1e9, null, { label: 'Downloading' }); if (!NXT) NXT = setInterval(nxStep, 320); }
 
 function nxHooks(A, IN) {
-  IN.nxKey = v => { NX.draft = v; const b = document.querySelector('[data-act="nxSave"]'); if (b) b.disabled = !v.trim(); render(); };
+  IN.nxKey = v => { NX.draft = v; clearTimeout(NX.deb); if (v.trim().length >= 16) NX.deb = setTimeout(nxSave, 800); };
   Object.assign(A, {
     nxLink: () => toast('The Nexus page for your key opened in your browser'),
     nxSave: () => nxSave(),

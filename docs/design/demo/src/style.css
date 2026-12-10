@@ -1397,3 +1397,12 @@ body{line-height:1.35}
 .places .pchip:hover{color:var(--text)!important}
 .places .pchip.on,.places .pchip[aria-selected=true]{color:var(--text)!important;border-bottom-color:var(--accent)!important}
 .pchips .segc{background:none}
+.nxf{display:inline-block;width:280px}
+.nxf .fld,.nxf .field{margin:0}
+.lnk{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit}
+.lnk:hover{text-decoration:underline}
+.nxf .fld{min-height:0;height:36px;border-radius:6px}
+.nxf .fld .fb{display:flex;align-items:center}
+.nxf .fld .fb label{display:none}
+.nxf .fld .fin{padding:0;height:34px}
+.nxf .fld .fin::placeholder{color:var(--muted);opacity:1}
