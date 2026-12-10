@@ -338,7 +338,7 @@ function mlPlanTabs(p, L, x) {
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
   }
   const tot = Math.max(1, c.all - c.built - c.off), pc = Math.round(100 * c.present / tot);
-  const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
+  const pri0 = ''; /* the install call to action lives only where it belongs: the Overview's next-step card and the Not installed tab's own header */
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
   const hero = tab === 'ov' ? pcard(c, tot, handN) : '';

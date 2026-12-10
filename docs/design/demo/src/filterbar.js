@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* ===== the one filter bar and the one paginator (docs/design/actions.md) =====
+   fbar(key, { ph, chips, sels, sort, count, search }) draws: search field, filter chips, dropdown filters, a sort select and a result count.
+   Every part is optional: sort-only mode is fbar(key, { search: false, sort: [...] }). The state lives in U.fb[key] = { q, f, s, x }.
+   pager(key, total) returns { a, b, html } for rows.slice(a, b). Its state lives in U.pg[key] = { p, n }. */
+const fbGet = (key, d = {}) => { U.fb = U.fb || {}; const s = U.fb[key] || (U.fb[key] = {}); if (s.q === undefined) s.q = d.q || ''; if (s.f === undefined) s.f = d.f || 'all'; if (s.s === undefined) s.s = d.s || ''; if (!s.x) s.x = { ...(d.x || {}) }; return s; };
+const fbSet = (key, patch) => { const s = fbGet(key); Object.assign(s, patch); if (U.pg && U.pg[key]) U.pg[key].p = 0; render(); };
+/* o.chips: [[value, label, count?]]; o.sels: [[id, label, [[value, label]]]]; o.sort: [[value, label]]; o.count: [shown, total] */
+function fbar(key, o = {}) {
+  const s = fbGet(key, { s: o.sort && o.sort[0] ? o.sort[0][0] : '' });
+  const search = o.search === false ? '' : srch(o.label || 'Search', o.ph || 'Search', s.q, 'fbq', 'fb:' + key, `data-fb="${esc(key)}"`);
+  const chips = o.chips ? `<div class="segc" role="group" aria-label="Filter">${o.chips.map(([v, t, n]) => `<button type="button" aria-pressed="${v === s.f}" data-act="fbf" data-arg="${esc(key)}|${esc(v)}" data-k="fbf:${esc(key)}:${esc(v)}">${t}${n === undefined ? '' : ` <b>${n}</b>`}</button>`).join('')}</div>` : '';
+  const sels = (o.sels || []).map(([id, l, opts]) => `<select class="inp fbsel" data-in="fbx" data-fb="${esc(key)}" data-xk="${esc(id)}" data-k="fbx:${esc(key)}:${esc(id)}" aria-label="${esc(l)}">${opts.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(s.x[id] === undefined ? opts[0][0] : s.x[id]) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`).join('');
+  const sort = o.sort ? `<select class="inp fbsel fbsort" data-in="fbs" data-fb="${esc(key)}" data-k="fbs:${esc(key)}" aria-label="Sort">${o.sort.map(([v, t]) => `<option value="${esc(v)}"${v === s.s ? ' selected' : ''}>Sort: ${esc(t)}</option>`).join('')}</select>` : '';
+  const cnt = o.count ? `<span class="fbn muted" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
+  return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${sort}${cnt}</div>`;
+}
+A.fbf = a => { const [k, v] = a.split('|'); fbSet(k, { f: v }); };
+IN.fbq = (v, el) => { fbGet(el.dataset.fb).q = v; if (U.pg && U.pg[el.dataset.fb]) U.pg[el.dataset.fb].p = 0; render(); };
+IN.fbs = (v, el) => fbSet(el.dataset.fb, { s: v });
+IN.fbx = (v, el) => { fbGet(el.dataset.fb).x[el.dataset.xk] = v; fbSet(el.dataset.fb, {}); };
+/* the text match every list uses */
+const fbHit = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q.toLowerCase());
+
+const PAGE_SIZES = [10, 25, 50, 100];
+function pager(key, total, size = 25) {
+  U.pg = U.pg || {}; const s = U.pg[key] || (U.pg[key] = { p: 0, n: size }), n = s.n, pages = Math.max(1, Math.ceil(total / n));
+  s.p = Math.min(s.p, pages - 1); const a = s.p * n, b = Math.min(total, a + n);
+  if (total <= PAGE_SIZES[0]) return { a: 0, b: total, html: '', pages: 1 };
+  const nums = []; for (let i = 0; i < pages; i++) if (i === 0 || i === pages - 1 || Math.abs(i - s.p) <= 1) nums.push(i); else if (nums[nums.length - 1] !== -1) nums.push(-1);
+  const html = `<nav class="pager" aria-label="Pages" data-pager="${esc(key)}"><span class="pgc muted">${total ? `${a + 1}-${b} of ${total}` : '0 of 0'}</span><span class="pgn">${btn('Prev', { k: 'ghost', cls: 'sm', icon: 'back', act: 'pgGo', arg: key + '|' + (s.p - 1), dis: s.p === 0 })}${nums.map(i => i < 0 ? '<span class="pge muted">…</span>' : `<button type="button" class="pgb" aria-current="${i === s.p ? 'page' : 'false'}" data-act="pgGo" data-arg="${esc(key)}|${i}" data-k="pg:${esc(key)}:${i}">${i + 1}</button>`).join('')}${btn('Next', { k: 'ghost', cls: 'sm', icon: 'chev', act: 'pgGo', arg: key + '|' + (s.p + 1), dis: s.p >= pages - 1 })}</span><select class="inp fbsel" data-in="pgs" data-pg="${esc(key)}" data-k="pgs:${esc(key)}" aria-label="Rows per page">${PAGE_SIZES.map(x => `<option value="${x}"${x === n ? ' selected' : ''}>${x} per page</option>`).join('')}</select></nav>`;
+  return { a, b, html, pages };
+}
+A.pgGo = a => { const [k, i] = a.split('|'); U.pg[k].p = Math.max(0, +i); render(); };
+IN.pgs = (v, el) => { const s = U.pg[el.dataset.pg]; s.n = +v; s.p = 0; render(); };
