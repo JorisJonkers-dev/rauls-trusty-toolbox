@@ -6,7 +6,7 @@ const GS_DISPLAYS = [['Primary display', 3], ['DELL U2720Q · 3840×2160', 4], [
 const gsSizes = () => GS_SIZES.slice(0, (GS_DISPLAYS.find(d => d[0] === gsVal(null, { id: 'display', def: 'Primary display' })) || GS_DISPLAYS[0])[1]);
 /* one field = one control and the INI keys it writes: [file, section, key] with the text each value becomes */
 /* the layout the system's default output has now (the engine follows it when the setting is unset) */
-const GS_AUTO_SPK = 'Automatic (detected: Stereo headphones)';
+const GS_AUTO_SPK = 'Auto (headphones)';
 const GS_FIELDS = [
   { id: 'display', card: 'Display', label: 'Monitor', type: 'select', locked: true, opts: GS_DISPLAYS.map(d => d[0]), def: 'Primary display', keys: [['Fallout.ini', 'Display', 'iAdapter']], ini: v => [String(GS_DISPLAYS.findIndex(d => d[0] === v))] },
   { id: 'res', card: 'Display', label: 'Resolution', type: 'select', opts: GS_SIZES, def: '1920 × 1080', keys: [['FalloutPrefs.ini', 'Display', 'iSize W'], ['FalloutPrefs.ini', 'Display', 'iSize H']], ini: v => { const [w, h] = String(v).split(' × '); return [w, h]; } },
@@ -26,7 +26,7 @@ const GS_FIELDS = [
   { id: 'radio', card: 'Audio', label: 'Radio', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fRadioVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'foot', card: 'Audio', label: 'Footsteps', type: 'range', min: 0, max: 100, def: 70, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fFootstepVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'bgmute', card: 'Audio', label: 'Mute in the background', type: 'sw', pending: true, def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMuteInBackground']], ini: v => [v ? '1' : '0'] },
-  { id: 'spk', card: 'Audio', label: 'Speaker setup', help: 'Follows the system’s default output until you pick a layout', type: 'sel', opts: [GS_AUTO_SPK, 'Stereo', 'Headphones', '5.1', '7.1'], def: GS_AUTO_SPK, keys: [['FalloutPrefs.ini', 'Audio', 'sSpeakerSetup']], ini: v => [v === GS_AUTO_SPK ? 'auto' : v] },
+  { id: 'spk', card: 'Audio', label: 'Speaker setup', help: 'Detected from the output device: stereo headphones. Follows the device until you pick a layout', type: 'sel', opts: [GS_AUTO_SPK, 'Stereo', 'Headphones', '5.1', '7.1'], def: GS_AUTO_SPK, keys: [['FalloutPrefs.ini', 'Audio', 'sSpeakerSetup']], ini: v => [v === GS_AUTO_SPK ? 'auto' : v] },
   { id: 'dyn', card: 'Audio', label: 'Dynamic range', type: 'sel', pending: true, opts: ['Full', 'Night mode'], def: 'Full', keys: [['FalloutPrefs.ini', 'Audio', 'sDynamicRange']], ini: v => [v] },
   { id: 'subs', card: 'Audio', label: 'Subtitles', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Interface', 'bGeneralSubtitles']], ini: v => [v ? '1' : '0'] },
   { id: 'subsize', card: 'Audio', label: 'Subtitle size', type: 'sel', opts: ['Small', 'Medium', 'Large'], def: 'Medium', keys: [['FalloutPrefs.ini', 'Interface', 'sSubtitleSize']], ini: v => [v] },
@@ -145,9 +145,10 @@ function gsMatchV2(p) {
 }
 function gsPane(p, cat, row) {
   const fs = GS_FIELDS.filter(f => f.card === cat), groups = GS_GROUPS[cat];
-  if (cat === 'Controls') return `${fs.map(row).join('')}<h3 class="gsh">Match another shooter</h3>${gsMatchV2(p)}`;
+  /* one heading level: a section's groups follow each other with a little space, never a second heading */
+  if (cat === 'Controls') return `${fs.map(row).join('')}<div class="gsgap" aria-hidden="true"></div>${gsMatchV2(p)}`;
   if (!groups || groups.length < 2) return fs.map(row).join('');
-  return groups.map(([h, ids], i) => `${i ? `<h3 class="gsh">${h}</h3>` : ''}${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
+  return groups.map(([h, ids], i) => `${i ? '<div class="gsgap" aria-hidden="true"></div>' : ''}${ids.map(id => fs.find(f => f.id === id)).filter(Boolean).map(row).join('')}`).join('');
 }
 function gameHooks(A, IN) {
 IN.iniQ = v => { U.iniQ = v; U.focus = 'iniq'; render(); };
@@ -183,12 +184,20 @@ IN.gsRaw = (v, el) => {
 
 /* the sub-nav of Game settings: jump to a section, and follow the scroll */
 let gsLock = 0;
-function gsJump(c) { gsLock = Date.now(); const e = document.getElementById('gs-' + c); if (e) e.scrollIntoView({ block: 'start' }); }
+/* a jump puts the section's heading level with its own sub-nav item */
+function gsJump(c) {
+  gsLock = Date.now(); const e = document.getElementById('gs-' + c); if (!e) return;
+  const ms = e.closest('.mscroll'), nb = document.querySelector(`.gnav button[data-arg="${c}"]`), gn = document.querySelector('.gnav');
+  if (!ms || !nb || !gn) { e.scrollIntoView({ block: 'start' }); return; }
+  /* the sub-nav is sticky, so measure again after the first move: it settles in two steps */
+  for (let i = 0; i < 3; i++) { const d = e.getBoundingClientRect().top - nb.getBoundingClientRect().top; if (Math.abs(d) < 1) break; ms.scrollTop += d; }
+}
 document.addEventListener('scroll', ev => {
   const t = ev.target; if (!t || !t.querySelector || !document.querySelector('.gsec') || Date.now() - gsLock < 600) return;
-  const secs = [...document.querySelectorAll('.gsec')], top = t.getBoundingClientRect().top + 24;
+  /* a section is current once its heading reaches the line of its own sub-nav item */
+  const secs = [...document.querySelectorAll('.gsec')], gn = document.querySelector('.gnav'), g0 = gn ? gn.getBoundingClientRect().top : t.getBoundingClientRect().top + 24;
   let cur = secs[0];
-  secs.forEach(s => { if (s.getBoundingClientRect().top <= top + 8) cur = s; });
+  secs.forEach(s => { const nb = document.querySelector(`.gnav button[data-arg="${s.dataset.cat}"]`), line = nb ? nb.getBoundingClientRect().top : g0; if (s.getBoundingClientRect().top <= line + 8) cur = s; });
   if (t.scrollHeight - t.scrollTop - t.clientHeight < 4) cur = secs[secs.length - 1];
   const c = cur.dataset.cat; if (U.gcat !== c) { U.gcat = c; document.querySelectorAll('.gnav button').forEach(b => b.classList.toggle('on', b.dataset.arg === c)); }
 }, true);

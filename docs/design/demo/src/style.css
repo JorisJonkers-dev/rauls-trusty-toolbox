@@ -1065,3 +1065,17 @@ body{line-height:1.35}
 .pager .pgb[aria-current=page]{background:var(--sel);color:var(--text)}
 .pager .pgb:hover{color:var(--text)}
 .pager .pge{padding:0 4px}
+/* Game settings: quiet section headings, level with their sub-nav item; spacing is the section break */
+.gset{grid-template-columns:180px minmax(0,760px);gap:12px}
+.gnav{top:0}
+.gsh,.gsec:first-child .gsh{display:flex;align-items:center;height:var(--h);margin:0;padding:0 6px;font-size:13px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;border:0;background:none}
+.gsh::before{content:none!important}
+.gsec+.gsec{margin-top:28px}
+.gsec>.gsh+.grow{border-top:0}
+.gsgap{height:16px;border-bottom:1px solid var(--line);margin-bottom:0}
+.gsgap+.grow{border-top:0}
+.gset>div:last-child{padding-bottom:50vh}
+.gset .hsel,.gset .hsel[aria-disabled=true]{width:200px;min-width:200px;flex:none}
+.gset .hsel[aria-disabled=true]{opacity:1;cursor:default;background:transparent}
+.gset .hsel[aria-disabled=true] .car{visibility:hidden}
+.gl .tag.pend{height:20px;padding:0 8px;margin-left:8px;font-size:.78rem;font-weight:500;background:var(--raise2);color:var(--muted);vertical-align:1px}

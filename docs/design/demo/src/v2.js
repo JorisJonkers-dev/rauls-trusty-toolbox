@@ -70,8 +70,8 @@ function gsRowV2(p, f) {
   let ctl;
   if (f.type === 'sw') ctl = `<span class="swt">${v ? 'On' : 'Off'}</span>` + sw(v, f.id === 'vsync' ? 'gfxVsync' : 'gfxTog', f.id === 'vsync' ? '' : f.id, f.label);
   else if (f.type === 'range') ctl = gsCtl(p, f, false);
-  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = f.locked ? `<span class="ro">${esc(String(v))}</span>` : hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); if (f.test) ctl += btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }); }
-  return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' ' + stt('off', 'Needs engine support') : ''}</span><span class="gc">${ctl}</span></div>`;
+  else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = (f.test ? btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }) : '') + hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); }
+  return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' ' + tag('Needs engine support', 'pend') : ''}</span><span class="gc">${ctl}</span></div>`;
 }
 A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); if (U.gcat !== 'Advanced') setTimeout(() => gsJump(U.gcat), 0); };
 function benchSettingsV2(p) {
@@ -85,7 +85,8 @@ function benchSettingsV2(p) {
 function gameV2() {
   const p = P(), cat = U.gcat || 'Display', pre = gsPreset(p);
   const row = f => gsRowV2(p, f);
-  const preset = `<div class="gpre" role="group" aria-label="Preset">${['Low', 'Medium', 'High', 'Ultra', 'Custom'].map(n => `<button type="button" class="${n === pre ? 'on' : ''}" data-act="gsPreset" data-arg="${n}" data-k="gpre:${n}" ${n === 'Custom' ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+  /* the preset is one more setting: the same dropdown-cycler as every other row; Custom only shows when the values match no preset */
+  const preset = `<div class="grow"><span class="gl" title="Sets every graphics option at once">Preset</span><span class="gc">${hsel('gs:preset', pre === 'Custom' ? ['Low', 'Medium', 'High', 'Ultra', 'Custom'] : ['Low', 'Medium', 'High', 'Ultra'], pre, x => { if (x !== 'Custom') A.gsPreset(x); }, 'Graphics preset')}</span></div>`;
   /* one scrolling pane: every category in turn, the sub-nav jumps to it and follows the scroll; Advanced (the INI files) is its own view */
   const sect = c => `<section class="gsec" data-cat="${c}" id="gs-${c}"><h3 class="gsh">${c}</h3>${(c === 'Graphics' ? preset : '') + gsPane(p, c, row) + (c === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '')}</section>`;
   const pane = cat === 'Advanced' ? gsIni(p) : GCATS.filter(g => g[0] !== 'Advanced').map(g => sect(g[0])).join('');

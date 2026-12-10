@@ -28,14 +28,20 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const cols = await pg.evaluate(() => [...new Set([...document.querySelectorAll('.mrow.calm>.r')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().left)).join(',')))]);
   ok(cols.length === 1, `collection rows: every column at the same x (${cols.length} layouts)`);
   await pg.evaluate(() => { U.gcat = 'Graphics'; nav('game'); }); await pg.waitForTimeout(250);
-  const gbar = () => pg.evaluate(() => [!!document.querySelector('[data-act=gsSave]'), document.querySelector('.gpre .on').innerText]);
+  const gbar = () => pg.evaluate(() => [!!document.querySelector('[data-act=gsSave]'), document.querySelector('[data-hsel="gs:preset"] b').innerText]);
   ok((await gbar())[0] === false, 'game settings: no Apply bar while nothing changed');
-  await pg.click('[data-act=gsPreset][data-arg=Ultra]'); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => !document.querySelector('.gpre') && !!document.querySelector('.gset .grow [data-hsel="gs:preset"]')), 'game settings: the preset is a row with the same selector as every other setting');
+  await pg.click('[data-hsel="gs:preset"]'); await pg.click('[data-k="hso:gs:preset:3"]'); await pg.waitForTimeout(250);
   ok(JSON.stringify(await gbar()) === '[true,"Ultra"]', 'game settings: a change shows Apply and Revert');
   await pg.click('[data-act=gsDiscard]'); await pg.waitForTimeout(250);
   ok((await gbar())[0] === false, 'game settings: Revert puts it back');
-  await pg.click('[data-act=gsPreset][data-arg=Low]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
+  await pg.click('[data-hsel="gs:preset"]'); await pg.click('[data-k="hso:gs:preset:0"]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
   ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
+  /* game settings sections: one quiet heading each, level with its sub-nav item after a jump; every select one width */
+  const gh = await pg.evaluate(() => { const hs = [...document.querySelectorAll('.gset .gsh')], c = hs[0] && getComputedStyle(hs[0]); return { n: hs.length, secs: document.querySelectorAll('.gset .gsec').length, fs: c && c.fontSize, fw: c && c.fontWeight, tt: c && c.textTransform, w: [...new Set([...document.querySelectorAll('.gset .hsel')].map(e => Math.round(e.getBoundingClientRect().width)))] }; });
+  ok(gh.n === gh.secs && gh.fs === '13px' && gh.fw === '600' && gh.tt === 'none', `game settings: one 13px/600 normal-case heading per section (${JSON.stringify(gh)})`);
+  ok(gh.w.length === 1, `game settings: every select is one width (${gh.w})`);
+  for (const c of ['Audio', 'Gameplay']) { await pg.click(`.gnav button[data-arg="${c}"]`); await pg.waitForTimeout(700); const d = await pg.evaluate(c => Math.round(document.querySelector(`#gs-${c} .gsh`).getBoundingClientRect().top - document.querySelector(`.gnav button[data-arg="${c}"]`).getBoundingClientRect().top), c); ok(Math.abs(d) <= 2, `game settings: ${c} heading level with its sub-nav item (${d})`); }
   /* locations: one grid, plain text paths */
   await pg.evaluate(() => { U.secs.s_store = true; nav('settings'); }); await pg.waitForTimeout(250);
   const loc = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.loc')]; return { n: rows.length, xs: [...new Set(rows.map(r => Math.round(r.querySelector('.lsi').getBoundingClientRect().left)))], bg: [...document.querySelectorAll('.loc .lp')].filter(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length }; });
