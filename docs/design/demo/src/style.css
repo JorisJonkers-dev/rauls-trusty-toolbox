@@ -1446,3 +1446,12 @@ body{line-height:1.35}
 @container (max-width:640px){.top .srchbtn .kbd{display:none}}
 @container (max-width:600px){.top .brand{font-size:0;gap:0}.top .brand svg{margin-right:4px}}
 @container (max-width:520px){.top .srchbtn>span{display:none}}
+
+.mdwhow{margin-bottom:8px}
+.mdwstepc{align-items:center}
+.mdwset{display:flex;align-items:center;gap:12px;margin:8px 0}
+.mdwlist{max-height:250px;overflow:auto;border-radius:8px}
+.mdwlist .lrow{min-height:36px;padding-top:0;padding-bottom:0}
+.mdw .pager{margin-top:6px}
+.mdwtop .pb{height:14px}.mdwtop .jp,.mdwtop .jps{width:100%}
+.mdwlist{max-height:215px}.mdw .mdwa{margin-bottom:8px}

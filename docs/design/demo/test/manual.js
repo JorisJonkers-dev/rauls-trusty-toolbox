@@ -19,7 +19,9 @@ const fails = []; const ok = (c, m) => { if (!c) { fails.push(m); console.log('F
   ok(await ev(() => U.dlg && U.dlg.k === 'dlkey' && /Set up the key/.test(document.body.innerText) && /Download manually/.test(document.body.innerText)), 'Download without a key offers "Set up the key" and "Download manually"');
   await pg.locator('[data-act=dlManual]').click(); await w(300);
   ok(await ev(() => U.dlg && U.dlg.t === 'mdw' && !!document.querySelector('.mdw')), 'choosing "Download manually" opens the wizard');
-  ok(await ev(() => /Before we start/.test(document.body.innerText) && /Watching/.test(document.body.innerText) && !!document.querySelector('[data-act=mdwFolder]')), 'step 1 shows the watched folder with a pencil and a Start button');
+  ok(await ev(() => /Waiting for mods to appear in:/.test(document.body.innerText) && !!document.querySelector('[data-act=mdwFolder]') && !/Before we start|Download these mods by hand|cannot come automatically/.test(document.body.innerText)), 'step 1 shows "Waiting for mods to appear in:" with a pencil, and no duplicate heading or subtitle');
+  ok(await ev(() => document.querySelectorAll('.mdwlist .lrow').length === 10 && !!document.querySelector('[data-pager="mdw-intro"]') && /\d+(\.\d)? (GB|MB) in total/.test(document.body.innerText)), 'the mod list is the shared list with the shared paginator (10 per page) and a formatted total');
+  ok(await ev(() => !document.querySelector('.mdwtop') && [...document.querySelectorAll('.mdwhow b')].map(b => b.textContent).join('|') === '1. Open the mod page|2. Download the file|3. Automated detection'), 'step 1 has the three step chips (titles only) and no progress bar');
   const total = await ev(() => UM.mw.beautiful.ids.length);
   await pg.locator('[data-act=mdwStart]').click(); await w(200);
   ok(await ev(() => /Mod 1 of \d+/.test(document.body.innerText)), 'step 2 says "Mod 1 of N"');
@@ -42,6 +44,20 @@ const fails = []; const ok = (c, m) => { if (!c) { fails.push(m); console.log('F
   /* skip to the end: summary */
   await ev(() => { const w = UM.mw.beautiful; w.ids.slice(1).forEach(id => { if (w.st[id] !== 'done') A.mdwSkip(id); }); }); await w(200);
   ok(await ev(() => UM.mw.beautiful.step === 'done' && /1 of \d+ downloaded · \d+ skipped/.test(document.body.innerText) && /Install now/.test(document.body.innerText)), 'the summary lists "1 of N downloaded · K skipped" with Install now');
+  /* batch mode */
+  await ev(() => { delete UM.mw.beautiful; A.dlgClose(); render(); }); await w(150);
+  await ev(() => document.querySelector('[data-act=mdwOpen]').click()); await w(300);
+  await pg.locator('[data-act=mdwBatch][data-arg="5"]').click(); await w(150);
+  ok(await ev(() => document.querySelector('[data-act=mdwBatch][data-arg="5"]').getAttribute('aria-pressed') === 'true'), 'the intro has the "5 at a time" setting (segmented control)');
+  await pg.locator('[data-act=mdwStart]').click(); await w(250);
+  ok(await ev(() => /Mods 1–5 of \d+/.test(document.body.innerText) && document.querySelectorAll('.mdwlist .lrow').length === 5 && /Open 5 pages/.test(document.body.innerText)), 'batch mode shows "Mods 1–5 of N", five rows and "Open 5 pages"');
+  await pg.locator('[data-act=mdwOpenBatch]').click(); await w(200);
+  ok(await ev(() => UM.mw.beautiful.ids.slice(0, 5).every(id => UM.mw.beautiful.st[id] === 'waiting')), 'Open 5 pages sets the five rows to waiting');
+  const ids5 = await ev(() => UM.mw.beautiful.ids.slice(0, 5));
+  await ev(ids => { A.mdwArrive(ids[0] + '|ok'); A.mdwArrive(ids[1] + '|wrong'); A.mdwSkip(ids[2]); A.mdwArrive(ids[3] + '|ok'); }, ids5); await w(1200);
+  ok(await ev(() => /Wrong file/.test(document.body.innerText) && UM.mw.beautiful.i === 0), 'the batch does not advance while a file is wrong');
+  await ev(ids => { A.mdwOpenPage(ids[1]); A.mdwArrive(ids[1] + '|ok'); A.mdwArrive(ids[4] + '|ok'); }, ids5); await w(1300);
+  ok(await ev(() => UM.mw.beautiful.i === 5 && /Mods 6–10 of \d+/.test(document.body.innerText)), 'the batch advances to the next one when every file is found or skipped');
   /* entry b: the mods that cannot come automatically */
   await ev(() => { delete UM.mw.beautiful; A.dlgClose(); render(); }); await w(200);
   await ev(() => document.querySelector('[data-act=mdwOpen]').click()); await w(300);
