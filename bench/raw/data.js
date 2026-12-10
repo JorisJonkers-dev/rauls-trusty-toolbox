@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796907578531,
+  "lastUpdate": 1796941383334,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21902,6 +21902,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.885631,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com",
+            "name": "jorisjonkers-dev-agents[bot]",
+            "username": "jorisjonkers-dev-agents[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "066d8cc26c5a3010e846247df08391ef9c45dccf",
+          "message": "chore(deps): bump nv-rs to 0.30.0 (#1087)\n\nCo-authored-by: jorisjonkers-dev-agents[bot] <290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-10T22:20:25Z",
+          "tree_id": "0f75d107007d6a9ad791f50250e1d50ba3a545f1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/066d8cc26c5a3010e846247df08391ef9c45dccf"
+        },
+        "date": 1796941381939,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.773887,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.331415999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.118135,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.149083,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.673262,
             "unit": "ms"
           }
         ]
