@@ -305,7 +305,7 @@ function mlPlanParts(p, L) {
   top += mlRunCard(L, p, mine, c) + (typeof nxPrompt === 'function' ? nxPrompt(L, c, mine) : '');
   const waiting = Object.entries(UM.wait).filter(([k, v]) => k.startsWith(L.id + ':') && v === 'waiting').length;
   if (waiting) top += `<div class="banner info" role="status"><span class="bi">${ic('refresh', 22, 'spin')}</span><div><div class="bt">Watching your Downloads folder</div><div class="bs">A file is used when its name, size and checksum match the collection. Other files are left alone.</div></div><div class="ba">${btn('Stop watching', { k: 'ghost', act: 'mlUnwatch', arg: '' })}</div></div>`;
-  const tiles = `<div class="stiles" style="margin-bottom:12px"><div class="stile"><div class="sl">Present</div><div class="sv okc">${c.present}</div></div><div class="stile"><div class="sl">Ready to install</div><div class="sv">${c.ready}</div></div><div class="stile"><div class="sl">To download</div><div class="sv ${c.missing ? 'warnc' : ''}">${c.missing}</div></div><div class="stile"><div class="sl">Disabled</div><div class="sv">${c.off}</div></div></div>`;
+  const tiles = statTiles([['Present', c.present, 'okc'], ['Ready to install', c.ready], ['To download', c.missing, c.missing ? 'warnc' : ''], ['Disabled', c.off]], 'margin-bottom:12px');
   const handSec = mlHandSection(L, c);
   const inst = L.mods.map(m => c.st.get(m.id) === 'present' ? mlProfMod(p, m) : null).filter(Boolean), nOn = inst.length ? inst.filter(x => x.on).length : null;
   const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${nOn !== null ? tag(`${nOn} enabled in ${p.name}`, nOn ? 'ok' : '') : ''}${L.ttw ? tag('Requires TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
@@ -401,7 +401,7 @@ function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
     const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
-    const pc = (icon, title, desc, meta, act, cls = '') => `<div class="pcard ${cls}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${act}</span></span></div>`;
+    const pc = (icon, title, desc, meta, act, cls = '') => catCard({ icon, title, desc, meta, action: act, done: cls === 'done' });
     const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
     return `<div class="dlg catalog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="chead"><h2 id="dlgT">Install a collection</h2>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close', aria: 'Close' })}</div>
       <p class="muted cintro">Bundled collections come with the Toolbox. Installing one sets it up fully.</p>

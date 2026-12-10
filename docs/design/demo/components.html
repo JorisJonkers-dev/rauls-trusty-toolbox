@@ -1269,6 +1269,13 @@ html,body{height:100%;overflow:hidden}
 .gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
 .gal .gvar>.gv.calm-look{font-size:var(--fs);line-height:1.45}
 .gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
+.gal .gvar>.gv .toasts{position:static}
+.gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg>*{margin-top:0}
+.gal .gstatic{position:relative;width:100%;min-height:60px}
+.gal .gstatic .menu{position:static;display:inline-block;animation:none}
+.gal .gstatic .toasts{position:static;transform:none;width:100%;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:8px}
+.gal .gstatic .toast{animation:none}
 </style>
 </head>
 <body>
@@ -1476,6 +1483,13 @@ const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g,
 const attrs = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => v === true ? k : `${k}="${esc(v)}"`).join(' ');
 /* a button: btn(label, {k: primary|sec|ghost|danger, icon, act, arg, dis, title, busy, key, cls, aria}) */
 const btn = (label, o = {}) => `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
+/* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
+const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
+/* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
+const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
+const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
+/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog */
+const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${action}</span></span></div>`;
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
 const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
@@ -3299,7 +3313,7 @@ function mlPlanParts(p, L) {
   top += mlRunCard(L, p, mine, c) + (typeof nxPrompt === 'function' ? nxPrompt(L, c, mine) : '');
   const waiting = Object.entries(UM.wait).filter(([k, v]) => k.startsWith(L.id + ':') && v === 'waiting').length;
   if (waiting) top += `<div class="banner info" role="status"><span class="bi">${ic('refresh', 22, 'spin')}</span><div><div class="bt">Watching your Downloads folder</div><div class="bs">A file is used when its name, size and checksum match the collection. Other files are left alone.</div></div><div class="ba">${btn('Stop watching', { k: 'ghost', act: 'mlUnwatch', arg: '' })}</div></div>`;
-  const tiles = `<div class="stiles" style="margin-bottom:12px"><div class="stile"><div class="sl">Present</div><div class="sv okc">${c.present}</div></div><div class="stile"><div class="sl">Ready to install</div><div class="sv">${c.ready}</div></div><div class="stile"><div class="sl">To download</div><div class="sv ${c.missing ? 'warnc' : ''}">${c.missing}</div></div><div class="stile"><div class="sl">Disabled</div><div class="sv">${c.off}</div></div></div>`;
+  const tiles = statTiles([['Present', c.present, 'okc'], ['Ready to install', c.ready], ['To download', c.missing, c.missing ? 'warnc' : ''], ['Disabled', c.off]], 'margin-bottom:12px');
   const handSec = mlHandSection(L, c);
   const inst = L.mods.map(m => c.st.get(m.id) === 'present' ? mlProfMod(p, m) : null).filter(Boolean), nOn = inst.length ? inst.filter(x => x.on).length : null;
   const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${nOn !== null ? tag(`${nOn} enabled in ${p.name}`, nOn ? 'ok' : '') : ''}${L.ttw ? tag('Requires TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
@@ -3395,7 +3409,7 @@ function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
     const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
-    const pc = (icon, title, desc, meta, act, cls = '') => `<div class="pcard ${cls}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd">${desc}</span><span class="pf"><span class="tag" style="align-self:flex-start">${meta}</span><span class="pa">${act}</span></span></div>`;
+    const pc = (icon, title, desc, meta, act, cls = '') => catCard({ icon, title, desc, meta, action: act, done: cls === 'done' });
     const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? tag('Installed', 'ok', 'ok') : btn('Install', { k: 'sec', cls: 'sm', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
     return `<div class="dlg catalog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="chead"><h2 id="dlgT">Install a collection</h2>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close', aria: 'Close' })}</div>
       <p class="muted cintro">Bundled collections come with the Toolbox. Installing one sets it up fully.</p>
@@ -5580,12 +5594,12 @@ G.section('Buttons', [
 ], { group: 'Basics', desc: 'One button system: radius 8, height 32 (28 compact), padding 14 (10), gap 8. Variants never mix sizes.' });
 
 /* SPDX-License-Identifier: GPL-3.0-only */
-const gban = (k, ic1, t, s, acts = '') => `<div class="banner ${k}" role="note" style="width:100%"><span class="bi">${ic(ic1, 22)}</span><div><div class="bt">${t}</div><div class="bs">${s}</div></div>${acts ? `<div class="ba">${acts}</div>` : ''}</div>`;
+const gban = banner;
 G.section('Cards and banners', [
   { label: 'collection card (crow)', wide: true, block: true, html: () => PAGES.colls(), oneOff: 'Collections', opts: 'PAGES.colls: icon | name, description, meta | progress + attention | action', note: 'The whole card opens the collection. Below it: the "Install a collection" row.' },
-  { label: 'catalog card (pcard)', block: true, html: () => `<div class="pcards"><div class="pcard"><span class="pt"><span class="muted" style="display:inline-flex">${ic('box', 18)}</span>Beautiful</span><span class="pd">Tale of Two Wastelands with textures, light and weather turned up.</span><span class="pf"><span class="tag" style="align-self:flex-start">332 mods · 47.3 GB · TTW</span><span class="pa">${btn('Install', { k: 'sec', cls: 'sm' })}</span></span></div><div class="pcard done"><span class="pt"><span class="muted" style="display:inline-flex">${ic('box', 18)}</span>Essentials</span><span class="pd">Only the bug fixes and the stability mods.</span><span class="pf"><span class="tag" style="align-self:flex-start">38 mods · 0.4 GB</span><span class="pa">${tag('Installed', 'ok', 'ok')}</span></span></div></div>`, note: 'Markup is inline in the catalog dialog; no helper yet.' },
-  { label: 'stat tile', block: true, html: () => `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">74 fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">47 fps</div></div><div class="stile"><div class="sl">To download</div><div class="sv warnc">287</div></div></div>`, note: 'Markup is inline in several pages; no helper yet.' },
-  { label: 'banner: info', block: true, html: () => gban('info', 'info', 'Watching your Downloads folder', 'A file is used when its name, size and checksum match.', btn('Stop watching', { k: 'ghost', cls: 'sm' })), note: 'No banner helper: markup repeated per page.' },
+  { label: 'catalog card (catCard)', block: true, html: () => `<div class="pcards">${catCard({ title: 'Beautiful', desc: 'Tale of Two Wastelands with textures, light and weather turned up.', meta: '332 mods · 47.3 GB · TTW', action: btn('Install', { k: 'sec', cls: 'sm' }) })}${catCard({ title: 'Essentials', desc: 'Only the bug fixes and the stability mods.', meta: '38 mods · 0.4 GB', action: tag('Installed', 'ok', 'ok'), done: true })}</div>`, opts: 'catCard({ icon, title, desc, meta, action, done })' },
+  { label: 'stat tiles (statTiles)', wide: true, block: true, html: () => statTiles([['Average', '74 fps', 'okc'], ['1 % low', '47 fps'], ['To download', '287', 'warnc'], ['Failed', '2', 'errc']]), opts: "statTiles([[label, value, cls]])" },
+  { label: 'banner: info', block: true, opts: "banner(kind, icon, title, text, actions)", html: () => gban('info', 'info', 'Watching your Downloads folder', 'A file is used when its name, size and checksum match.', btn('Stop watching', { k: 'ghost', cls: 'sm' })) },
   { label: 'banner: warning', block: true, html: () => gban('warn', 'warn', 'Nexus limit reached', 'The Toolbox continues at 14:32, in about 38 min.', btn('Check again', { k: 'primary', cls: 'sm' })) },
   { label: 'banner: error', block: true, html: () => gban('err', 'err', 'The key was removed', '12 of 40 are downloaded. For the rest, open each page and download manually.') },
   { label: 'banner: success', block: true, html: () => gban('ok', 'ok', '40 files downloaded and checked', 'They are in your downloads, ready to install.') },
@@ -5758,6 +5772,32 @@ G.section('Progress', [
     page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.map(g => ({ ...g, ids: [] })); })
   ], { min: '100%', desc: 'Whole windows at the chosen width, scaled to fit. The calm toggle switches the calm direction’s CSS on; its page structure (fewer tabs) lives in the calm demo itself.' , id: 'page-layouts', group: 'Page shell' });
 }
+
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Forced states. A stylesheet rule written for :hover, :focus-visible or :active is mirrored at runtime onto the classes .is-hover, .is-focus and .is-active,
+   so a variant can show a hover or a pressed state without a pointer. Nothing is copied by hand: the mirror is derived from the app's own CSS. */
+{
+  const out = [], walk = rules => { for (const r of rules) { if (r.cssRules && !r.selectorText) { const inner = []; (function w(rs) { for (const x of rs) { if (x.selectorText && /:(hover|focus-visible|active)/.test(x.selectorText)) inner.push(x.cssText.replace(/:hover/g, '.is-hover').replace(/:focus-visible/g, '.is-focus').replace(/:active/g, '.is-active')); } })(r.cssRules); if (inner.length && r.conditionText !== undefined) out.push(`@media ${r.conditionText}{${inner.join('')}}`); } else if (r.selectorText && /:(hover|focus-visible|active)/.test(r.selectorText)) out.push(r.cssText.replace(/:hover/g, '.is-hover').replace(/:focus-visible/g, '.is-focus').replace(/:active/g, '.is-active')); } };
+  for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch (e) { /* a sheet we cannot read */ } }
+  const st = document.createElement('style'); st.id = 'galstates'; st.textContent = out.join('\n'); document.head.appendChild(st);
+}
+/* an element with a forced state */
+const gforce = (cls, html) => html.replace(/class="/, `class="${cls} `);
+/* an open menu, drawn in place: the real menu function with a fixed state */
+const galMenu = items => { const o = [U.menu, U.pactItems]; U.menu = { id: 'pact', anchor: 'pmenu:gal-static' }; U.pactItems = items; try { return `<div class="gstatic">${menuHTML()}</div>`; } finally { [U.menu, U.pactItems] = o; } };
+const galToasts = list => { const o = [U.toasts, U.menu, U.dlg]; U.toasts = list; U.menu = null; U.dlg = null; try { const h = overlays(); const i = h.indexOf('<div class="toasts"'); return `<div class="gstatic toastbox">${h.slice(i)}</div>`; } finally { [U.toasts, U.menu, U.dlg] = o; } };
+const galOpen = (key, fn) => { const o = U.hsel; U.hsel = key; try { return fn(); } finally { U.hsel = o; } };
+G.section('Forced states', [
+  { label: 'dropdown (hsel): open', html: () => `<div style="min-height:150px">${galOpen('gal:fo', () => hsel('gal:fo', ['Performance', 'Balanced', 'High'], 'Balanced', () => {}, 'Preset'))}</div>` },
+  { label: 'dropdown: open, long items + current chip', html: () => `<div style="min-height:170px;width:100%">${galOpen('gal:fl', () => hsel('gal:fl', [{ t: 'All versions' }, { t: 'Wasteland Flora Overhaul enabled', chip: 'current' }, { t: 'A very long version name that has to truncate instead of wrapping onto two lines for sure', chip: '' }, { t: 'First version' }], 'Wasteland Flora Overhaul enabled', () => {}, 'Version'))}</div>` },
+  { label: 'menu: open (⋮ menu)', html: () => galMenu([{ head: 'Group' }, { label: 'Enable all', icon: 'check', act: 'noop', arg: '' }, { label: 'Rename…', icon: 'edit', act: 'noop', arg: '' }, { sep: 1 }, { label: 'Delete group…', icon: 'trash', act: 'noop', arg: '', danger: 1 }, { label: 'Not available', icon: 'off', act: 'noop', arg: '', dis: 1 }]) },
+  { label: 'row: hover', wide: true, block: true, html: () => `<div class="dlist">${gforce('is-hover', grow({ name: 'Hover (forced)', cls: 'click' }))}${grow({ name: 'Default' })}</div>` },
+  { label: 'row: selected', wide: true, block: true, note: 'Finding: no list row has a selected style today. The Proposed list below defines one.', html: () => `<div class="dlist">${grow({ name: 'Selected', cls: 'on click' })}${grow({ name: 'Default' })}</div>` },
+  { label: 'row: focus', wide: true, block: true, html: () => `<div class="dlist">${gforce('is-focus', grow({ name: 'Keyboard focus (forced)', cls: 'click', attrs: 'tabindex="0"' }))}</div>` },
+  { label: 'button: hover / pressed / focus', html: () => gforce('is-hover', btn('Hover', { k: 'sec' })) + gforce('is-active', btn('Pressed', { k: 'sec' })) + gforce('is-focus', btn('Focus', { k: 'sec' })) + gforce('is-hover', btn('Hover', { k: 'primary' })) },
+  { label: 'tooltips at the edges', block: true, note: 'Finding: the tooltip rule gives no [data-tip] element position:relative, so on a plain button it anchors to a distant ancestor; these demo buttons set it inline.', html: () => `<div style="display:flex;justify-content:space-between;width:100%;padding-top:48px"><button type="button" style="position:relative" class="btn sec is-hover" data-tip="Left edge: opens to the right" data-tipx="l">Left</button><button type="button" style="position:relative" class="btn sec is-hover" data-tip="Centre: opens above" >Centre</button><button type="button" style="position:relative" class="btn sec is-hover" data-tip="Right edge: opens to the left" data-tipx="r">Right</button></div>` },
+  { label: 'toasts: persistent', block: true, html: () => galToasts([{ id: 'g1', text: 'Saved. You can undo this.', undo: true }, { id: 'g2', text: 'Could not reach Nexus. The key is kept.' }]) }
+], { group: 'States', min: '420px', desc: 'Hover, pressed, focus, selected and open states shown without a pointer. The hover and focus mirrors are generated from the app CSS.' });
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 G.section('Status', [

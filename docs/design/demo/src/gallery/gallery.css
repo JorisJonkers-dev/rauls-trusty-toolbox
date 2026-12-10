@@ -42,3 +42,10 @@ html,body{height:100%;overflow:hidden}
 .gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
 .gal .gvar>.gv.calm-look{font-size:var(--fs);line-height:1.45}
 .gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
+.gal .gvar>.gv .toasts{position:static}
+.gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg>*{margin-top:0}
+.gal .gstatic{position:relative;width:100%;min-height:60px}
+.gal .gstatic .menu{position:static;display:inline-block;animation:none}
+.gal .gstatic .toasts{position:static;transform:none;width:100%;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:8px}
+.gal .gstatic .toast{animation:none}
