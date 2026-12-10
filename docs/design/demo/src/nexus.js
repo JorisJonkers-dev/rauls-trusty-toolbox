@@ -148,6 +148,7 @@ function nxHooks(A, IN) {
   });
 }
 function mlDlgMore(d, wrap) {
+  if (d.k === 'dlkey') return mlDlKeyDlg(d, wrap);
   if (d.k === 'key') {
     const n = nxState(), ph = NX.phase, ck = n.check, done = n.key && !ph && ck;
     const body = ph ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus'}</b></div>${pbar(0, 'ind')}`

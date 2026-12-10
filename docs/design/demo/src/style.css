@@ -1004,16 +1004,16 @@ body{line-height:1.35}
 .mrow.calm .ra{gap:8px}
 
 /* group header: the same eight tracks as the mod rows, so the handle, checkbox, count, menu and chevron line up with them */
-.mscroll .sec.grp>.sech{display:grid;grid-template-columns:20px 36px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
-.mscroll .sec.grp>.sech>*,.mscroll .sec.grp>.sech .r8>*{grid-row:1}
-.mscroll .sec.grp>.sech .r8{display:contents}
-.mscroll .sec.grp>.sech .grip{grid-column:1}
-.mscroll .sec.grp>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
-.mscroll .sec.grp>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
-.mscroll .sec.grp>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
-.mscroll .sec.grp>.sech .r8 .btn{grid-column:7;justify-self:center}
-.mscroll .sec.grp>.sech .fold{grid-column:8;justify-self:center}
-.mscroll .sec.grp>.sech:hover{background:none}
+.mscroll .sec.grp:not(.calm)>.sech{display:grid;grid-template-columns:20px 36px 36px minmax(0,1fr) 200px 200px 32px 28px;gap:8px;align-items:center;padding:0 8px;min-height:44px}
+.mscroll .sec.grp:not(.calm)>.sech>*,.mscroll .sec.grp:not(.calm)>.sech .r8>*{grid-row:1}
+.mscroll .sec.grp:not(.calm)>.sech .r8{display:contents}
+.mscroll .sec.grp:not(.calm)>.sech .grip{grid-column:1}
+.mscroll .sec.grp:not(.calm)>.sech .r8 .cb{grid-column:3;justify-self:start;margin-left:5px}
+.mscroll .sec.grp:not(.calm)>.sech .t{grid-column:4;font-weight:700;color:var(--text);text-align:left}
+.mscroll .sec.grp:not(.calm)>.sech .gcnt{grid-column:6;justify-self:start;color:var(--muted);font-variant-numeric:tabular-nums}
+.mscroll .sec.grp:not(.calm)>.sech .r8 .btn{grid-column:7;justify-self:center}
+.mscroll .sec.grp:not(.calm)>.sech .fold{grid-column:8;justify-self:center}
+.mscroll .sec.grp:not(.calm)>.sech:hover{background:none}
 
 /* installers filter: vertical rows, label left, count right, never wider than the panel */
 .chm{min-width:0;overflow:hidden}
@@ -1107,5 +1107,16 @@ body{line-height:1.35}
 .mscroll .sec.grp{margin-bottom:14px}
 .mscroll .sec.grp>.sech{background:var(--raise);border-radius:8px 8px 0 0}
 .mscroll .sec.grp:not(:has(>.rows))>.sech{border-radius:8px}
-.mscroll .sec.grp .mrow .nm{padding-left:12px}
-.mscroll .sec.grp .mrow .r.sysrow .nm,.mscroll .sec.grp .mrow .nm.n0{padding-left:12px}
+.mscroll .sec.grp.calm{margin-bottom:14px}
+.mscroll .sec.grp:not(.calm) .mrow .nm{padding-left:12px}
+
+/* collection groups (To download, Not installed, ...): name left, one progress bar in the centre track, the group action in a fixed right track */
+.sec.grp.calm>.sech{display:grid;grid-template-columns:minmax(0,1fr) 300px 170px 28px;gap:16px;align-items:center;padding:0 12px;min-height:48px;background:var(--raise);border-radius:8px 8px 0 0}
+.sec.grp.calm:not(:has(>.rows))>.sech{border-radius:8px}
+.sec.grp.calm>.sech .t{text-align:left;font-weight:700;color:var(--text);text-transform:none!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec.grp.calm .gbar{display:flex;align-items:center;gap:10px;min-width:0}
+.sec.grp.calm .gbar .sbar{flex:1;min-width:0}
+.sec.grp.calm .gbar .gcnt{flex:none;min-width:56px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec.grp.calm .gact{display:flex;justify-content:flex-end}
+.sec.grp.calm .gact .btn{white-space:nowrap}
+.mrow.calm>.r{grid-template-columns:34px 26px minmax(0,1fr) 110px 28px 130px!important}
