@@ -1009,7 +1009,6 @@ body{line-height:1.35}
 [data-fs="l"]{--fs:15.5px}
 body{line-height:1.45}
 #app{grid-template-rows:64px 1fr 32px;grid-template-columns:216px 1fr}
-.tchip{height:36px;padding:0 12px}
 .nav{height:42px;border-radius:12px;gap:12px;padding:0 12px}
 .navh{padding:14px 10px 6px;font-size:.74rem}
 .side{padding:12px 8px}
@@ -1037,3 +1036,11 @@ body{line-height:1.45}
 .chwrap{grid-template-columns:380px minmax(0,1fr)}
 .chf{flex-wrap:wrap;border-radius:14px}
 .chipf{flex:1 0 auto}
+.nav{white-space:nowrap;min-width:0}
+.nav>span:not(.jspin):not(.bdg):not(.ndot){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nav .jspin+.ndot,.nav .jspin+.bdg{margin-left:6px}
+.r .end.wspace{flex:1;margin-left:16px;gap:14px}
+.wspace .wsbar{flex:1;min-width:80px;display:block}
+.wspace .wsbar>*{width:100%}
+.wrows .r{min-height:48px!important;padding:6px 14px}
+.abar .btn{height:var(--btn-h);padding:0 var(--btn-px);border-radius:var(--btn-r)}

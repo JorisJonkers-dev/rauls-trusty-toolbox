@@ -1016,7 +1016,6 @@ body{line-height:1.35}
 [data-fs="l"]{--fs:15.5px}
 body{line-height:1.45}
 #app{grid-template-rows:64px 1fr 32px;grid-template-columns:216px 1fr}
-.tchip{height:36px;padding:0 12px}
 .nav{height:42px;border-radius:12px;gap:12px;padding:0 12px}
 .navh{padding:14px 10px 6px;font-size:.74rem}
 .side{padding:12px 8px}
@@ -1044,6 +1043,14 @@ body{line-height:1.45}
 .chwrap{grid-template-columns:380px minmax(0,1fr)}
 .chf{flex-wrap:wrap;border-radius:14px}
 .chipf{flex:1 0 auto}
+.nav{white-space:nowrap;min-width:0}
+.nav>span:not(.jspin):not(.bdg):not(.ndot){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nav .jspin+.ndot,.nav .jspin+.bdg{margin-left:6px}
+.r .end.wspace{flex:1;margin-left:16px;gap:14px}
+.wspace .wsbar{flex:1;min-width:80px;display:block}
+.wspace .wsbar>*{width:100%}
+.wrows .r{min-height:48px!important;padding:6px 14px}
+.abar .btn{height:var(--btn-h);padding:0 var(--btn-px);border-radius:var(--btn-r)}
 </style>
 </head>
 <body>
@@ -2379,7 +2386,7 @@ PAGES.ttw = () => {
   const subs = [fo3 ? 'Found' : 'Not found', 'Found', j ? `${Math.round(j.p * 100)} %` : s > 2 ? 'Done' : 'Waiting', s === 3 ? (S.g.ttwUpdate ? 'Update available' : 'Up to date') : 'Waiting'];
   const stepper = `<div class="stp" aria-label="Steps">${TTW_STEPS.map((t, i) => `${i ? `<span class="ln ${i <= s ? 'on' : ''}"></span>` : ''}<div class="s ${i < s ? 'done' : i === s ? 'cur' : ''} ${i === 0 && !fo3 && s === 0 ? 'bad' : ''}" ${i === s ? 'aria-current="step"' : ''}><span class="n">${i < s ? ic('check', 16) : i + 1}</span><span class="lb"><b>${t}</b><span>${subs[i]}</span></span></div>`).join('')}</div>`;
   let body = '';
-  if (s === 0) body = `<div class="rows">${wrow('Fallout 3', fo3 ? pth(S.g.fo3Path) : pth('No Fallout 3 folder found'), wstat(J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] }))}</div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW requires Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
+  if (s === 0) body = `<div class="rows">${locRow('Fallout 3', fo3 ? S.g.fo3Path : '', J['find:fo3'] ? stt('run', 'Looking…') : fo3 ? stt('ok', 'Found') : stt('fail', 'Not found'), btn(fo3 && !J['find:fo3'] ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'fo3' }) + (fo3 && !J['find:fo3'] ? '' : btn('Find', { k: 'ghost', icon: 'search', act: 'findFolder', arg: 'fo3', busy: !!J['find:fo3'] })), '', J['find:fo3'] ? 'Looking…' : 'No folder yet')}</div>${fo3 ? '' : '<p class="muted" style="margin:10px 4px">TTW requires Fallout 3 GOTY installed. Steam and GOG copies both work.</p>'}`;
   if (s === 1) body = `<div class="rows">${ttwFileRow()}</div>${ttwFileOk() ? '' : '<p class="muted" style="margin:10px 4px">Download the TTW installer file, then Browse to it or let Find look in your Downloads.</p>'}<div class="cca" style="justify-content:flex-start">${btn('Get the file', { k: 'ghost', icon: 'link', act: 'openLink', arg: 'ttwsite' })}</div>`;
   if (s === 2) {
     const low = !ttwRoom(S.g.storeFree);
@@ -2532,7 +2539,7 @@ const wrow = (name, sub, end) => `<div class="r" style="min-height:64px"><div st
 /* the status of a path row sits in one fixed column, so Browse and Find line up across rows */
 const wstat = h => `<span style="min-width:150px;display:inline-flex;justify-content:flex-end">${h}</span>`;
 const ttwFileOk = () => UT.found || !S.g.scen.ttwFile;
-const ttwFileRow = () => { const f = J['find:ttwfile'], ok = ttwFileOk(); return wrow('TTW installer file', ok ? pth(UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : pth(f ? 'Looking…' : UT.watch ? 'Waiting for the file' : 'No file yet'), wstat(f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : UT.watch ? stt('run', 'Watching Downloads') : stt('fail', 'Not found')) + btn('Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f })); };
+const ttwFileRow = () => { const f = J['find:ttwfile'], ok = ttwFileOk(); return locRow('TTW installer file', ok ? (UT.path || `C:\\Users\\Player\\Downloads\\${S.g.ttwFile}`) : '', f ? stt('run', 'Looking…') : ok ? stt('ok', 'Found') : UT.watch ? stt('run', 'Watching Downloads') : stt('fail', 'Not found'), btn(ok && !f ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'ttwfile' }) + (ok && !f ? '' : btn('Find', { k: 'ghost', icon: 'search', act: 'ttwFind', arg: '', busy: !!f })), '', f ? 'Looking…' : UT.watch ? 'Waiting for the file' : 'No file yet'); };
 const WIZ = [
   () => { wbar(btn('Start', { k: 'primary', act: 'wizNext', arg: '' })); return `<div class="hero">${welcomeMark()}<div><h1>Let's get New Vegas ready.</h1><p class="lead">A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes.</p><p class="muted" style="margin:0">About 5 minutes, plus the LOD build if you want it now.</p></div></div>`; },
   () => {
@@ -2546,7 +2553,7 @@ const WIZ = [
     const W = S.wiz, low = W.store && W.store.free < 20, free = W.store ? W.store.free : 0;
     wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: !W.store }), { why: !W.store ? 'Pick a storage folder' : '' });
     const st = W.store ? stt(low ? 'warn' : 'ok', `${free} GB free`) : stt('wait', 'Not set');
-    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}${W.store ? `<div class="r"><span class="nm">Space</span><span class="end" style="flex:1;margin-left:16px">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></div>` : ''}</div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
+    return wq('box', 'Where should mods live?', 'Mods, LOD and backups. Never the game folder. About 30 GB.') + `<div class="rows wrows">${locRow('Storage folder', W.store ? W.store.path : '', st, btn(W.store ? 'Change' : 'Browse…', { k: 'ghost', icon: 'folder', act: 'pickFolder', arg: 'wstore' }))}${W.store ? `<div class="r"><span class="nm">Space</span><span class="end wspace"><span class="muted">${free} GB free · about 30 GB needed</span><span class="wsbar">${pbar(Math.min(1, 30 / Math.max(free, 1)), low ? 'warn' : '')}</span></span></div>` : ''}</div>${low ? `<div class="wnote warn">${ic('warn', 16)}Low on space. TTW and a High LOD may not fit.</div>` : ''}`;
   },
   () => {
     const W = S.wiz, j = J.wengine;
