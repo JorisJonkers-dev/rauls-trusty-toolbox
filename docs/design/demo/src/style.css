@@ -162,7 +162,7 @@ select.inp{padding-right:8px}
 
 /* action bar */
 .abar{position:absolute;right:20px;bottom:2px;z-index:20;display:flex;align-items:center;gap:6px;height:48px;padding:6px;margin:0;background:var(--raise2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.05);max-width:calc(100% - 40px)}
-.abar .btn{height:36px;padding:0 16px;margin:0;border-radius:999px;align-self:center;transform:none;box-shadow:none;line-height:1}
+.abar .btn{height:32px;padding:0 16px;margin:0;border-radius:999px;align-self:center;transform:none;box-shadow:none;line-height:1}
 .abar .btn:not(.primary){background:transparent}.abar .btn:not(.primary):hover:not(:disabled){background:var(--hover)}
 .abar .btn.sec{background:var(--sel)}
 .abar .note{color:var(--muted);padding:0 16px;font-size:.9rem}
@@ -1319,7 +1319,6 @@ body{line-height:1.35}
 .mrow,.pl-row,.mrow .r,.lrow{transition:background-color .15s}
 .pl-hmid .pb,.pl-hmid .jp{flex:1;min-width:80px}.pl-hmid .gcnt{flex:none}
 /* the floating bar keeps its own 36px height: an icon button in it matches the others */
-.abar .btn.icon{width:36px;height:36px}
 
 /* "X of Y verb" count chip: never wraps, sits at the end of the header */
 .cnt{white-space:nowrap;flex:none}
@@ -1459,3 +1458,5 @@ body{line-height:1.35}
 /* Installed row and detail: tighter indent and padding */
 .mdet{padding:2px 16px 8px 80px}
 .mscroll .mrow>.r{padding-top:2px;padding-bottom:2px}
+/* the floating bar uses the shared 32px height for text and icon buttons alike */
+.abar .btn.icon{width:32px;height:32px}

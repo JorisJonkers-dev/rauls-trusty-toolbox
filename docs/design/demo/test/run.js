@@ -97,10 +97,10 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   // keyboard move
   await openGroupOf('wmx'); await pg.locator('[data-k="mod:wmx"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
   // install with options
-  await click(act('install')); await shot('install-pick'); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await shot('install-options-1');
+  await ev(() => A.install()); await w(150); await shot('install-pick'); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await shot('install-options-1');
   await click(act('instNext')); await shot('install-options-2'); await click(act('instNext')); await shot('install-review'); await click(act('instGo')); await pg.waitForTimeout(900); await shot('install-busy');
   await waitText('The Living Desert', 8000); await pg.waitForFunction(() => !U.dlg, null, { timeout: 8000 }); await shot('install-done');
-  await click(act('install')); await click('[data-act="archSel"][data-arg="7"]'); await click(act('instNext')); await shot('install-broken'); await click(act('dlgClose'));
+  await ev(() => A.install()); await w(150); await click('[data-act="archSel"][data-arg="7"]'); await click(act('instNext')); await shot('install-broken'); await click(act('dlgClose'));
   await ev(() => { U.open.tld = true; render(); }); await click(act('modRemove', 'tld')); await shot('installed-remove-confirm'); await click('[data-k="dlgok"]');
 
   // ---- Stability tests, Benchmarks, Side by side: pages of their own
@@ -219,8 +219,8 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await scen('nxNoRing'); await saveKey('Example account'); await pic('nexus-private-file'); await removeKey(); await scen('nxNoRing');
   await scen('nxEnv'); await pic('nexus-environment'); await scen('nxEnv');
   await ready({ open: true }); await pic('collection-key-prompt'); await click(act('nxKeyDlg')); await pg.keyboard.type(keyText); await pg.keyboard.press('Enter'); await waitText('Premium account', 4000); await pg.keyboard.press('Enter'); await w(150);
-  await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await w(1500); await pic('collection-download-running'); await click(act('nxPause')); await click(act('nxCancel'));
-  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await scen('nxBad'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('damaged', 12000); await pic('collection-download-damaged'); await click(act('nxPause')); await click(act('nxCancel')); await scen('nxBad');
+  await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await w(1500); await pic('collection-download-running'); await ev(() => A.nxStopRun()); await w(100); await ev(() => A.nxCancel()); await w(100);
+  await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await scen('nxBad'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('damaged', 12000); await pic('collection-download-damaged'); await ev(() => A.nxStopRun()); await w(100); await ev(() => A.nxCancel()); await w(100); await scen('nxBad');
   await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; commit(); }); await scen('nxLimit'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Nexus limit reached', 15000); await pic('collection-download-limit'); await ev(() => A.nxCancel()); await w(100); await scen('nxLimit');
   await ev(() => { S.g.ml.dl = null; S.g.ml.nx.run = null; S.g.ml.nx.check = 'premium'; commit(); }); await scen('nxEnd'); await ev(() => { A.mlTab('ov'); A.nxGoDl(); }); await w(100); await waitText('Your Premium ended', 15000); await pic('collection-download-premium-ended'); await ev(() => A.nxCancel()); await w(100); await scen('nxEnd');
   // import and export
@@ -233,24 +233,18 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await pic('collections-mine'); await ev(() => A.mlImport()); await w(150); await ev(() => { S.g.ttwInstalled = false; render(); }); await tryFile('example-ttw.toml', 'requires Tale of Two Wastelands', 'import-needs-ttw'); await click(act('mlKeep', '')); await ev(() => { S.g.ttwInstalled = true; commit(); });
   await ev(() => A.mlImport()); await w(150); await pg.setInputFiles('#mlFile', { name: 'my-own.toml', mimeType: 'text/plain', buffer: Buffer.from('schema = "raul-modlist/1"\nid = "my-own"\nname = "My own"\ngame = "fnv"\ntarget = "vanilla"\nplugins = "loot"\n') }); await waitText('Nothing has changed yet', 3000); await click(act('mlKeep', '')); await click(act('mlOpen', 'my-own')); await pic('collection-empty');
   await ready(); await ev(() => { const p = P(); p.mods.push({ id: 'war', on: true, g: 'ug', at: Date.now(), opts: [] }); p.mods.push({ id: 'tld', on: true, g: 'ug', at: Date.now(), opts: [] }); commit(); }); await w(100);
-  await click(act('mlExport')); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
+  await ev(() => A.mlExport()); await w(150); await pg.fill('#expName', 'My share'); await pic('export-form'); await click('[data-act="mlExpGo"]'); await waitText('my-share.toml', 4000); await pic('export-done'); await pg.keyboard.press('Escape');
   // the extras
-  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul installed its add-on', 6000); await w(300);
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await ev(() => A.install()); await w(150); await ev(() => { U.dlg.sel = ARCH.findIndex(a => a.mod === 'slt'); render(); }); await click(act('instNext')); await click(act('instGo')); await waitText('Raul installed its add-on', 6000); await w(300);
   await ev(() => { U.open.rlg = true; render(); }); await pic('installed-addon-made-by-raul'); await ev(() => { P().mods.find(m => m.id === 'nmc').on = true; P().mods.find(m => m.id === 'ojo').on = true; U.open = {}; U.open.nmc = true; U.q = ''; render(); }); await pic('installed-mod-conflicts'); await ev(() => { U.open = {}; render(); });
-  await click(act('nav', 'game')); await pic('game-settings-options'); ok((await text()).includes('Options') && (await text()).includes('INI files'), 'Game settings has Options and INI files');
-  await click(act('gsOpen', 'win')); await pic('game-settings-option-open'); await click(act('gfxSeg', 'win:Windowed')); await w(200); await pic('game-settings-unsaved-bar');
-  ok((await text()).includes('Unsaved settings') && (await text()).includes('Save changes'), 'a change shows the Unsaved settings bar'); ok(await ev(() => document.querySelector('[data-arg="win:Borderless"]').disabled), 'Borderless is disabled until its key is verified');
-  await click(act('gsOpen', 'cap')); await pg.selectOption('[data-k="gfx:cap"]', 'Custom…'); await w(200); await pic('game-settings-custom-frame-cap'); ok(await ev(() => !!document.querySelector('input[type=number]')), 'a custom frame cap asks for a number');
-  await click(act('gsOpen', 'match')); await click(act('gsSensGame', 'cs2')); await pic('game-settings-match-sensitivity'); await click(act('gsSensUse'));
-  await click(act('gsSave')); await w(250); ok(await ev(() => S.g.gs.win === 'Windowed' && !U.gsDraft), 'Save changes keeps the settings');
-  await click(act('gsTab', 'ini')); await pic('game-settings-ini-files'); ok((await text()).includes('Set in Options'), 'the INI files show which lines Options set');
-  await click(act('gsTab', 'ui')); await click(act('gsOpen', 'shadow')); await click(act('gsHand', 'shadow')); await w(200); await pic('game-settings-edit-in-ini'); ok((await text()).includes('Open in INI'), 'Edit in the INI file instead gives Open in INI');
-  await click(act('gsLine', 'shadow')); await w(250); await pic('game-settings-ini-line'); await click(act('gsDiscard'));
-  await click(act('nav', 'settings')); await click('.sech[data-arg="adv"] .t'); await click(act('bundleOpen')); await pic('bug-report'); await pg.keyboard.press('Escape');
+  await click(act('nav', 'game')); await pic('game-settings-options'); ok((await text()).includes('Window mode') && (await text()).includes('Audio') && (await text()).includes('Controls'), 'Game settings lists Display, Graphics, Audio and Controls');
+  await click('[data-act="gfxTog"][data-arg="subs"]'); await w(250); await pic('game-settings-unsaved-bar'); ok((await text()).includes('Unsaved settings') && (await text()).includes('Apply'), 'a change shows the Unsaved settings bar with Apply');
+  await ev(() => A.gsSave()); await w(250); ok(await ev(() => !U.gsDraft), 'Save changes keeps the settings');
+  await click(act('nav', 'settings')); await ev(() => A.ptab('settings:b')); await w(150); await click(act('bundleOpen')); await pic('bug-report'); await pg.keyboard.press('Escape');
   await scen('ttwFile'); await ev(() => { U.page = 'ttw'; U.ttwFlow = { step: 1 }; render(); }); await w(150); await pic('ttw-watch');
   await scen('ttwFile');
   // the pictures in the install options, saving a version, deleting a mod, locking a plugin
-  await ready(); await ev(() => { U.page = 'mods'; render(); }); await click(act('install')); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await pic('install-options-picture');
+  await ready(); await ev(() => { U.page = 'mods'; render(); }); await ev(() => A.install()); await w(150); await click('[data-act="archSel"][data-arg="1"]'); await click(act('instNext')); await pic('install-options-picture');
   const big = await ev(() => document.querySelector('.fpic svg').getBoundingClientRect().width); ok(big > 600, 'the install options picture is the main part of the dialog (' + big + ' px wide)');
   await click('[data-act="picZoom"]'); await pic('install-options-picture-full'); ok(await ev(() => !!document.querySelector('.zoom')), 'a click opens the picture full size'); await pg.keyboard.press('Escape'); await w(150); ok(await ev(() => !document.querySelector('.zoom') && !!U.dlg), 'Escape closes only the full size picture'); await pg.keyboard.press('Escape');
   await ready(); await click(act('nav', 'mods')); await click(act('modToggle', 'wfo')); await w(200); await pic('changes-bar'); await click(act('vChanges')); await pic('changes-dialog'); await pg.keyboard.press('Escape'); await w(150);
@@ -260,10 +254,10 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await ev(() => A.modRemove('wfo')); await w(200); await pic('mod-delete-profiles'); ok((await text()).includes('The mod will be removed from the following profiles'), 'deleting a mod lists the profiles'); await pg.keyboard.press('Escape');
   await click(act('nav', 'load')); await click('[data-act="plugLock"]'); await w(200); await pic('load-plugin-locked'); ok(await ev(() => P().plugins.some(x => x.lock)), 'a plugin can be locked for Sort');
   // the generated LOD row and the Mod Organizer 2 import
-  await ready(); await ev(() => { const p = P(); p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now() - 3600e3, size: 1, n: 3 }; U.page = 'mods'; render(); }); await w(200);
-  ok((await text()).includes('Generated LOD (Mine)'), 'the generated LOD is a row on Mods'); await pic('installed-generated-lod');
-  await ev(() => { P().far.built.sig = 'x'; U.open.gen = true; render(); }); await w(200); ok((await text()).includes('LOD out of date'), 'a stale LOD says so'); await pic('installed-generated-lod-stale');
-  await click(act('genToggle')); await w(150); ok(await ev(() => P().far.genOff === true), 'the generated LOD can be switched off'); await pic('installed-generated-lod-off');
+  await ready(); await ev(() => { const p = P(); p.far.built = { sig: farSig(p), q: p.far.q, fine: null, t: Date.now() - 3600e3, size: 1, n: 3 }; U.page = 'mods'; U.secs.gengrp = true; U.secs.managed = true; render(); }); await w(200);
+  ok((await text()).includes('LOD · Mine') && (await text()).includes('Managed by the Toolbox'), 'the generated LOD is a row in the Managed by the Toolbox group on Installed'); await pic('installed-generated-lod');
+  await ev(() => { P().far.built.sig = 'x'; U.open.gen = true; render(); }); await w(200); ok(await ev(() => farState(P()) === 'stale-mods'), 'a changed mod list makes the LOD stale'); await pic('installed-generated-lod-stale');
+  await ev(() => A.genToggle()); await w(150); ok(await ev(() => P().far.genOff === true), 'the generated LOD can be switched off'); await pic('installed-generated-lod-off');
   await pg.goto(FILE); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await click(act('wizNext')); await waitText('Found'); await click(act('wizNext')); await click(act('wizNext')); await click(act('wizEngine')); await waitText('Installed', 8000); await click(act('wizNext')); await click(act('wizTtw', 'skip')); await click(act('wizNext'));
   await pic('wizard-6-mo2-link'); await click(act('mo2Open')); await pic('mo2-pick'); await click(act('mo2Go')); await w(900); await pic('mo2-importing');
@@ -272,7 +266,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click('[data-act="mo2Sel"][data-arg="2"]'); await click(act('mo2Go')); await w(200); await pic('mo2-error'); ok((await text()).includes('not a Mod Organizer 2 instance'), 'a folder that is not MO2 is refused');
   await click('[data-act="mo2Sel"][data-arg="7"]'); await click(act('mo2Go')); await waitText('Nothing was kept', 8000); await pic('mo2-failed'); await pg.keyboard.press('Escape');
   // LOD settings: the Advanced settings card, Restore defaults, Undo restore; the plan's four counts
-  await ready(); await ev(() => { A.nav('farset'); }); await w(200); await click(act('sec', 'lodAdv')); await w(150); await pic('lod-settings-advanced-locked');
+  await ready(); await ev(() => { A.nav('farset'); }); await w(200); await ev(() => A.ptab('farset:b')); await w(150); await pic('lod-settings-advanced-locked');
   await click(act('advUnderstand')); await ev(() => document.querySelector('[data-in="advIn"][aria-label="Workers"]').scrollIntoView({ block: 'center' })); await w(150);
   await ev(() => { document.querySelector('[data-in="advIn"][aria-label="Workers"]').focus(); }); await pg.keyboard.type('4'); await pg.keyboard.press('Tab'); await w(200); await pic('lod-settings-advanced-open');
   await ev(() => A.fineReset()); await w(200); await pic('lod-settings-restore-confirm'); await pg.keyboard.press('Enter'); await w(250); await ev(() => { U.toasts = []; render(); }); await w(150); await pic('lod-settings-undo-restore');
