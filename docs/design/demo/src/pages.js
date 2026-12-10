@@ -144,14 +144,8 @@ function sideHTML() {
 }
 function docSummary() { if (!S.g.docRun) return null; const it = docItems(P()), V = DOC.flatMap(g => g[1]).map(k => it[k]); const f = V.filter(c => c.st === 'fail').length, w = V.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
-  /* a job the open page already shows in its own bar is not repeated in the footer */
-  const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').filter(([, j]) => j.nav !== U.page);
-  let txt = 'Ready', dot = '';
-  if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(sinceMins(U.run.start))}`; dot = 'busy'; }
-  else if (busy.length) { const [k, j] = busy[0]; txt = `${j.label || 'Working'} · ${Math.round(j.p * 100)} %${busy.length > 1 ? ` · ${busy.length - 1} more` : ''}`; dot = 'busy'; }
-  /* pages that belong to one profile say which, quietly, next to the status */
-  const pctx = ['mods', 'load', 'far', 'farset', 'vers', 'bench', 'stab', 'pics', 'colls'].includes(U.page) ? `<span class="muted" style="margin-left:12px">Profile · ${esc(P().name)}</span>` : '';
-  return `<footer class="foot"><span class="dot ${dot}"></span><span role="status">${txt}</span>${pctx}<span class="sp"></span><button type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:" title="What changed in the redesign proposal">What changed</button><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
+  /* the footer holds no status: running work shows on its page, in the sidebar (a spinner) and as a toast; the footer keeps the design notes and the shortcuts */
+  return `<footer class="foot"><span class="sp"></span><button type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:" title="What this proposal changes compared with the current app">Design notes</button><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
 }
 
 /* ---------- Home ---------- */

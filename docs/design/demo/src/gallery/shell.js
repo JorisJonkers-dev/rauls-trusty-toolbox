@@ -65,11 +65,8 @@
   ], { min: '100%' , id: 'detail-bar', group: 'Page shell' });
 
   sec('Footer', [
-    ...both('Idle', foot((S, U) => { U.page = 'home'; }), { wide: true }),
-    { label: 'A job running', html: foot((S, U, J) => { U.page = 'home'; job(J, 'far:' + S.active, 'Building LOD', 'far', 0.42); }), raw: true, wide: true },
-    { label: 'Game running', html: foot((S, U) => { U.page = 'home'; running(S, U); }), raw: true, wide: true },
-    { label: 'On a profile page: the profile, quietly', html: foot((S, U) => { U.page = 'mods'; }), raw: true, wide: true }
-  ], { min: '100%' , id: 'footer', group: 'Page shell' });
+    ...both('The footer: design notes and shortcuts, no status', foot((S, U) => { U.page = 'home'; }), { wide: true, note: 'Running work shows on its page, as a sidebar spinner and as a toast; the footer no longer repeats it. "Design notes" (was "What changed") opens the list of what this proposal changes; in the shipped app this slot would be "What’s new in 0.6", opening the release notes.' })
+  ], { min: '100%', id: 'footer', group: 'Page shell' });
 
   const abarBox = inner => `<div class="main" style="position:relative;height:120px;border-radius:10px;background:var(--bg)">${inner}</div>`;
   sec('Floating action bar', [

@@ -2300,14 +2300,8 @@ function sideHTML() {
 }
 function docSummary() { if (!S.g.docRun) return null; const it = docItems(P()), V = DOC.flatMap(g => g[1]).map(k => it[k]); const f = V.filter(c => c.st === 'fail').length, w = V.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
-  /* a job the open page already shows in its own bar is not repeated in the footer */
-  const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').filter(([, j]) => j.nav !== U.page);
-  let txt = 'Ready', dot = '';
-  if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(sinceMins(U.run.start))}`; dot = 'busy'; }
-  else if (busy.length) { const [k, j] = busy[0]; txt = `${j.label || 'Working'} · ${Math.round(j.p * 100)} %${busy.length > 1 ? ` · ${busy.length - 1} more` : ''}`; dot = 'busy'; }
-  /* pages that belong to one profile say which, quietly, next to the status */
-  const pctx = ['mods', 'load', 'far', 'farset', 'vers', 'bench', 'stab', 'pics', 'colls'].includes(U.page) ? `<span class="muted" style="margin-left:12px">Profile · ${esc(P().name)}</span>` : '';
-  return `<footer class="foot"><span class="dot ${dot}"></span><span role="status">${txt}</span>${pctx}<span class="sp"></span><button type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:" title="What changed in the redesign proposal">What changed</button><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
+  /* the footer holds no status: running work shows on its page, in the sidebar (a spinner) and as a toast; the footer keeps the design notes and the shortcuts */
+  return `<footer class="foot"><span class="sp"></span><button type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:" title="What this proposal changes compared with the current app">Design notes</button><button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:"><span class="kbd" style="margin:0">?</span><span>Shortcuts</span></button></footer>`;
 }
 
 /* ---------- Home ---------- */
@@ -2851,7 +2845,7 @@ function wizHTML() {
   const body = WIZ[s]();
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="tchip" style="cursor:default">Setup</span><span class="tsp"></span></header>
   <main class="main wizm" id="main" aria-label="Setup"><div class="wiz"><div class="inner">${s === 0 ? '' : stepper}<div class="pg wizpg" data-key="wiz${s}">${body}</div></div></div>${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
-  <footer class="foot"><span class="dot ${Object.keys(J).length ? 'busy' : ''}"></span><span role="status">${Object.keys(J).length ? 'Working…' : 'Setup'}</span><span class="sp"></span></footer>${overlays()}`;
+  <footer class="foot"><span class="sp"></span></footer>${overlays()}`;
 }
 const wbar = (next, o = {}) => abar((S.wiz.step > 0 && !o.noBack ? btn('Back', { k: 'ghost', icon: 'back', act: 'wizBack', arg: '', dis: o.busy }) : '') + `<span class="wsp"></span>` + (o.extra || '') + (o.why ? `<span class="wwhy" role="status">${ic('info', 14)}${o.why}</span>` : '') + next);
 /* one question per step: an icon, the question, at most one line under it */
@@ -5067,7 +5061,7 @@ const CHANGED = [
   ['Other pages', 'LOD, LOD settings, System, Doctor, Game settings, Settings, Versions: summary first, options behind Details or Advanced.', () => nav('doctor')]
 ];
 function changedDlg(wrap) {
-  return wrap('What changed in this proposal', `<p class="muted">Each item is something that was asked for. Go to shows it.</p><div class="rows" style="max-height:56vh;overflow:auto">${CHANGED.map((c, i) => `<div class="r" style="min-height:52px"><div style="flex:1;min-width:0"><div class="nm">${c[0]}</div><div class="sub">${c[1]}</div></div><span class="end">${btn('Go to', { k: 'sec', cls: 'sm', act: 'chgGo', arg: String(i) })}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), 'wide');
+  return wrap('Design notes: what this proposal changes', `<p class="muted">Each item is something that was asked for. Go to shows it.</p><div class="rows" style="max-height:56vh;overflow:auto">${CHANGED.map((c, i) => `<div class="r" style="min-height:52px"><div style="flex:1;min-width:0"><div class="nm">${c[0]}</div><div class="sub">${c[1]}</div></div><span class="end">${btn('Go to', { k: 'sec', cls: 'sm', act: 'chgGo', arg: String(i) })}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), 'wide');
 }
 A.changed = () => openDlg({ t: 'changed' });
 A.chgGo = a => { U.dlg = null; U.menu = null; CHANGED[+a][2](); render(); };
@@ -5864,11 +5858,8 @@ G.section('Proposed: one list', [
   ], { min: '100%' , id: 'detail-bar', group: 'Page shell' });
 
   sec('Footer', [
-    ...both('Idle', foot((S, U) => { U.page = 'home'; }), { wide: true }),
-    { label: 'A job running', html: foot((S, U, J) => { U.page = 'home'; job(J, 'far:' + S.active, 'Building LOD', 'far', 0.42); }), raw: true, wide: true },
-    { label: 'Game running', html: foot((S, U) => { U.page = 'home'; running(S, U); }), raw: true, wide: true },
-    { label: 'On a profile page: the profile, quietly', html: foot((S, U) => { U.page = 'mods'; }), raw: true, wide: true }
-  ], { min: '100%' , id: 'footer', group: 'Page shell' });
+    ...both('The footer: design notes and shortcuts, no status', foot((S, U) => { U.page = 'home'; }), { wide: true, note: 'Running work shows on its page, as a sidebar spinner and as a toast; the footer no longer repeats it. "Design notes" (was "What changed") opens the list of what this proposal changes; in the shipped app this slot would be "What’s new in 0.6", opening the release notes.' })
+  ], { min: '100%', id: 'footer', group: 'Page shell' });
 
   const abarBox = inner => `<div class="main" style="position:relative;height:120px;border-radius:10px;background:var(--bg)">${inner}</div>`;
   sec('Floating action bar', [

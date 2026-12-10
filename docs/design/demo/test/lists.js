@@ -94,7 +94,7 @@ const KEY_TEXT = 'dotsdotsdotsdots'; // an obvious placeholder, typed into the k
   ok(await pg.locator(act('mlCancel')).count() === 1, 'progress has Cancel');
   ok(await ev(() => { const all = [...document.querySelectorAll('.mrow .cb')]; return all.length > 0 && all.every(b => b.disabled); }), 'the row switches are off while the install runs');
   ok((await pg.locator('[role=progressbar]').count()) >= 1, 'progress has a progress bar with a role');
-  ok(/Installing/.test(await pg.locator('.foot').innerText()), 'the status line shows the run');
+  ok(await pg.locator('.nav[data-arg=colls] .jspin').count() === 1, 'the sidebar shows the run (the footer carries no status)');
   await crop('installing');
   await click(act('nav', 'home')); await w(1200); await click(act('nav', 'colls')); ok(await has('Installing mods') || await has('mods installed'), 'the player can leave and come back while it runs');
   await waitText('mods installed', 25000); await w(300);

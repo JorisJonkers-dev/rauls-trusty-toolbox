@@ -70,7 +70,7 @@ const CHANGED = [
   ['Other pages', 'LOD, LOD settings, System, Doctor, Game settings, Settings, Versions: summary first, options behind Details or Advanced.', () => nav('doctor')]
 ];
 function changedDlg(wrap) {
-  return wrap('What changed in this proposal', `<p class="muted">Each item is something that was asked for. Go to shows it.</p><div class="rows" style="max-height:56vh;overflow:auto">${CHANGED.map((c, i) => `<div class="r" style="min-height:52px"><div style="flex:1;min-width:0"><div class="nm">${c[0]}</div><div class="sub">${c[1]}</div></div><span class="end">${btn('Go to', { k: 'sec', cls: 'sm', act: 'chgGo', arg: String(i) })}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), 'wide');
+  return wrap('Design notes: what this proposal changes', `<p class="muted">Each item is something that was asked for. Go to shows it.</p><div class="rows" style="max-height:56vh;overflow:auto">${CHANGED.map((c, i) => `<div class="r" style="min-height:52px"><div style="flex:1;min-width:0"><div class="nm">${c[0]}</div><div class="sub">${c[1]}</div></div><span class="end">${btn('Go to', { k: 'sec', cls: 'sm', act: 'chgGo', arg: String(i) })}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), 'wide');
 }
 A.changed = () => openDlg({ t: 'changed' });
 A.chgGo = a => { U.dlg = null; U.menu = null; CHANGED[+a][2](); render(); };
