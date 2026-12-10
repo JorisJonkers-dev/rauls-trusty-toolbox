@@ -191,7 +191,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok(cardsN.length === 5 && cardsN.every(c => Math.abs(c[0] - cardsN[0][0]) <= 1 && Math.abs(c[1] - cardsN[0][1]) <= 3), 'the wizard profile cards stay equal with the list cards');
   await ready({ noTtw: true, open: true }); await ev(() => { S.g.ttwInstalled = false; commit(); }); await pic('collection-needs-ttw');
   await ready(); await pic('collections-choose');
-  await click('.crow' + act('mlOpen', 'beautiful')); await w(200); await pic('collection-plan');
+  await click('.crow' + act('mlCard', 'beautiful')); await w(200); await pic('collection-plan');
   await pic('collection-plan-to-download'); await click(act('mlInstall')); await pic('collection-install-confirm'); await pg.keyboard.press('Enter'); await w(2200); await pic('collection-installing');
   await pg.waitForFunction(() => { const r = mlRun(); return r && r.state === 'done'; }, null, { timeout: 90000 }); await w(150); await w(300); await pic('collection-done');
   /* the mods that ask questions only say so: no "Answer…" until the Toolbox has a questions dialog */
@@ -199,7 +199,8 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const hashed = await ev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src === 'nexus').map(m => [m.id, hash(m.id) % 5]); });
   const good = hashed.find(x => x[1] !== 0)[0], wrongId = hashed.find(x => x[1] === 0)[0];
   await ev(() => { ['fixes', 'textures', 'light', 'world', 'people', 'guns'].forEach(g => { UM.g[g] = true; }); render(); }); await w(100);
-  const openPage = async id => { await ev(() => { A.mlTab('ov'); A.fbf('ml|missing'); }); await w(150); await ev(id => document.querySelector(`[data-act="mlOpenPage"][data-arg="${id}"]`).scrollIntoView({ block: 'center' }), id); await click(`[data-act="mlOpenPage"][data-arg="${id}"]`); };
+  /* the list shows 10 rows a page: search for the mod so its row is on screen */
+  const openPage = async id => { await ev(id => { A.mlTab('ov'); A.fbf('ml|missing'); fbGet('ml').q = mlBeautiful().mods.find(m => m.id === id).name; render(); }, id); await w(150); await ev(id => A.mlOpenPage(id), id); await w(150); };
   await openPage(good); await pic('collection-waiting-for-file'); await waitText('Found the file', 4000); await w(2200);
   await openPage(wrongId); await waitText('It was not used', 4000); await pic('collection-wrong-file');
   await ready({ open: true }); await install(); await w(1500); await ev(() => A.mlCancel()); await w(300); await pic('collection-stopped');
