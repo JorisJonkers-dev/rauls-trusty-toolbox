@@ -48,9 +48,9 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   ok((await text()).includes('Hardcore'), 'chosen profile active');
 
   // ---- home + play paths
-  await click(act('profMenu', 'side')); await shot('profile-menu'); await click('.menu [data-act="profSwitch"][data-arg="beaut"]');
+  await click(act('profMenu', 'top')); await shot('profile-menu'); await click('.menu [data-act="profSwitch"][data-arg="beaut"]');
   await shot('home-beautiful');
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   await click(act('play')); await pg.waitForTimeout(900); await shot('play-checking');
   await waitText('Before you play', 6000).catch(() => {}); await shot('play-result-hardcore');
   // Hardcore has no stability test yet -> warn
@@ -86,11 +86,11 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   const gid = await pg.locator('[data-act="grpMenu"]').first().getAttribute('data-arg');
   await click(`[data-act="grpMenu"][data-arg="${gid}"]`); await shot('installed-group-menu'); await click('.menu [data-act="grpRename"]'); await pg.fill('#nameIn', 'Bug fixes'); await click(act('nameOk'));
   await click(act('newGroup')); await pg.fill('#nameIn', 'Characters 2'); await shot('installed-new-group'); await click(act('nameOk'));
-  const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dst = pg.locator('[data-groupcard]').filter({ has: pg.locator('button.t', { hasText: /^Characters 2$/ }) });
+  const src = pg.locator('[data-grip="mod"][data-id="jsue"]'); const dgid = await ev(() => P().groups.find(x => x.name === 'Characters 2').id); const dst = pg.locator(`[data-groupcard="${dgid}"]`);
   await dst.evaluate(e => e.scrollIntoView({ block: 'center' })); await src.evaluate(e => e.scrollIntoView({ block: 'nearest' })); await pg.waitForTimeout(100);
   const sb = await src.boundingBox(); const db = await dst.boundingBox();
   await pg.mouse.move(sb.x + 5, sb.y + 5); await pg.mouse.down(); await pg.mouse.move(sb.x + 5, sb.y + 40, { steps: 4 }); await pg.mouse.move(db.x + 300, db.y + db.height / 2 + 10, { steps: 8 }); await shot('installed-drag'); await pg.mouse.up(); await pg.waitForTimeout(200);
-  ok((await dst.innerText()).includes('JSawyer Ultimate Edition'), 'drag moves mod into group');
+  ok(await ev(() => { const p = P(), g = p.groups.find(x => x.name === 'Characters 2'); return !!g && p.mods.find(m => m.id === 'jsue').g === g.id; }), 'drag moves mod into group');
   await shot('installed-after-drag');
   // keyboard move
   await openGroupOf('wmx'); await pg.locator('[data-k="mod:wmx"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
@@ -116,7 +116,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await pg.keyboard.press('Control+Shift+D'); await click(act('scen', 'stab')); await pg.keyboard.press('Control+Shift+D');
 
   // ---- profiles and load order
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   const lib = await pg.evaluate(() => { const [a, b] = [prof('beaut'), prof('hard')]; const k = p => JSON.stringify({ g: p.groups.map(g => [g.id, g.name]), m: p.mods.map(m => [m.id, m.g]).sort() }); return [k(a) === k(b), b.mods.find(m => m.id === 'tld') ? b.mods.find(m => m.id === 'tld').on : 'missing', b.groups.some(g => g.name === 'Characters 2')]; });
   ok(lib[0] === true, 'profiles share groups and library'); ok(lib[2] === true, 'new group shared');
   await click(act('nav', 'mods')); await shot('installed-hardcore-shared-library');
@@ -128,15 +128,15 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await click(act('nav', 'mods')); await click(act('modToggle', 'wmx'));
 
   // ---- profiles
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profDup"]'); await shot('profile-duplicate'); await click(act('nameOk'));
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profDup"]'); await shot('profile-duplicate'); await click(act('nameOk'));
   ok((await text()).includes('Hardcore copy'), 'duplicate profile');
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profRename"]'); await pg.fill('#nameIn', 'Hardcore test'); await click(act('nameOk'));
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profDelete"]'); await shot('profile-delete-confirm'); await click('[data-k="dlgok"]');
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profNew"]'); await pg.fill('#nameIn', 'Fresh start'); await click(act('nameOk')); await click(act('nav', 'mods')); await shot('installed-empty-profile');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profRename"]'); await pg.fill('#nameIn', 'Hardcore test'); await click(act('nameOk'));
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profDelete"]'); await shot('profile-delete-confirm'); await click('[data-k="dlgok"]');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profNew"]'); await pg.fill('#nameIn', 'Fresh start'); await click(act('nameOk')); await click(act('nav', 'mods')); await shot('installed-empty-profile');
 
   // ---- TTW flow from Not installed: reset TTW
   await pg.evaluate(() => { S.g.ttwInstalled = false; S.g.scen.fo3 = true; commit(); });
-  await click(act('profMenu', 'side')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
+  await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]');
   await click(act('nav', 'mods')); await shot('installed-ttw-not-added');
   await click(act('ttwStart')); await pg.waitForTimeout(1800); await shot('ttw-1-notfound');
   await click(act('pickFolder', 'fo3')); await click('[data-act="folderSel"][data-arg="1"]'); await click(act('folderOk')); await shot('ttw-1-found');
