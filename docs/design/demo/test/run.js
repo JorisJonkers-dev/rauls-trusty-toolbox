@@ -90,7 +90,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await dst.evaluate(e => e.scrollIntoView({ block: 'center' })); await src.evaluate(e => e.scrollIntoView({ block: 'nearest' })); await pg.waitForTimeout(100);
   const sb = await src.boundingBox(); const db = await dst.boundingBox();
   await pg.mouse.move(sb.x + 5, sb.y + 5); await pg.mouse.down(); await pg.mouse.move(sb.x + 5, sb.y + 40, { steps: 4 }); await pg.mouse.move(db.x + 300, db.y + db.height / 2 + 10, { steps: 8 }); await shot('installed-drag'); await pg.mouse.up(); await pg.waitForTimeout(200);
-  ok(await ev(() => { const p = P(), g = p.groups.find(x => x.name === 'Characters 2'); return !!g && p.mods.find(m => m.id === 'jsue').g === g.id; }), 'drag moves mod into group');
+  console.log('DBG', JSON.stringify(await ev(() => { const p = P(); return [p.mods.find(m => m.id === 'jsue').g, p.groups.map(g => g.id + ':' + g.name + ':' + g.open), U.drag]; })), JSON.stringify([sb, db])); ok(await ev(() => { const p = P(), g = p.groups.find(x => x.name === 'Characters 2'); return !!g && p.mods.find(m => m.id === 'jsue').g === g.id; }), 'drag moves mod into group');
   await shot('installed-after-drag');
   // keyboard move
   await openGroupOf('wmx'); await pg.locator('[data-k="mod:wmx"]').focus(); await pg.keyboard.press('Alt+ArrowDown'); await pg.waitForTimeout(150);
@@ -103,7 +103,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
 
   // ---- Stability tests, Benchmarks, Side by side: pages of their own
   await click(act('nav', 'stab')); await shot('stability-page');
-  await click(act('stabGo', 'tab')); await pg.waitForTimeout(2500); await shot('stability-running'); await waitText('Tested stable', 14000); await shot('stability-passed');
+  await ev(() => A.stabRun('rapid')); await pg.waitForTimeout(2500); await shot('stability-running'); await waitText('Tested stable', 14000); await shot('stability-passed');
   await click(act('nav', 'bench')); await shot('benchmarks-page'); await click(act('benchGo', '')); await pg.waitForTimeout(2000); await shot('benchmark-running'); await waitText('Benchmark done', 12000); await shot('benchmark-done');
   await click(act('nav', 'pics')); await click(act('picsGo', '')).catch(() => {}); await shot('side-by-side');
   await click(act('picMenu', 'B:v')); await shot('side-by-side-version-menu'); await pg.keyboard.press('Escape');
