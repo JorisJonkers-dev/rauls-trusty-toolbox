@@ -187,7 +187,7 @@ function runLogV2(L, p, r, c) {
   const hand = L.mods.filter(m => m.src === 'manual' && c.st.get(m.id) !== 'present').map(m => m.id);
   const there = L.mods.filter(m => c.st.get(m.id) === 'present' && !ok.includes(m.id)).map(m => m.id);
   const rows = [...fl.map(id => ['fail', id, (r.fail && r.fail[id]) || 'The file did not match the expected checksum', btn('Retry', { k: 'sec', cls: 'sm', act: 'mlRetry', arg: id })]),
-    ...hand.map(id => ['hand', id, 'Download this one from its site', btn('Open page', { k: 'sec', cls: 'sm', act: 'mlLook', arg: '' })]),
+    ...hand.map(id => ['hand', id, 'Download this one by hand']),
     ...ok.map(id => ['ok', id, 'Downloaded and installed', '']), ...there.slice(0, 8).map(id => ['there', id, 'Already in your downloads', ''])];
   const strip = fbar('rl', { search: true, ph: 'Search the run', label: 'Search the run', chips: [['all', 'All', rows.length], ['ok', 'Downloaded', ok.length], ['there', 'Already there', there.length], ['fail', 'Failed', fl.length], ['hand', 'Manual action', hand.length]] }) + `<div class="muted" style="margin:0 4px 8px">Today ${new Date(r.t || Date.now()).toTimeString().slice(0, 5)} · ${r.mins || 3} min</div>`;
   const rlf = fbGet('rl'), all = rows.filter(x => (rlf.f === 'all' || x[0] === rlf.f) && fbHit(rlf.q, nm(x[1]), x[2])), rpg = pager('rl', all.length), shown = all.slice(rpg.a, rpg.b);

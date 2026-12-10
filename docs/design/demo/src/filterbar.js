@@ -54,21 +54,19 @@ IN.pgs = (v, el) => { const s = U.pg[el.dataset.pg]; s.n = +v; s.p = 0; render()
 /* Downloading from Nexus (docs/design/actions.md): with a key that downloads automatically the files come in directly; without a key the first click asks once
    (connect, or download by hand); by hand the Toolbox opens each mod's page for the person, one at a time, as each file lands in Downloads. */
 const mlDlIds = (L, scope) => { const c = mlCounts(L, P()); return L.mods.filter(m => c.st.get(m.id) === 'missing' && m.src !== 'manual' && (scope === 'all' || (scope.startsWith('g:') ? (m.g || '') === scope.slice(2) : m.id === scope.slice(2)))).map(m => m.id); };
-function mlManualStart(L, ids) { UM.mq = ids.slice(); mlNextManual(L); }
-function mlNextManual(L) { while (UM.mq && UM.mq.length) { const id = UM.mq.shift(), m = L.mods.find(x => x.id === id), k = L.id + ':' + id; if (!m || UM.wait[k] === 'waiting' || MLS().dl[k] === 'ready') continue; A.mlOpenPage(id); return; } if (UM.mq && !UM.mq.length) UM.mq = null; }
 A.mlDl = a => {
   const L = mlGet(UM.open); if (!L) return; if (U.run) { toast('The game is running. Stop it first.'); return; }
   const ids = mlDlIds(L, a); if (!ids.length) return;
   if (!nxHas()) return openDlg({ t: 'ml', k: 'dlkey', scope: a });
   if (nxPremium()) { nxState().run = { list: L.id, queue: ids, i: 0, p: 0, stage: 'dl', state: 'running', t0: Date.now() }; nxKick(); return commit(); }
-  mlManualStart(L, ids);
+  A.mdwOpen('nokey');
 };
 A.mlGrpDl = a => A.mlDl('g:' + a);
 A.dlConnect = () => { const n = nxState(), sc = (U.dlg || {}).scope || 'all'; n.key = true; n.check = nxOutcome(); n.user = 'Example account'; NX.draft = ''; U.dlg = null; commit(); A.mlDl(sc); };
-A.dlManual = () => { const sc = (U.dlg || {}).scope || 'all'; U.dlg = null; const L = mlGet(UM.open); render(); mlManualStart(L, mlDlIds(L, sc)); };
+A.dlManual = () => { U.dlg = null; A.mdwOpen('nokey'); };
 function mlDlKeyDlg(d, wrap) {
-  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, it opens each mod's page in your browser, one at a time, and picks the file up from Downloads.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: NX.draft || '', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
-    btn('Download manually instead', { k: 'ghost', act: 'dlManual', arg: '' }) + btn('Connect and download', { k: 'primary', icon: 'dl', act: 'dlConnect', arg: '', dis: !(NX.draft || '').trim(), key: 'dlgok' }));
+  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: NX.draft || '', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
+    btn('Download manually', { k: 'sec', icon: 'hand', act: 'dlManual', arg: '' }) + btn('Set up the key', { k: 'primary', icon: 'key', act: 'dlConnect', arg: '', dis: !(NX.draft || '').trim(), key: 'dlgok' }));
 }
 
 /* field trailing actions: show or hide a secret, clear the text */

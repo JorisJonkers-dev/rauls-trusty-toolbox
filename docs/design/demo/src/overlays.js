@@ -71,6 +71,7 @@ function dlgHTML() {
   }
   if (d.t === 'tech') return techDlg(wrap);
   if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => `<div class="r"><span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span><span>${k[1]}</span></div>`).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+  if (d.t === 'mdw') return mdwDlg(d, wrap);
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);
   return '';

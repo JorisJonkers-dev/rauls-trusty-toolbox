@@ -25,9 +25,9 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   ok(await pg.evaluate(() => { const b = document.querySelector('.sec.grp.coll .pb'), n = document.querySelector('.sec.grp.coll .t'); return b.getBoundingClientRect().left - n.getBoundingClientRect().left >= 200 && b.classList.contains('seg'); }), 'the bar sits in the middle track and is the shared bar');
   ok(await pg.evaluate(() => { const r = document.querySelector('.rows.nohit .mrow.coll .r'); const n = r.querySelector('.nm').getBoundingClientRect().left - r.querySelector('.num').getBoundingClientRect().right; return n < 30; }), 'row: the name follows the number directly');
   await pg.evaluate(() => A.mlDl('all')); await pg.waitForTimeout(200);
-  ok(await pg.evaluate(() => !!U.dlg && /Connect Nexus to download automatically/.test(document.body.innerText) && /Download manually instead/.test(document.body.innerText) && /Connect and download/.test(document.body.innerText)), 'no key: the first Download opens the Connect Nexus modal');
+  ok(await pg.evaluate(() => !!U.dlg && /Connect Nexus to download automatically/.test(document.body.innerText) && /Download manually/.test(document.body.innerText) && /Set up the key/.test(document.body.innerText)), 'no key: the first Download opens the Connect Nexus modal');
   await pg.evaluate(() => A.dlManual()); await pg.waitForTimeout(300);
-  ok(await pg.evaluate(() => /Waiting for you in the browser/.test(document.body.innerText)), 'by hand: the row waits for you in the browser');
+  ok(await pg.evaluate(() => !!U.dlg && U.dlg.t === 'mdw'), 'by hand: the manual download wizard opens'); await pg.evaluate(() => A.dlgClose()); await pg.waitForTimeout(150);
   await pg.evaluate(() => { const n = nxState(); n.key = true; n.check = 'premium'; A.mlDl('all'); }); await pg.waitForTimeout(500);
   ok(await pg.evaluate(() => !U.dlg && !!nxState().run && nxState().run.state === 'running'), 'with a key: Download starts the automatic download, no modal');
   ok(await pg.evaluate(() => { const e = [...document.querySelectorAll('.sec.grp.coll > .sech .cnt')].map(c => Math.round(c.getBoundingClientRect().right)); return e.length > 1 && new Set(e).size === 1; }), 'collection: every group header count chip has the same right edge');

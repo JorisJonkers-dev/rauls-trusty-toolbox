@@ -1359,7 +1359,20 @@ body{line-height:1.35}
 .shead.lrow{min-height:32px;border-bottom:1px solid var(--line)}
 .shc.n{justify-content:flex-end}
 /* the list header bar's search: square, on the divider like the filter tabs */
-.fbar .srch{border-radius:0;border:0;background:color-mix(in srgb,var(--text) 5%,transparent);align-self:stretch;height:auto;margin:0 8px 0 0;margin-bottom:-1px;border-bottom:2px solid transparent;padding:0 10px;min-height:0}
+.fbar .srch{border-radius:6px 6px 0 0;border:0;background:color-mix(in srgb,var(--text) 5%,transparent);align-self:stretch;height:auto;margin:0 8px 0 0;margin-bottom:-1px;border-bottom:2px solid transparent;padding:0 10px;min-height:0}
 .fbar .srch:focus-within{border-bottom-color:var(--accent);box-shadow:none;outline:0}
 .fbar .srch input{height:100%}
 .hsel .car{display:inline-flex;align-items:center;font-size:0}
+/* manual download wizard */
+.dlg.xl.mdw,.mdw{min-width:0}
+.mdw{display:flex;flex-direction:column;gap:20px;padding:8px 0 4px;min-height:320px}
+.mdwtop{display:flex;flex-direction:column;gap:8px}
+.mdwstep{font-weight:700;color:var(--muted);font-size:.9rem}
+.mdwi,.mdwd,.mdwm{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.mdwfold{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--raise2);border-radius:8px}
+.mdwh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.mdwh h3{margin:0;font-size:1.3rem}
+.mdwsite{display:inline-flex;align-items:center;gap:6px}
+.mdwf{margin:0}.mdwa{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mdws{display:flex;align-items:center;gap:10px;min-height:32px}
+.mdwbar{display:flex;align-items:center;gap:12px;justify-content:flex-end;padding:8px 0}
+.mdwsr{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}

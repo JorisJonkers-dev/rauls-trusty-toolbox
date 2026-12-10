@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
   printf '</style>\n</head>\n<body>\n'
   cat src/body.html
   printf '<script>\n"use strict";\n'
-  for f in icons data core art pages wizard overlays lists nexus import extras game actions proposal v2 filterbar mine; do cat "src/$f.js"; printf '\n'; done
+  for f in icons data core art pages wizard overlays lists nexus import extras game actions proposal v2 filterbar mine manual; do cat "src/$f.js"; printf '\n'; done
   printf '</script>\n</body>\n</html>\n'
 } > index.html
 # the component gallery: the same CSS and the same component code, plus the gallery harness and its sections
@@ -20,7 +20,7 @@ cd "$(dirname "$0")"
   cat src/style.css | perl -pe 's/#app\b/:is(#app,.gapp)/g'
   cat src/gallery/gallery.css
   printf '</style>\n</head>\n<body>\n<div hidden><span id="tbi"></span><div id="win"></div></div><div id="app"></div>\n<script>\n"use strict";\n'
-  for f in icons data core art pages wizard overlays lists nexus import extras game actions proposal v2 filterbar mine; do cat "src/$f.js"; printf '\n'; done
+  for f in icons data core art pages wizard overlays lists nexus import extras game actions proposal v2 filterbar mine manual; do cat "src/$f.js"; printf '\n'; done
   cat src/gallery/_harness.js; printf '\n'
   for f in src/gallery/*.js; do case "$f" in */_harness.js) ;; *) cat "$f"; printf '\n';; esac; done
   printf '</script>\n</body>\n</html>\n'
