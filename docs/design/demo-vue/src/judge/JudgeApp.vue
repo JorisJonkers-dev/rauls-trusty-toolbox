@@ -17,9 +17,7 @@ const run = {
 }
 const queued = ['Dusty Textures', 'Sunset Retexture', 'Prospector Surfaces II']
 const radii = [
-  ['A', '6px'],
   ['B', '10px'],
-  ['C', '3px'],
 ]
 </script>
 
@@ -62,7 +60,7 @@ const radii = [
       <h2>2. Download job card: progress of the file that downloads now</h2>
       <p class="jg-why">The main bar is the whole run. The list holds every file, scrolls, and follows the file that starts.</p>
       <div class="jg-opt">
-        <div class="jg-ol"><b>A, chosen</b><span>a second bar under the main bar, with the file's name, size and speed</span></div>
+        <div class="jg-ol"><b>A, chosen</b><span>every file in a list that scrolls; the current file has its own bar, size and speed</span></div>
         <div class="jg-stage mscroll">
 <div class="pg">
           <UiJobCard kind="dl" title="Downloading Beautiful" :bar="run">
