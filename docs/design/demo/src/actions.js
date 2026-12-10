@@ -41,7 +41,7 @@ document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.ta
 A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
 A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
 A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
-A.toastX = a => { U.toasts = U.toasts.filter(t => t.id !== a); render(); };
+A.toastX = a => { toastDrop(a); render(); };
 A.scrim = () => { if (U.pal) { U.pal = null; U.focus = U.ret; render(); return; } if (U.dlg && !(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); };
 A.dlgClose = () => closeDlg();
 A.picZoom = () => { U.fzoom = true; U.focus = 'zoom'; render(); };
@@ -157,7 +157,8 @@ A.instGo = () => {
 A.instCancel = () => { delete J.install; U.dlg.step = 'review'; render(); };
 
 /* load order */
-A.plugToggle = a => { const x = P().plugins.find(y => y.f === a); change(`${a} ${x.on ? 'disabled' : 'enabled'}`, p => { const y = p.plugins.find(z => z.f === a); y.on = !y.on; }, { event: 'Load order changed' }); };
+/* Enabling lives on Installed only. Load order can only show a plugin's mod there. */
+A.plugShow = f => { const m = pinfo(f).mod; nav('mods'); if (m) U.open[m] = true; render(); };
 A.sortGo = () => { U.dlg = null; const p = P(); U.sortPrev = { pid: p.id, ...sortMoves(p) }; U.lfilt = 'all'; nav('load'); };
 A.sortCancel = () => { U.sortPrev = null; render(); };
 A.sortApply = () => { const pr = U.sortPrev; U.sortPrev = null; change(`Sorted: ${plural(pr.moves.length, 'move')}`, p => applyVisOrder(p, pr.sorted), { event: 'Load order sorted' }); };

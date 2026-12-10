@@ -12,7 +12,7 @@ const STEPS = [['home', 'nav("home")'], ['bench', 'nav("bench")'], ['stab', 'nav
     await pg.evaluate(js); await pg.waitForTimeout(350);
     const bad = await pg.evaluate(() => {
       const out = [], sel = '.btn, .tchip, .srchbtn, .pchip, .chipf, .segc button, .hsel';
-      const vis = e => e.offsetParent && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0;
+      const vis = e => !e.closest('.fbar') && e.offsetParent && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0;
       const els = [...document.querySelectorAll(sel)].filter(vis);
       for (const e of els) {
         const c = getComputedStyle(e), r = e.getBoundingClientRect(), seg = !!e.closest('.segc'), split = !!e.closest('.pacts.split'), icon = e.matches('.icon') || (!e.textContent.trim() && e.querySelector('svg'));

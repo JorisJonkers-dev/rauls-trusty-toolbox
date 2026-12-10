@@ -46,6 +46,10 @@ const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="
 const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
+/* siteName(url): the site a mod comes from, from the host of its link. One map of known hosts; any other host is shown bare. */
+const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };
+const siteName = url => { const h = (String(url || '').match(/^https?:\/\/(?:www\.)?([^/:?#]+)/i) || [])[1]; if (!h) return ''; const k = h.toLowerCase(); return SITES[k] || (Object.entries(SITES).find(([d]) => k.endsWith('.' + d)) || [])[1] || k; };
+const siteMark = name => name ? `<span class="smark" aria-hidden="true">${esc(String(name).trim()[0].toUpperCase())}</span>` : '';
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
 /* status(kind, label?): the one status component, an icon plus an optional label. stt, leading icons and row states all come from it. */
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'], lock: ['lock', 'muted'], hand: ['hand', 'warnc'], dl: ['dl', 'muted'], ready: ['box', 'accc'] };
@@ -82,7 +86,7 @@ const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">$
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
 const pth = s => `<span class="pth" title="${esc(s)}"><bdi>${esc(s)}</bdi></span>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
-const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
+const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${/^\d+$/.test(String(right).trim()) ? cnt(String(right).trim()) : right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
 const hl = (text, q) => { const t = esc(text); if (!q) return t; const i = text.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return t; return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -484,10 +488,26 @@ function runningJobs() {
 /* ===== toasts ===== */
 /* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
 const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
+/* Toasts: at most three, newest last; the same text refreshes the existing one; hovering or focusing a toast pauses its timer; closing clears the timer. */
+const TOAST_T = {};
+const toastArm = (id, ms) => { const t = TOAST_T[id] || (TOAST_T[id] = {}); clearTimeout(t.h); t.end = Date.now() + ms; t.left = ms; t.h = setTimeout(() => { delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); render(); }, ms); };
+const toastDrop = id => { const t = TOAST_T[id]; if (t) clearTimeout(t.h); delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); };
 function toast(text, withUndo = false) {
-  const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
-  setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);
+  const ms = withUndo ? 6000 : 4000, dup = U.toasts.find(t => t.text === text && !!t.undo === !!withUndo);
+  if (dup) { toastArm(dup.id, ms); return; }
+  const id = uid(); U.toasts.push({ id, text, undo: withUndo });
+  while (U.toasts.length > 3) toastDrop(U.toasts[0].id);
+  toastArm(id, ms);
 }
+{ const idOf = n => { const t = n && n.closest ? n.closest('.toast[data-key]') : null; return t ? t.dataset.key : null; };
+  const pause = id => { const t = id && TOAST_T[id]; if (t && t.h) { clearTimeout(t.h); t.h = 0; t.left = Math.max(1500, t.end - Date.now()); } };
+  const resume = id => { const t = id && TOAST_T[id]; if (t && !t.h) toastArm(id, t.left || 2000); };
+  document.addEventListener('pointerover', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) pause(id); });
+  document.addEventListener('pointerout', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) resume(id); });
+  /* a toast can move or vanish from under a still pointer (its neighbours leave), so no pointerout arrives: any pointer move frees the paused ones it is no longer over */
+  document.addEventListener('pointermove', ev => { for (const id of Object.keys(TOAST_T)) { const t = TOAST_T[id]; if (t.h) continue; const over = [...document.querySelectorAll(`.toast[data-key="${id}"]`)].some(el => { const r = el.getBoundingClientRect(); return (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) || el.contains(document.activeElement); }); if (!over) resume(id); } });
+  document.addEventListener('focusin', ev => pause(idOf(ev.target)));
+  document.addEventListener('focusout', ev => resume(idOf(ev.target))); }
 
 /* ===== render loop with a small DOM morph (keeps focus, inputs and running animations) ===== */
 function syncAttrs(a, b) {

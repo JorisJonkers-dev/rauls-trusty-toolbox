@@ -67,3 +67,8 @@ html,body{height:100%;overflow:hidden}
 .pl-hact{margin-left:auto}
 .pl-sw{justify-content:center}
 .pl-hmid .cnt{flex:none}
+.pl-hh{justify-content:center}
+.pl-head .grip.fixed{opacity:.3;cursor:not-allowed;pointer-events:auto}
+.pl-off .pl-name,.pl-off .pl-idx{opacity:.55}
+.pl-row .grip{cursor:grab}
+.pl-hmid .xbar{flex:1;min-width:80px}

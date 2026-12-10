@@ -655,7 +655,6 @@ body{line-height:1.35}
 .spw{position:relative;flex:1 1 220px;min-width:160px;height:56px}.spw .spark{position:absolute;inset:0;width:100%;height:100%;flex:none}
 .sdots{position:absolute;inset:0}.sd{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:transparent;padding:0}
 .sd:hover,.sd:focus-visible{background:var(--accent);box-shadow:0 0 0 3px rgba(61,214,198,.3);outline:none}
-[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--raise2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.8rem;white-space:nowrap;z-index:30;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 
 .hcards{display:flex;flex-direction:column;gap:12px;padding:4px 0}
 .hcard{background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
@@ -860,9 +859,6 @@ body{line-height:1.35}
 .pchip{height:30px;padding:0 12px;border-radius:999px;background:var(--raise);color:var(--muted);font-size:.86rem;white-space:nowrap;flex:none}
 .pchip:hover{color:var(--text);background:var(--raise2)}
 .pchip.on{background:var(--accent);color:var(--on-accent);font-weight:600}
-[data-tip][data-tipx=l]:hover::after,[data-tip][data-tipx=l]:focus-visible::after{left:-8px;transform:none}
-[data-tip][data-tipx=r]:hover::after,[data-tip][data-tipx=r]:focus-visible::after{left:auto;right:-8px;transform:none}
-[data-tip][data-tipy=b]:hover::after,[data-tip][data-tipy=b]:focus-visible::after{bottom:auto;top:calc(100% + 8px)}
 .bhero .big{font-size:3rem;font-weight:700;line-height:1}.bhero .unit{color:var(--muted);margin-left:2px}
 .bax .axy{position:absolute;left:0;width:30px;text-align:right;transform:translateY(-50%);font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .bax .axx{position:absolute;bottom:-18px;transform:translateX(-50%);font-size:.72rem;color:var(--muted)}
@@ -1304,6 +1300,41 @@ body{line-height:1.35}
 .pcard.cat .pm{min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcard.cat .pa{flex:none;width:104px;display:flex;justify-content:flex-end;align-items:center}
 .pcard.cat .pa>.stt{height:var(--h);display:inline-flex;align-items:center;padding:0 4px}
+/* the filter bar is understated: text toggles, a text sort and text dropdowns, no fills or boxes. Search stays a compact field. */
+.fbar .segc{background:none;padding:0;gap:2px;border-radius:0;box-shadow:none}
+.fbar .segc button{background:none;height:28px;padding:0 10px;color:var(--muted);font-weight:500;border-radius:6px;box-shadow:none}
+.fbar .segc button b{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.fbar .segc button:hover{color:var(--text)}
+.fbar .segc button[aria-pressed=true]{background:none;color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent);border-radius:0}
+.fbar .hsel{background:none;min-width:0;max-width:none;padding:0 8px;color:var(--muted);justify-content:flex-start;gap:6px}
+.fbar .hsel b{flex:none;font-weight:500;text-align:left}
+.fbar .hsel .ar{display:none}
+.fbar .hsel:hover,.fbar .hsel.open{background:var(--hover);color:var(--text)}
+.fbar .hsel[data-hsel$=":_sort"] .car{font-size:0}
+.fbar .hsel[data-hsel$=":_sort"] .car::after{content:"\2195";font-size:.9rem}
+.fbar .hsel .hlist{min-width:180px}
+.fbar.compact .hsel{flex:0 0 auto}
+/* the page-size control is plain text with a caret */
+.pager select.inp{background:none;border:0;color:var(--muted);height:28px;padding:0 4px;border-radius:6px;cursor:pointer;font-size:13px}
+.pager select.inp:hover{color:var(--text);background:var(--hover)}
+/* one icon box and one centre line for every icon next to text */
+.btn,.stt,.tag,.tchip,.chipf,.pchip{line-height:1}
+.btn>svg,.stt>svg,.tag>svg,.tchip>svg,.chipf>svg,.pchip>svg,.hsel svg{flex:none;display:block}
+.btn>span,.stt>span{display:block;line-height:1}
+.stt,.tag{display:inline-flex;align-items:center}
+
+.smark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:var(--raise2);color:var(--muted);font-size:.66rem;font-weight:700;margin-right:6px;vertical-align:middle}
+
+/* the filter bar is the list's own header bar: search left, text filters and sort right, one divider along the bottom that the controls sit on; the active filter is underlined on it */
+.fbar{align-items:stretch;gap:4px;flex-wrap:nowrap;margin:0;padding:0;border-bottom:1px solid var(--line);min-height:46px}
+.fbar .srch{align-self:center;flex:0 1 280px;margin:5px 8px 5px 0}
+.fbar .segc{align-self:stretch;display:flex;align-items:stretch;margin-left:auto}
+.fbar .segc button{height:auto;align-self:stretch;margin-bottom:-1px;border-radius:0}
+.fbar .segc button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--accent)}
+.fbar .hsel{height:auto;align-self:stretch;margin-bottom:-1px;border-radius:0}
+.fbar .fbn{align-self:center;margin-left:8px}
+.fbar .segc+.hsel,.fbar .hsel+.hsel{margin-left:0}
+.fbar.compact{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1540,6 +1571,10 @@ const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="
 const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
+/* siteName(url): the site a mod comes from, from the host of its link. One map of known hosts; any other host is shown bare. */
+const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };
+const siteName = url => { const h = (String(url || '').match(/^https?:\/\/(?:www\.)?([^/:?#]+)/i) || [])[1]; if (!h) return ''; const k = h.toLowerCase(); return SITES[k] || (Object.entries(SITES).find(([d]) => k.endsWith('.' + d)) || [])[1] || k; };
+const siteMark = name => name ? `<span class="smark" aria-hidden="true">${esc(String(name).trim()[0].toUpperCase())}</span>` : '';
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
 /* status(kind, label?): the one status component, an icon plus an optional label. stt, leading icons and row states all come from it. */
 const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'], lock: ['lock', 'muted'], hand: ['hand', 'warnc'], dl: ['dl', 'muted'], ready: ['box', 'accc'] };
@@ -1576,7 +1611,7 @@ const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">$
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
 const pth = s => `<span class="pth" title="${esc(s)}"><bdi>${esc(s)}</bdi></span>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
-const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
+const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${/^\d+$/.test(String(right).trim()) ? cnt(String(right).trim()) : right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
 const hl = (text, q) => { const t = esc(text); if (!q) return t; const i = text.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return t; return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1978,10 +2013,26 @@ function runningJobs() {
 /* ===== toasts ===== */
 /* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
 const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
+/* Toasts: at most three, newest last; the same text refreshes the existing one; hovering or focusing a toast pauses its timer; closing clears the timer. */
+const TOAST_T = {};
+const toastArm = (id, ms) => { const t = TOAST_T[id] || (TOAST_T[id] = {}); clearTimeout(t.h); t.end = Date.now() + ms; t.left = ms; t.h = setTimeout(() => { delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); render(); }, ms); };
+const toastDrop = id => { const t = TOAST_T[id]; if (t) clearTimeout(t.h); delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); };
 function toast(text, withUndo = false) {
-  const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
-  setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);
+  const ms = withUndo ? 6000 : 4000, dup = U.toasts.find(t => t.text === text && !!t.undo === !!withUndo);
+  if (dup) { toastArm(dup.id, ms); return; }
+  const id = uid(); U.toasts.push({ id, text, undo: withUndo });
+  while (U.toasts.length > 3) toastDrop(U.toasts[0].id);
+  toastArm(id, ms);
 }
+{ const idOf = n => { const t = n && n.closest ? n.closest('.toast[data-key]') : null; return t ? t.dataset.key : null; };
+  const pause = id => { const t = id && TOAST_T[id]; if (t && t.h) { clearTimeout(t.h); t.h = 0; t.left = Math.max(1500, t.end - Date.now()); } };
+  const resume = id => { const t = id && TOAST_T[id]; if (t && !t.h) toastArm(id, t.left || 2000); };
+  document.addEventListener('pointerover', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) pause(id); });
+  document.addEventListener('pointerout', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) resume(id); });
+  /* a toast can move or vanish from under a still pointer (its neighbours leave), so no pointerout arrives: any pointer move frees the paused ones it is no longer over */
+  document.addEventListener('pointermove', ev => { for (const id of Object.keys(TOAST_T)) { const t = TOAST_T[id]; if (t.h) continue; const over = [...document.querySelectorAll(`.toast[data-key="${id}"]`)].some(el => { const r = el.getBoundingClientRect(); return (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) || el.contains(document.activeElement); }); if (!over) resume(id); } });
+  document.addEventListener('focusin', ev => pause(idOf(ev.target)));
+  document.addEventListener('focusout', ev => resume(idOf(ev.target))); }
 
 /* ===== render loop with a small DOM morph (keeps focus, inputs and running animations) ===== */
 function syncAttrs(a, b) {
@@ -2543,7 +2594,7 @@ function modList(p) {
   if (ROWS_V2()) {
     /* proposal: the engine's own mods and the generated LOD are one quiet group, folded by default; the empty state is one line of text */
     const gst = genState(p), gb = p.far.built, goff = !!p.far.genOff, mshow = !q && filt === 'all';
-    const mrows = mshow ? sysRow({ n: '', ico: ic('chip', 18), name: 'Engine', end: tag('Always on'), ver: `${BUILTIN.length} plugins built in` })
+    const mrows = mshow ? sysRow({ n: '', ico: ic('chip', 18), name: 'Engine', sw: lockCtl, end: '', ver: `${BUILTIN.length} plugins built in` })
       + (gst ? sysRow({ n: '', ico: ic('lod', 18), name: `LOD · ${esc(p.name)}`, dim: goff, end: `${goff ? tag('Disabled') : ''}<span class="rowact">${btn('', { k: 'ghost', cls: 'icon', icon: 'refresh', act: 'nav', arg: 'far', title: 'Regenerate on the LOD page' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'trash', act: 'genDelete', arg: '', title: 'Delete the generated LOD' })}</span>`, ver: `${fdate(gb.t)} ${ftime(gb.t)} · ${QUAL[gb.q] ? QUAL[gb.q][0] : 'Custom'}` }) : '') : '';
     const mg = mshow ? sysGroup('Managed by the Toolbox', 'managed', U.secs.managed, gst ? 2 : 1, '', mrows) : '';
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + `<button type="button" class="newgrp" data-act="newGroup" data-arg="" data-k="newgrp">${ic('plus', 14)} New group</button>` + none + ghost;
@@ -2672,11 +2723,11 @@ PAGES.load = () => {
     const miss = mm.filter(m => m[0] === x.f);
     const mv = prev && prev.moves.find(m => m[0] === x.f);
     const drop = D && D.moved && D.kind === 'plugin' && D.id !== x.f && D.to === order.filter(y => y.f !== D.id).indexOf(x) ? '<div class="dropline"></div>' : '';
-    return `${drop}<div class="mrow ${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}" data-plugin="${esc(x.f)}" data-idx="${i}"><div class="r click" data-act="plugToggle" data-arg="${esc(x.f)}" style="align-items:flex-start;padding-top:10px;padding-bottom:10px">
-      ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>${cbx(x.on, 'plugToggle', x.f, `${x.f} ${x.on ? 'enabled' : 'disabled'}`)}
-      <div style="min-width:0;flex:1"><button type="button" class="mono" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-act="plugToggle" data-arg="${esc(x.f)}" aria-pressed="${x.on}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</button><div class="sub">${esc(modName)}</div>
+    return `${drop}<div class="mrow ${mv ? 'moved' : ''} ${D && D.id === x.f ? 'dragsrc' : ''}" data-plugin="${esc(x.f)}" data-idx="${i}"><div class="r" style="align-items:flex-start;padding-top:10px;padding-bottom:10px">
+      ${prev ? '<span class="grip"></span>' : `<span class="grip" data-grip="plugin" data-id="${esc(x.f)}" title="Drag to move. Keyboard: Alt+Up or Alt+Down.">${ic('grip', 16)}</span>`}<span class="num">${num}</span>
+      <div style="min-width:0;flex:1"><span class="mono" tabindex="0" style="text-align:left;${x.on ? '' : 'color:var(--muted)'}" data-move="plugin" data-id="${esc(x.f)}" data-k="plug:${esc(x.f)}">${hl(x.f, q)}</span><div class="sub">${esc(modName)}</div>
       ${miss.map(m => `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('err', 14)} Requires ${esc(m[1])}, which is disabled or missing</div>`).join('')}${inf.note ? `<div class="sub" style="margin-top:2px">${ic('info', 14)} ${esc(inf.note)}</div>` : ''}</div>
-      <span class="end">${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
+      <span class="end">${!x.on ? `${tag('Off in Installed', '', 'off')}${inf.mod ? btn('Show', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'plugShow', arg: x.f, title: 'Show the mod in Installed, where it is switched on' }) : ''}` : ''}${mv ? tag(mv[1] > 0 ? `Up ${mv[1]}` : `Down ${-mv[1]}`, 'acc', mv[1] > 0 ? 'up' : 'down') : !prev && oooSet.has(x.f) ? tag('Out of order', 'warn') : ''}${x.lock ? tag('Locked', 'info', 'lock') : ''}${prev ? '' : btn('', { k: 'ghost', cls: 'icon', icon: x.lock ? 'off' : 'lock', act: 'plugLock', arg: x.f, title: x.lock ? 'Unlock: Sort may move it' : 'Lock: Sort leaves it where it is' })}</span></div></div>`;
   }).join('') + (D && D.moved && D.kind === 'plugin' && D.to === order.length - 1 ? '<div class="dropline"></div>' : '');
   const lock = (key, title, files) => { const o = U.secs[key]; return `<div class="sec">${sech(title, `${files.length} · always enabled`, { fold: o, click: ['sec', key], plain: title })}${o ? `<div class="rows">${files.map((f, i) => `<div class="r dim"><span class="grip">${ic('lock', 14)}</span><span class="num">${(key === 'lttw' ? BASE.length : 0) + i + 1}</span><span class="mono">${f}</span></div>`).join('')}</div>` : ''}</div>`; };
   const ust = U.undo[p.id] || [];
@@ -3135,7 +3186,9 @@ const ML_W = ['Desert', 'Canyon', 'Neon', 'Dusty', 'Rusty', 'Frontier', 'Casino'
 const ML_N = { fixes: ['Fix', 'Patch', 'Bug Fixes', 'Crash Guard', 'Script Fix'], textures: ['Textures', 'Retexture', 'Surfaces', 'Roads', 'Signs', 'Rocks'], light: ['Skies', 'Weather', 'Lighting', 'Fog', 'Night Lights'], world: ['Props', 'Plants', 'Buildings', 'Clutter', 'Water', 'Trees'], people: ['Faces', 'Hair', 'Outfits', 'Creatures', 'Eyes'], guns: ['Weapons', 'Armor', 'Models', 'Animations', 'Scopes'], interiors: ['Interiors', 'Lamps', 'Suites', 'Kitchens'], sound: ['Sounds', 'Music', 'Ambience'] };
 const ML_SZ = { fixes: [1, 15], textures: [30, 520], light: [8, 120], world: [15, 280], people: [15, 180], guns: [8, 150], interiors: [10, 90], sound: [8, 90], hand: [5, 60] };
 /* names that the demo's own profiles already have, so a plan can show "Present" */
-const ML_FIXED = { fixes: [null, 'YUP - Base Game and All DLC', 'NVAC - New Vegas Anti Crash', 'NVTF - New Vegas Tick Fix'], textures: ["NMC's Texture Pack", 'Ojo Bueno Texture Pack'], light: ['Interior Lighting Overhaul', 'Nevada Skies'], world: ['Wasteland Flora Overhaul', 'Old LOD Terrain', 'Old LOD Objects'], people: ['Fallout Character Overhaul'], guns: ['Weapon Retexture Project'] };
+const ML_PUB = { 'Gear Checklist': 'https://mod.pub/mods/29', 'Unfound Loot': 'https://mod.pub/mods/24' };
+const ML_HOSTS = ['https://www.nexusmods.com/newvegas/mods/', 'https://github.com/example/', 'https://www.moddb.com/mods/', 'https://example.com/files/'];
+const ML_FIXED = { fixes: [null, 'YUP - Base Game and All DLC', 'NVAC - New Vegas Anti Crash', 'NVTF - New Vegas Tick Fix'], textures: ["NMC's Texture Pack", 'Ojo Bueno Texture Pack'], light: ['Interior Lighting Overhaul', 'Nevada Skies'], world: ['Wasteland Flora Overhaul', 'Old LOD Terrain', 'Old LOD Objects'], people: ['Fallout Character Overhaul'], guns: ['Weapon Retexture Project', 'Gear Checklist', 'Unfound Loot'] };
 const ML_ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII'];
 let ML_B = null;
 function mlBeautiful() {
@@ -3150,7 +3203,8 @@ function mlBeautiful() {
       else if (fx) { name = fx; if (fx.startsWith('Old LOD')) { on = false; why = 'Replaced by the LOD the Toolbox builds'; } }
       else { const base = `${ML_W[(k * 5 + gi * 3) % ML_W.length]} ${ML_N[gid][k % ML_N[gid].length]}`; const c = seen.get(base) || 0; seen.set(base, c + 1); name = base + ML_ROMAN[c]; }
       const h = hash(name), pos = mods.length + 1;
-      if (src === 'nexus' && !fx && h % 13 === 5) src = 'url';
+      if (src === 'nexus' && ML_PUB[name]) { src = 'url'; url = ML_PUB[name]; }
+      else if (src === 'nexus' && !fx && h % 13 === 5) { src = 'url'; url = ML_HOSTS[(h >> 3) % 4] + (h % 900 + 100); }
       const ver = `${1 + (h % 3)}.${h % 10}`, slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const [lo, span] = ML_SZ[gid];
       mods.push({ id: slug, name, g: gid, on, why, src, ver, size: ['tool', 'generated', 'addon'].includes(src) ? 0 : Math.round(lo + r() * span), file: file0 !== null ? file0 : ['tool', 'generated', 'addon'].includes(src) ? '' : `${slug}-${ver}.7z`, how, url, note, q: 0, pos });
@@ -3239,7 +3293,7 @@ function mlCounts(L, p) {
 }
 const mlNeedsTtw = (L, p) => L.ttw && !ttwActive(p);
 const mlRun = () => MLS().run;
-const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: ['Mod site', ''], manual: ['Manual', 'warn'], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
+const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: [siteName(m.url) || 'Website', ''], manual: [siteName(m.url) || 'Your file', 'warn'], file: ['Your file', ''], bundled: ['Bundled with the Toolbox', ''], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
 
 /* ---- the engine of an install run: one mod at a time, in collection order ---- */
 let MLT = null;
@@ -3394,7 +3448,7 @@ function mlRowHTML(L, m, st, p) {
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W && m.url ? siteMark(W[0]) : ''}${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -3502,7 +3556,7 @@ function mlHandSection(L, c) {
   if (!ms.length) return '';
   const rows = ms.map(m => {
     const s = mlHandStatus(L, m, c.st.get(m.id)), needs = !m.file || /installer/i.test(m.how || ''), k = L.id + ':' + m.id;
-    const host = m.url ? (m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'site' : 'no page';
+    const host = m.url ? siteName(m.url) || 'site' : 'no page';
     const status = s === 'done' ? stt('ok', 'Picked up') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
     const steps = (m.how || '').split(/(?<=[.\n])\s+/).map(x => x.trim()).filter(Boolean);
     const cur = s === 'done' ? steps.length : s === 'found' ? Math.min(steps.length - 1, 1) : 0;
@@ -4047,7 +4101,7 @@ function mlDlgImport(d, wrap) {
       const rules = r.kind === 'rules' ? `<div class="rows" role="list" aria-label="Broken rules" style="max-height:260px;overflow:auto;margin-bottom:6px">${r.problems.map(x => `<div class="r" role="listitem" style="min-height:44px">${x.who ? `<span class="tag mono">${esc(x.who)}</span>` : tag('Collection', 'acc')}<span class="nm" style="white-space:normal">${esc(x.msg)}</span></div>`).join('')}</div>` : '';
       return wrap(esc(t), `<div class="banner err" style="background:var(--raise2)" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">${esc(d.file)}</div><div class="bs">${why}</div></div></div>${rules}`, cdBtn('import') + btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Pick another', { k: 'primary', act: 'mlAgain', arg: '', key: 'dlgok' }), true); }
     if (d.step === 'preview') { const L = d.res.list, c = mlCounts(L, p), by = t => L.mods.filter(m => m.src === t).length, need = mlNeedsTtw(L, p);
-      return wrap(esc(L.name), `${L.desc ? `<p>${esc(L.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px"><dt>Mods</dt><dd>${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}</dd><dt>Where from</dt><dd>${[['nexus', 'Nexus'], ['url', 'Mod sites'], ['manual', 'Manual'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'}</dd><dt>Disabled</dt><dd>${L.mods.filter(m => !m.on).length}</dd><dt>In ${esc(p.name)} already</dt><dd>${c.present}</dd></dl>
+      return wrap(esc(L.name), `${L.desc ? `<p>${esc(L.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px"><dt>Mods</dt><dd>${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}</dd><dt>Where from</dt><dd>${[['nexus', 'Nexus'], ['url', 'Other websites'], ['manual', 'Manual'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'}</dd><dt>Disabled</dt><dd>${L.mods.filter(m => !m.on).length}</dd><dt>In ${esc(p.name)} already</dt><dd>${c.present}</dd></dl>
         ${need ? `<div class="banner warn" style="background:var(--raise2)"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">It requires Tale of Two Wastelands</div><div class="bs">${S.g.ttwInstalled ? 'Enable TTW for this profile to install it.' : 'Install TTW first. You can keep it in My collections now.'}</div></div></div>` : ''}${d.dup ? `<div class="banner info" style="background:var(--raise2)"><span class="bi">${ic('info', 22)}</span><div><div class="bt">“${esc(d.hit)}” is already in the Toolbox</div><div class="bs">${d.dupBundled ? 'It comes with the Toolbox. Keep both.' : 'Replace the old one, or keep both.'}</div></div><div class="ba">${seg(d.dupBundled ? [['both', 'Keep both']] : [['replace', 'Replace it'], ['both', 'Keep both']], d.dup, 'mlDup', 'Same name')}</div></div>` : ''}<p>Nothing has changed yet. It is kept in My collections either way.</p>`,
         btn('Back', { k: 'ghost', act: 'mlAgain', arg: '' }) + btn('Keep in My collections', { k: 'sec', act: 'mlKeep', arg: '' }) + btn('Install now…', { k: 'primary', act: 'mlKeep', arg: 'open', dis: need, title: need ? 'Requires Tale of Two Wastelands' : undefined, key: 'dlgok' }), true); }
   }
@@ -4586,7 +4640,7 @@ document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.ta
 A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
 A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
 A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
-A.toastX = a => { U.toasts = U.toasts.filter(t => t.id !== a); render(); };
+A.toastX = a => { toastDrop(a); render(); };
 A.scrim = () => { if (U.pal) { U.pal = null; U.focus = U.ret; render(); return; } if (U.dlg && !(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); };
 A.dlgClose = () => closeDlg();
 A.picZoom = () => { U.fzoom = true; U.focus = 'zoom'; render(); };
@@ -4702,7 +4756,8 @@ A.instGo = () => {
 A.instCancel = () => { delete J.install; U.dlg.step = 'review'; render(); };
 
 /* load order */
-A.plugToggle = a => { const x = P().plugins.find(y => y.f === a); change(`${a} ${x.on ? 'disabled' : 'enabled'}`, p => { const y = p.plugins.find(z => z.f === a); y.on = !y.on; }, { event: 'Load order changed' }); };
+/* Enabling lives on Installed only. Load order can only show a plugin's mod there. */
+A.plugShow = f => { const m = pinfo(f).mod; nav('mods'); if (m) U.open[m] = true; render(); };
 A.sortGo = () => { U.dlg = null; const p = P(); U.sortPrev = { pid: p.id, ...sortMoves(p) }; U.lfilt = 'all'; nav('load'); };
 A.sortCancel = () => { U.sortPrev = null; render(); };
 A.sortApply = () => { const pr = U.sortPrev; U.sortPrev = null; change(`Sorted: ${plural(pr.moves.length, 'move')}`, p => applyVisOrder(p, pr.sorted), { event: 'Load order sorted' }); };
@@ -5486,7 +5541,7 @@ function fbar(key, o = {}) {
   const dd = (id, label, opts, cur) => { const c = opts.find(x => String(x[0]) === String(cur)) || opts[0]; return hsel(`fb:${key}:${id}`, opts.map(x => ({ t: x[1], chip: x[2] })), c[1], l => { const x = opts.find(y => y[1] === l); if (!x) return; if (id === '_sort') fbSet(key, { s: x[0] }); else { s.x[id] = x[0]; fbSet(key, {}); } }, label); };
   const sels = (o.sels || []).map(([id, l, opts]) => dd(id, l, opts, s.x[id] === undefined ? opts[0][0] : s.x[id])).join('');
   const sort = o.sort ? dd('_sort', 'Sort', o.sort.map(([v, t]) => [v, 'Sort: ' + t]), s.s) : '';
-  const cnt = o.count ? `<span class="fbn muted" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
+  const cnt = o.count ? `<span class="fbn cnt" role="status">${o.count[0] === o.count[1] ? plural(o.count[1], o.noun || 'result') : `${o.count[0]} of ${o.count[1]}`}</span>` : '';
   return `<div class="fbar ${o.compact ? 'compact' : ''}" data-fbar="${esc(key)}">${search}${chips}${sels}${sort}${cnt}</div>`;
 }
 A.fbf = a => { const [k, v] = a.split('|'); fbSet(k, { f: v }); };
@@ -5617,13 +5672,24 @@ document.addEventListener('keydown', ev => {
   U.picPlace = ps[Math.max(0, Math.min(ps.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)))][0]; ev.preventDefault(); render();
 });
 
-/* tooltips flip away from the window edge */
-document.addEventListener('mouseover', ev => {
-  const el = ev.target.closest && ev.target.closest('[data-tip]'); if (!el) return;
-  const r = el.getBoundingClientRect(), w = Math.min(420, el.dataset.tip.length * 7 + 24), cx = r.left + r.width / 2, vw = document.documentElement.clientWidth;
-  el.dataset.tipx = cx - w / 2 < 8 ? 'l' : cx + w / 2 > vw - 8 ? 'r' : '';
-  el.dataset.tipy = r.top < 56 ? 'b' : '';
-}, true);
+/* THE tooltip. One floating element for every [data-tip] (html and svg). Root causes of the old flicker: the html tip was a ::after of the target, so it
+   vanished or jumped as the pointer crossed child elements, needed position:relative on the target, and the svg tip used mouseover and mouseout, which fire for children.
+   Now: pointerenter-style tracking of the nearest target, a short show delay, hide on leave, scroll, Escape, press and re-render of the target; never takes pointer events. */
+{ let tip = null, cur = null, timer = 0;
+  const el = () => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } return tip; };
+  const hide = () => { clearTimeout(timer); timer = 0; cur = null; if (tip) tip.style.display = 'none'; };
+  const place = t => { const x = el(); x.textContent = t.dataset.tip; x.style.display = 'block'; const r = t.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight, vw = document.documentElement.clientWidth; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(vw - w - 8, left)); let top = r.top - h - 8; if (top < 8 || t.dataset.tipy === 'b') top = r.bottom + 8; x.style.left = left + 'px'; x.style.top = top + 'px'; };
+  const pick = n => n && n.closest ? n.closest('[data-tip]') : null;
+  const enter = (t, delay) => { if (t === cur) return; hide(); cur = t; timer = setTimeout(() => { if (cur === t && document.contains(t)) place(t); }, delay); };
+  document.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const t = pick(ev.target); if (!t) { if (cur) hide(); return; } enter(t, tip && tip.style.display === 'block' ? 0 : 250); });
+  document.addEventListener('pointerout', ev => { if (!cur) return; const to = ev.relatedTarget; if (!to || !cur.contains(to)) hide(); });
+  document.addEventListener('focusin', ev => { const t = pick(ev.target); if (t && ev.target.matches && ev.target.matches(':focus-visible')) enter(t, 0); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('scroll', hide, true);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); }, true);
+  window.TIP = { hide, get shown() { return !!tip && tip.style.display === 'block' ? tip.textContent : ''; } };
+}
 
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
@@ -5633,17 +5699,6 @@ function stabHist(p) {
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
 
-/* chart markers inside an svg cannot use the CSS tooltip: one floating, window-clamped tip for them */
-{ let tip = null;
-  const hide = () => { if (tip) tip.style.display = 'none'; };
-  const show = el => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, left)); let top = r.top - h - 8; if (top < 8) top = r.bottom + 8; tip.style.left = left + 'px'; tip.style.top = top + 'px'; };
-  const pick = ev => ev.target.closest && ev.target.closest('svg [data-tip]');
-  document.addEventListener('mouseover', ev => { const el = pick(ev); if (el) show(el); });
-  document.addEventListener('mouseout', ev => { if (pick(ev)) hide(); });
-  document.addEventListener('focusin', ev => { const el = pick(ev); if (el) show(el); });
-  document.addEventListener('focusout', hide);
-  document.addEventListener('scroll', hide, true);
-}
 
 </script>
 </body>

@@ -648,7 +648,6 @@ body{line-height:1.35}
 .spw{position:relative;flex:1 1 220px;min-width:160px;height:56px}.spw .spark{position:absolute;inset:0;width:100%;height:100%;flex:none}
 .sdots{position:absolute;inset:0}.sd{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:transparent;padding:0}
 .sd:hover,.sd:focus-visible{background:var(--accent);box-shadow:0 0 0 3px rgba(61,214,198,.3);outline:none}
-[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--raise2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.8rem;white-space:nowrap;z-index:30;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 
 .hcards{display:flex;flex-direction:column;gap:12px;padding:4px 0}
 .hcard{background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
@@ -853,9 +852,6 @@ body{line-height:1.35}
 .pchip{height:30px;padding:0 12px;border-radius:999px;background:var(--raise);color:var(--muted);font-size:.86rem;white-space:nowrap;flex:none}
 .pchip:hover{color:var(--text);background:var(--raise2)}
 .pchip.on{background:var(--accent);color:var(--on-accent);font-weight:600}
-[data-tip][data-tipx=l]:hover::after,[data-tip][data-tipx=l]:focus-visible::after{left:-8px;transform:none}
-[data-tip][data-tipx=r]:hover::after,[data-tip][data-tipx=r]:focus-visible::after{left:auto;right:-8px;transform:none}
-[data-tip][data-tipy=b]:hover::after,[data-tip][data-tipy=b]:focus-visible::after{bottom:auto;top:calc(100% + 8px)}
 .bhero .big{font-size:3rem;font-weight:700;line-height:1}.bhero .unit{color:var(--muted);margin-left:2px}
 .bax .axy{position:absolute;left:0;width:30px;text-align:right;transform:translateY(-50%);font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .bax .axx{position:absolute;bottom:-18px;transform:translateX(-50%);font-size:.72rem;color:var(--muted)}
@@ -1297,3 +1293,38 @@ body{line-height:1.35}
 .pcard.cat .pm{min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcard.cat .pa{flex:none;width:104px;display:flex;justify-content:flex-end;align-items:center}
 .pcard.cat .pa>.stt{height:var(--h);display:inline-flex;align-items:center;padding:0 4px}
+/* the filter bar is understated: text toggles, a text sort and text dropdowns, no fills or boxes. Search stays a compact field. */
+.fbar .segc{background:none;padding:0;gap:2px;border-radius:0;box-shadow:none}
+.fbar .segc button{background:none;height:28px;padding:0 10px;color:var(--muted);font-weight:500;border-radius:6px;box-shadow:none}
+.fbar .segc button b{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.fbar .segc button:hover{color:var(--text)}
+.fbar .segc button[aria-pressed=true]{background:none;color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent);border-radius:0}
+.fbar .hsel{background:none;min-width:0;max-width:none;padding:0 8px;color:var(--muted);justify-content:flex-start;gap:6px}
+.fbar .hsel b{flex:none;font-weight:500;text-align:left}
+.fbar .hsel .ar{display:none}
+.fbar .hsel:hover,.fbar .hsel.open{background:var(--hover);color:var(--text)}
+.fbar .hsel[data-hsel$=":_sort"] .car{font-size:0}
+.fbar .hsel[data-hsel$=":_sort"] .car::after{content:"\2195";font-size:.9rem}
+.fbar .hsel .hlist{min-width:180px}
+.fbar.compact .hsel{flex:0 0 auto}
+/* the page-size control is plain text with a caret */
+.pager select.inp{background:none;border:0;color:var(--muted);height:28px;padding:0 4px;border-radius:6px;cursor:pointer;font-size:13px}
+.pager select.inp:hover{color:var(--text);background:var(--hover)}
+/* one icon box and one centre line for every icon next to text */
+.btn,.stt,.tag,.tchip,.chipf,.pchip{line-height:1}
+.btn>svg,.stt>svg,.tag>svg,.tchip>svg,.chipf>svg,.pchip>svg,.hsel svg{flex:none;display:block}
+.btn>span,.stt>span{display:block;line-height:1}
+.stt,.tag{display:inline-flex;align-items:center}
+
+.smark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:var(--raise2);color:var(--muted);font-size:.66rem;font-weight:700;margin-right:6px;vertical-align:middle}
+
+/* the filter bar is the list's own header bar: search left, text filters and sort right, one divider along the bottom that the controls sit on; the active filter is underlined on it */
+.fbar{align-items:stretch;gap:4px;flex-wrap:nowrap;margin:0;padding:0;border-bottom:1px solid var(--line);min-height:46px}
+.fbar .srch{align-self:center;flex:0 1 280px;margin:5px 8px 5px 0}
+.fbar .segc{align-self:stretch;display:flex;align-items:stretch;margin-left:auto}
+.fbar .segc button{height:auto;align-self:stretch;margin-bottom:-1px;border-radius:0}
+.fbar .segc button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--accent)}
+.fbar .hsel{height:auto;align-self:stretch;margin-bottom:-1px;border-radius:0}
+.fbar .fbn{align-self:center;margin-left:8px}
+.fbar .segc+.hsel,.fbar .hsel+.hsel{margin-left:0}
+.fbar.compact{flex-wrap:wrap}

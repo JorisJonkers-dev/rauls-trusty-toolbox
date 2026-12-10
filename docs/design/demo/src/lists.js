@@ -8,7 +8,9 @@ const ML_W = ['Desert', 'Canyon', 'Neon', 'Dusty', 'Rusty', 'Frontier', 'Casino'
 const ML_N = { fixes: ['Fix', 'Patch', 'Bug Fixes', 'Crash Guard', 'Script Fix'], textures: ['Textures', 'Retexture', 'Surfaces', 'Roads', 'Signs', 'Rocks'], light: ['Skies', 'Weather', 'Lighting', 'Fog', 'Night Lights'], world: ['Props', 'Plants', 'Buildings', 'Clutter', 'Water', 'Trees'], people: ['Faces', 'Hair', 'Outfits', 'Creatures', 'Eyes'], guns: ['Weapons', 'Armor', 'Models', 'Animations', 'Scopes'], interiors: ['Interiors', 'Lamps', 'Suites', 'Kitchens'], sound: ['Sounds', 'Music', 'Ambience'] };
 const ML_SZ = { fixes: [1, 15], textures: [30, 520], light: [8, 120], world: [15, 280], people: [15, 180], guns: [8, 150], interiors: [10, 90], sound: [8, 90], hand: [5, 60] };
 /* names that the demo's own profiles already have, so a plan can show "Present" */
-const ML_FIXED = { fixes: [null, 'YUP - Base Game and All DLC', 'NVAC - New Vegas Anti Crash', 'NVTF - New Vegas Tick Fix'], textures: ["NMC's Texture Pack", 'Ojo Bueno Texture Pack'], light: ['Interior Lighting Overhaul', 'Nevada Skies'], world: ['Wasteland Flora Overhaul', 'Old LOD Terrain', 'Old LOD Objects'], people: ['Fallout Character Overhaul'], guns: ['Weapon Retexture Project'] };
+const ML_PUB = { 'Gear Checklist': 'https://mod.pub/mods/29', 'Unfound Loot': 'https://mod.pub/mods/24' };
+const ML_HOSTS = ['https://www.nexusmods.com/newvegas/mods/', 'https://github.com/example/', 'https://www.moddb.com/mods/', 'https://example.com/files/'];
+const ML_FIXED = { fixes: [null, 'YUP - Base Game and All DLC', 'NVAC - New Vegas Anti Crash', 'NVTF - New Vegas Tick Fix'], textures: ["NMC's Texture Pack", 'Ojo Bueno Texture Pack'], light: ['Interior Lighting Overhaul', 'Nevada Skies'], world: ['Wasteland Flora Overhaul', 'Old LOD Terrain', 'Old LOD Objects'], people: ['Fallout Character Overhaul'], guns: ['Weapon Retexture Project', 'Gear Checklist', 'Unfound Loot'] };
 const ML_ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII'];
 let ML_B = null;
 function mlBeautiful() {
@@ -23,7 +25,8 @@ function mlBeautiful() {
       else if (fx) { name = fx; if (fx.startsWith('Old LOD')) { on = false; why = 'Replaced by the LOD the Toolbox builds'; } }
       else { const base = `${ML_W[(k * 5 + gi * 3) % ML_W.length]} ${ML_N[gid][k % ML_N[gid].length]}`; const c = seen.get(base) || 0; seen.set(base, c + 1); name = base + ML_ROMAN[c]; }
       const h = hash(name), pos = mods.length + 1;
-      if (src === 'nexus' && !fx && h % 13 === 5) src = 'url';
+      if (src === 'nexus' && ML_PUB[name]) { src = 'url'; url = ML_PUB[name]; }
+      else if (src === 'nexus' && !fx && h % 13 === 5) { src = 'url'; url = ML_HOSTS[(h >> 3) % 4] + (h % 900 + 100); }
       const ver = `${1 + (h % 3)}.${h % 10}`, slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const [lo, span] = ML_SZ[gid];
       mods.push({ id: slug, name, g: gid, on, why, src, ver, size: ['tool', 'generated', 'addon'].includes(src) ? 0 : Math.round(lo + r() * span), file: file0 !== null ? file0 : ['tool', 'generated', 'addon'].includes(src) ? '' : `${slug}-${ver}.7z`, how, url, note, q: 0, pos });
@@ -112,7 +115,7 @@ function mlCounts(L, p) {
 }
 const mlNeedsTtw = (L, p) => L.ttw && !ttwActive(p);
 const mlRun = () => MLS().run;
-const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: ['Mod site', ''], manual: ['Manual', 'warn'], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
+const mlWhere = m => ({ nexus: ['Nexus Mods', 'acc'], url: [siteName(m.url) || 'Website', ''], manual: [siteName(m.url) || 'Your file', 'warn'], file: ['Your file', ''], bundled: ['Bundled with the Toolbox', ''], tool: ['Built from your files', ''], generated: ['Built by the Toolbox', ''], addon: ['Made by raul', 'acc'] })[m.src];
 
 /* ---- the engine of an install run: one mod at a time, in collection order ---- */
 let MLT = null;
@@ -267,7 +270,7 @@ function mlRowHTML(L, m, st, p) {
     const [si, sc, stt1] = ST[st] || ST.off, st1 = `<span class="${sc}" title="${stt1}" style="display:inline-flex">${ic(si, 16)}</span>`;
     const keep = st === 'failed' || /class="stt/.test(act);
     const why = st === 'failed' || w ? sub : '';
-    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
+    return `<div class="mrow coll ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:44px"><span class="num">${m.pos}</span><div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${why ? `<div class="sub">${why}</div>` : ''}</div><span class="src muted" title="${W ? esc(W[0]) : ''}">${W && m.url ? siteMark(W[0]) : ''}${W ? W[0] : ''}</span><span class="stc">${st1}</span><span class="swc">${pm ? sw(pm.on, 'mlModToggle', m.id, (pm.on ? 'Disable ' : 'Enable ') + m.name, r && r.state === 'running') : ''}</span><span class="ra ${keep ? 'keep' : ''}">${act}</span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
   }
   return `<div class="mrow ${o ? 'open' : ''}" data-key="mlr-${esc(m.id)}"><div class="r click" data-act="mlRow" data-arg="${esc(m.id)}" style="min-height:52px"><span class="num">${m.pos}</span>${pm ? `<span class="hit" data-act="mlModToggle" data-arg="${esc(m.id)}">${box}</span>` : '<span class="hit"></span>'}<div style="min-width:0;flex:1"><button type="button" class="nm" style="text-align:left;${st === 'present' && !(pm && pm.on) ? 'color:var(--muted)' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" data-k="mlr:${esc(m.id)}" aria-expanded="${!!o}">${hl(m.name, q)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div><span class="end">${!m.on ? tag('Disabled', 'warn') : ''}${W && st !== 'present' ? tag(W[0], W[1]) : ''}${stat}${act}<button type="button" class="chev ${o ? 'on' : ''}" data-act="mlRow" data-arg="${esc(m.id)}" aria-label="Details for ${esc(m.name)}" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? mlDetail(L, m, st) : ''}</div>`;
 }
@@ -375,7 +378,7 @@ function mlHandSection(L, c) {
   if (!ms.length) return '';
   const rows = ms.map(m => {
     const s = mlHandStatus(L, m, c.st.get(m.id)), needs = !m.file || /installer/i.test(m.how || ''), k = L.id + ':' + m.id;
-    const host = m.url ? (m.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || 'site' : 'no page';
+    const host = m.url ? siteName(m.url) || 'site' : 'no page';
     const status = s === 'done' ? stt('ok', 'Picked up') : s === 'found' ? tag('Found in Downloads', 'acc', 'archive') : stt('run', 'Waiting');
     const steps = (m.how || '').split(/(?<=[.\n])\s+/).map(x => x.trim()).filter(Boolean);
     const cur = s === 'done' ? steps.length : s === 'found' ? Math.min(steps.length - 1, 1) : 0;

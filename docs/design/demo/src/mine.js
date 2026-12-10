@@ -84,13 +84,24 @@ document.addEventListener('keydown', ev => {
   U.picPlace = ps[Math.max(0, Math.min(ps.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)))][0]; ev.preventDefault(); render();
 });
 
-/* tooltips flip away from the window edge */
-document.addEventListener('mouseover', ev => {
-  const el = ev.target.closest && ev.target.closest('[data-tip]'); if (!el) return;
-  const r = el.getBoundingClientRect(), w = Math.min(420, el.dataset.tip.length * 7 + 24), cx = r.left + r.width / 2, vw = document.documentElement.clientWidth;
-  el.dataset.tipx = cx - w / 2 < 8 ? 'l' : cx + w / 2 > vw - 8 ? 'r' : '';
-  el.dataset.tipy = r.top < 56 ? 'b' : '';
-}, true);
+/* THE tooltip. One floating element for every [data-tip] (html and svg). Root causes of the old flicker: the html tip was a ::after of the target, so it
+   vanished or jumped as the pointer crossed child elements, needed position:relative on the target, and the svg tip used mouseover and mouseout, which fire for children.
+   Now: pointerenter-style tracking of the nearest target, a short show delay, hide on leave, scroll, Escape, press and re-render of the target; never takes pointer events. */
+{ let tip = null, cur = null, timer = 0;
+  const el = () => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } return tip; };
+  const hide = () => { clearTimeout(timer); timer = 0; cur = null; if (tip) tip.style.display = 'none'; };
+  const place = t => { const x = el(); x.textContent = t.dataset.tip; x.style.display = 'block'; const r = t.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight, vw = document.documentElement.clientWidth; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(vw - w - 8, left)); let top = r.top - h - 8; if (top < 8 || t.dataset.tipy === 'b') top = r.bottom + 8; x.style.left = left + 'px'; x.style.top = top + 'px'; };
+  const pick = n => n && n.closest ? n.closest('[data-tip]') : null;
+  const enter = (t, delay) => { if (t === cur) return; hide(); cur = t; timer = setTimeout(() => { if (cur === t && document.contains(t)) place(t); }, delay); };
+  document.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const t = pick(ev.target); if (!t) { if (cur) hide(); return; } enter(t, tip && tip.style.display === 'block' ? 0 : 250); });
+  document.addEventListener('pointerout', ev => { if (!cur) return; const to = ev.relatedTarget; if (!to || !cur.contains(to)) hide(); });
+  document.addEventListener('focusin', ev => { const t = pick(ev.target); if (t && ev.target.matches && ev.target.matches(':focus-visible')) enter(t, 0); });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('scroll', hide, true);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); }, true);
+  window.TIP = { hide, get shown() { return !!tip && tip.style.display === 'block' ? tip.textContent : ''; } };
+}
 
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {
@@ -100,14 +111,3 @@ function stabHist(p) {
 
 A.stripGo = a => { const s = document.querySelector('.places.strip'); if (s) s.scrollBy({ left: +a * Math.max(200, s.clientWidth * 0.7), behavior: 'smooth' }); };
 
-/* chart markers inside an svg cannot use the CSS tooltip: one floating, window-clamped tip for them */
-{ let tip = null;
-  const hide = () => { if (tip) tip.style.display = 'none'; };
-  const show = el => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, left)); let top = r.top - h - 8; if (top < 8) top = r.bottom + 8; tip.style.left = left + 'px'; tip.style.top = top + 'px'; };
-  const pick = ev => ev.target.closest && ev.target.closest('svg [data-tip]');
-  document.addEventListener('mouseover', ev => { const el = pick(ev); if (el) show(el); });
-  document.addEventListener('mouseout', ev => { if (pick(ev)) hide(); });
-  document.addEventListener('focusin', ev => { const el = pick(ev); if (el) show(el); });
-  document.addEventListener('focusout', hide);
-  document.addEventListener('scroll', hide, true);
-}
