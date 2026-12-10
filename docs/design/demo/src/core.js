@@ -48,6 +48,8 @@ const ftime = t => { const d = new Date(t); return `${String(d.getHours()).padSt
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; const h = Math.round(m / 60); if (h < 24) return `${h} h ago`; const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`; };
 const dayLabel = t => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const dd = Math.floor((d0 - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return dd <= 0 ? 'Today' : dd === 1 ? 'Yesterday' : fdate(t); };
 const hm = mins => mins < 1 ? `${Math.max(1, Math.round(mins * 60))} s` : (mins = Math.round(mins)) < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ' ' + (mins % 60) + ' min' : ''}`;
+/* time since a start (ms timestamp), for hm(): hm takes minutes, never seconds */
+const sinceMins = start => (Date.now() - start) / 60000;
 const DAY = 864e5;
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = () => Math.random().toString(36).slice(2, 8);

@@ -100,7 +100,7 @@ const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections'
 function topHTML() {
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
   let play;
-  if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(Math.floor((Date.now() - run.start) / 1000))}</span></button>`;
+  if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(sinceMins(run.start))}</span></button>`;
   else if (U.play && U.play.state === 'starting') play = btn('Starting…', { k: 'primary', icon: 'play', busy: true, dis: true });
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
@@ -147,7 +147,7 @@ function footHTML() {
   /* a job the open page already shows in its own bar is not repeated in the footer */
   const busy = Object.entries(J).filter(([k]) => !k.startsWith('find') && k !== 'play').filter(([, j]) => j.nav !== U.page);
   let txt = 'Ready', dot = '';
-  if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`; dot = 'busy'; }
+  if (U.run) { txt = `Playing · ${esc(prof(U.run.pid).name)} · ${hm(sinceMins(U.run.start))}`; dot = 'busy'; }
   else if (busy.length) { const [k, j] = busy[0]; txt = `${j.label || 'Working'} · ${Math.round(j.p * 100)} %${busy.length > 1 ? ` · ${busy.length - 1} more` : ''}`; dot = 'busy'; }
   /* pages that belong to one profile say which, quietly, next to the status */
   const pctx = ['mods', 'load', 'far', 'farset', 'vers', 'bench', 'stab', 'pics', 'colls'].includes(U.page) ? `<span class="muted" style="margin-left:12px">Profile · ${esc(P().name)}</span>` : '';
@@ -190,7 +190,7 @@ PAGES.home = () => {
     status = 'Ready, with warnings'; rows = pl.list.map(c => shortRow(c, p));
     card = `<div class="card" role="alert"><div class="phdr" style="margin:0 0 10px;min-height:0">${ic('warn', 24, 'warnc')}<h2 style="margin:0;font-size:1.15rem">Before you play: ${plural(w.length, 'warning')}</h2></div><div class="rows">${w.map(c => `<div class="r click" role="button" tabindex="0" data-act="nav" data-arg="${ROWNAV[c.id]}" data-k="chkrow:${c.id}"><span class="nm">${c.n}</span><span class="end">${tag(c.why, 'warn', 'warn')}${c.id === 'stab' && lastStable(p) ? btn('Revert to last stable version', { k: 'sec', cls: 'sm', icon: 'undo', act: 'vRevertStable', arg: '' }) : ''}${btn(c.fix[0], { k: 'sec', cls: 'sm', act: c.fix[1], arg: c.fix[2] })}</span></div>`).join('')}</div><div class="cca">${btn('Cancel', { k: 'ghost', act: 'playCancel', arg: '' })}</div></div>`;
     big = [stt('warn', 'Ready, with warnings'), 'You can play, or fix these first'];
-  } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(Math.floor((Date.now() - U.run.start) / 1000))}`]; }
+  } else if (U.run) { status = 'Playing'; big = [stt('ok', 'Playing'), `${esc(prof(U.run.pid).name)} · ${hm(sinceMins(U.run.start))}`]; }
   else if (pl && pl.state === 'starting') { status = 'Starting'; big = [stt('run', 'Starting the game'), 'Loading your mods']; }
   else {
     const L = homeChecks(p), f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length;
