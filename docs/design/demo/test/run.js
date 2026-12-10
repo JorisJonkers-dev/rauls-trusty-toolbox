@@ -78,7 +78,7 @@ const ok = (c, m) => { if (!c) { fails.push(m); console.log('FAIL', m); } };
   await shot('installed-builtin');
   await click('[data-act="rowOpen"][data-arg="tt"]'); await shot('installed-row-open');
   await click(act('modToggle', 'tt')); await shot('installed-changes-bar');
-  ok((await text()).includes('You have unsaved changes') && (await text()).includes('View changes'), 'a change shows the changes bar');
+  ok((await text()).includes('Unsaved changes') && (await text()).includes('View changes'), 'a change shows the changes bar');
   await ev(() => A.undo('')); await w(200); ok(await ev(() => P().mods.find(m => m.id === 'tt').on), 'undo puts the mod back');
   await pg.fill('[data-in="fbq"]', 'tex'); await shot('installed-search'); await pg.fill('[data-in="fbq"]', '');
   await click('[data-act="fbf"][data-arg="inst|off"]'); await shot('installed-disabled-filter'); await click('[data-act="fbf"][data-arg="inst|all"]');

@@ -41,7 +41,8 @@ function stabV2() {
 const GCATS = [['Display', 'display'], ['Graphics', 'lod'], ['Audio', 'audio'], ['Controls', 'pad'], ['Gameplay', 'game'], ['Advanced', 'sliders']];
 const GPRESETS = { Low: { shadow: 1, aniso: 'Off', up: 'FSR' }, Medium: { shadow: 2, aniso: '4x', up: 'Off' }, High: { shadow: 3, aniso: '8x', up: 'Off' }, Ultra: { shadow: 5, aniso: '16x', up: 'Off' } };
 const gsPreset = p => Object.keys(GPRESETS).find(n => Object.entries(GPRESETS[n]).every(([k, v]) => String(gsVal(p, GS_FIELDS.find(f => f.id === k))) === String(v))) || 'Custom';
-A.gcat = a => { const was = U.gcat; U.gcat = a; if (a === 'Advanced' || was === 'Advanced') { render(); if (a !== 'Advanced') setTimeout(() => gsJump(a), 0); } else { document.querySelectorAll('.gnav button').forEach(b => b.classList.toggle('on', b.dataset.arg === a)); gsJump(a); } };
+A.gcat = a => { U.gcat = a; if (a === 'Advanced' && !U.gadv) { U.gadv = true; render(); setTimeout(() => gsJump(a), 0); } else gsJump(a); };
+A.gsAdv = () => { U.gadv = !U.gadv; render(); };
 A.gsPreset = a => { if (!GPRESETS[a]) return; Object.assign(gsW(), GPRESETS[a]); gsDone(); };
 A.gsStep = a => { const [id, d] = a.split(':'), f = GS_FIELDS.find(x => x.id === id), opts = id === 'res' ? gsSizes() : f.opts, v = String(gsVal(P(), f)), i = Math.max(0, opts.indexOf(v)), n = Math.min(opts.length - 1, Math.max(0, i + +d)); gsW()[id] = opts[n]; gsDone(); };
 
@@ -75,7 +76,7 @@ function gsRowV2(p, f) {
   else { const opts = f.id === 'res' ? gsSizes() : f.opts; ctl = (f.test ? btn('', { k: 'ghost', cls: 'icon', icon: 'play', act: 'audTest', arg: '', title: 'Play a short tone' }) : '') + hsel('gs:' + f.id, opts, v, x => { gsW()[f.id] = x; gsDone(); }, f.label, f.locked); }
   return `<div class="grow"><span class="gl" title="${esc(f.help || '')}">${f.label}${f.pending ? ' ' + tag('Needs engine support', 'pend') : ''}</span><span class="gc">${ctl}</span></div>`;
 }
-A.gsOpen = a => { U.gcat = a || 'Display'; nav('game'); if (U.gcat !== 'Advanced') setTimeout(() => gsJump(U.gcat), 0); };
+A.gsOpen = a => { U.gcat = a || 'Display'; if (U.gcat === 'Advanced') U.gadv = true; nav('game'); setTimeout(() => gsJump(U.gcat), 0); };
 function benchSettingsV2(p) {
   const c = bsCfg(p), same = !c.custom;
   GS_SRC = same ? gsSaved() : null;
@@ -85,15 +86,16 @@ function benchSettingsV2(p) {
   return top + `<div class="bsrows ${same ? 'gdis' : ''}" ${same ? 'inert aria-disabled="true" title="Using your game settings"' : ''}>${groups}</div>`;
 }
 function gameV2() {
-  const p = P(), cat = U.gcat || 'Display', pre = gsPreset(p);
+  const p = P(), pre = gsPreset(p);
   const row = f => gsRowV2(p, f);
   /* the preset is one more setting: the same dropdown-cycler as every other row; Custom only shows when the values match no preset */
   const preset = `<div class="grow"><span class="gl" title="Sets every graphics option at once">Preset</span><span class="gc">${hsel('gs:preset', pre === 'Custom' ? ['Low', 'Medium', 'High', 'Ultra', 'Custom'] : ['Low', 'Medium', 'High', 'Ultra'], pre, x => { if (x !== 'Custom') A.gsPreset(x); }, 'Graphics preset')}</span></div>`;
-  /* one scrolling pane: every category in turn, the sub-nav jumps to it and follows the scroll; Advanced (the INI files) is its own view */
   const sect = c => `<section class="gsec" data-cat="${c}" id="gs-${c}"><h3 class="gsh">${c}</h3>${(c === 'Graphics' ? preset : '') + gsPane(p, c, row) + (c === 'Audio' ? '<div class="grow"><span class="gl">Radio stations to include</span><span class="gc"><a href="#" class="lnk" data-act="nav" data-arg="mods" data-k="radiolist">Mod radio list →</a></span></div>' : '')}</section>`;
-  const pane = cat === 'Advanced' ? gsIni(p) : GCATS.filter(g => g[0] !== 'Advanced').map(g => sect(g[0])).join('');
-  const nav = `<nav class="gnav" aria-label="Game settings">${GCATS.map(([c, i]) => `<button type="button" class="${c === cat ? 'on' : ''}" data-act="gcat" data-arg="${c}" data-k="gcat:${c}">${ic(i, 16)}${c}</button>`).join('')}${cat === 'Advanced' ? GS_INI_NAV : ''}</nav>`;
-  return pageWrap('game-ui', hdr('sliders', 'Game settings', '') + `<div class="gset">${nav}<div>${pane}</div></div>`);
+  /* one scrolling page, a heading per category; the INI files are the Advanced section at the end, shown only when asked for */
+  const adv = !!U.gadv, ini = adv ? gsIni(p) : '';
+  const pane = GCATS.filter(g => g[0] !== 'Advanced').map(g => sect(g[0])).join('') + (adv ? `<section class="gsec" data-cat="Advanced" id="gs-Advanced"><h3 class="gsh">Advanced</h3><div class="gsini">${GS_INI_NAV}${ini}</div></section>` : '');
+  const chip = `<button type="button" class="btn ghost gadv${adv ? ' on' : ''}" data-act="gsAdv" data-k="gsadv" aria-pressed="${adv}">${ic(adv ? 'check' : 'sliders', 16)}Show advanced settings</button>`;
+  return pageWrap('game-ui', hdr('sliders', 'Game settings', '', chip) + `<div class="gset one">${pane}</div>`);
 }
 { const og = PAGES.game; PAGES.game = () => PROP() ? gameV2() : og(); }
 

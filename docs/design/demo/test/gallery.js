@@ -11,10 +11,18 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     ok(n.secs >= 8 && n.vars >= 50, `${W}: ${n.secs} sections, ${n.vars} variants`);
     ok(n.empty === 0, `${W}: no empty variant`);
     ok(n.over === 0, `${W}: no variant card overflows`);
+    /* the floating action bar never wraps its text and never spills out of its cell */
+    const ab = await pg.evaluate(() => [...document.querySelectorAll('.abar:not(.wizm .abar)')].filter(a => a.querySelector('.note')).map(a => { const t = a.querySelector('.note > span') || a.querySelector('.note'), lh = parseFloat(getComputedStyle(t).lineHeight) || 20, r = a.getBoundingClientRect(), c = a.parentElement.getBoundingClientRect(); return { lines: Math.round(t.getBoundingClientRect().height / lh), out: r.right > c.right + 1 || r.left < c.left - 1 }; }));
+    ok(ab.length >= 1 && ab.every(x => x.lines <= 1 && !x.out), `${W}: the action bar text stays on one line inside its cell ${JSON.stringify(ab)}`);
     await pg.click('[data-variant="overflow menu (⋮), live"] [data-act=pmenu]'); await pg.waitForTimeout(250);
     ok(await pg.evaluate(() => !!document.querySelector('.menu')), `${W}: the live ⋮ menu opens`);
     await pg.close();
   }
+  /* at 860 too: the action bar text stays on one line */
+  { const pg = await b.newPage({ viewport: { width: 860, height: 900 } }); pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(500);
+    const ab = await pg.evaluate(() => [...document.querySelectorAll('.abar:not(.wizm .abar)')].filter(a => a.querySelector('.note')).map(a => { const t = a.querySelector('.note > span'), r = a.getBoundingClientRect(), c = a.parentElement.getBoundingClientRect(); return { lines: Math.round(t.getBoundingClientRect().height / (parseFloat(getComputedStyle(t).lineHeight) || 20)), out: r.right > c.right + 1 || r.left < c.left - 1 }; }));
+    ok(ab.length >= 1 && ab.every(x => x.lines <= 1 && !x.out), `860: the action bar text stays on one line inside its cell ${JSON.stringify(ab)}`); await pg.close(); }
   /* live drag and drop in list A: onto the empty group, then onto a folded group's header */
   {
     const pg = await b.newPage({ viewport: { width: 1280, height: 1000 } }); pg.on('pageerror', e => errs.push(e.message));

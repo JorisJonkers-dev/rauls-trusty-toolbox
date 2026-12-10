@@ -26,6 +26,7 @@
     { label: 'Profile switcher open', html: top((S, U) => { U.menu = { id: 'prof', anchor: 'profMenu:top' }; }, { h: 320 }), raw: true, wide: true },
     { label: 'Play: checking the profile', html: top((S, U) => { U.play = { state: 'checking', i: 2, list: [1, 2, 3, 4, 5] }; }), raw: true, wide: true },
     { label: 'Play: starting (disabled)', html: top((S, U) => { U.play = { state: 'starting' }; }), raw: true, wide: true },
+    { label: "Play: can't start (disabled, the reason on hover)", html: top((S, U) => { U.play = { state: 'blocked', why: 'The game folder is missing' }; }), raw: true, wide: true },
     { label: 'Play: after a warning', html: top((S, U) => { U.play = { state: 'warned' }; }), raw: true, wide: true },
     { label: 'Game running: Stop with the time', html: top(running), raw: true, wide: true }
   ], { min: '100%' , id: 'top-bar', group: 'Page shell' });
@@ -80,7 +81,8 @@
     page('Top-level page with tabs (Benchmarks)', (S, U) => { U.page = 'bench'; }),
     page('Page without tabs (Load order)', (S, U) => { U.page = 'load'; }),
     page('Detail page (a collection), reached from Collections: Back is lit', (S, U) => { U.page = 'colls'; UM.open = 'beautiful'; HIST.cur = { page: 'colls', open: 'beautiful' }; HIST.back = [{ page: 'colls', open: null }]; HIST.fwd = []; }),
-    page('Settings-style page with a sub-nav (Game settings)', (S, U) => { U.page = 'game'; }),
+    page('Settings page: one scroll with section headings (Game settings)', (S, U) => { U.page = 'game'; U.gadv = false; }),
+    page('Settings page with "Show advanced settings" on: the INI files as the last section', (S, U) => { U.page = 'game'; U.gadv = true; }),
     page('Wizard step', (S, U) => { S.wiz.done = false; S.wiz.step = 2; }),
     page('Empty state (a profile with no mods)', (S, U) => { U.page = 'mods'; const p = S.profiles.find(x => x.id === S.active); p.mods = []; p.groups = p.groups.filter(g => g.id !== 'gal-empty').map(g => ({ ...g, ids: [] })); })
   ], { min: '100%', desc: 'Whole windows at the chosen width, scaled to fit.' , id: 'page-layouts', group: 'Page shell' });

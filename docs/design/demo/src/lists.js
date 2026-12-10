@@ -202,7 +202,7 @@ function listsTab(p) {
 function mlRunBanner(p) {
   const r = mlRun(); if (!r || (UM.open && r.list === UM.open)) return '';
   const L = mlGet(r.list), st = r.state === 'running' && r.stopping ? `Stopping… · ${esc(L.name)}` : r.state === 'running' ? `Installing ${esc(L.name)} · ${r.i} of ${r.queue.length}` : r.state === 'stopped' ? `Install of ${esc(L.name)} stopped` : r.state === 'error' ? `Install of ${esc(L.name)} requires you` : `${esc(L.name)} is installed`;
-  return `<div class="banner ${r.state === 'error' ? 'err' : r.state === 'stopped' ? 'warn' : r.state === 'done' ? 'ok' : 'acc'}" role="status"><span class="bi">${ic(r.state === 'running' ? 'refresh' : r.state === 'done' ? 'ok' : 'warn', 22, r.state === 'running' ? 'spin' : '')}</span><div><div class="bt">${st}</div></div><div class="ba">${btn('Show', { k: 'primary', act: 'mlOpen', arg: r.list })}</div></div>`;
+  return `${notice(r.state === 'error' ? 'err' : r.state === 'stopped' ? 'warn' : r.state === 'done' ? 'ok' : 'acc', `${st}`, { icon: r.state === 'running' ? 'refresh' : r.state === 'done' ? 'ok' : 'warn', cls: r.state === 'running' ? 'spin' : '', acts: `${btn('Show', { k: 'primary', act: 'mlOpen', arg: r.list })}` })}`;
 }
 /* Proposal (docs/design/actions.md): the page lists only the collections you have added, each with one small status; adding is one primary in the header that opens the catalog. */
 const ML_CATALOG = [
@@ -304,11 +304,11 @@ function mlPlanParts(p, L) {
   const ready = c.ready - c.failed - c.asks, canGo = !need && !running && ready > 0;
   /* banners and the run card */
   let top = mlRunBanner(p);
-  if (need) top += `<div class="banner warn" role="note"><span class="bi">${ic('ttw', 22)}</span><div><div class="bt">${esc(L.name)} requires Tale of Two Wastelands</div><div class="bs">${ttwNo ? 'Install TTW first, then install the collection.' : 'Enable TTW for this profile first.'}</div></div><div class="ba">${ttwNo ? btn('Install TTW…', { k: 'primary', icon: 'plus', act: 'ttwStart', arg: '' }) : btn('Enable TTW', { k: 'primary', act: 'ttwToggle', arg: '' })}</div></div>`;
+  if (need) top += `${notice('warn', `${esc(L.name)} requires Tale of Two Wastelands`, { icon: 'ttw', details: `${ttwNo ? 'Install TTW first, then install the collection.' : 'Enable TTW for this profile first.'}`, acts: `${ttwNo ? btn('Install TTW…', { k: 'primary', icon: 'plus', act: 'ttwStart', arg: '' }) : btn('Enable TTW', { k: 'primary', act: 'ttwToggle', arg: '' })}` })}`;
   if (!L.mods.length) top += `<div class="empty">This collection has no mods.</div>`;
   top += mlRunCard(L, p, mine, c) + (typeof nxPrompt === 'function' ? nxPrompt(L, c, mine) : '');
   const waiting = Object.entries(UM.wait).filter(([k, v]) => k.startsWith(L.id + ':') && v === 'waiting').length;
-  if (waiting) top += `<div class="banner info" role="status"><span class="bi">${ic('refresh', 22, 'spin')}</span><div><div class="bt">Watching your Downloads folder</div><div class="bs">A file is used when its name, size and checksum match the collection. Other files are left alone.</div></div><div class="ba">${btn('Stop watching', { k: 'ghost', act: 'mlUnwatch', arg: '' })}</div></div>`;
+  if (waiting) top += `${notice('info', `Watching your Downloads folder`, { icon: 'refresh', cls: 'spin', details: `A file is used when its name, size and checksum match the collection. Other files are left alone.`, acts: `${btn('Stop watching', { k: 'ghost', act: 'mlUnwatch', arg: '' })}` })}`;
   const tiles = statTiles([['Present', c.present, 'okc'], ['Ready to install', c.ready], ['To download', c.missing, c.missing ? 'warnc' : ''], ['Disabled', c.off]], 'margin-bottom:12px');
   const inst = L.mods.map(m => c.st.get(m.id) === 'present' ? mlProfMod(p, m) : null).filter(Boolean), nOn = inst.length ? inst.filter(x => x.on).length : null;
   const head = `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<div style="flex:1;min-width:240px"><div style="font-size:1.35rem;font-weight:700">${esc(L.name)}</div><div class="muted">${esc(L.desc || '')}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap">${tag(plural(L.mods.length, 'mod'))}${mlTotal(L) ? tag(mlSz(mlTotal(L))) : ''}${nOn !== null ? tag(`${nOn} enabled in ${p.name}`, nOn ? 'ok' : '') : ''}${L.ttw ? tag('Requires TTW', need ? 'warn' : 'ok', 'ttw') : ''}${L.bundled ? '' : tag('My collection', 'acc')}</div></div>`;
@@ -325,7 +325,7 @@ function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: mlDlIds(L, 'all').length, rd: c.ready, in: c.present, hand: handN };
-  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]} of ${L.mods.length}</i>` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}" data-n="${n[k] || 0}">${t}</button>`).join('')}</div>`;
   const sch0 = fbar('ml', { ph: 'Search', label: 'Search the collection', chips: null, compact: false }) + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
   const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';
@@ -347,7 +347,8 @@ function mlPlanTabs(p, L, x) {
   }
   const tot = Math.max(1, c.all - c.built - c.off), pc = Math.round(100 * c.present / tot);
   const pri0 = ''; /* the install call to action lives only where it belongs: the Overview's next-step card and the Not installed tab's own header */
-  const head2 = `<div class="phdr detail"><h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
+  /* the detail header: one compact line, the name, one quiet TTW tag when it matters, the primary; sizes and counts are on Overview */
+  const head2 = `<div class="phdr detail"><h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1>${L.ttw ? tag('TTW', c.needTtw ? 'warn' : '', 'ttw') : ''}${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
   const hero = tab === 'ov' ? pcard(c, tot, handN) : '';
   return head2 + tabs + hero + body;

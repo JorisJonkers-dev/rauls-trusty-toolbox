@@ -92,10 +92,10 @@ function changesDlg(d, wrap) {
 }
 /* after a change the floating bar names the version and offers to save: nothing is a version until then */
 function versionBar() {
-  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">Unsaved settings</span>${btn('Revert', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Apply', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
+  if (U.page === 'game' && U.gsDraft) return `<div class="abar vbar gbar" role="toolbar" aria-label="Unsaved settings"><span class="note">${ic('edit', 16)}<span>Unsaved settings</span></span>${btn('Revert', { k: 'ghost', act: 'gsDiscard', arg: '' })}${btn('Apply', { k: 'primary', icon: 'check', act: 'gsSave', arg: '' })}</div>`;
   const p = P(); if (!p || !p.pending || !S.wiz.done || !['home', 'mods', 'colls', 'vers', 'bench', 'stab', 'game', 'pics', 'load', 'settings', 'far'].includes(U.page)) return '';
   if (U.vbarGone === p.pending) return '';
-  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">You have unsaved changes</span>${btn('View changes', { k: 'primary', act: 'vChanges', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'vbarX', arg: '', title: 'Dismiss' })}</div>`;
+  return `<div class="abar vbar" role="toolbar" aria-label="Changes" style="bottom:${ABAR ? 56 : 2}px"><span class="note">${ic('edit', 16)}<span>Unsaved changes</span></span>${btn('Discard', { k: 'ghost', act: 'vDiscard', arg: '' })}${btn('View changes', { k: 'primary', act: 'vChanges', arg: '' })}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'vbarX', arg: '', title: 'Dismiss' })}</div>`;
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Install Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
@@ -122,15 +122,18 @@ function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
   let play;
-  if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(sinceMins(run.start))}</span></button>`;
-  else if (U.play && U.play.state === 'starting') play = btn('Starting…', { k: 'primary', icon: 'play', busy: true, dis: true });
-  else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
-  else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
-  else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
+  /* Play is a plain primary button; Checking and Starting put the spinner in place of its icon, Stop is a secondary button */
+  const P0 = { k: 'primary', cls: 'play', icon: 'play' };
+  if (run) play = btn(`Stop \u00b7 ${hm(sinceMins(run.start))}`, { k: 'sec', cls: 'play', icon: 'stop', act: 'stopGame', arg: '' });
+  else if (U.play && U.play.state === 'starting') play = btn('Starting\u2026', { ...P0, busy: true, dis: true });
+  else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { ...P0, busy: true, dis: true });
+  else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { ...P0, act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
+  else if (U.play && U.play.state === 'blocked') play = btn('Play', { ...P0, dis: true, title: U.play.why || 'Cannot start' });
+  else play = btn('Play', { ...P0, act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div><span class="hnav" role="group" aria-label="History">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'histBack', arg: '', key: 'histback', title: 'Back (Alt+Left)', aria: 'Back', dis: !HIST.back.length })}${btn('', { k: 'ghost', cls: 'icon', icon: 'chev', act: 'histFwd', arg: '', title: 'Forward (Alt+Right)', aria: 'Forward', dis: !HIST.fwd.length })}</span>
   <button type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu" aria-expanded="${!!(U.menu && U.menu.anchor === 'profMenu:top')}">${ic('user', 16)}Profile <b>${esc(p.name)}</b>${ic('chevd', 14)}</button>
   <span class="tsp"></span>
-  <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}Search or go to…<span class="kbd">Ctrl K</span></button>${play}</header>`;
+  <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">${ic('search', 16)}<span>Search</span><span class="kbd">Ctrl K</span></button><span class="tplay">${play}</span></header>`;
 }
 /* ONE store for everything that asks for attention. Sidebar dots, tab dots and any list read from it; nothing counts on its own.
    sev: 'warn' (needs attention: amber) or 'err' (critical: red). nav: the page it belongs to; tab: 'page:tab' when it belongs to a tab. */
@@ -357,7 +360,7 @@ function modList(p) {
     const mg = mshow ? sysGroup('Managed by the Toolbox', 'managed', U.secs.managed, cntOf(gst && !goff ? 2 : 1, gst ? 2 : 1, 'enabled'), '', mrows) : '';
     return bar + (p.mods.length || filtered ? '' : `<p class="muted" style="margin:0 0 14px">No mods of your own in ${esc(p.name)} yet. Install the first one from the top of the page.</p>`) + mg + ttw + groupsH + `<button type="button" class="newgrp" data-act="newGroup" data-arg="" data-k="newgrp">${ic('plus', 14)} New group</button>` + none + ghost;
   }
-  return bar + builtin + genRow(p, q, filt) + (p.mods.length || filtered ? '' : `<div class="banner info"><span class="bi">${ic('mods', 22)}</span><div><div class="bt">No mods in ${esc(p.name)} yet</div><div class="bs">Install one from an archive. The engine already has the script extenders built in.</div></div><div class="ba">${btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' })}</div></div>`) + ttw + groupsH + none + ghost;
+  return bar + builtin + genRow(p, q, filt) + (p.mods.length || filtered ? '' : `${notice('info', `No mods in ${esc(p.name)} yet`, { icon: 'mods', details: `Install one from an archive. The engine already has the script extenders built in.`, acts: `${btn('Install mod…', { k: 'primary', icon: 'plus', act: 'install', arg: '' })}` })}`) + ttw + groupsH + none + ghost;
 }
 function modDetail(p, m) {
   const c = CAT[m.id], pl = [...c.plugins.map(x => x[0]), ...p.plugins.filter(x => pinfo(x.f).mod === m.id && !c.plugins.some(y => y[0] === x.f)).map(x => x.f)];
@@ -571,9 +574,9 @@ PAGES.ttw = () => {
   if (s === 2) {
     const low = !ttwRoom(S.g.storeFree);
     body = j ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${['Checking the Fallout 3 files', 'Converting sound', 'Building archives', 'Patching plugins', 'Installing TTW'][Math.min(4, Math.floor(j.p * 5))]}</b></div>${jbar(j, `Step ${Math.min(5, Math.floor(j.p * 5) + 1)} of 5`)}</div>`
-      : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Installed, pinned at the top</span></div></div>${low ? `<div class="banner err" style="margin-top:12px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Not enough space</div><div class="bs">Free some space or move the Toolbox storage.</div></div><div class="ba">${btn('Free up space…', { k: 'sec', act: 'openLink', arg: 'browse:cache' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}</div></div>` : ''}`;
+      : `<div class="rows"><div class="r"><span class="nm">Space needed</span><span class="end">${low ? stt('fail', `25 GB, only ${S.g.storeFree} GB free`) : stt('ok', `25 GB of ${S.g.storeFree} GB free`)}</span></div><div class="r"><span class="nm">Takes about</span><span class="end">22 min</span></div><div class="r"><span class="nm">Lands in</span><span class="end">Installed, pinned at the top</span></div></div>${low ? `${notice('err', `Not enough space`, { icon: 'err', details: `Free some space or move the Toolbox storage.`, acts: `${btn('Free up space…', { k: 'sec', act: 'openLink', arg: 'browse:cache' })}${btn('Change storage', { k: 'sec', act: 'pickFolder', arg: 'store' })}`, style: 'margin-top:12px' })}` : ''}`;
   }
-  if (s === 3) body = `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Tale of Two Wastelands ${S.g.ttwVer} is in your mods</div><div class="bs">Enable or disable it per profile in Installed.</div></div></div>`;
+  if (s === 3) body = `${notice('ok', `Tale of Two Wastelands ${S.g.ttwVer} is in your mods`, { icon: 'ok', details: `Enable or disable it per profile in Installed.` })}`;
   const next = s === 0 ? btn('Next: TTW file', { k: 'primary', act: 'ttwNext', arg: '', dis: !fo3 }) : s === 1 ? btn('Next: Install', { k: 'primary', act: 'ttwNext', arg: '', dis: !ttwFileOk() }) : s === 2 ? (j ? '' : btn('Install', { k: 'primary', icon: 'dl', act: 'ttwInstall', arg: '', dis: !ttwRoom(S.g.storeFree) })) : btn('Done', { k: 'primary', act: 'ttwClose', arg: '' });
   abar((j ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'ttw' }) : btn('Close', { k: 'ghost', icon: 'x', act: 'ttwClose', arg: '' }) + (s > 0 && s < 3 ? btn('Back', { k: 'ghost', act: 'ttwBack', arg: '' }) : '')) + next);
   return pageWrap('ttw', hdr('ttw', 'Install Tale of Two Wastelands', `Step ${s + 1} of 4`) + stepper + body);
@@ -593,14 +596,14 @@ PAGES.system = () => {
   const checked = chk ? '' : S.g.lastCheck ? `<span class="muted" style="margin-left:8px">Checked ${ago(S.g.lastCheck)}</span>` : '';
   const status = (chk ? stt('run', 'Checking for updates…') : up ? stt('run', 'Updating') : U.updErr ? stt('warn', 'The update check could not finish') : isDev() ? stt('info', 'Development build') : avail ? stt('info', 'Update available') : stt('ok', 'Up to date')) + checked;
   let top = '';
-  if (chk) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Checking for updates…</div><div style="margin-top:8px">${pbar(0, 'ind')}</div></div></div>`;
-  else if (up) top = `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating to ${TB().nw}</div><div style="margin-top:8px">${jbar(up, `Step ${Math.min(3, Math.floor(up.p * 4)) + 1} of 4 · ${['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][Math.min(3, Math.floor(up.p * 4))]}`)}</div></div></div>`;
-  else if (U.updErr) top = `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The download stopped</div><div class="bs">The server didn't answer. Your current version is untouched.</div></div><div class="ba">${cdBtn('update')}</div></div>`;
-  if (J.engup) top += `<div class="banner acc"><span class="bi">${ic('refresh', 22, 'spin')}</span><div style="flex:1"><div class="bt">Updating the engine to ${engNw()}</div><div class="bs">The game keeps running on ${S.g.engine} until the next start.</div><div style="margin-top:8px">${jbar(J.engup, `Step ${Math.min(3, Math.floor(J.engup.p * 4)) + 1} of 4 · ${['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][Math.min(3, Math.floor(J.engup.p * 4))]}`)}</div></div></div>`;
-  else if (U.engErr) top += `<div class="banner err" role="alert"><span class="bi">${ic('err', 22)}</span><div><div class="bt">The engine update stopped</div><div class="bs">${S.g.engine} is still in use and untouched.</div></div><div class="ba">${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}</div></div>`;
-  if (!top && !PROP() && (avail || engUpd())) top = `<div class="banner info"><span class="bi">${ic('dl', 22)}</span><div><div class="bt">Update available</div><div class="bs">${updLine()}</div></div></div>`;
-  if (isDev() && !chk && !up && !J.engup) top += `<div class="banner info"><span class="bi">${ic('info', 22)}</span><div><div class="bt">Updates come from elsewhere</div><div class="bs">${DEV_WHY}</div></div></div>`;
-  if (U.justUpdated && !chk && !up && !U.updErr) top += `<div class="banner ok"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">Updated to ${TB().nw}</div><div class="bs">The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.</div></div></div>`;
+  if (chk) top = notice('acc', 'Checking for updates…', { icon: 'refresh', cls: 'spin' });
+  else if (up) { const k = Math.min(3, Math.floor(up.p * 4)); top = jobCard({ kind: 'refresh', title: `Updating to ${TB().nw}`, j: up, meta: [`Step ${k + 1} of 4`, ['Downloading', 'Checking the download', 'Installing the parts', 'Restarting Raul’s Toolbox'][k]] }); }
+  else if (U.updErr) top = `${notice('err', `The download stopped`, { icon: 'err', details: `The server didn't answer. Your current version is untouched.`, copy: 'update' })}`;
+  if (J.engup) { const k = Math.min(3, Math.floor(J.engup.p * 4)); top += jobCard({ kind: 'refresh', title: `Updating the engine to ${engNw()}`, j: J.engup, meta: [`Step ${k + 1} of 4`, ['Downloading', 'Checking the download', `Installing next to ${S.g.engine}`, 'Checking that it starts'][k], `The game keeps running on ${S.g.engine} until the next start`] }); }
+  else if (U.engErr) top += `${notice('err', `The engine update stopped`, { icon: 'err', details: `${S.g.engine} is still in use and untouched.`, acts: `${btn('Try again', { k: 'primary', act: 'engUpdate', arg: '' })}` })}`;
+  if (!top && !PROP() && (avail || engUpd())) top = `${notice('info', `Update available`, { icon: 'dl', details: `${updLine()}` })}`;
+  if (isDev() && !chk && !up && !J.engup) top += `${notice('info', `Updates come from elsewhere`, { icon: 'info', details: `${DEV_WHY}` })}`;
+  if (U.justUpdated && !chk && !up && !U.updErr) top += `${notice('ok', `Updated to ${TB().nw}`, { icon: 'ok', details: `The change list is under Raul's Toolbox below. ${TB().cur} is kept, so you can go back.` })}`;
   abar(chk ? '' : up ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'update' }) : btn('Check again', { k: 'sec', icon: 'refresh', act: 'checkUpdates', arg: '' }) + btn('Technical info', { k: 'ghost', act: 'sysTech', arg: '' }) + (avail || engUpd() ? btn(U.updErr || U.engErr ? 'Try again' : 'Update all', { k: 'primary', icon: 'dl', act: 'updateAll', arg: '', dis: !!J.engup, title: updLine() }) : ''));
   const vlist = c => c.v.map(v => `<div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px"><b class="mono">${v[0]}</b><span class="muted">${v[1]}</span>${vcmp(v[0], c.cur) > 0 ? tag(c.id === 'engine' ? 'In the engine update' : 'With the update', 'info') : v[0] === c.cur ? tag('Installed', 'ok') : ''}</div>${v[2].map(l => `<div style="display:flex;gap:8px;align-items:center;padding:3px 0">${l[0] === 'feat' ? tag('Feature', 'acc') : tag('Fix')}<span>${l[1]}</span></div>`).join('')}`).join('');
   const rowsH = parts().filter(c => c.id === 'toolbox' || c.id === 'engine').map(c => {
@@ -672,7 +675,7 @@ function versionsTab(p) {
       <span class="end">${cur ? tag('Current', 'acc') : ''}${b ? tag(`${b.avg} fps`) : ''}${chip(st)}${cur ? '' : btn(later ? 'Use this version…' : 'Revert…', { k: 'sec', cls: 'sm', icon: later ? 'redo' : 'undo', act: 'vRevert', arg: v.id }) + btn('Delete version…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'vDelete', arg: v.id })}<span class="muted" style="min-width:72px;text-align:right" title="${esc(vShare(p, v))}">${GB(vSize(p, v))}</span></span></div>
       ${o ? `<div class="mdet" style="padding-left:16px;display:block"><dl class="kv" style="grid-template-columns:120px 1fr"><dt>Mods</dt><dd>${on} of ${sn.mods.length} enabled${sn.ttwOn ? ' · TTW' : ''}</dd><dt>Plugins</dt><dd>${sn.plugins.filter(x => x.on).length} active</dd><dt>Stability</dt><dd>${runs.length ? runs.map(r => `${r.ok ? 'Passed' : 'Crashed'} ${fdate(r.t)}`).join(' · ') : st === 'pass' ? 'Same setup passed before' : 'No test'}</dd><dt>Benchmark</dt><dd>${bens.length ? bens.map(r => `${r.avg} fps ${fdate(r.t)}`).join(' · ') : 'No run'}</dd></dl></div>` : ''}</div></div>`;
   }).join('');
-  const warn = PROP() ? '' : p.pending ? `<div class="banner warn"><span class="bi">${ic('warn', 22)}</span><div><div class="bt">You have unsaved changes</div></div><div class="ba">${btn('View changes', { k: 'sec', act: 'vChanges', arg: '' })}</div></div>` : '';
+  const warn = PROP() ? '' : p.pending ? `${notice('warn', `You have unsaved changes`, { icon: 'warn', acts: `${btn('View changes', { k: 'sec', act: 'vChanges', arg: '' })}` })}` : '';
   return warn + `<div class="sec">${sech('Versions', `<span class="muted">${p.versions.length} · newest first${p.pending ? ' · unsaved changes' : ''}</span>`)}<div class="rows tlist">${rows}</div></div>`;
 }
 

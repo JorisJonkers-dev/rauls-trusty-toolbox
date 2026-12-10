@@ -37,17 +37,23 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok((await gbar())[0] === false, 'game settings: Revert puts it back');
   await pg.click('[data-hsel="gs:preset"]'); await pg.click('[data-k="hso:gs:preset:0"]'); await pg.click('[data-act=gsSave]'); await pg.waitForTimeout(500);
   ok(JSON.stringify(await gbar()) === '[false,"Low"]', 'game settings: Apply keeps the preset');
-  /* game settings sections: one quiet heading each, level with its sub-nav item after a jump; every select one width */
+  /* game settings sections: one quiet heading each; every select one width */
   const gh = await pg.evaluate(() => { const hs = [...document.querySelectorAll('.gset .gsh')], c = hs[0] && getComputedStyle(hs[0]); return { n: hs.length, secs: document.querySelectorAll('.gset .gsec').length, fs: c && c.fontSize, fw: c && c.fontWeight, tt: c && c.textTransform, w: [...new Set([...document.querySelectorAll('.gset .hsel')].map(e => Math.round(e.getBoundingClientRect().width)))] }; });
   ok(gh.n === gh.secs && gh.fs === '13px' && gh.fw === '600' && gh.tt === 'none', `game settings: one 13px/600 normal-case heading per section (${JSON.stringify(gh)})`);
   ok(gh.w.length === 1, `game settings: every select is one width (${gh.w})`);
-  await pg.click('.gnav button[data-arg="Audio"]'); await pg.waitForTimeout(700);
-  const da = await pg.evaluate(() => Math.round(document.querySelector('#gs-Audio .gsh').getBoundingClientRect().top - document.querySelector('.gnav button[data-arg="Audio"]').getBoundingClientRect().top));
-  ok(Math.abs(da) <= 2, `game settings: Audio heading level with its sub-nav item (${da})`);
-  /* the last section cannot reach the top (no empty space past the end): it scrolls to the bottom, and its item is the active one */
-  await pg.click('.gnav button[data-arg="Gameplay"]'); await pg.waitForTimeout(800);
-  const dg = await pg.evaluate(() => { const m = document.querySelector('.mscroll'); return [Math.round(m.scrollHeight - m.clientHeight - m.scrollTop), document.querySelector('.gnav button.on').dataset.arg]; });
-  ok(dg[0] <= 1 && dg[1] === 'Gameplay', `game settings: Gameplay scrolls to the end and stays the active item (${dg})`);
+  /* one page, no sub-nav: the advanced chip is off by default, and turning it on adds Advanced as the last section */
+  const gs0 = await pg.evaluate(() => ({ nav: !!document.querySelector('.gnav'), chip: document.querySelector('.phdr [data-act=gsAdv]')?.getAttribute('aria-pressed'), adv: !!document.querySelector('#gs-Advanced'), secs: [...document.querySelectorAll('.gset .gsec')].map(s => s.dataset.cat).join(',') }));
+  ok(!gs0.nav && gs0.chip === 'false' && !gs0.adv && gs0.secs === 'Display,Graphics,Audio,Controls,Gameplay', `game settings: one page, five sections, the advanced chip off (${JSON.stringify(gs0)})`);
+  const chipR = await pg.evaluate(() => { const c = document.querySelector('.phdr [data-act=gsAdv]').getBoundingClientRect(), h = document.querySelector('.pg>.phdr'), hr = h.getBoundingClientRect(); return Math.round(hr.right - parseFloat(getComputedStyle(h).paddingRight) - c.right); });
+  ok(chipR <= 1, `game settings: the advanced chip sits at the right of the page header (${chipR})`);
+  await pg.click('.phdr [data-act=gsAdv]'); await pg.waitForTimeout(250);
+  const gs1 = await pg.evaluate(() => ({ chip: document.querySelector('.phdr [data-act=gsAdv]').getAttribute('aria-pressed'), last: [...document.querySelectorAll('.gset .gsec')].pop().dataset.cat, files: !!document.querySelector('#gs-Advanced [data-act=iniFile]') }));
+  ok(gs1.chip === 'true' && gs1.last === 'Advanced' && gs1.files, `game settings: the chip shows Advanced as the last section with the INI files (${JSON.stringify(gs1)})`);
+  /* no empty space past the end: scrolled to the bottom, the last section ends at the bottom of the page */
+  const dg = await pg.evaluate(() => { const m = document.querySelector('.mscroll'); m.scrollTop = m.scrollHeight; const s = [...document.querySelectorAll('.gset .gsec')].pop(); return Math.round(m.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom); });
+  ok(dg >= 0 && dg <= 48, `game settings: no overscroll space after the last section (${dg}px)`);
+  await pg.click('.phdr [data-act=gsAdv]'); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => !document.querySelector('#gs-Advanced')), 'game settings: turning the chip off hides Advanced again');
   /* locations: one grid, plain text paths */
   await pg.evaluate(() => { U.secs.s_store = true; nav('settings'); }); await pg.waitForTimeout(250);
   const loc = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.loc')]; return { n: rows.length, xs: [...new Set(rows.map(r => Math.round(r.querySelector('.lsi').getBoundingClientRect().left)))], bg: [...document.querySelectorAll('.loc .lp')].filter(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').length }; });
@@ -81,7 +87,7 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   ok(await pg.evaluate(() => !document.querySelector('.bsrows').hasAttribute('inert')), 'bench settings: Custom makes them editable');
   await pg.evaluate(() => { A.benchSet('same'); }); await pg.waitForTimeout(200);
   await pg.click('[data-act=gsOpen]'); await pg.waitForTimeout(250);
-  ok(await pg.evaluate(() => U.page === 'game' && !!document.querySelector('.gnav')), 'bench settings: the link opens Game settings');
+  ok(await pg.evaluate(() => U.page === 'game' && !!document.querySelector('#gs-Display')), 'bench settings: the link opens Game settings');
   await pg.evaluate(() => { nav('bench'); A.ptab('bench:r'); }); await pg.waitForTimeout(250);
   const routes = await pg.evaluate(() => { const lum = c => { const m = c.match(/[\d.]+/g).map(Number).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; }; return [...document.querySelectorAll('.rmv:not(.empty)')].map(sv => { const pa = sv.querySelectorAll('polyline.rpath'), st = getComputedStyle(pa[0]).stroke, bg = getComputedStyle(sv).backgroundColor, a = lum(st), b = lum(bg); return { one: pa.length === 1, n: +pa[0].dataset.n === pa[0].getAttribute('points').split(' ').length, cr: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) }; }); });
   ok(routes.length > 0 && routes.every(r => r.one && r.n && r.cr >= 3), 'routes: one path per route, n points, stroke contrast >= 3:1 ' + JSON.stringify(routes.map(r => +r.cr.toFixed(1))));

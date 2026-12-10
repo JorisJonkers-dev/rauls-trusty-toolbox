@@ -46,7 +46,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   // ---------- the changes bar and the View changes dialog
   await ev(() => { P().groups.forEach(g => { g.open = true; }); render(); }); await w(400);
   await ev(() => { U.toasts = []; render(); }); const mid = await ev(() => P().mods.find(m => m.on).id); await click(act('modToggle', mid));
-  ok(await until(() => document.querySelector('.abar') && document.querySelector('.abar').innerText.includes('You have unsaved changes')), 'a change shows the changes bar');
+  ok(await until(() => document.querySelector('.abar') && document.querySelector('.abar').innerText.includes('Unsaved changes')), 'a change shows the changes bar');
   ok(!(await ev(() => !!document.querySelector('.toast:not(.snack)'))) , 'a visible change makes no toast (the stability card is not one)');
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens'); const d = await pg.locator('.dlg').innerText();
   ok(/Discard all/.test(d) && /Create new version…/.test(d) && /Save to /.test(d) && /disabled|enabled/.test(d) && d.includes(' → '), 'the dialog has sections with before → after and Discard all, Create new version…, Save to');
@@ -54,7 +54,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
 
   // ---------- Game settings: global, Save changes, INI files
   await started('beaut'); await click(act('nav', 'game'));
-  t = await text(); ok(t.includes('Display') && t.includes('Graphics') && t.includes('Advanced') && t.includes('Window mode') && t.includes('V-sync'), 'Game settings is one pane: Display, Graphics, Advanced and Window mode');
+  t = await text(); ok(t.includes('Display') && t.includes('Graphics') && t.includes('Show advanced settings') && t.includes('Window mode') && t.includes('V-sync'), 'Game settings is one pane: Display, Graphics, Advanced and Window mode');
   await click(act('hselStep', 'gs:win|1')); await click(act('hselStep', 'gs:win|1')); await w(200);
   ok((await text()).includes('Unsaved settings') && (await text()).includes('Apply') && (await text()).includes('Revert'), 'a change shows the Unsaved settings bar with Apply and Revert');
   await click(act('gsDiscard')); await w(200); ok(!(await text()).includes('Unsaved settings'), 'Discard removes the bar');
@@ -62,7 +62,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../index.html');
   ok(await ev(p => JSON.stringify(P().pending) === p, pend0), 'saving game settings adds no change to the version bar');
   await click(act('profMenu', 'top')); await click('.menu [data-act="profSwitch"][data-arg="hard"]'); await w(300); await click(act('nav', 'game')); await w(250);
   ok(await ev(() => S.g.gs.win === 'Windowed'), 'Game settings are global: the same under another profile');
-  await click(act('gcat', 'Advanced')); await w(200); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('INI files') && t.includes('From mods'), 'Advanced lists the INI files in the sub-nav, the mods\' own under From mods');
+  await click('[data-act="gsAdv"]'); await w(200); t = await text(); ok(t.includes('Fallout.ini') && t.includes('FalloutPrefs.ini') && t.includes('INI files') && t.includes('From mods'), 'Advanced lists the INI files in the sub-nav, the mods\' own under From mods');
   await click(act('gsGo', 'shadow')); await w(250); ok(await ev(() => U.gcat === 'Graphics') && (await text()).includes('Shadow distance'), 'an INI line that an option controls links to that option');
 
   // ---------- the setup Mods step and Skip for now

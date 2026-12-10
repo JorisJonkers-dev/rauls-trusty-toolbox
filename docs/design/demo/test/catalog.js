@@ -22,7 +22,7 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
   await pg.click('.addrow'); await pg.waitForTimeout(200); await pg.click('.dlg.catalog [data-act="dlgClose"]'); await pg.waitForTimeout(200); ok(await pg.evaluate(() => !document.querySelector('.dlg.catalog')), 'the close button closes it');
   await pg.click('.addrow'); await pg.waitForTimeout(200);
   await pg.click('.dlg.catalog [data-act="mlCatAdd"]'); await pg.waitForTimeout(300);
-  ok(await pg.evaluate(() => { const d = document.querySelector('.dlg.catalog'); return !!d && !d.querySelector('[data-act="mlCatAdd"]') && d.querySelectorAll('.pa .tag').length >= 2; }), 'Install on a card installs it and flips it to Installed');
+  ok(await pg.evaluate(() => { const d = document.querySelector('.dlg.catalog'); return !!d && !d.querySelector('[data-act="mlCatAdd"]') && d.querySelectorAll('.pa .stt').length >= 2; }), 'Install on a card installs it and flips it to Installed');
   await pg.setViewportSize({ width: 1100, height: 860 }); await pg.waitForTimeout(200);
   ok(await pg.evaluate(() => { const r = document.querySelector('.dlg.catalog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'it fits at 1100');
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);

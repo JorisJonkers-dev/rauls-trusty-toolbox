@@ -58,12 +58,12 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
 
   // Discard all
   await ev(() => { U.dlgFresh = true; render(); });
-  await click(act('vDiscard'));
+  await click('.dlg ' + act('vDiscard'));
   await pg.waitForTimeout(200);
   const left = await lines();
   ok(left.length === 0, `Discard all leaves no changes (${JSON.stringify(left)})`);
   ok(await ev(() => vchanges(P()).groups.length === 0 && !P().pending), 'the profile has no pending changes');
-  ok(!(await text()).includes('You have unsaved changes'), 'the changes bar is gone');
+  ok(!(await text()).includes('Unsaved changes'), 'the changes bar is gone');
   ok(!(await ev(() => !!U.dlg)), 'the dialog is closed');
   ok(await ev(() => P().mods.some(m => m.id === 'nvac') && !P().mods.some(m => m.id === 'tst-mod') && P().groups.some(g => g.name === 'Light and sky') && !P().groups.some(g => g.name === 'Test group')), 'the removed mod is back, the added one and the test group are gone, and the deleted group is back');
   await shot('after-discard');

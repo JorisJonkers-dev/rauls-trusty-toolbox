@@ -26,7 +26,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   // nothing is a version until the player saves
   await click(act('nav', 'mods')); await click(act('modToggle', 'wfo')); await age();
   ok(await ev(() => P().versions.length) === 2, 'a change made no version');
-  t = await text(); ok(t.includes('You have unsaved changes') && t.includes('View changes'), 'the changes bar says so and offers View changes');
+  t = await text(); ok(t.includes('Unsaved changes') && t.includes('View changes'), 'the changes bar says so and offers View changes');
   await shot('changes-bar');
   // the View changes dialog
   await click(act('vChanges')); ok(await until(() => !!document.querySelector('.dlg')), 'View changes opens a dialog'); await shot('changes-dialog');
@@ -37,7 +37,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await click(act('vChanges')); await click(act('vlineUndo', 'mod:wfo')); ok(await until(() => !P().pending), 'undoing the only line of the dialog clears the changes');
   if (await ev(() => !!U.dlg)) await pg.keyboard.press('Escape');
   // Discard all
-  await click(act('modToggle', 'wfo')); await click(act('vChanges')); await click(act('vDiscard')); ok(await until(() => !U.dlg && !P().pending && P().mods.find(m => m.id === 'wfo').on), 'Discard all puts the mods back');
+  await click(act('modToggle', 'wfo')); await click(act('vChanges')); await click('.dlg ' + act('vDiscard')); ok(await until(() => !U.dlg && !P().pending && P().mods.find(m => m.id === 'wfo').on), 'Discard all puts the mods back');
   // Create new version
   await click(act('modToggle', 'wfo')); await age(); await click(act('vChanges')); await click(act('vCreateStart'));
   ok(await until(() => document.activeElement && document.activeElement.id === 'vcIn'), 'the name field has the focus'); await pg.keyboard.type('Flora on'); await shot('version-save-dialog'); await pg.keyboard.press('Enter');
@@ -75,7 +75,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   ok((await text()).match(/Current/), 'a current version is marked');
   // LOD settings belong to versions: a change offers to save
   await click(act('nav', 'far')); await ev(() => A.nav('farset')); await pg.waitForTimeout(150); await click('[data-act="fine"][data-arg="tex:512"]'); await click(act('nav', 'far')); await age();
-  ok((await text()).includes('You have unsaved changes'), 'a LOD settings change offers to save'); const nv = await ev(() => P().versions.length);
+  ok((await text()).includes('Unsaved changes'), 'a LOD settings change offers to save'); const nv = await ev(() => P().versions.length);
   await click(act('vChanges')); t = await pg.locator('.dlg').innerText(); ok(/LOD settings/i.test(t) && /\d+ → \d+|→/.test(t), 'View changes lists the LOD setting with its values'); await click(act('vSaveCur'));
   ok(await until(() => !U.dlg && !P().pending), 'Save to the current version closes the bar'); ok(await ev(() => P().versions.length) === nv, 'saving keeps the version count');
   // deleting a mod names the profiles and their versions

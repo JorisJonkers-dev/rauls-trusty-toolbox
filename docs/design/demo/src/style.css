@@ -877,7 +877,7 @@ body{line-height:1.35}
 .tag.info,.stt.info{background:var(--raise2);color:var(--muted)}
 .stt.info .d,.stt.info i{background:var(--muted)}
 /* no blue anywhere: the info token is a neutral grey */
-:root,[data-theme]{--info:#A3ADB8}
+:root{--info:#A3ADB8}
 .bdg.upd,.bdg.info{background:var(--accent)!important;color:var(--on-accent)!important}
 .farhero .btn.manage{margin-left:-10px}
 .dwrap{max-width:none}
@@ -1175,8 +1175,8 @@ body{line-height:1.35}
 .top .hnav .btn.icon:hover:not(:disabled){color:var(--text);background:var(--hover)}
 .top .hnav .btn.icon:disabled{opacity:.35}
 /* the common page header: a page name only on detail pages, then its chips, then the primary action */
-.mscroll .pg>.phdr.detail{display:flex;align-items:center;gap:12px;min-height:44px}
-.mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mscroll .pg>.phdr.detail{display:flex;align-items:center;gap:10px;min-height:var(--h);height:auto;padding:12px 0 0;margin:0}
+.mscroll .pg>.phdr.detail h1{font-size:1.05rem;font-weight:700;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}
 
 
@@ -1265,7 +1265,8 @@ body{line-height:1.35}
 .pcard.cat .pd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pcard.cat .pf{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;min-height:var(--h)}
 .pcard.cat .pm{min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pcard.cat .pa{flex:none;width:104px;display:flex;justify-content:flex-end;align-items:center}
+.pcard.cat .pa{flex:none;width:128px;display:flex;justify-content:flex-end;align-items:center}
+.pcard.cat .pa>*{width:100%;box-sizing:border-box;justify-content:center}
 .pcard.cat .pa>.stt{height:var(--h);display:inline-flex;align-items:center;padding:0 4px}
 /* the filter bar is understated: text toggles, a text sort and text dropdowns, no fills or boxes. Search stays a compact field. */
 .fbar .segc{background:none;padding:0;gap:2px;border-radius:0;box-shadow:none}
@@ -1406,3 +1407,42 @@ body{line-height:1.35}
 .mdw .mdwlh{margin:8px 0 2px}
 .wfoot{margin-top:10px;padding-top:10px}
 .mdwhd{margin-bottom:6px}
+/* a notice inside a dialog: its text stays under the sentence */
+.notice.inl{align-items:flex-start;padding-top:10px;padding-bottom:10px}.notice.inl>svg{margin-top:2px}
+.notice.inl .nb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.notice.inl .nt{white-space:normal}.notice.inl .nd{color:var(--muted);font-size:.9rem}
+
+/* a detail page: the tab row sits right under its one-line header, 32 high, no gap */
+.mscroll .pg>.phdr.detail+.utabs,.mscroll .pg>.phdr.detail~.utabs{margin-top:8px}
+.mscroll .pg:has(>.phdr.detail)>.utabs button{height:32px;min-height:32px;padding-top:0;padding-bottom:0}
+.mscroll .pg>.phdr.detail .tag{flex:none}
+
+/* the floating action bar: sized to its content, never wrapping; card radius, button-system buttons */
+.abar:not(.wizm .abar){height:auto;min-height:48px;width:max-content;max-width:calc(100% - 40px);padding:8px 12px;gap:8px;border-radius:12px;flex-wrap:nowrap;box-sizing:border-box}
+.abar:not(.wizm .abar) .btn{height:32px;padding:0 12px;border-radius:8px;flex:none;white-space:nowrap}
+.abar:not(.wizm .abar) .btn.icon{width:32px;padding:0}
+.abar .note{display:inline-flex;align-items:center;gap:8px;padding:0 4px 0 0;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.abar .note>span{overflow:hidden;text-overflow:ellipsis}
+.abar .note>svg{flex:none}
+/* Game settings: one page, no sub-nav; the advanced chip sits at the right of the page header */
+.gset.one{display:block;max-width:760px}
+.phdr .btn.gadv{margin-left:auto;height:var(--btn-hs);padding:0 var(--btn-pxs);border-radius:var(--btn-r);box-shadow:inset 0 0 0 1px var(--line);background:none;color:var(--muted);font-weight:500;font-size:12px}
+.phdr .btn.gadv:hover{color:var(--text);background:var(--hover)}
+.phdr .btn.gadv.on{background:var(--sel);box-shadow:none;color:var(--text)}
+.gsini{display:grid;grid-template-columns:160px minmax(0,1fr);gap:12px;align-items:start}
+.gsini .inil{display:flex;flex-direction:column;gap:2px}
+.gsini .inil button{display:flex;align-items:center;height:32px;padding:0 8px;border-radius:8px;color:var(--muted);font-size:.86rem;text-align:left;overflow:hidden}
+.gsini .inil button.on{background:var(--raise2);color:var(--text)}
+.gsini .inil button:hover{color:var(--text)}
+/* top bar: search is a ghost control (icon, "Search", a muted Ctrl K); Play is a plain primary button in a fixed-width slot, so nothing moves between its states */
+.top .srchbtn{min-width:0;width:auto;height:var(--btn-h);padding:0 var(--btn-pxs);gap:var(--btn-ig);background:none;border:0;box-shadow:none;color:var(--muted);border-radius:var(--btn-r)}
+.top .srchbtn:hover{background:var(--hover);color:var(--text)}
+.top .srchbtn .kbd{border:0;padding:0;margin-left:6px;font-size:.75rem;color:var(--muted);opacity:.75}
+.top .tplay{display:flex;justify-content:flex-end;width:150px;flex:none;margin-left:4px}
+.top .btn.play{box-shadow:none}
+.top .btn.play:not(.busy) .i{fill:currentColor;stroke:none}
+.top{container-type:inline-size}
+.top .srchbtn,.top .srchbtn .kbd,.top .tchip,.top .brand{white-space:nowrap;flex:none}
+@container (max-width:640px){.top .srchbtn .kbd{display:none}}
+@container (max-width:600px){.top .brand{font-size:0;gap:0}.top .brand svg{margin-right:4px}}
+@container (max-width:520px){.top .srchbtn>span{display:none}}

@@ -36,8 +36,13 @@ const banner = (kind, icon, title, text = '', actions = '') => `<div class="bann
 const NOTICE_IC = { info: 'info', warn: 'warn', err: 'err', ok: 'ok', acc: 'refresh' };
 const NOTICES = {};
 function notice(kind, text, o = {}) {
+  /* acts: any number of buttons; the primary one (else the last) stays on the line, the others move into the Details dialog. A segmented control stays whole. */
+  if (o.acts) { const bs = /class="seg\b/.test(o.acts) ? null : o.acts.match(/<button\b[\s\S]*?<\/button>/g); if (!bs || bs.length < 2) o.act = o.act || o.acts; else { const k = bs.findIndex(x => /class="btn primary\b/.test(x)), i = k < 0 ? bs.length - 1 : k; o.act = bs[i]; o.dlgActs = (o.dlgActs || '') + bs.filter((_, n) => n !== i).join(''); } }
+  if (o.dlgActs && !o.details) o.details = ' ';
+  /* inside a dialog the dialog is already the details: the text stays under the sentence, and there is no Details link */
+  if (o.inline) return `<div class="notice inl ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nb"><span class="nt">${text}</span>${o.details && o.details.trim() ? `<span class="nd">${o.details}</span>` : ''}</span>${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
   const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], body: o.details, copy: o.copy, acts: o.dlgActs || '' };
-  return `<div class="notice ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, kind === 'acc' ? 'spin' : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
+  return `<div class="notice ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
 }
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
 const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;

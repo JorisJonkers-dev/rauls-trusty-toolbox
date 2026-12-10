@@ -186,9 +186,9 @@ IN.gsRaw = (v, el) => {
 let gsLock = 0;
 /* a jump puts the section's heading level with its own sub-nav item */
 function gsJump(c) {
-  gsLock = Date.now(); const e = document.getElementById('gs-' + c); if (!e) return;
+  gsLock = Date.now(); U.gcat = c; const e = document.getElementById('gs-' + c); if (!e) return;
   const ms = e.closest('.mscroll'), nb = document.querySelector(`.gnav button[data-arg="${c}"]`), gn = document.querySelector('.gnav');
-  if (!ms || !nb || !gn) { e.scrollIntoView({ block: 'start' }); return; }
+  if (!ms || !nb || !gn) { if (ms) ms.scrollTop += e.getBoundingClientRect().top - ms.getBoundingClientRect().top; else e.scrollIntoView({ block: 'start' }); return; }
   /* the sub-nav is sticky, so measure again after the first move: it settles in two steps */
   for (let i = 0; i < 3; i++) { const d = e.getBoundingClientRect().top - nb.getBoundingClientRect().top; if (Math.abs(d) < 1) break; ms.scrollTop += d; }
 }
