@@ -36,5 +36,10 @@ const fails = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if
     ok(await pg.evaluate(m => P().mods.find(x => x.id === m).g === 'gal-empty', mod2), 'gallery drag: dropping on a folded group header appends');
     await pg.close();
   }
+  { const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto('file://' + path.resolve(__dirname, '../components.html')); await pg.waitForTimeout(400);
+    await pg.evaluate(() => A.galBarGo()); await pg.waitForTimeout(2600);
+    const t = await pg.evaluate(() => document.querySelector('[data-xbar="gal-live"]').textContent);
+    ok(/left/.test(t) && /elapsed/.test(t), 'xbar live: elapsed and an estimated ETA appear after updates'); await pg.close(); }
   console.log('errors', errs); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

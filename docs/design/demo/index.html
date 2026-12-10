@@ -1167,6 +1167,17 @@ body{line-height:1.35}
 .cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
 .sec.grp.calm .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
+
+/* xbar: the shared progress bar */
+.xbar{display:flex;flex-direction:column;gap:6px;width:100%}
+.xbar .xh{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.xbar .xl{font-weight:600}
+.xbar .xm{color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums;display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.xbar .xm b{color:var(--text)}.xbar .xd{opacity:.5}
+.xbar .sbar.big{height:10px;border-radius:5px}
+.xbar .xlg{display:inline-flex;gap:12px;font-size:.78rem;color:var(--muted)}
+.xbar .xlg span{display:inline-flex;align-items:center;gap:5px}.xbar .xlg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.stt.iconly{gap:0}
 </style>
 </head>
 <body>
@@ -1396,12 +1407,38 @@ const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div cla
 /* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
 const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
 const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
-const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
-const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
+/* status(kind, label?): the one status component, an icon plus an optional label. stt, leading icons and row states all come from it. */
+const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'], lock: ['lock', 'muted'], hand: ['hand', 'warnc'], dl: ['dl', 'muted'], ready: ['box', 'accc'] };
+const status = (k, label, o = {}) => { const [i, c] = ST[k] || ST.off, size = o.size || 16; return `<span class="stt ${c} ${label ? '' : 'iconly'}"${label ? '' : ` role="img" aria-label="${esc(o.title || k)}"`}${o.title ? ` title="${esc(o.title)}"` : ''}>${ic(i, size, k === 'run' ? 'spin' : '')}${label ? `<span>${label}</span>` : ''}</span>`; };
+const stt = (k, t) => status(k, t);
 const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role="switch" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, title: label, disabled: !!dis })}></button>`;
 const cbx = (on, act, arg, label) => `<button type="button" class="cb ${on === 'mixed' ? 'mixed' : ''}" role="checkbox" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on === 'mixed' ? '<span class="dash"></span>' : on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
 let pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
+/* xbar(id, opts): THE progress bar. Segments done / skipped / failed, a label, N of M, a percent, elapsed and ETA, and a legend when skipped or failed exist.
+   opts: { label, noun, done, total, skipped, failed, rate (items per second; omit to estimate from updates), start (ms), meta: ['count','pct','elapsed','eta'], still, bare }
+   const b = xbar('install', { label: 'Installing', total: 120 }); host.innerHTML = b.html(); b.update({ done: 40, skipped: 2 });  // repaints [data-xbar="install"] */
+const XBARS = {};
+const fmtT = s => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+function xbar(id, o = {}) {
+  const b = XBARS[id] = XBARS[id] || { id, samples: [], rate: null };
+  Object.assign(b, { label: '', noun: '', done: 0, skipped: 0, failed: 0, total: 1, meta: ['count', 'pct', 'elapsed', 'eta'], start: Date.now() }, b.o || {}, o); b.o = { ...(b.o || {}), ...o };
+  b.update = p => {
+    Object.assign(b, p); const t = p.now || Date.now(), n = b.done + b.skipped + b.failed, last = b.samples[b.samples.length - 1];
+    if (last && t > last[0] && n > last[1]) { const r = (n - last[1]) / ((t - last[0]) / 1000); b.rate = b.rate == null ? r : b.rate * .7 + r * .3; }
+    if (!last || n !== last[1]) b.samples.push([t, n]); if (b.samples.length > 12) b.samples.shift();
+    b.now = t; b.paint(); return b;
+  };
+  b.html = () => {
+    const T = Math.max(1, b.total), n = b.done + b.skipped + b.failed, pct = Math.round(n / T * 100), now = b.now || Date.now(), el = b.elapsed != null ? b.elapsed : (now - b.start) / 1000;
+    const rate = b.o.rate != null ? b.o.rate : b.rate, eta = b.eta != null ? b.eta : (rate && n < T ? (T - n) / rate : null), seg = (k, v, l) => v > 0 ? `<i style="width:${(v / T * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${v}"></i>` : '';
+    const parts = { count: `<b>${n}</b> of ${T}${b.noun ? ' ' + b.noun : ''}`, pct: `${pct} %`, elapsed: b.still && b.elapsed == null ? '' : `${fmtT(el)} elapsed`, eta: eta != null && !(b.still && b.eta == null) ? `${fmtT(eta)} left` : '' };
+    const legend = b.skipped || b.failed ? `<span class="xlg">${b.skipped ? `<span><i style="background:var(--warn)"></i>skipped ${b.skipped}</span>` : ''}${b.failed ? `<span><i style="background:var(--err)"></i>failed ${b.failed}</span>` : ''}</span>` : '';
+    return `<div class="xbar" data-xbar="${esc(id)}">${b.bare ? '' : `<div class="xh"><span class="xl">${b.label}</span><span class="xm">${b.meta.map(k => parts[k]).filter(Boolean).join('<span class="xd">·</span>')}</span></div>`}<div class="sbar big" role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${seg('ok', b.done, 'Done')}${seg('skip', b.skipped, 'Skipped')}${seg('fail', b.failed, 'Failed')}</div>${legend}</div>`;
+  };
+  b.paint = () => { const el = document.querySelector(`[data-xbar="${CSS.escape(id)}"]`); if (el) el.outerHTML = b.html(); };
+  return b;
+}
 /* the one search field: the same shaded pill, icon and height wherever it is used */
 const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */

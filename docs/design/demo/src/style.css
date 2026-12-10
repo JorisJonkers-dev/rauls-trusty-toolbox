@@ -1160,3 +1160,14 @@ body{line-height:1.35}
 .cnt.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .cnt.err{background:color-mix(in srgb,var(--err) 16%,transparent);color:var(--err)}
 .sec.grp.calm .gbar .gcnt{flex:none;width:84px;padding:0;background:none}
+
+/* xbar: the shared progress bar */
+.xbar{display:flex;flex-direction:column;gap:6px;width:100%}
+.xbar .xh{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.xbar .xl{font-weight:600}
+.xbar .xm{color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums;display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.xbar .xm b{color:var(--text)}.xbar .xd{opacity:.5}
+.xbar .sbar.big{height:10px;border-radius:5px}
+.xbar .xlg{display:inline-flex;gap:12px;font-size:.78rem;color:var(--muted)}
+.xbar .xlg span{display:inline-flex;align-items:center;gap:5px}.xbar .xlg i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.stt.iconly{gap:0}
