@@ -1209,6 +1209,13 @@ body{line-height:1.35}
 .mscroll .pg>.phdr.detail{display:flex;align-items:center;gap:12px;min-height:44px}
 .mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}
+
+.xbar .sbar{background:var(--sel)}
+.xbar .sbar.incomplete{background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
+.xbar.bare .sbar.big{height:8px;border-radius:4px}
+.xbar .sbar.ind{position:relative}.xbar .sbar.ind i{position:absolute;width:30%;background:var(--accent);animation:slide 1.2s ease-in-out infinite}
+.xbar .sbar i{transition:width .35s ease}
+.xbar .jpn{display:flex;gap:16px;justify-content:center;color:var(--muted);font-size:.84rem}
 </style>
 </head>
 <body>
@@ -1445,10 +1452,10 @@ const stt = (k, t) => status(k, t);
 const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role="switch" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, title: label, disabled: !!dis })}></button>`;
 const cbx = (on, act, arg, label) => `<button type="button" class="cb ${on === 'mixed' ? 'mixed' : ''}" role="checkbox" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on === 'mixed' ? '<span class="dash"></span>' : on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
-let pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
 /* xbar(id, opts): THE progress bar. Segments done / skipped / failed, a label, N of M, a percent, elapsed and ETA, and a legend when skipped or failed exist.
    opts: { label, noun, done, total, skipped, failed, rate (items per second; omit to estimate from updates), start (ms), meta: ['count','pct','elapsed','eta'], still, bare }
    const b = xbar('install', { label: 'Installing', total: 120 }); host.innerHTML = b.html(); b.update({ done: 40, skipped: 2 });  // repaints [data-xbar="install"] */
+const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
 const XBARS = {};
 const fmtT = s => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
 function xbar(id, o = {}) {
@@ -1460,13 +1467,7 @@ function xbar(id, o = {}) {
     if (!last || n !== last[1]) b.samples.push([t, n]); if (b.samples.length > 12) b.samples.shift();
     b.now = t; b.paint(); return b;
   };
-  b.html = () => {
-    const T = Math.max(1, b.total), n = b.done + b.skipped + b.failed, pct = Math.round(n / T * 100), now = b.now || Date.now(), el = b.elapsed != null ? b.elapsed : (now - b.start) / 1000;
-    const rate = b.o.rate != null ? b.o.rate : b.rate, eta = b.eta != null ? b.eta : (rate && n < T ? (T - n) / rate : null), seg = (k, v, l) => v > 0 ? `<i style="width:${(v / T * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${v}"></i>` : '';
-    const parts = { count: `<b>${n}</b> of ${T}${b.noun ? ' ' + b.noun : ''}`, pct: `${pct} %`, elapsed: b.still && b.elapsed == null ? '' : `${fmtT(el)} elapsed`, eta: eta != null && !(b.still && b.eta == null) ? `${fmtT(eta)} left` : '' };
-    const legend = b.skipped || b.failed ? `<span class="xlg">${b.skipped ? `<span><i style="background:var(--warn)"></i>skipped ${b.skipped}</span>` : ''}${b.failed ? `<span><i style="background:var(--err)"></i>failed ${b.failed}</span>` : ''}</span>` : '';
-    return `<div class="xbar" data-xbar="${esc(id)}">${b.bare ? '' : `<div class="xh"><span class="xl">${b.label}</span><span class="xm">${b.meta.map(k => parts[k]).filter(Boolean).join('<span class="xd">·</span>')}</span></div>`}<div class="sbar big" role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${seg('ok', b.done, 'Done')}${seg('skip', b.skipped, 'Skipped')}${seg('fail', b.failed, 'Failed')}</div>${legend}</div>`;
-  };
+  b.html = () => xbarHTML(b, id);
   b.paint = () => { const el = document.querySelector(`[data-xbar="${CSS.escape(id)}"]`); if (el) el.outerHTML = b.html(); };
   return b;
 }
@@ -1827,20 +1828,33 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '', counts = null, opts = {}) {
-  /* the ONE progress component: label above (centred), segmented bar, elapsed | percent | time left below, counts under it.
-     opts.still: no clock (a status, not a run); j.segs: [[kind, count]...] of j.total, kinds ok | ready | hand | fail | hitch */
-  const e = opts.still ? null : jobEta(j), left = !e ? '' : e.left == null ? 'estimating' : e.left <= 1 ? 'almost done' : '-' + clockT(Math.ceil(e.left));
-  const tot = j.total || 0, nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0), pp = Math.round(j.p * 100);
-  let segs;
-  if (j.segs) segs = j.segs.map(([k, n]) => [k, n > 0 ? Math.max(n / Math.max(1, tot) * 100, .6) : 0]);
-  else { const wf = tot ? Math.min(100, nf / tot * 100) : 0, wh = tot ? Math.min(100 - wf, nh / tot * 100) : 0; segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; }
-  if (opts.incomplete) segs.push(['miss', 0]);
-  const bar = `<div class="pb seg ${cls}${opts.incomplete ? ' incomplete' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pp}">${segs.map(([k, w]) => `<i class="s-${k}" style="width:${w}%"></i>`).join('')}</div>`;
-  const cnt = counts ? `<div class="jpn">${counts.map(([i, n, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${n}</b> ${l}</span>`).join('')}</div>` : '';
-  if (opts.bare) return bar;
-  return `<div class="jp">${step ? `<div class="jps">${step}</div>` : ''}${bar}<div class="jpr"><span class="jpt">${e ? clockT(e.el) : ''}</span><b class="jpp">${pp} %</b><span class="jpt jr">${left}</span></div>${cnt}</div>`;
+/* the one renderer behind xbar, jbar, pbar and segbar. b: { label, noun, total, done, skipped, failed | segs: [[kind, n]], meta, still, bare, elapsed, eta, pct, counts, incomplete, big, ind } */
+function xbarHTML(b, id = '') {
+  const T = Math.max(1, b.total), segs = b.segs || [['ok', b.done || 0], ['skip', b.skipped || 0], ['fail', b.failed || 0]], n = b.segs ? segs.filter(s => s[0] !== 'miss').reduce((a, s) => a + s[1], 0) : (b.done || 0) + (b.skipped || 0) + (b.failed || 0);
+  const pct = b.pct != null ? b.pct : Math.round(n / T * 100), now = b.now || Date.now(), el = b.elapsed != null ? b.elapsed : (now - (b.start || now)) / 1000;
+  const rate = b.o && b.o.rate != null ? b.o.rate : b.rate, eta = b.eta !== undefined ? b.eta : (rate && n < T ? (T - n) / rate : null);
+  const kind = k => ({ hitch: 'skip', miss: 'skip' }[k] || k), seg = ([k, v, l]) => v > 0 ? `<i class="s-${k}" style="width:${Math.max(v / T * 100, .6).toFixed(2)}%;background:${SEGC[kind(k)] || 'var(--accent)'}" title="${l || ''}${l ? ': ' + v : ''}"></i>` : '';
+  const sk = (segs.find(s => s[0] === 'skip' || s[0] === 'hitch') || [0, 0])[1], fl = (segs.find(s => s[0] === 'fail') || [0, 0])[1];
+  const meta = b.meta || ['count', 'pct', 'elapsed', 'eta'], still = b.still && b.elapsed == null;
+  const parts = { count: `<b>${n}</b> of ${T}${b.noun ? ' ' + b.noun : ''}`, pct: `${pct} %`, elapsed: still ? '' : `${fmtT(el)} elapsed`, eta: eta != null && !still ? (eta <= 1 ? 'almost done' : `${fmtT(eta)} left`) : '' };
+  const legend = sk || fl ? `<span class="xlg">${sk ? `<span><i style="background:var(--warn)"></i>skipped ${sk}</span>` : ''}${fl ? `<span><i style="background:var(--err)"></i>failed ${fl}</span>` : ''}</span>` : '';
+  const counts = b.counts ? `<div class="jpn">${b.counts.map(([i, c, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${c}</b> ${l}</span>`).join('')}</div>` : '';
+  const track = `<div class="sbar big ${b.incomplete ? 'incomplete' : ''} ${b.ind ? 'ind' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${b.ind ? '<i></i>' : segs.map(seg).join('')}</div>`;
+  if (b.bare) return `<div class="xbar bare" ${id ? `data-xbar="${esc(id)}"` : ''}>${track}</div>`;
+  return `<div class="xbar" ${id ? `data-xbar="${esc(id)}"` : ''}><div class="xh"><span class="xl">${b.label || ''}</span><span class="xm">${meta.map(k => parts[k]).filter(Boolean).join('<span class="xd">·</span>')}</span></div>${track}${legend}${counts}</div>`;
 }
+/* jbar(job, label, cls, counts, opts): the job bar, now a thin adapter over the shared bar */
+function jbar(j, step, cls = '', counts = null, opts = {}) {
+  const e = opts.still ? null : jobEta(j), tot = j.total || 0, pp = Math.round(j.p * 100), nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0);
+  let segs, T;
+  if (j.segs) { segs = j.segs; T = Math.max(1, tot); }
+  else { const wf = Math.min(100, nf / Math.max(1, tot) * 100), wh = Math.min(100 - wf, nh / Math.max(1, tot) * 100); segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; T = 100; }
+  return xbarHTML({ label: step, total: T, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: !!opts.still, bare: !!opts.bare, counts, incomplete: opts.incomplete, meta: ['pct', 'elapsed', 'eta'], start: Date.now() });
+}
+/* pbar(p, kind): a plain bar. kind: warn | err | ind */
+const pbar = (p, cls = '') => xbarHTML({ total: 100, bare: true, ind: /ind/.test(cls), segs: [[/err/.test(cls) ? 'fail' : /warn/.test(cls) ? 'skip' : 'ready', Math.max(2, Math.round(p * 100))]] });
+/* segbar(parts, total, big): segments for a group header */
+const segbar = (parts, total) => xbarHTML({ total: Math.max(1, total), bare: true, segs: parts });
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
    Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
@@ -5175,8 +5189,6 @@ stabV2 = (function (o) { return function () {
 }; })(stabV2);
 
 /* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
-const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
-const segbar = (parts, total, big) => { const t = Math.max(1, total); return `<div class="sbar ${big ? 'big' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${parts[0] ? parts[0][1] : 0}">${parts.filter(x => x[1] > 0).map(([k, n, l]) => `<i style="width:${(n / t * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${n}"></i>`).join('')}</div>`; };
 const LEG = { ok: ['ok', 'okc'], ready: ['box', 'accc'], dl: ['dl', 'muted'], hand: ['hand', 'warnc'], fail: ['err', 'errc'], there: ['ok', 'infoc'], skip: ['warn', 'warnc'] };
 const legend = items => items.map(([k, n, l]) => `<span class="lg ${LEG[k][1]}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b><span class="muted">${l}</span></span>`).join('');
 
@@ -5255,8 +5267,6 @@ const sampleRun = (L, c) => { const ids = L.mods.filter(m => c.st.get(m.id) === 
 U.rlRun = U.rlRun || 'This run';
 { const o = runLogV2; runLogV2 = function (L, p, r, c) { if (!r && S.g.scen && S.g.scen.runSample) r = sampleRun(L, c); const h = o(L, p, r, c); if (!r || !r.sample) return h; const pick = hsel('rl:run', ['This run', 'Yesterday 21:40', '2 Dec 19:12'], U.rlRun, x => { U.rlRun = x; render(); }, 'Run'); return h.replace(/<div class="dlist">/, `<div class="bar">${pick}</div><div class="dlist">`); }; }
 
-/* every plain progress bar is the same segmented component (a run that has only one kind of progress is one segment) */
-{ const o = pbar; pbar = (p, cls = '') => /ind|warn|err|seg/.test(cls) ? o(p, cls) : segbar([['ready', Math.max(0.02, p) * 100]], 100); }
 
 A.copyPath = a => { try { navigator.clipboard.writeText(a); } catch (e) {} toast('Path copied'); };
 

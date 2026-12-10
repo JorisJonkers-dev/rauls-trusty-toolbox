@@ -174,8 +174,6 @@ stabV2 = (function (o) { return function () {
 }; })(stabV2);
 
 /* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
-const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
-const segbar = (parts, total, big) => { const t = Math.max(1, total); return `<div class="sbar ${big ? 'big' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${t}" aria-valuenow="${parts[0] ? parts[0][1] : 0}">${parts.filter(x => x[1] > 0).map(([k, n, l]) => `<i style="width:${(n / t * 100).toFixed(2)}%;background:${SEGC[k]}" title="${l}: ${n}"></i>`).join('')}</div>`; };
 const LEG = { ok: ['ok', 'okc'], ready: ['box', 'accc'], dl: ['dl', 'muted'], hand: ['hand', 'warnc'], fail: ['err', 'errc'], there: ['ok', 'infoc'], skip: ['warn', 'warnc'] };
 const legend = items => items.map(([k, n, l]) => `<span class="lg ${LEG[k][1]}" title="${l}">${ic(LEG[k][0], 15)}<b>${n}</b><span class="muted">${l}</span></span>`).join('');
 
@@ -254,8 +252,6 @@ const sampleRun = (L, c) => { const ids = L.mods.filter(m => c.st.get(m.id) === 
 U.rlRun = U.rlRun || 'This run';
 { const o = runLogV2; runLogV2 = function (L, p, r, c) { if (!r && S.g.scen && S.g.scen.runSample) r = sampleRun(L, c); const h = o(L, p, r, c); if (!r || !r.sample) return h; const pick = hsel('rl:run', ['This run', 'Yesterday 21:40', '2 Dec 19:12'], U.rlRun, x => { U.rlRun = x; render(); }, 'Run'); return h.replace(/<div class="dlist">/, `<div class="bar">${pick}</div><div class="dlist">`); }; }
 
-/* every plain progress bar is the same segmented component (a run that has only one kind of progress is one segment) */
-{ const o = pbar; pbar = (p, cls = '') => /ind|warn|err|seg/.test(cls) ? o(p, cls) : segbar([['ready', Math.max(0.02, p) * 100]], 100); }
 
 A.copyPath = a => { try { navigator.clipboard.writeText(a); } catch (e) {} toast('Path copied'); };
 

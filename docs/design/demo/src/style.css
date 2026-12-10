@@ -1202,3 +1202,10 @@ body{line-height:1.35}
 .mscroll .pg>.phdr.detail{display:flex;align-items:center;gap:12px;min-height:44px}
 .mscroll .pg>.phdr.detail h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mscroll .pg>.phdr.detail>.pacts,.mscroll .pg>.phdr.detail>.btn:last-child{margin-left:auto}
+
+.xbar .sbar{background:var(--sel)}
+.xbar .sbar.incomplete{background:repeating-linear-gradient(135deg,var(--sel) 0 6px,var(--raise2) 6px 12px)}
+.xbar.bare .sbar.big{height:8px;border-radius:4px}
+.xbar .sbar.ind{position:relative}.xbar .sbar.ind i{position:absolute;width:30%;background:var(--accent);animation:slide 1.2s ease-in-out infinite}
+.xbar .sbar i{transition:width .35s ease}
+.xbar .jpn{display:flex;gap:16px;justify-content:center;color:var(--muted);font-size:.84rem}
