@@ -1002,3 +1002,31 @@ body{line-height:1.35}
 .top{gap:8px}.places,.places.strip,.pchips{gap:8px}.end,.va,.lrow .va{gap:8px}
 .lrow.vr .va,.va{gap:8px}.ra,.ra .btn+.btn{gap:8px}.ra{display:flex;align-items:center}
 .mrow.calm .ra{gap:8px}
+
+/* ===== calm direction: the old demo's look and room (sections as cards, raised rows, roomy type), keeping the new top bar,
+   the pinned tab row with the page's actions, and the shared components. Everything below only overrides. ===== */
+:root{--fs:14px;--gap:16px;--cpad:16px;--rgap:6px}
+[data-fs="l"]{--fs:15.5px}
+body{line-height:1.45}
+#app{grid-template-rows:64px 1fr 32px;grid-template-columns:216px 1fr}
+.tchip{height:36px;padding:0 12px}
+.nav{height:42px;border-radius:12px;gap:12px;padding:0 12px}
+.navh{padding:14px 10px 6px;font-size:.74rem}
+.side{padding:12px 8px}
+/* sections are raised cards with their accent heading again */
+.mscroll div.sec,.mscroll .sec.grp.calm{background:var(--raise);border-radius:16px;padding:12px}
+.sech,.mscroll .sech{min-height:48px;padding:8px 8px 8px 14px;margin:0 0 6px;border-radius:12px}
+.sech .t,.mscroll .sech .t{text-transform:uppercase!important;letter-spacing:.06em;font-size:.82rem;font-weight:700;color:var(--text)}
+.sech .t::before,.mscroll .sech .t::before{display:block;content:"";flex:none;width:6px;height:16px;border-radius:3px;background:var(--accent)}
+.mscroll .sec.grp>.sech,.mscroll .sec.grp:has(>.rows)>.sech{border-bottom:0!important;border-radius:12px}
+.sec.grp.calm .gh{background:var(--raise);border-radius:12px}
+.card{padding:14px 16px;border-radius:16px}
+.stile{padding:12px 14px;border-radius:12px}
+/* rows are raised blocks with room between them, not hairline lists */
+.mscroll .rows,.mscroll .dlist,.mscroll .acl,.mscroll .rows.calmrows,.wrows{display:flex;flex-direction:column;gap:6px!important}
+.mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth),.chr,.mrow,.mrow.calm),.mscroll .sec>.rows>.mrow,.mscroll .sec>.rows>.r,.wrows .r,.wrows .loc{background:var(--raise2);border-radius:12px;border-bottom:0!important}
+.mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth)){min-height:52px;padding-left:14px;padding-right:14px}
+.mscroll :is(.lrow,.drow,.acr,.orow,.mrow.calm,.chr,.btr:not(.bth)):hover,.mscroll .sec>.rows>.mrow:hover{background:var(--hover)}
+.mscroll .r{min-height:48px!important;padding:6px 14px}
+.mrow .r{background:transparent}
+.pg[data-key=system] .sech{display:flex}

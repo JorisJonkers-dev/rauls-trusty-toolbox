@@ -309,20 +309,23 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 /* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
-const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Not installed'], ['in', 'Installed'], ['hand', 'Manual'], ['ch', 'Installer choices'], ['log', 'Run log']];
+/* calm: three tabs. Mods holds the progress and every mod, with a status filter (All, To download, Not installed, Installed, Manual) */
+const ML_TABS = [['ov', 'Mods'], ['ch', 'Installer choices'], ['log', 'Run log']];
+const ML_MODS = ['ov', 'dl', 'rd', 'in', 'hand'];
 const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: Math.max(0, c.missing - handN), rd: c.ready, in: c.present, hand: handN };
-  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]}</i>` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab || (k === 'ov' && ML_MODS.includes(tab))}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}</button>`).join('')}</div>`;
+  const filt = `<div class="segc" role="group" aria-label="Show">${[['ov', 'All', c.all], ['dl', 'To download', n.dl], ['rd', 'Not installed', n.rd], ['in', 'Installed', n.in], ['hand', 'Manual', n.hand]].map(([k, t, v]) => `<button type="button" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mlf:${k}">${t} ${v}</button>`).join('')}</div>`;
   const sch0 = srch('Search the collection', 'Search', UM.q, 'mlq', 'in:mlq') + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
-  const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
+  const grpHead = (title, acts) => `<div class="bar">${filt}</div><div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
-    body = x.top + ovExtra(L, p, c, x, handN);
+    body = x.top + grpHead('All', '') + x.secs + x.none;
   } else if (tab === 'dl') {
     body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
@@ -332,7 +335,7 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'ch') {
     body = choicesV2(L, p);
   } else if (tab === 'hand') {
-    body = x.hand || '<div class="empty">Nothing in this collection needs manual action.</div>';
+    body = `<div class="bar">${filt}</div>` + (x.hand || '<div class="empty">Nothing in this collection needs manual action.</div>');
   } else {
     const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
@@ -341,7 +344,7 @@ function mlPlanTabs(p, L, x) {
   const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
-  const hero = tab === 'ov' ? pcard(c, tot, handN) : '';
+  const hero = ML_MODS.includes(tab) ? pcard(c, tot, handN) : '';
   return head2 + tabs + hero + body;
 }
 function mlPlan(p, L) {

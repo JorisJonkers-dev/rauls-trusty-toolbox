@@ -1009,6 +1009,34 @@ body{line-height:1.35}
 .top{gap:8px}.places,.places.strip,.pchips{gap:8px}.end,.va,.lrow .va{gap:8px}
 .lrow.vr .va,.va{gap:8px}.ra,.ra .btn+.btn{gap:8px}.ra{display:flex;align-items:center}
 .mrow.calm .ra{gap:8px}
+
+/* ===== calm direction: the old demo's look and room (sections as cards, raised rows, roomy type), keeping the new top bar,
+   the pinned tab row with the page's actions, and the shared components. Everything below only overrides. ===== */
+:root{--fs:14px;--gap:16px;--cpad:16px;--rgap:6px}
+[data-fs="l"]{--fs:15.5px}
+body{line-height:1.45}
+#app{grid-template-rows:64px 1fr 32px;grid-template-columns:216px 1fr}
+.tchip{height:36px;padding:0 12px}
+.nav{height:42px;border-radius:12px;gap:12px;padding:0 12px}
+.navh{padding:14px 10px 6px;font-size:.74rem}
+.side{padding:12px 8px}
+/* sections are raised cards with their accent heading again */
+.mscroll div.sec,.mscroll .sec.grp.calm{background:var(--raise);border-radius:16px;padding:12px}
+.sech,.mscroll .sech{min-height:48px;padding:8px 8px 8px 14px;margin:0 0 6px;border-radius:12px}
+.sech .t,.mscroll .sech .t{text-transform:uppercase!important;letter-spacing:.06em;font-size:.82rem;font-weight:700;color:var(--text)}
+.sech .t::before,.mscroll .sech .t::before{display:block;content:"";flex:none;width:6px;height:16px;border-radius:3px;background:var(--accent)}
+.mscroll .sec.grp>.sech,.mscroll .sec.grp:has(>.rows)>.sech{border-bottom:0!important;border-radius:12px}
+.sec.grp.calm .gh{background:var(--raise);border-radius:12px}
+.card{padding:14px 16px;border-radius:16px}
+.stile{padding:12px 14px;border-radius:12px}
+/* rows are raised blocks with room between them, not hairline lists */
+.mscroll .rows,.mscroll .dlist,.mscroll .acl,.mscroll .rows.calmrows,.wrows{display:flex;flex-direction:column;gap:6px!important}
+.mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth),.chr,.mrow,.mrow.calm),.mscroll .sec>.rows>.mrow,.mscroll .sec>.rows>.r,.wrows .r,.wrows .loc{background:var(--raise2);border-radius:12px;border-bottom:0!important}
+.mscroll :is(.lrow,.drow,.loc,.acr,.orow,.hrow,.grow,.btr:not(.bth)){min-height:52px;padding-left:14px;padding-right:14px}
+.mscroll :is(.lrow,.drow,.acr,.orow,.mrow.calm,.chr,.btr:not(.bth)):hover,.mscroll .sec>.rows>.mrow:hover{background:var(--hover)}
+.mscroll .r{min-height:48px!important;padding:6px 14px}
+.mrow .r{background:transparent}
+.pg[data-key=system] .sech{display:flex}
 </style>
 </head>
 <body>
@@ -3018,20 +3046,23 @@ function mlPlanParts(p, L) {
   return { head, top, tiles, bar, secs, none, actsH, hand: handSec, openN, nxb, canGo, ready, running, c };
 }
 /* Proposal (docs/design/actions.md): the collection is split into tabs; each tab owns its actions, the header has one primary. */
-const ML_TABS = [['ov', 'Overview'], ['dl', 'To download'], ['rd', 'Not installed'], ['in', 'Installed'], ['hand', 'Manual'], ['ch', 'Installer choices'], ['log', 'Run log']];
+/* calm: three tabs. Mods holds the progress and every mod, with a status filter (All, To download, Not installed, Installed, Manual) */
+const ML_TABS = [['ov', 'Mods'], ['ch', 'Installer choices'], ['log', 'Run log']];
+const ML_MODS = ['ov', 'dl', 'rd', 'in', 'hand'];
 const ML_TAB_FILT = { dl: 'missing', rd: 'ready', in: 'present' };
 function mlPlanTabs(p, L, x) {
   const c = x.c, tab = UM.tab || 'ov', inst = L.mods.filter(m => c.st.get(m.id) === 'present').map(m => mlProfMod(p, m)).filter(Boolean), nOn = inst.filter(m => m.on).length;
   const handN = L.mods.filter(m => mlWhere(m)[0] !== undefined && (m.src === 'manual' || m.src === 'hand') && c.st.get(m.id) !== 'present').length;
   const n = { dl: Math.max(0, c.missing - handN), rd: c.ready, in: c.present, hand: handN };
-  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}${n[k] ? `<i class="cnt">${n[k]}</i>` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="utabs" role="tablist" aria-label="Collection">${ML_TABS.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab || (k === 'ov' && ML_MODS.includes(tab))}" data-act="mlTab" data-arg="${k}" data-k="mltab:${k}">${t}</button>`).join('')}</div>`;
+  const filt = `<div class="segc" role="group" aria-label="Show">${[['ov', 'All', c.all], ['dl', 'To download', n.dl], ['rd', 'Not installed', n.rd], ['in', 'Installed', n.in], ['hand', 'Manual', n.hand]].map(([k, t, v]) => `<button type="button" aria-pressed="${k === tab}" data-act="mlTab" data-arg="${k}" data-k="mlf:${k}">${t} ${v}</button>`).join('')}</div>`;
   const sch0 = srch('Search the collection', 'Search', UM.q, 'mlq', 'in:mlq') + `<label class="tgl"><span>Show disabled</span>${sw(!!UM.showOff, 'mlShowOff', '', 'Show disabled mods')}</label>`;
-  const grpHead = (title, acts) => `<div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
+  const grpHead = (title, acts) => `<div class="bar">${filt}</div><div class="bar">${sch0}<span style="margin-left:auto;display:flex;gap:8px;align-items:center">${acts}</span></div>`;
   const sch = '';
   let body = '';
   if (tab === 'ov') {
     const next = x.canGo ? `Install ${plural(x.ready, 'mod')}` : c.missing ? `Download ${plural(c.missing, 'mod')}` : nOn < inst.length ? `Enable ${inst.length - nOn} mods` : 'Nothing left to do';
-    body = x.top + ovExtra(L, p, c, x, handN);
+    body = x.top + grpHead('All', '') + x.secs + x.none;
   } else if (tab === 'dl') {
     body = grpHead(`To download · ${c.missing}`, (x.openN ? btn(`Open next ${x.openN} pages`, { k: 'sec', cls: 'sm', icon: 'ext', act: 'mlOpenTen', arg: '' }) : '') + x.nxb) + sch + x.secs + x.none;
   } else if (tab === 'rd') {
@@ -3041,7 +3072,7 @@ function mlPlanTabs(p, L, x) {
   } else if (tab === 'ch') {
     body = choicesV2(L, p);
   } else if (tab === 'hand') {
-    body = x.hand || '<div class="empty">Nothing in this collection needs manual action.</div>';
+    body = `<div class="bar">${filt}</div>` + (x.hand || '<div class="empty">Nothing in this collection needs manual action.</div>');
   } else {
     const rr = mlRun() && mlRun().list === L.id ? mlRun() : null;
     body = rr && rr.state !== 'done' ? mlRunCard(L, p, rr, c) : outcomeCard(L, p, rr, c);
@@ -3050,7 +3081,7 @@ function mlPlanTabs(p, L, x) {
   const pri0 = x.running ? '' : x.canGo ? btn(`Install ${plural(x.ready, 'mod')}`, { k: 'primary', icon: 'dl', act: 'mlInstall', arg: '' }) : c.missing ? btn('Look in Downloads', { k: 'primary', icon: 'dl', act: 'mlLook', arg: '' }) : '';
   const head2 = `<div class="phdr">${btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: 'mlBack', arg: '', title: 'Back to Collections', key: 'mlback' })}<h1 title="${esc(L.desc || '')}">${esc(L.name)}</h1><span class="st muted" style="display:flex;gap:8px;align-items:center">${plural(L.mods.length, 'mod')}${mlTotal(L) ? ' · ' + mlSz(mlTotal(L)) : ''}${L.ttw ? tag('TTW', c.needTtw ? 'warn' : 'ok', 'ttw') : ''}</span>${pri0}</div>`;
   const stat = (ico, cls, n, t) => `<span title="${t}" style="display:inline-flex;align-items:center;gap:5px" class="${cls}">${ic(ico, 16)}<b>${n}</b></span>`;
-  const hero = tab === 'ov' ? pcard(c, tot, handN) : '';
+  const hero = ML_MODS.includes(tab) ? pcard(c, tot, handN) : '';
   return head2 + tabs + hero + body;
 }
 function mlPlan(p, L) {
@@ -4629,8 +4660,8 @@ const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP
 
 calmPage('system', o => sysTabs(o()));
 calmPage('far', o => farTabs2(o()));
-calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
-calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
+calmPage('farset', o => o());
+calmPage('settings', o => o());
 calmPage('game', () => {
   const p = P(), own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
   const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
@@ -4824,7 +4855,7 @@ function sysTabs(html) {
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
   const fr = (kind, n, path, st, note) => locRow(n, path, stt(st, note), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }), '', 'Not set');
   const folders = `<div class="rows">${fr('fnv', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'ok' : 'fail', g.gameOk ? 'Found' : 'Not found')}${fr('fo3', 'Fallout 3', g.fo3Path, g.fo3Path ? 'ok' : 'warn', g.fo3Path ? 'Found' : 'Optional')}${fr('store', 'Toolbox storage', g.storePath, 'ok', `${g.storeFree} GB free`)}</div>`;
-  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${first}<div class="sec"><div class="sech"><span class="t">Folders</span></div>${folders}</div></div>`;
 }
 function techDlg(wrap) {
   const g = S.g;
@@ -4859,7 +4890,7 @@ stabV2 = (function (o) { return function () {
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
   const lg = `<div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);
-  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Locations', pl.length, places], ['l', 'Log', 0, lg], ['h', 'History', p.stab.length, hist]]) + '</div>');
+  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Results', 0, overview + `<div class="sec"><div class="sech"><span class="t">Every location</span><span class="r8">${pl.length}</span></div>${places}</div><div class="sec"><div class="sech"><span class="t">History</span><span class="r8">${p.stab.length}</span></div>${hist}</div>`], ['l', 'Log', 0, lg]]) + '</div>');
 }; })(stabV2);
 
 /* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
@@ -4937,7 +4968,7 @@ function farTabs2(html) {
   const lo = lodLeftOut(p), inc = p.plugins ? p.plugins.length : 0;
   const plugins = `<div class="bar"><span class="okc" style="display:inline-flex;gap:6px;align-items:center">${ic('ok', 16)}<b>${Math.max(0, p.mods.filter(m => m.on).length)}</b> mods included</span>${lo.length ? `<span class="warnc" style="display:inline-flex;gap:6px;align-items:center">${ic('warn', 16)}<b>${lo.length}</b> left out</span>` : ''}</div>` + (lo.length ? `<div class="dlist">${lo.map(x => `<div class="drow" style="grid-template-columns:24px minmax(0,1fr) minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x[0])}">${esc(x[0])}</span><span class="muted">needs ${esc(x[1])}, which is not installed</span></div>`).join('')}</div>` : '<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">' + ic('ok', 16) + 'Every plugin is in the build.</div>');
   const b = p.far.built, hist = b ? `<div class="dlist">${listRow({ icon: `<span class="okc" style="display:inline-flex">${ic('ok', 16)}</span>`, name: `${(QUAL[b.q] || ['Custom'])[0]} · ${b.n} mods`, sub: ago(b.t), cols: [`<span class="muted">${b.size} GB</span>`, curChip(p, { vid: p.cur })], cw: '90px 90px', noact: true })}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No build yet.</div>';
-  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('')], ['s', 'Settings', 0, settings], ['p', 'Plugins', 0, plugins], ['h', 'History', b ? 1 : 0, hist]])}</div>`;
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('') + `<div class="sec"><div class="sech"><span class="t">Last build</span></div>${hist}</div>`], ['s', 'Settings', 0, `<div class="card">${settings}</div><div class="sec"><div class="sech"><span class="t">Plugins</span></div>${plugins}</div>`]])}</div>`;
 }
 
 /* a sample finished run, shown when the scenario is on, so the Run log can be reviewed populated */
@@ -5034,7 +5065,7 @@ function benchV3() {
   const hero = T.jb ? T.benchRun : last ? `<div class="bhero"><div class="bnum"><span class="big">${last.avg}</span><span class="unit">fps</span>${delta === null ? '' : `<span class="tag ${delta >= 0 ? 'ok' : 'warn'}" title="Against ${fdate(prev.t)}">${ic(delta >= 0 ? 'up' : 'down', 13)}${Math.abs(delta)} %</span>`}</div><div class="bst"><div><b>${last.low}</b><span>1 % low</span></div><div><b>${last.ft} ms</b><span>Frame</span></div></div></div>${benchAxis(p)}` : '<div class="muted bempty">No run yet. Press Run.</div>';
   const rows = histOf(p, 'bench', p.bench.slice().reverse()).slice(0, 12);
   const hist = `${histFilter(p, 'bench')}<div class="btab"><div class="btr bth"><span>Date</span><span>Profile · Version</span><span class="n">FPS</span><span class="n">1 % low</span><span class="bl">Status</span></div>${rows.map((r, i) => `<div class="btr"><span class="muted">${fdate(r.t)}</span><span class="bcl"><span class="nmt" title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>${curChip(p, r)}</span><b class="n">${r.avg}</b><span class="n muted">${r.low}</span><span class="bl">${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}</span></div>`).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>`;
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'Results', 0, hist + (last ? `<div class="sec"><div class="sech"><span class="t">Routes walked</span></div>${routeMaps()}</div>` : '') + `<div>${benchChart(p)}</div>`], ['s', 'Settings', 0, benchSettingsV2(p)]]));
 }
 
 /* Versions: a timeline whose dots sit on the row's centre line; fps and size in fixed columns; Restore, Compare, Delete on every row */

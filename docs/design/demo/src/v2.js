@@ -131,7 +131,7 @@ function sysTabs(html) {
   const first = secs[0] ? secs[0].outerHTML.replace(/(<div class="rows">)/, '$1' + mlRow) : '';
   const fr = (kind, n, path, st, note) => locRow(n, path, stt(st, note), btn('', { k: 'ghost', cls: 'icon', icon: 'folder', act: 'pickFolder', arg: kind, title: 'Browse…' }), '', 'Not set');
   const folders = `<div class="rows">${fr('fnv', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'ok' : 'fail', g.gameOk ? 'Found' : 'Not found')}${fr('fo3', 'Fallout 3', g.fo3Path, g.fo3Path ? 'ok' : 'warn', g.fo3Path ? 'Found' : 'Optional')}${fr('store', 'Toolbox storage', g.storePath, 'ok', `${g.storeFree} GB free`)}</div>`;
-  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
+  return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${first}<div class="sec"><div class="sech"><span class="t">Folders</span></div>${folders}</div></div>`;
 }
 function techDlg(wrap) {
   const g = S.g;
@@ -166,7 +166,7 @@ stabV2 = (function (o) { return function () {
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
   const lg = `<div class="bar">${srch('Search the log', 'Search', U.logQ, 'logQ', 'in:logQ')}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);
-  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Overview', 0, overview], ['p', 'Locations', pl.length, places], ['l', 'Log', 0, lg], ['h', 'History', p.stab.length, hist]]) + '</div>');
+  return h.replace(/<\/div>$/, utabs('stab', [['o', 'Results', 0, overview + `<div class="sec"><div class="sech"><span class="t">Every location</span><span class="r8">${pl.length}</span></div>${places}</div><div class="sec"><div class="sech"><span class="t">History</span><span class="r8">${p.stab.length}</span></div>${hist}</div>`], ['l', 'Log', 0, lg]]) + '</div>');
 }; })(stabV2);
 
 /* Segmented progress (the app's job_progress counted mode): installed green, ready teal, already there blue, failed red, skipped orange */
@@ -244,7 +244,7 @@ function farTabs2(html) {
   const lo = lodLeftOut(p), inc = p.plugins ? p.plugins.length : 0;
   const plugins = `<div class="bar"><span class="okc" style="display:inline-flex;gap:6px;align-items:center">${ic('ok', 16)}<b>${Math.max(0, p.mods.filter(m => m.on).length)}</b> mods included</span>${lo.length ? `<span class="warnc" style="display:inline-flex;gap:6px;align-items:center">${ic('warn', 16)}<b>${lo.length}</b> left out</span>` : ''}</div>` + (lo.length ? `<div class="dlist">${lo.map(x => `<div class="drow" style="grid-template-columns:24px minmax(0,1fr) minmax(0,1fr)"><span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span><span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x[0])}">${esc(x[0])}</span><span class="muted">needs ${esc(x[1])}, which is not installed</span></div>`).join('')}</div>` : '<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">' + ic('ok', 16) + 'Every plugin is in the build.</div>');
   const b = p.far.built, hist = b ? `<div class="dlist">${listRow({ icon: `<span class="okc" style="display:inline-flex">${ic('ok', 16)}</span>`, name: `${(QUAL[b.q] || ['Custom'])[0]} · ${b.n} mods`, sub: ago(b.t), cols: [`<span class="muted">${b.size} GB</span>`, curChip(p, { vid: p.cur })], cw: '90px 90px', noact: true })}</div>` : '<div class="empty" style="display:flex;gap:8px;align-items:center;justify-content:center">' + ic('info', 16) + 'No build yet.</div>';
-  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('')], ['s', 'Settings', 0, settings], ['p', 'Plugins', 0, plugins], ['h', 'History', b ? 1 : 0, hist]])}</div>`;
+  return `<div class="pg" data-key="far">${ph.outerHTML}${utabs('far', [['b', 'Build', 0, build.slice(0, 1).map(k => k.outerHTML).join('') + `<div class="sec"><div class="sech"><span class="t">Last build</span></div>${hist}</div>`], ['s', 'Settings', 0, `<div class="card">${settings}</div><div class="sec"><div class="sech"><span class="t">Plugins</span></div>${plugins}</div>`]])}</div>`;
 }
 
 /* a sample finished run, shown when the scenario is on, so the Run log can be reviewed populated */

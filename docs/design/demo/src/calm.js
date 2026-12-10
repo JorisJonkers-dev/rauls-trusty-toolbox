@@ -13,8 +13,8 @@ const calmPage = (name, fn) => { const o = PAGES[name]; PAGES[name] = () => PROP
 
 calmPage('system', o => sysTabs(o()));
 calmPage('far', o => farTabs2(o()));
-calmPage('farset', o => calmFold(o(), 1, 'farset', 'Advanced'));
-calmPage('settings', o => calmFold(o(), 3, 'settings', 'More settings'));
+calmPage('farset', o => o());
+calmPage('settings', o => o());
 calmPage('game', () => {
   const p = P(), own = GS_FIELDS.filter(f => gsRaw(p, f)).length;
   const head = hdr('sliders', 'Game settings', `${GS_FIELDS.length} options${own ? ` · ${own} edited in INI` : ''}`);
