@@ -1382,6 +1382,16 @@ body{line-height:1.35}
 .pblist .segc{background:none;padding:0;gap:2px;border:0}
 .pblist .segc button{background:none!important;color:var(--muted);border-radius:0;border-bottom:2px solid transparent;height:var(--h,32px);padding:0 12px}
 .pblist .segc button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent)}
+/* page bar, approved B: sticky at the top of the page, list tools float right, the search keeps a visible bottom line */
+.mscroll .pg>.pbar{position:sticky;top:calc(-1 * var(--pad));z-index:30;margin:calc(-1 * var(--pad)) calc(-1 * var(--gut, var(--pad))) var(--gap, 12px);padding:0 var(--gut, var(--pad))}
+.pblist{align-items:center;gap:12px;padding:6px 0 8px}
+.pblist .srch{border-bottom:2px solid rgba(255,255,255,.22)!important;min-width:240px}
+.pblist .srch:focus-within{border-bottom-color:var(--accent)!important}
+.pblist .fbn{margin-left:8px;padding:0 10px;white-space:nowrap}
+.pblist .segc button b{margin-left:6px}
+/* pictures keep the game's 16:9, never stretched or squared */
+.pg .pic,.pg .pic.fit{aspect-ratio:16/9!important;height:auto!important;max-height:none!important;flex:none!important;width:100%}
+.pg .pic>svg,.pg .pic>img,.pg .pic>canvas{width:100%;height:100%;object-fit:cover}
 </style>
 </head>
 <body>
@@ -2416,6 +2426,7 @@ function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
   if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
+  page = pageBarApply(page);
   return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll${ABAR ? ' withbar' : ''}">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */
@@ -3541,9 +3552,8 @@ function mlChoose(p) {
     const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
     const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
     const on = mlCollOn(L, p);
-    return row({ attrs: `data-collrow="${esc(L.id)}"`, lead: ic('box', 20), name: esc(L.name), sub: L.desc ? esc(L.desc) : '', act: 'mlCard', arg: L.id, k: 'mlc:' + L.id, label: L.name,
-      meta: [`<span class="muted" title="${esc(meta)}">${esc(meta)}</span>`], mw: ['230px'], bar: state, bw: '200px',
-      acts: btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', cls: 'sm', act: 'mlOpen', arg: L.id }), aw: '96px',
+    return row({ attrs: `data-collrow="${esc(L.id)}"`, lead: ic('box', 20), name: `<span title="${esc(L.desc || L.name)}">${esc(L.name)}</span>`, act: 'mlOpen', arg: L.id, k: 'mlc:' + L.id, label: L.name,
+      meta: [run ? stt('run', t) : cntOf(c.present, tot, 'installed')], mw: ['200px'], chev: true,
       sw: on === null ? '' : sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`) });
   };
   const mine = MLS().mine;
@@ -5298,6 +5308,7 @@ A.changed = () => openDlg({ t: 'changed' });
 A.chgGo = a => { U.dlg = null; U.menu = null; CHANGED[+a][2](); render(); };
 
 /* v2 visual language: engine line, benchmarks hero, stability hero and side panel, game settings menu */
+let STAB_HERO = '';
 
 /* Installed: engine plugins are one quiet, non-interactive line */
 const engLine = () => { const o = !!U.secs.engine; return `<div class="eng" data-act="sec" data-arg="engine" data-k="eng:" role="button" tabindex="0" aria-expanded="${o}" title="Built into the engine: always on, not changeable">${ic('chip', 16)}<b>Engine</b><span>${BUILTIN.length} plugins built in</span><span style="margin-left:auto">${ic('chev', 14, o ? 'up' : '')}</span></div>${o ? `<div class="engl">${BUILTIN.map(b => tag(esc(b[0] || b.name || String(b)), '', 'lock')).join('')}</div>` : ''}`; };
@@ -5332,7 +5343,7 @@ function stabV2() {
   const hero = js ? (() => { const N = STAB_SUITES[js.suite || 'ext'].places, at = Math.min(N, Math.floor(js.p * N) + 1), h = Math.floor(js.p * 3); js.total = N; js.hitch = h; return `<div class="hero" role="status" style="display:block">${jbar(js, js.p < .9 ? `Loading location ${at} of ${N} · ${PLACES[at % PLACES.length][1]}` : 'Saving and reloading', '', [['ok', Math.max(0, Math.floor(js.p * N) - h), 'loaded', 'ok'], ['warn', h, 'hitches', 'warn'], ['x', 0, 'failed', 'err']])}</div>`; })()
     : `<div class="hero"><span class="${stn && !nprob ? 'okc' : 'warnc'}" style="display:inline-flex">${ic(stn && !nprob ? 'ok' : 'warn', 44)}</span><div><div style="font-size:1.9rem;font-weight:750;line-height:1.1">${stn ? (nprob ? 'Stable with warnings' : 'Stable') : last && !last.ok ? 'Crashed' : 'Not tested'}</div>${last ? `<div class="muted">${fdate(last.t)} · ${STAB_SUITES[last.suite || 'ext'].name} · ${last.mins} min${last.ok ? ` · ${last.hitches} hitches` : ''}${stn && nprob ? ` · ${plural(nprob, 'location')} with problems` : ''}</div>` : ''}</div></div>`;
   SIDE = U.logPanel ? `<aside class="sidep" aria-label="Log"><div class="sph">${ic('term', 16)}<span style="flex:1">Log</span>${warns ? tag(String(warns), 'warn', 'warn') : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'logPanel', arg: '', title: 'Close' })}</div><div class="spb"><div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl"><span>Warnings</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase()))).map(l => logText(l)).join('')}</div></div></aside>` : '';
-  return pageWrap('stab', hdr('shield', 'Stability', '', `<span class="pacts">${logBtn}${run}</span>`) + hero);
+  STAB_HERO = hero; return pageWrap('stab', hdr('shield', 'Stability', '', run));
 }
 { const os = PAGES.stab; PAGES.stab = () => PROP() ? stabV2() : os(); }
 
@@ -5465,11 +5476,11 @@ stabV2 = (function (o) { return function () {
   const probRows = probs.length ? `<div class="rows">${probs.map(x => row({ lead: `<span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span>`, name: esc(x.n), meta: [`<span class="muted">${x.issue ? 'Slow location load or a warning in the log' : x.h + ' hitches'}</span>`], mw: ['320px'] })).join('')}</div>` : `<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">${ic('ok', 16)}No problems in ${pl.length} locations</div>`;
   const runs = p.stab.slice(-5).reverse().map(r => row({ lead: `<span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span>`, name: (STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name, meta: [`<span class="muted">${fdate(r.t)}</span>`, `<span class="muted">${r.mins ? r.mins + ' min' : ''}</span>`], mw: ['110px', '80px'] })).join('');
   const sec = (t, b) => `<div class="gh2" style="padding:0 0 4px">${t}</div>${b}`;
-  const overview = tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', p.stab.length >= 2 ? `<div class="rows">${runs}</div>` : p.stab.length ? `<div class="muted" style="padding:6px 0">One run so far: ${(() => { const r = p.stab[0]; return `${fdate(r.t)} · ${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}${r.mins ? ' · ' + r.mins + ' min' : ''}`; })()}.</div>` : '<div class="muted" style="padding:6px 0">No runs yet.</div>')}</div>`;
-  const key = U.plSort || 'name', sorted = pl.slice().sort((a, b) => key === 'time' ? b.s - a.s : key === 'hitch' ? b.h - a.h : a.n.localeCompare(b.n));
+  const overview = STAB_HERO + tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', p.stab.length >= 2 ? `<div class="rows">${runs}</div>` : p.stab.length ? `<div class="muted" style="padding:6px 0">One run so far: ${(() => { const r = p.stab[0]; return `${fdate(r.t)} · ${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}${r.mins ? ' · ' + r.mins + ' min' : ''}`; })()}.</div>` : '<div class="muted" style="padding:6px 0">No runs yet.</div>')}</div>`;
+  const sorted = sortBy(pl, 'places', { name: x => x.n, time: x => x.s, hitch: x => x.h });
   const th = (k, l, al) => `<button type="button" class="th ${key === k ? 'on' : ''}" data-act="plSort" data-arg="${k}" data-k="plsort:${k}" style="text-align:${al || 'left'}">${l}${key === k ? ' ↓' : ''}</button>`;
   const PRC = { lead: '', meta: ['', ''], mw: ['100px', '90px'] };
-  const places = `<div class="shead rc thead" style="--rc:${rowCols(PRC)}"><span></span>${th('name', 'Location')}${th('time', 'Load', 'right')}${th('hitch', 'Hitches', 'right')}</div><div class="rows">${sorted.map(x => row({ ...PRC, lead: `<span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span>`, name: `${esc(x.n)} <span class="muted">${esc(x.reg)}</span>`, meta: [`<span style="display:block;text-align:right">${x.s} s</span>`, `<span class="muted" style="display:block;text-align:right">${x.h}</span>`] })).join('')}</div>`;
+  const places = `${shead('places', [{ label: '' }, { id: 'name', label: 'Location', sort: true }, { id: 'time', label: 'Load', sort: true }, { id: 'hitch', label: 'Hitches', sort: true }], { rc: PRC })}<div class="rows">${sorted.map(x => row({ ...PRC, lead: `<span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span>`, name: `${esc(x.n)} <span class="muted">${esc(x.reg)}</span>`, meta: [`<span style="display:block;text-align:right">${x.s} s</span>`, `<span class="muted" style="display:block;text-align:right">${x.h}</span>`] })).join('')}</div>`;
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
   const lg = `<div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);
@@ -5726,7 +5737,7 @@ function benchV3() {
   const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
   const BR = { lead: '', lw: '90px', tags: '', tw: '160px', meta: ['', ''], mw: ['64px', '72px'] };
   const hist = `${hv.bar}${shead(hv.key, [{ id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { label: '' }, { id: 'avg', label: 'FPS', sort: true }, { label: '1 % low' }], { rc: BR })}<div class="rows">${rows.map(r => row({ ...BR, lead: `<span class="muted">${fdate(r.t)}</span>`, name: `<span title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>`, tags: `${curChip(p, r)}${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}`, meta: [`<b>${r.avg}</b>`, `<span class="muted">${r.low}</span>`] })).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + utabs('bench', [['o', 'Overview', 0, hero], ['h', 'History', 0, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, last ? routeMaps() : '<div class="empty">No runs yet.</div>']]));
 }
 
 /* Versions: a timeline whose dots sit on the row's centre line; fps and size in fixed columns; Restore, Compare, Delete on every row */
@@ -5950,7 +5961,7 @@ function pageBar(o = {}) {
   const lead = o.back ? btn('', { k: 'ghost', cls: 'icon', icon: 'back', act: o.back, arg: '', title: 'Back' }) : o.icon ? `<span class="pbi">${o.icon}</span>` : '';
   const line = `<div class="pbl1">${lead}<h1 class="pbt">${o.title || ''}</h1>${(o.chips || []).join('')}${o.status ? `<span class="pbs">${o.status}</span>` : ''}<span class="pbsp"></span>${o.actions || ''}</div>`;
   const tabs = o.tabs && o.tabs.length ? `<div class="pbtabs" role="tablist">${o.tabs.map(t => `<button type="button" role="tab" aria-selected="${!!t.sel}"${t.act ? ` data-act="${t.act}" data-arg="${esc(t.arg || '')}"` : ''}>${t.label}</button>`).join('')}</div>` : '';
-  const list = o.list ? `<div class="pblist">${o.list.search || ''}${o.list.filters || ''}<span class="pbsp"></span>${o.list.count || ''}</div>` : '';
+  const list = o.list ? `<div class="pblist">${o.list.search || ''}<span class="pbsp"></span>${o.list.filters || ''}${/segc/.test(o.list.filters || '') ? '' : o.list.count || ''}</div>` : '';
   return `<div class="pbar ${tabs ? 'has-tabs' : ''} ${list ? 'has-list' : ''}">${line}${tabs}${list}</div>`;
 }
 /* read the bar parts of a rendered page (its header, tabs and first filter bar) into pageBar options */
@@ -5979,6 +5990,21 @@ function pageBarFrom(html) {
 function pageTopNow(html) {
   const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'), r = d.body.firstChild;
   return ['.phdr', '.utabs', '.fbar'].map(s => r.querySelector(s)).filter(Boolean).map(e => e.closest('.bar') && e.matches('.fbar') ? e.closest('.bar').outerHTML : e.outerHTML).join('');
+}
+/* approved B (2026-12-10): every page's header, its tab row and the filter bar right under them become one pageBar.
+   The tab content stays where it was; only the bars move. A filter bar joins the page bar only when nothing sits between it and the tabs or header. */
+function pageBarApply(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html'), pg = d.body.querySelector('.pg');
+  if (!pg) return html;
+  const ph = [...pg.children].find(c => c.classList.contains('phdr'));
+  if (!ph) return html;
+  const o = pageBarFrom(ph.outerHTML);
+  let next = ph.nextElementSibling;
+  if (next && next.classList.contains('utabs')) { o.tabs = pageBarFrom(next.outerHTML).tabs; const t = next; next = next.nextElementSibling; t.remove(); }
+  const fbHost = next && (next.classList.contains('fbar') ? next : next.classList.contains('bar') && next.children.length === 1 && next.firstElementChild.classList.contains('fbar') ? next : null);
+  if (fbHost) { o.list = pageBarFrom(fbHost.outerHTML).list; fbHost.remove(); }
+  const t = d.createElement('div'); t.innerHTML = pageBar(o); ph.replaceWith(t.firstElementChild);
+  return d.body.innerHTML;
 }
 
 </script>

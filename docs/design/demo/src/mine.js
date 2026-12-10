@@ -35,7 +35,7 @@ function benchV3() {
   const hv = histView(p, 'bench', p.bench.slice().reverse()), rows = hv.rows;
   const BR = { lead: '', lw: '90px', tags: '', tw: '160px', meta: ['', ''], mw: ['64px', '72px'] };
   const hist = `${hv.bar}${shead(hv.key, [{ id: 't', label: 'Date', sort: true }, { id: 'name', label: 'Profile · Version', sort: true }, { label: '' }, { id: 'avg', label: 'FPS', sort: true }, { label: '1 % low' }], { rc: BR })}<div class="rows">${rows.map(r => row({ ...BR, lead: `<span class="muted">${fdate(r.t)}</span>`, name: `<span title="${esc(benchNm(p, r))}">${esc(benchNm(p, r))}</span>`, tags: `${curChip(p, r)}${r === p.bench[p.bench.length - 1] ? tag('Latest', 'acc') : ''}`, meta: [`<b>${r.avg}</b>`, `<span class="muted">${r.low}</span>`] })).join('') || '<div class="muted" style="padding:12px 8px">No runs of this version.</div>'}</div>${hv.pager}`;
-  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + hero + utabs('bench', [['h', 'History', p.bench.length, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, `${last ? routeMaps() : ''}<div>${benchChart(p)}</div>`]]));
+  return pageWrap('bench', hdr('bolt', 'Benchmarks', '', run) + utabs('bench', [['o', 'Overview', 0, hero], ['h', 'History', 0, hist], ['s', 'Settings', 0, benchSettingsV2(p)], ['r', 'Routes', 0, last ? routeMaps() : '<div class="empty">No runs yet.</div>']]));
 }
 
 /* Versions: a timeline whose dots sit on the row's centre line; fps and size in fixed columns; Restore, Compare, Delete on every row */

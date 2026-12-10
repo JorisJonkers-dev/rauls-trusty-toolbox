@@ -49,6 +49,7 @@ function appHTML() {
   ABAR = ''; SIDE = '';
   let page = (PAGES[U.page] || PAGES.home)();
   if (PROP()) { if (ABAR) page = page.replace('</div>', `${headActions(ABAR)}</div>`); ABAR = ''; }
+  page = pageBarApply(page);
   return `${topHTML()}${sideHTML()}<main class="main" id="main" aria-label="${esc(pageTitle())}"><div class="mscroll${ABAR ? ' withbar' : ''}">${page}</div>${SIDE}${versionBar()}${ABAR ? `<div class="abar" role="toolbar" aria-label="Page actions">${ABAR}</div>` : ''}</main>${footHTML()}${overlays()}`;
 }
 /* what changed in this profile since its current version: grouped lines, each undoable when it is a plain switch */

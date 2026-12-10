@@ -229,9 +229,8 @@ function mlChoose(p) {
     const meta = [plural(L.mods.length, 'mod'), mlTotal(L) ? mlSz(mlTotal(L)) : '', need ? 'Requires TTW' : ''].filter(Boolean).join(' · ');
     const state = done ? `<span class="okc cs">${ic('ok', 16)}Installed</span>` : `<div class="cbar">${jbar({ p: c.present / tot, total: tot, segs: [['ok', c.present]] }, '', '', null, { bare: true, still: true })}<span class="muted cn">${run ? t : `${c.present} of ${tot} installed`}</span></div>`;
     const on = mlCollOn(L, p);
-    return row({ attrs: `data-collrow="${esc(L.id)}"`, lead: ic('box', 20), name: esc(L.name), sub: L.desc ? esc(L.desc) : '', act: 'mlCard', arg: L.id, k: 'mlc:' + L.id, label: L.name,
-      meta: [`<span class="muted" title="${esc(meta)}">${esc(meta)}</span>`], mw: ['230px'], bar: state, bw: '200px',
-      acts: btn(done || !c.present ? 'Open' : 'Continue', { k: done || !c.present ? 'sec' : 'primary', cls: 'sm', act: 'mlOpen', arg: L.id }), aw: '96px',
+    return row({ attrs: `data-collrow="${esc(L.id)}"`, lead: ic('box', 20), name: `<span title="${esc(L.desc || L.name)}">${esc(L.name)}</span>`, act: 'mlOpen', arg: L.id, k: 'mlc:' + L.id, label: L.name,
+      meta: [run ? stt('run', t) : cntOf(c.present, tot, 'installed')], mw: ['200px'], chev: true,
       sw: on === null ? '' : sw(on, 'mlCollSw', L.id, `${L.name}: ${on === true ? 'enabled' : on ? 'partly enabled' : 'disabled'}`) });
   };
   const mine = MLS().mine;
