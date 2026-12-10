@@ -1096,6 +1096,8 @@ body{line-height:1.35}
 .jcard.st-done .jk{background:color-mix(in srgb,var(--ok) 16%,var(--raise2));color:var(--ok)}
 .jcard.st-paused .jk,.jcard.st-idle .jk{background:var(--raise2);color:var(--muted)}
 .jcard .jq{margin:0}
+.jcard .jscroll{max-height:calc(5 * 37px);overflow-y:auto;position:relative;scroll-behavior:smooth;overscroll-behavior:contain}
+.jcard .jscroll .jnow .nm{color:var(--text)}
 /* the collection card switch, and the Enable dialog's two choices */
 .copts{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
 .copt{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:10px;background:var(--raise2);border:1px solid var(--line);color:var(--text);cursor:pointer;font:inherit}
@@ -1407,6 +1409,3 @@ body{line-height:1.35}
 .nxf .fld .fin{padding:0;height:34px}
 .nxf .fld .fin::placeholder{color:var(--muted);opacity:1}
 /* the download job card: a second bar for the file that downloads now, under the bar of the whole run */
-.jfile{margin-top:10px;display:flex;flex-direction:column;gap:6px}
-.jfl{display:flex;gap:10px;align-items:baseline;font-size:.88rem}
-.jfn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

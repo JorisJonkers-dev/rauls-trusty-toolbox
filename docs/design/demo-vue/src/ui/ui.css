@@ -8,7 +8,7 @@
 .ui-note{font-weight:400}
 .ui-ico{display:inline-flex}
 
-.sec.grp{border-radius:var(--grp-r,6px)!important;overflow:hidden}
+.sec.grp{border-radius:var(--grp-r,10px)!important;overflow:hidden}
 .sec.grp>.sech,.sec.grp>.rows,.mrow,.mrow>.r,.rows>.r{border-radius:0!important}
 .btn,.cnt,.card,.jcard,.hsel,.segc,.fld{border-radius:6px}
 .sw{border-radius:999px}
@@ -16,3 +16,4 @@
 .ui-body{display:flex;flex-direction:column;gap:10px}
 .ui-body>.sec{margin:0!important}
 .mrow .act>.fldw{flex:1;min-width:0}
+.mrow .act>.fldw{margin:0}

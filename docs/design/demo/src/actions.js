@@ -361,6 +361,8 @@ IN.q = v => { U.q = v; render(); };
 IN.lq = v => { U.lq = v; render(); };
 
 function afterDraw() {
+  const jq = document.querySelector('.jscroll[data-cur]');
+  if (jq && jq.dataset.cur !== U.jqSeen) { U.jqSeen = jq.dataset.cur; const c = jq.children[+jq.dataset.cur]; if (c) jq.scrollTop = Math.max(0, c.offsetTop - c.offsetHeight); }
   if (U.picSeen !== U.picPlace + U.picWorld) { const st = document.querySelector('.places.strip'), b = st && st.querySelector('[aria-pressed="true"]'); if (b) { U.picSeen = U.picPlace + U.picWorld; const l = b.offsetLeft - st.offsetLeft; if (l < st.scrollLeft || l + b.offsetWidth > st.scrollLeft + st.clientWidth) st.scrollLeft = l - 24; } }
   if (U.dlgFresh) { U.dlgFresh = false; const d = document.querySelector('.dlg'); if (d) { const f = ['input', '[aria-selected="true"]', '.picker [tabindex="0"]', '.opt', '[data-k="dlgok"]', '.cca .btn.primary:not(:disabled)', '.cca .btn.danger', '.btn'].map(q => d.querySelector(q)).find(Boolean); if (f) f.focus(); } }
 }
