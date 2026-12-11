@@ -105,7 +105,8 @@ const WIZ = [
 /* Setup's Mods step shows the collection as totals, not mod by mod: what is in, what comes by itself, what needs you, what is ready */
 function wizModsSummary(L, p, x) {
   const c = x.c, prem = typeof nxPremium === 'function' && nxPremium(), auto = prem ? mdwAuto(L).length : 0, hand = mdwIds(L, prem ? 'rest' : 'nokey').length, get = auto + hand;
-  const r1 = (icon, name, sub, n, st, act) => row({ lead: ic(icon, 18), name, sub, meta: [n], mw: ['70px'], bar: st, bw: '150px', acts: act || '', aw: '120px' });
+  /* the action column is there only when a row has an action, so the status otherwise ends the line */
+  const r1 = (icon, name, sub, n, st, act) => row({ lead: ic(icon, 18), name, sub, meta: [n], mw: ['70px'], bar: st, bw: '130px', ...(c.asks ? { acts: act || '', aw: '120px' } : {}) });
   return `<div class="sec grp"><div class="sech"><span class="t">Mods of ${esc(L.name)}</span>${cntOf(c.present, c.all - c.off, 'installed')}<span class="r8"></span></div><div class="rows">`
     + r1('ok', 'Installed', 'In the profile already', String(c.present), stt('ok', 'Done'))
     + (auto ? r1('dl', 'Automatic', 'From Nexus, with Premium', String(auto), status('ok', 'Automatic')) : '')
