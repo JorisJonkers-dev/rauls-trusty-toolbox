@@ -1642,16 +1642,27 @@ fn banner(
     });
 }
 
-/// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
-/// window stays, so nothing is lost; answers whether this window was closed with it.
+/// Start raul again and close this window: the new version runs in a fresh process (on a Mac, the app bundle is opened
+/// again as a new instance, ADR-0031). When it cannot be started the window stays, so nothing is lost; answers whether
+/// this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
-    let program = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-        .ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    use raul_core::selfupdate::layout::{Os, relaunch};
+    let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    let exe = match &appimage {
+        Some(file) => file.clone(),
+        None => std::env::current_exe().map_err(|_| RESTART_UNKNOWN.to_owned())?,
+    };
+    let again = relaunch(&exe, appimage.as_deref(), Os::current());
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
+    raul_runner::start_program(
+        &again.program.to_string_lossy(),
+        &again.args,
+        &env,
+        &cwd,
+        false,
+        None,
+    )?;
     Ok(match repaint {
         Some(ctx) => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
