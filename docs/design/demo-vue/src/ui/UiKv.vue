@@ -8,7 +8,7 @@ defineProps<{ items: KvItem[]; narrow?: boolean | undefined }>()
 </script>
 
 <template>
-  <dl class="ui-kv" :class="{ narrow }">
+  <dl class="ui-kv" :class="{ 'ui-kv-narrow': narrow }">
     <template v-for="[l, v, mono] in items" :key="l">
       <dt>{{ l }}</dt>
       <dd :class="{ 'ui-kv-mono': mono }">
@@ -31,7 +31,7 @@ defineProps<{ items: KvItem[]; narrow?: boolean | undefined }>()
   font-size: 0.92rem;
 
   /* in the detail of a row the labels are narrower */
-  &.narrow {
+  &.ui-kv-narrow {
     grid-template-columns: 110px 1fr;
   }
 

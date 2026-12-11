@@ -47,14 +47,14 @@ const q = defineModel<string>('q', { default: '' })
     <div class="ui-ini-files" role="group" aria-label="INI files">
       <div class="ui-ini-sub">INI files</div>
       <button
-        v-for="n in files" :key="n" type="button" class="ui-ini-f" :class="{ on: n === file }" :aria-current="n === file"
+        v-for="n in files" :key="n" type="button" class="ui-ini-f" :class="{ 'ui-ini-on': n === file }" :aria-current="n === file"
         @click="file = n"
       >
         <span class="ui-ini-fn">{{ n }}</span>
       </button>
       <div class="ui-ini-sub">From mods</div>
       <button
-        v-for="n in mods" :key="n" type="button" class="ui-ini-f" :class="{ on: n === file }" :aria-current="n === file"
+        v-for="n in mods" :key="n" type="button" class="ui-ini-f" :class="{ 'ui-ini-on': n === file }" :aria-current="n === file"
         @click="file = n"
       >
         <span class="ui-ini-fn">{{ n }}</span>
@@ -122,7 +122,7 @@ const q = defineModel<string>('q', { default: '' })
     color: var(--text);
   }
 
-  &.on {
+  &.ui-ini-on {
     background: var(--raise2);
     color: var(--text);
   }

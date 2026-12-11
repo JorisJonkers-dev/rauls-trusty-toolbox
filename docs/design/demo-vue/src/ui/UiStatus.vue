@@ -29,7 +29,7 @@ const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'off'])
 
 <template>
   <span
-    class="ui-stt" :class="[`ui-stt-${look[1]}`, { 'iconly': !label, 'ui-stt-inline': inline, 'ui-stt-fixed': fixed, 'ui-stt-in-catcard': where === 'catcard' }]" :role="label ? undefined : 'img'"
+    class="ui-stt" :class="[`ui-stt-${look[1]}`, { 'ui-stt-iconly': !label, 'ui-stt-inline': inline, 'ui-stt-fixed': fixed, 'ui-stt-in-catcard': where === 'catcard' }]" :role="label ? undefined : 'img'"
     :aria-label="label ? undefined : (title || kind)" :title="title"
   >
     <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : kind === 'dling' ? 'ui-dlmove' : ''" /><span v-if="label">{{ label }}</span>

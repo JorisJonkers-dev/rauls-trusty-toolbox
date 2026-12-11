@@ -14,7 +14,7 @@ defineProps<{ groups: NavGroup[]; cur: string }>()
     <template v-for="g in groups" :key="g.head">
       <div class="ui-side-h">{{ g.head }}</div>
       <button
-        v-for="it in g.items" :key="it.id" type="button" class="ui-side-nav" :class="{ on: it.on ?? it.id === cur }"
+        v-for="it in g.items" :key="it.id" type="button" class="ui-side-nav" :class="{ 'ui-side-on': it.on ?? it.id === cur }"
         data-act="nav" :data-arg="it.id" :data-k="`nav:${it.id}`" :aria-current="it.id === cur ? 'page' : undefined"
       >
         <UiIcon :name="it.icon" /><span>{{ it.label }}</span>
@@ -58,7 +58,7 @@ defineProps<{ groups: NavGroup[]; cur: string }>()
     color: var(--text);
   }
 
-  &.on {
+  &.ui-side-on {
     background: var(--raise2);
     color: var(--text);
 

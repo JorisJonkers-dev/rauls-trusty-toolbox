@@ -152,7 +152,7 @@ watch(() => [p.items, q.value, p.anchor], () => nextTick(place))
         <div v-if="it.head" class="ui-mh">{{ it.head }}</div>
         <div v-else-if="it.sep" class="ui-msep" />
         <button
-          v-else type="button" class="ui-mi" :class="{ danger: it.danger, on: it.cur }"
+          v-else type="button" class="ui-mi" :class="{ 'ui-mi-danger': it.danger, 'ui-mi-on': it.cur }"
           :role="listbox ? 'option' : it.cur === undefined ? 'menuitem' : 'menuitemradio'"
           :aria-selected="listbox ? !!it.cur : undefined"
           :aria-checked="!listbox && it.cur !== undefined ? !!it.cur : undefined"
@@ -235,12 +235,12 @@ watch(() => [p.items, q.value, p.anchor], () => nextTick(place))
     cursor: default;
   }
 
-  &.danger {
+  &.ui-mi-danger {
     color: var(--err);
   }
 
   /* the chosen item of a radio group has its icon in the accent */
-  &.on > svg:first-child {
+  &.ui-mi-on > svg:first-child {
     color: var(--accent);
   }
 
@@ -255,7 +255,7 @@ watch(() => [p.items, q.value, p.anchor], () => nextTick(place))
   padding: var(--ui-gap-s) 10px;
   gap: var(--ui-gap-m);
 
-  &.on {
+  &.ui-mi-on {
     background: var(--sel);
     color: var(--accent);
     font-weight: 600;
@@ -292,7 +292,7 @@ watch(() => [p.items, q.value, p.anchor], () => nextTick(place))
   line-height: 18px;
 }
 
-.ui-mi.on .ui-mc {
+.ui-mi.ui-mi-on .ui-mc {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--accent);
 }

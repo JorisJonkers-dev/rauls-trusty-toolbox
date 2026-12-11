@@ -63,9 +63,9 @@ const maps = computed(() => p.routes.map((r) => {
           <text :x="s.x" :y="s.y - 5" class="ui-rnum" text-anchor="middle">{{ s.n }}</text>
         </template>
         <circle :cx="m.ends.a[0]" :cy="m.ends.a[1]" r="5" class="ui-rstart" />
-        <text :x="m.ends.a[0]" :y="m.ends.a[1] + 2.6" class="ui-rnum s" text-anchor="middle">1</text>
+        <text :x="m.ends.a[0]" :y="m.ends.a[1] + 2.6" class="ui-rnum ui-rnum-s" text-anchor="middle">1</text>
         <circle :cx="m.ends.b[0]" :cy="m.ends.b[1]" r="5" class="ui-rend" />
-        <text :x="m.ends.b[0]" :y="m.ends.b[1] + 2.6" class="ui-rnum e" text-anchor="middle">{{ m.ends.n }}</text>
+        <text :x="m.ends.b[0]" :y="m.ends.b[1] + 2.6" class="ui-rnum ui-rnum-e" text-anchor="middle">{{ m.ends.n }}</text>
       </svg>
       <figcaption class="ui-rcap">{{ m.title }}</figcaption>
     </figure>
@@ -141,11 +141,11 @@ const maps = computed(() => p.routes.map((r) => {
     fill: var(--text);
     font-weight: 600;
 
-    &.s {
+    &.ui-rnum-s {
       fill: var(--accent);
     }
 
-    &.e {
+    &.ui-rnum-e {
       fill: var(--on-accent);
     }
   }

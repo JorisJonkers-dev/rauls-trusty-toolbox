@@ -270,7 +270,7 @@ const lockedParts: RowParts = {
         <UiRow name="Hover (move the pointer here)" :sub="sub" :meta="['3.4']" :mw="['110px']" click>
           <template #lead><UiStatus kind="ok" /></template>
         </UiRow>
-        <UiRow name="Selected" :sub="sub" :meta="['3.4']" :mw="['110px']" cls="open"><template #lead><UiStatus kind="ok" /></template></UiRow>
+        <UiRow name="Selected" :sub="sub" :meta="['3.4']" :mw="['110px']" open><template #lead><UiStatus kind="ok" /></template></UiRow>
         <UiRow name="Locked" :sub="sub" :meta="['3.4']" :mw="['110px']" cls="dim"><template #lead><UiIcon name="lock" :size="16" /></template></UiRow>
       </UiRows>
     </div>

@@ -7,7 +7,7 @@ defineProps<{ name?: string | undefined; icon?: string | undefined }>()
 </script>
 
 <template>
-  <span class="ui-avatar" :class="{ none: !name }" aria-hidden="true">
+  <span class="ui-avatar" :class="{ 'ui-avatar-none': !name }" aria-hidden="true">
     <template v-if="name">{{ name.slice(0, 1).toUpperCase() }}</template>
     <UiIcon v-else :name="icon ?? 'user'" :size="18" />
   </span>
@@ -26,7 +26,7 @@ defineProps<{ name?: string | undefined; icon?: string | undefined }>()
   font-weight: 700;
   font-size: 1rem;
 
-  &.none {
+  &.ui-avatar-none {
     background: var(--ctl);
     color: var(--muted);
   }

@@ -56,7 +56,7 @@ const parts = computed(() => {
 </script>
 
 <template>
-  <div class="ui-folder" :class="[{ low }, toValue(where) === 'panel' && 'ui-folder-bare', toValue(where) === 'grouped' && 'ui-folder-in-group']">
+  <div class="ui-folder" :class="[{ 'ui-folder-low': low }, toValue(where) === 'panel' && 'ui-folder-bare', toValue(where) === 'grouped' && 'ui-folder-in-group']">
     <UiField
       :id="id" v-model="draft" :label="label" mono :ro="fixed" :error="state === 'err' ? why : undefined"
       :hint="state === 'err' ? undefined : !path && none ? none : why" @enter="commit" @blur="commit"
@@ -76,9 +76,9 @@ const parts = computed(() => {
         :total="parts.total"
       />
       <span class="ui-folder-info">
-        <span v-if="parts.known" class="ui-folder-key used">{{ parts.used }} GB used</span>
-        <span class="ui-folder-key need">about {{ space.need }} GB needed</span>
-        <span class="ui-folder-key free" :class="{ low }">{{ space.free }} GB free</span>
+        <span v-if="parts.known" class="ui-folder-key ui-folder-used">{{ parts.used }} GB used</span>
+        <span class="ui-folder-key ui-folder-need">about {{ space.need }} GB needed</span>
+        <span class="ui-folder-key ui-folder-free" :class="{ 'ui-folder-low': low }">{{ space.free }} GB free</span>
         <UiMuted>{{ parts.known ? `of ${parts.total} GB on ${drive}` : `on ${drive}` }}</UiMuted>
       </span>
     </div>
@@ -127,15 +127,15 @@ const parts = computed(() => {
       background: var(--ok);
     }
 
-    &.used::before {
+    &.ui-folder-used::before {
       background: var(--accent);
     }
 
-    &.need::before {
+    &.ui-folder-need::before {
       background: var(--warn);
     }
 
-    &.low {
+    &.ui-folder-low {
       color: var(--warn);
     }
   }

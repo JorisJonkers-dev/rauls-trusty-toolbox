@@ -18,7 +18,7 @@ const q = defineModel<string>({ default: '' })
       <UiSearch v-model="q" :label="label" :ph="ph" :k="k" wide />
       <div class="ui-pal-list" role="listbox">
         <button
-          v-for="(it, i) in items" :key="it.label" type="button" class="ui-pal-row" :class="{ on: i === cur }" role="option"
+          v-for="(it, i) in items" :key="it.label" type="button" class="ui-pal-row" :class="{ 'ui-pal-on': i === cur }" role="option"
           :aria-selected="i === cur" @click="emit('go', i)"
         >
           <UiIcon :name="it.icon" :size="16" /><span>{{ it.label }}</span><span class="ui-pal-kind">{{ it.kind }}</span>
@@ -65,7 +65,7 @@ const q = defineModel<string>({ default: '' })
   text-align: left;
   cursor: pointer;
 
-  &.on,
+  &.ui-pal-on,
   &:focus-visible {
     background: var(--sel);
     outline: none;

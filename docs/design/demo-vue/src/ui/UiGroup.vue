@@ -69,7 +69,7 @@ function head(ev: MouseEvent): void {
 </script>
 
 <template>
-  <section class="ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted, 'ui-group-page': onPage }">
+  <section class="ui-group" :class="{ 'ui-group-shut': !open, 'ui-lifted': lifted, 'ui-group-page': onPage }">
     <div class="ui-gh" :class="{ 'click': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
       <span
         class="ui-gg" :class="{ 'ui-fixed': grip === 'fixed', 'ui-none': !grip }" :style="one(g.col.grip)"
@@ -192,7 +192,7 @@ function head(ev: MouseEvent): void {
     }
   }
 
-  &:not(.shut) > .ui-gh {
+  &:not(.ui-group-shut) > .ui-gh {
     border-bottom: 1px solid var(--line);
   }
   /* being dragged: dim; a folded group a mod would drop into: outlined */

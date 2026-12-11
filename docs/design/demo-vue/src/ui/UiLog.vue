@@ -41,7 +41,7 @@ const LEVEL = { info: '', warn: 'warning', err: 'error' } as const
       <UiSearch v-model="q" label="Search the log" ph="Search the log" />
       <span class="ui-log-only"><UiSwitch v-model="only" label="Warnings only" /><span>Warnings only</span></span>
     </div>
-    <div class="ui-log-box" :class="{ short, tall }" role="log" tabindex="0" :aria-label="label">
+    <div class="ui-log-box" :class="{ 'ui-log-short': short, 'ui-log-tall': tall }" role="log" tabindex="0" :aria-label="label">
       <div v-for="(l, i) in lines" :key="i" class="ui-log-l" :class="`lv-${l.level}`">
         <span class="ui-log-tm">{{ l.tm }}</span><span class="ui-log-lv">{{ LEVEL[l.level] }}</span><span>{{ l.text }}</span>
         <div v-if="l.detail" class="ui-log-d">{{ l.detail }}</div>
@@ -92,12 +92,12 @@ const LEVEL = { info: '', warn: 'warning', err: 'error' } as const
     font-size: 0.86rem;
     user-select: text;
 
-    &.short {
+    &.ui-log-short {
       height: auto;
       max-height: 150px;
     }
 
-    &.tall {
+    &.ui-log-tall {
       height: 80vh;
     }
 
