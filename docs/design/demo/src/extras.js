@@ -69,7 +69,7 @@ function armTtwWatch() {
 }
 
 function extraHooks(A, IN) {
-  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
+  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; render(); };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
     openLog: () => toast('Opening the log'),
@@ -128,22 +128,35 @@ function mo2Result(dir, copy, profile) {
   if (dir.id === 'one') return { profile, mods: 12, enabled: 11, plugins: 14, order: 16, linked: copy ? 0 : 310, copied: copy ? 310 : 0, un: un.slice(0, 2) };
   return { profile, mods: 41, enabled: 36, plugins: 52, order: 58, linked: copy ? 0 : 1204, copied: copy ? 1204 : 0, un };
 }
-function mo2Dlg(d, wrap) {
-  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
-  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f[1])}</span><span class="end">${sev(f[0])}</span><div class="sub" style="width:100%">${esc(f[2])} <span class="mono">${esc(f[3])}</span></div></div>`).join('')}</div>`;
+/* the Mod Organizer 2 import as data (demo-vue/src/dialogs/Mo2Dialog.vue), by step: the folders to pick, the work (job: the
+   bar's clock), the files that disagree, the failure, and what was imported */
+function mo2Model(d) {
+  const find = f => ({ sev: f[0], name: f[1], text: f[2], code: f[3] });
   if (d.step === 'form') {
-    const dir = MO2_DIRS[d.sel], many = dir.profiles.length > 1;
-    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${MO2_DIRS.map((x, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="mo2Sel" data-arg="${i}" data-k="mo2:${x.id}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.name)}</div><div class="sub mono">${pth(x.path)}</div></div></div>`).join('')}</div>
-      ${many ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(d.prof)}" data-k="mo2p" style="height:34px">${dir.profiles.map(n => `<option value="${esc(n)}" ${n === d.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
-      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(d.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
-      ${d.err ? `${notice('err', `Nothing was imported`, { icon: 'err', details: `${esc(d.err)}`, style: 'margin-top:10px;background:var(--raise2)' })}` : ''}`,
+    const dir = MO2_DIRS[d.sel];
+    return { step: 'form', dirs: MO2_DIRS.map((x, i) => ({ id: String(i), key: x.id, title: x.name, sub: x.path })), sel: String(d.sel), profiles: dir.profiles.length > 1 ? dir.profiles : [], prof: d.prof, copy: !!d.copy, err: d.err };
+  }
+  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return { step: 'busy', stage: MO2_STAGES[i], line: `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`, job: Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }) }; }
+  if (d.step === 'disagree') return { step: 'disagree', finds: d.dis.map(find) };
+  if (d.step === 'failed') return { step: 'failed', err: d.err };
+  const r = d.res;
+  return { step: 'done', title: `Profile ${r.profile} imported`, text: `${plural(r.mods, 'mod folder')}, ${r.enabled} enabled`, details: `${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied`, left: r.un.map(find) };
+}
+function mo2Dlg(d, wrap) {
+  const m = mo2Model(d);
+  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
+  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f.name)}</span><span class="end">${sev(f.sev)}</span><div class="sub" style="width:100%">${esc(f.text)} <span class="mono">${esc(f.code)}</span></div></div>`).join('')}</div>`;
+  if (m.step === 'form') {
+    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${m.dirs.map(x => `<div class="r" role="option" tabindex="0" aria-selected="${m.sel === x.id}" data-act="mo2Sel" data-arg="${x.id}" data-k="mo2:${x.key}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.title)}</div><div class="sub mono">${pth(x.sub)}</div></div></div>`).join('')}</div>
+      ${m.profiles.length ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(m.prof)}" data-k="mo2p" style="height:34px">${m.profiles.map(n => `<option value="${esc(n)}" ${n === m.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(m.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
+      ${m.err ? `${notice('err', `Nothing was imported`, { icon: 'err', details: `${esc(m.err)}`, style: 'margin-top:10px;background:var(--raise2)' })}` : ''}`,
       btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Import', { k: 'primary', icon: 'dl', act: 'mo2Go', arg: '', key: 'dlgok' }));
   }
-  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${MO2_STAGES[i]}</b></div>${jbar(Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }), `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' })); }
-  if (d.step === 'disagree') return wrap('The profile files disagree', `${notice('err', `Nothing was written`, { icon: 'err', details: `Fix these in Mod Organizer 2, or pick another profile, then try again.`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${finds(d.dis)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  if (d.step === 'failed') return wrap('The import stopped', `${notice('err', `Nothing was kept`, { icon: 'err', details: `${esc(d.err)}`, style: 'background:var(--raise2)', inline: true })}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  const r = d.res;
-  return wrap(`Profile ${esc(r.profile)} imported`, `${notice('ok', `${plural(r.mods, 'mod folder')}, ${r.enabled} enabled`, { icon: 'ok', details: `${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${r.un.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(r.un)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
+  if (m.step === 'busy') return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${m.stage}</b></div>${jbar(m.job, m.line)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' }));
+  if (m.step === 'disagree') return wrap('The profile files disagree', `${notice('err', `Nothing was written`, { icon: 'err', details: `Fix these in Mod Organizer 2, or pick another profile, then try again.`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${finds(m.finds)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  if (m.step === 'failed') return wrap('The import stopped', `${notice('err', `Nothing was kept`, { icon: 'err', details: `${esc(m.err)}`, style: 'background:var(--raise2)', inline: true })}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  return wrap(esc(m.title), `${notice('ok', esc(m.text), { icon: 'ok', details: esc(m.details), style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${m.left.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(m.left)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
 }
 function mo2Hooks() {
   return {

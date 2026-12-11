@@ -10,8 +10,10 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import DesignNotesDialog from './DesignNotesDialog.vue'
 import ExportDialog from './ExportDialog.vue'
 import FolderPicker from './FolderPicker.vue'
+import ImportDialog from './ImportDialog.vue'
 import InstallDialog from './InstallDialog.vue'
 import ManualDialog from './ManualDialog.vue'
+import Mo2Dialog from './Mo2Dialog.vue'
 import NameDialog from './NameDialog.vue'
 import NexusDownloadKeyDialog from './NexusDownloadKeyDialog.vue'
 import NexusKeyDialog from './NexusKeyDialog.vue'
@@ -40,4 +42,6 @@ export const DIALOGS: Record<string, Component> = {
   'ml:dlkey': NexusDownloadKeyDialog,
   'ml:nxc': NexusLinkDialog,
   'ml:export': ExportDialog,
+  'ml:import': ImportDialog,
+  'ml:mo2': Mo2Dialog,
 }

@@ -17,7 +17,7 @@ export interface PickItem {
   meta?: string | undefined
   dis?: boolean | undefined
 }
-const p = defineProps<{ items: PickItem[]; label: string }>()
+const p = defineProps<{ items: PickItem[]; label: string; scroll?: boolean | undefined }>()
 const emit = defineEmits<{ choose: [id: string] }>()
 const sel = defineModel<string | null>({ default: null })
 const box = ref<HTMLElement | null>(null)
@@ -43,7 +43,7 @@ function move(d: number): void {
 </script>
 
 <template>
-  <div ref="box" class="ui-pick" role="radiogroup" :aria-label="label" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
+  <div ref="box" class="ui-pick" :class="{ 'ui-pick-scroll': scroll }" role="radiogroup" :aria-label="label" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
     <button
       v-for="it in items" :key="it.id" type="button" class="ui-pick-row" role="radio" :aria-checked="sel === it.id"
       :data-id="it.id" :disabled="it.dis" :tabindex="sel === it.id || (!sel && it === items[0]) ? 0 : -1"
@@ -143,5 +143,11 @@ function move(d: number): void {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* scroll: a long list stops growing and scrolls */
+.ui-pick.ui-pick-scroll {
+  max-height: 300px;
+  overflow: auto;
 }
 </style>

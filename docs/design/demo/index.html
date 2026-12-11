@@ -4499,20 +4499,37 @@ function mlExportModel(d) {
   if (d.step === 'busy') return { step: 'busy' };
   return { step: 'done', file: `${d.L.id}.toml`, details: `${plural(d.L.mods.length, 'mod')}. Only references are in it, never a mod file.`, byhand: d.byhand ? `${plural(d.byhand, 'mod')} ${d.byhand === 1 ? 'is' : 'are'} listed “manually”.` : '' };
 }
+/* the Import dialog as data (demo-vue/src/dialogs/ImportDialog.vue), by step: the files to pick, the check, why a file
+   is refused (and the rules it breaks), and what the collection holds */
+function mlImportModel(d) {
+  const p = P();
+  if (d.step === 'pick') return { step: 'pick', sel: d.sel, over: !!d.over, files: ML_FILES.map((f, i) => ({ id: String(i), title: f.name, sub: f.kb >= 1024 ? Math.round(f.kb / 1024) + ' MB' : f.kb + ' KB' })) };
+  if (d.step === 'check') return { step: 'check', file: d.file };
+  if (d.step === 'error') {
+    const r = d.res;
+    const [title, why] = r.kind === 'syntax' ? ['This is not a TOML file', `Line ${r.line}: ${r.msg}`] : r.kind === 'schema' ? (r.missing ? ['This collection has no format line', 'The first lines of a collection say schema = "raul-modlist/1". Ask the author for a file that does.'] : ['This collection uses another format', `It says “${r.schema}”. This Toolbox reads “raul-modlist/1”. Update the Toolbox, or ask the author for a version 1 file.`]) : r.kind === 'game' ? ['This collection is for another game', `It is for “${r.game}”. The Toolbox reads collections for Fallout: New Vegas.`] : r.kind === 'empty' ? ['This file is empty', 'There is nothing in it to read. Pick another file.'] : r.kind === 'big' ? ['This file is too big', r.rows ? `A collection has at most ${ML_MAX_MODS} mods. Pick another file.` : `It is ${Math.round(r.bytes / 1048576)} MB. A collection is a few hundred KB at most. Pick another file.`] : [`This collection breaks ${plural(r.problems.length, 'rule')}`, 'Fix them in the file, then pick it again. All of them are listed.'];
+    return { step: 'error', title, file: d.file, why, rules: r.kind === 'rules' ? r.problems.map(x => ({ who: x.who || '', msg: x.msg })) : [] };
+  }
+  const L = d.res.list, c = mlCounts(L, p), by = t => L.mods.filter(m => m.src === t).length, need = mlNeedsTtw(L, p);
+  return { step: 'preview', title: L.name, desc: L.desc || '',
+    kv: [['Mods', `${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}`], ['Where from', [['nexus', 'Nexus'], ['url', 'Other websites'], ['manual', 'Manual'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'], ['Disabled', String(L.mods.filter(m => !m.on).length)], [`In ${p.name} already`, String(c.present)]],
+    need: need ? { text: 'It requires Tale of Two Wastelands', details: S.g.ttwInstalled ? 'Enable TTW for this profile to install it.' : 'Install TTW first. You can keep it in My collections now.' } : null,
+    dup: d.dup ? { text: `“${d.hit}” is already in the Toolbox`, details: d.dupBundled ? 'It comes with the Toolbox. Keep both.' : 'Replace the old one, or keep both.', opts: d.dupBundled ? [['both', 'Keep both']] : [['replace', 'Replace it'], ['both', 'Keep both']], cur: d.dup } : null };
+}
 function mlDlgImport(d, wrap) {
   const p = P();
   if (d.k === 'import') {
-    if (d.step === 'pick') return wrap('Import a collection', `<p>Pick a TOML file from your downloads, or drop one here.</p><div class="rows picker" role="listbox" aria-label="TOML files" style="max-height:300px;overflow:auto">${ML_FILES.map((f, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="mlFileSel" data-arg="${i}" data-k="mlf:${i}">${ic('archive', 18)}<div style="min-width:0"><div class="nm">${esc(f.name)}</div><div class="sub">${f.kb >= 1024 ? Math.round(f.kb / 1024) + ' MB' : f.kb + ' KB'}</div></div></div>`).join('')}</div><div class="empty ${d.over ? 'over' : ''}" data-drop="1" style="margin-top:10px;padding:12px">Drop a .toml file here</div><input type="file" id="mlFile" accept=".toml,.txt,text/plain" hidden aria-label="Choose a TOML file" data-k="mlfile">`,
-      btn('Browse…', { k: 'ghost', icon: 'folder', act: 'mlBrowse', arg: '' }) + btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'mlCheck', arg: '', dis: d.sel == null, key: 'dlgok' }), true);
-    if (d.step === 'check') return wrap('Checking the collection', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Reading ${esc(d.file)}</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-    if (d.step === 'error') { const r = d.res;
-      const [t, why] = r.kind === 'syntax' ? ['This is not a TOML file', `Line ${r.line}: ${esc(r.msg)}`] : r.kind === 'schema' ? (r.missing ? ['This collection has no format line', 'The first lines of a collection say schema = "raul-modlist/1". Ask the author for a file that does.'] : ['This collection uses another format', `It says “${esc(r.schema)}”. This Toolbox reads “raul-modlist/1”. Update the Toolbox, or ask the author for a version 1 file.`]) : r.kind === 'game' ? ['This collection is for another game', `It is for “${esc(r.game)}”. The Toolbox reads collections for Fallout: New Vegas.`] : r.kind === 'empty' ? ['This file is empty', 'There is nothing in it to read. Pick another file.'] : r.kind === 'big' ? ['This file is too big', r.rows ? `A collection has at most ${ML_MAX_MODS} mods. Pick another file.` : `It is ${Math.round(r.bytes / 1048576)} MB. A collection is a few hundred KB at most. Pick another file.`] : [`This collection breaks ${plural(r.problems.length, 'rule')}`, 'Fix them in the file, then pick it again. All of them are listed.'];
-      const rules = r.kind === 'rules' ? `<div class="rows" role="list" aria-label="Broken rules" style="max-height:260px;overflow:auto;margin-bottom:6px">${r.problems.map(x => `<div class="r" role="listitem" style="min-height:44px">${x.who ? `<span class="tag mono">${esc(x.who)}</span>` : tag('Collection', 'acc')}<span class="nm" style="white-space:normal">${esc(x.msg)}</span></div>`).join('')}</div>` : '';
-      return wrap(esc(t), `${notice('err', `${esc(d.file)}`, { icon: 'err', details: `${why}`, style: 'background:var(--raise2)', inline: true })}${rules}`, cdBtn('import') + btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Pick another', { k: 'primary', act: 'mlAgain', arg: '', key: 'dlgok' }), true); }
-    if (d.step === 'preview') { const L = d.res.list, c = mlCounts(L, p), by = t => L.mods.filter(m => m.src === t).length, need = mlNeedsTtw(L, p);
-      return wrap(esc(L.name), `${L.desc ? `<p>${esc(L.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px"><dt>Mods</dt><dd>${L.mods.length}${L.groups.length ? ` in ${plural(L.groups.length, 'group')}` : ''}</dd><dt>Where from</dt><dd>${[['nexus', 'Nexus'], ['url', 'Other websites'], ['manual', 'Manual'], ['tool', 'Built from your files']].filter(x => by(x[0])).map(x => `${by(x[0])} ${x[1]}`).join(' · ') || 'Nothing to get'}</dd><dt>Disabled</dt><dd>${L.mods.filter(m => !m.on).length}</dd><dt>In ${esc(p.name)} already</dt><dd>${c.present}</dd></dl>
-        ${need ? `${notice('warn', `It requires Tale of Two Wastelands`, { icon: 'ttw', details: `${S.g.ttwInstalled ? 'Enable TTW for this profile to install it.' : 'Install TTW first. You can keep it in My collections now.'}`, style: 'background:var(--raise2)', inline: true })}` : ''}${d.dup ? `${notice('info', `“${esc(d.hit)}” is already in the Toolbox`, { icon: 'info', details: `${d.dupBundled ? 'It comes with the Toolbox. Keep both.' : 'Replace the old one, or keep both.'}`, acts: `${seg(d.dupBundled ? [['both', 'Keep both']] : [['replace', 'Replace it'], ['both', 'Keep both']], d.dup, 'mlDup', 'Same name')}`, style: 'background:var(--raise2)', inline: true })}` : ''}<p>Nothing has changed yet. It is kept in My collections either way.</p>`,
-        btn('Back', { k: 'ghost', act: 'mlAgain', arg: '' }) + btn('Keep in My collections', { k: 'sec', act: 'mlKeep', arg: '' }) + btn('Install now…', { k: 'primary', act: 'mlKeep', arg: 'open', dis: need, title: need ? 'Requires Tale of Two Wastelands' : undefined, key: 'dlgok' }), true); }
+    const m = mlImportModel(d);
+    if (m.step === 'pick') return wrap('Import a collection', `<p>Pick a TOML file from your downloads, or drop one here.</p><div class="rows picker" role="listbox" aria-label="TOML files" style="max-height:300px;overflow:auto">${m.files.map(f => `<div class="r" role="option" tabindex="0" aria-selected="${m.sel === +f.id}" data-act="mlFileSel" data-arg="${f.id}" data-k="mlf:${f.id}">${ic('archive', 18)}<div style="min-width:0"><div class="nm">${esc(f.title)}</div><div class="sub">${f.sub}</div></div></div>`).join('')}</div><div class="empty ${m.over ? 'over' : ''}" data-drop="1" style="margin-top:10px;padding:12px">Drop a .toml file here</div><input type="file" id="mlFile" accept=".toml,.txt,text/plain" hidden aria-label="Choose a TOML file" data-k="mlfile">`,
+      btn('Browse…', { k: 'ghost', icon: 'folder', act: 'mlBrowse', arg: '' }) + btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'mlCheck', arg: '', dis: m.sel == null, key: 'dlgok' }), true);
+    if (m.step === 'check') return wrap('Checking the collection', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Reading ${esc(m.file)}</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+    if (m.step === 'error') {
+      const rules = m.rules.length ? `<div class="rows" role="list" aria-label="Broken rules" style="max-height:260px;overflow:auto;margin-bottom:6px">${m.rules.map(x => `<div class="r" role="listitem" style="min-height:44px">${x.who ? `<span class="tag mono">${esc(x.who)}</span>` : tag('Collection', 'acc')}<span class="nm" style="white-space:normal">${esc(x.msg)}</span></div>`).join('')}</div>` : '';
+      return wrap(esc(m.title), `${notice('err', `${esc(m.file)}`, { icon: 'err', details: `${esc(m.why)}`, style: 'background:var(--raise2)', inline: true })}${rules}`, cdBtn('import') + btn('Close', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Pick another', { k: 'primary', act: 'mlAgain', arg: '', key: 'dlgok' }), true);
+    }
+    return wrap(esc(m.title), `${m.desc ? `<p>${esc(m.desc)}</p>` : ''}<dl class="kv" style="margin-bottom:12px">${m.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+        ${m.need ? `${notice('warn', esc(m.need.text), { icon: 'ttw', details: esc(m.need.details), style: 'background:var(--raise2)', inline: true })}` : ''}${m.dup ? `${notice('info', esc(m.dup.text), { icon: 'info', details: esc(m.dup.details), acts: `${seg(m.dup.opts, m.dup.cur, 'mlDup', 'Same name')}`, style: 'background:var(--raise2)', inline: true })}` : ''}<p>Nothing has changed yet. It is kept in My collections either way.</p>`,
+        btn('Back', { k: 'ghost', act: 'mlAgain', arg: '' }) + btn('Keep in My collections', { k: 'sec', act: 'mlKeep', arg: '' }) + btn('Install now…', { k: 'primary', act: 'mlKeep', arg: 'open', dis: !!m.need, title: m.need ? 'Requires Tale of Two Wastelands' : undefined, key: 'dlgok' }), true);
   }
   if (d.k === 'export') {
     if (d.step === 'form') { const n = mlNoId(p).length;
@@ -4529,7 +4546,8 @@ function importHooks(A, IN) {
     mlImport: () => { if (U.page !== 'colls') { UM.open = null; nav('colls'); } openDlg({ t: 'ml', k: 'import', step: 'pick', sel: null }); },
     mlFileSel: a => { U.dlg.sel = +a; render(); },
     mlCheck: () => { const d = U.dlg, f = ML_FILES[d.sel]; if (!f) return; mlIngest(f.name, f.text(), f.bytes !== undefined ? f.bytes : f.text().length); },
-    mlBrowse: () => { const el = document.getElementById('mlFile'); if (el) el.click(); },
+    /* the file input is in the page while the legacy dialog draws it; the Vue dialog has none, so it is made here, once */
+    mlBrowse: () => { let el = document.getElementById('mlFile'); if (!el) { el = document.createElement('input'); Object.assign(el, { type: 'file', id: 'mlFile', accept: '.toml,.txt,text/plain', hidden: true }); el.setAttribute('aria-label', 'Choose a TOML file'); document.body.appendChild(el); } el.click(); },
     mlAgain: () => { const d = U.dlg; d.step = 'pick'; d.sel = null; d.res = null; U.dlgFresh = true; render(); },
     mlKeep: a => mlSave(U.dlg, a === 'open'),
     mlDup: a => { U.dlg.dup = a; render(); },
@@ -4623,7 +4641,7 @@ function armTtwWatch() {
 }
 
 function extraHooks(A, IN) {
-  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
+  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; render(); };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
     openLog: () => toast('Opening the log'),
@@ -4682,22 +4700,35 @@ function mo2Result(dir, copy, profile) {
   if (dir.id === 'one') return { profile, mods: 12, enabled: 11, plugins: 14, order: 16, linked: copy ? 0 : 310, copied: copy ? 310 : 0, un: un.slice(0, 2) };
   return { profile, mods: 41, enabled: 36, plugins: 52, order: 58, linked: copy ? 0 : 1204, copied: copy ? 1204 : 0, un };
 }
-function mo2Dlg(d, wrap) {
-  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
-  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f[1])}</span><span class="end">${sev(f[0])}</span><div class="sub" style="width:100%">${esc(f[2])} <span class="mono">${esc(f[3])}</span></div></div>`).join('')}</div>`;
+/* the Mod Organizer 2 import as data (demo-vue/src/dialogs/Mo2Dialog.vue), by step: the folders to pick, the work (job: the
+   bar's clock), the files that disagree, the failure, and what was imported */
+function mo2Model(d) {
+  const find = f => ({ sev: f[0], name: f[1], text: f[2], code: f[3] });
   if (d.step === 'form') {
-    const dir = MO2_DIRS[d.sel], many = dir.profiles.length > 1;
-    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${MO2_DIRS.map((x, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="mo2Sel" data-arg="${i}" data-k="mo2:${x.id}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.name)}</div><div class="sub mono">${pth(x.path)}</div></div></div>`).join('')}</div>
-      ${many ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(d.prof)}" data-k="mo2p" style="height:34px">${dir.profiles.map(n => `<option value="${esc(n)}" ${n === d.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
-      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(d.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
-      ${d.err ? `${notice('err', `Nothing was imported`, { icon: 'err', details: `${esc(d.err)}`, style: 'margin-top:10px;background:var(--raise2)' })}` : ''}`,
+    const dir = MO2_DIRS[d.sel];
+    return { step: 'form', dirs: MO2_DIRS.map((x, i) => ({ id: String(i), key: x.id, title: x.name, sub: x.path })), sel: String(d.sel), profiles: dir.profiles.length > 1 ? dir.profiles : [], prof: d.prof, copy: !!d.copy, err: d.err };
+  }
+  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return { step: 'busy', stage: MO2_STAGES[i], line: `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`, job: Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }) }; }
+  if (d.step === 'disagree') return { step: 'disagree', finds: d.dis.map(find) };
+  if (d.step === 'failed') return { step: 'failed', err: d.err };
+  const r = d.res;
+  return { step: 'done', title: `Profile ${r.profile} imported`, text: `${plural(r.mods, 'mod folder')}, ${r.enabled} enabled`, details: `${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied`, left: r.un.map(find) };
+}
+function mo2Dlg(d, wrap) {
+  const m = mo2Model(d);
+  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
+  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f.name)}</span><span class="end">${sev(f.sev)}</span><div class="sub" style="width:100%">${esc(f.text)} <span class="mono">${esc(f.code)}</span></div></div>`).join('')}</div>`;
+  if (m.step === 'form') {
+    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${m.dirs.map(x => `<div class="r" role="option" tabindex="0" aria-selected="${m.sel === x.id}" data-act="mo2Sel" data-arg="${x.id}" data-k="mo2:${x.key}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.title)}</div><div class="sub mono">${pth(x.sub)}</div></div></div>`).join('')}</div>
+      ${m.profiles.length ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(m.prof)}" data-k="mo2p" style="height:34px">${m.profiles.map(n => `<option value="${esc(n)}" ${n === m.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(m.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
+      ${m.err ? `${notice('err', `Nothing was imported`, { icon: 'err', details: `${esc(m.err)}`, style: 'margin-top:10px;background:var(--raise2)' })}` : ''}`,
       btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Import', { k: 'primary', icon: 'dl', act: 'mo2Go', arg: '', key: 'dlgok' }));
   }
-  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${MO2_STAGES[i]}</b></div>${jbar(Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }), `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' })); }
-  if (d.step === 'disagree') return wrap('The profile files disagree', `${notice('err', `Nothing was written`, { icon: 'err', details: `Fix these in Mod Organizer 2, or pick another profile, then try again.`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${finds(d.dis)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  if (d.step === 'failed') return wrap('The import stopped', `${notice('err', `Nothing was kept`, { icon: 'err', details: `${esc(d.err)}`, style: 'background:var(--raise2)', inline: true })}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  const r = d.res;
-  return wrap(`Profile ${esc(r.profile)} imported`, `${notice('ok', `${plural(r.mods, 'mod folder')}, ${r.enabled} enabled`, { icon: 'ok', details: `${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${r.un.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(r.un)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
+  if (m.step === 'busy') return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${m.stage}</b></div>${jbar(m.job, m.line)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' }));
+  if (m.step === 'disagree') return wrap('The profile files disagree', `${notice('err', `Nothing was written`, { icon: 'err', details: `Fix these in Mod Organizer 2, or pick another profile, then try again.`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${finds(m.finds)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  if (m.step === 'failed') return wrap('The import stopped', `${notice('err', `Nothing was kept`, { icon: 'err', details: `${esc(m.err)}`, style: 'background:var(--raise2)', inline: true })}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  return wrap(esc(m.title), `${notice('ok', esc(m.text), { icon: 'ok', details: esc(m.details), style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${m.left.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(m.left)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
 }
 function mo2Hooks() {
   return {

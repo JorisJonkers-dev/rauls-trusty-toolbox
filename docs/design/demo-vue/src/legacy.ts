@@ -33,6 +33,8 @@ export interface GameSettings {
   docRun?: number | null
   ttwUpdate?: boolean
 }
+/* a finding of the Mod Organizer 2 import: how bad, what it is about, what it says, and its code */
+export interface Mo2Find { sev: string; name: string; text: string; code: string }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
 export interface Dialog {
   t: string
@@ -411,6 +413,37 @@ export interface Legacy {
     file?: string
     details?: string
     byhand?: string
+  }
+  mlImportModel: (d: Dialog) => {
+    step: string
+    sel?: number | null
+    over?: boolean
+    files?: { id: string; title: string; sub: string }[]
+    file?: string
+    title?: string
+    why?: string
+    rules?: { who: string; msg: string }[]
+    desc?: string
+    kv?: [string, string][]
+    need?: { text: string; details: string } | null
+    dup?: { text: string; details: string; opts: [string, string][]; cur: string } | null
+  }
+  mo2Model: (d: Dialog) => {
+    step: string
+    dirs?: { id: string; key: string; title: string; sub: string }[]
+    sel?: string
+    profiles?: string[]
+    prof?: string
+    copy?: boolean
+    err?: string
+    stage?: string
+    line?: string
+    job?: Job
+    finds?: Mo2Find[]
+    title?: string
+    text?: string
+    details?: string
+    left?: Mo2Find[]
   }
   mlRemoveModel: (d: Dialog) => { title: string; list: string }
   fomodModel: (d: Dialog) => FomodModel
