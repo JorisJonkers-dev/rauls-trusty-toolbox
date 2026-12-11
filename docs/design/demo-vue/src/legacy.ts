@@ -44,6 +44,8 @@ export interface WizState {
   engine?: boolean
   fo3?: { path: string | null; ok: boolean } | null
   ttw?: 'added' | 'skipped' | null
+  prof?: string | null
+  mo2?: { profile: string; mods: number; enabled: number } | null
   store?: { path: string; free: number } | null
 }
 export interface Legacy {
@@ -93,6 +95,8 @@ export interface Legacy {
   footHTML: () => string
   overlays: () => string
   gameOk: () => boolean
+  SEED: { id: string; name: string; blurb: string; on: string[]; ttw: boolean; stable: boolean }[]
+  mlBeautiful: () => { mods: { on: boolean }[] }
   storeLow: () => boolean
   nxState: () => NexusState
   nxHas: () => boolean

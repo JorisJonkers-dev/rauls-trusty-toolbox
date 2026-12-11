@@ -309,7 +309,7 @@ function wizEnter() {
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
   if (w.step === 6 && wizHasMods(w)) { /* Mods: an imported collection's profile is made now, so its mods can go into it */
-    if (w.prof === 'mimport' && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
+    if ((w.prof === 'mimport' || w.prof === 'nexus') && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
     wizSetupEnter(w); const p = wizTargetOf(w), L = wizListOf(w); if (p) S.active = p.id;
     UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true;
   }
@@ -323,7 +323,7 @@ A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === '
 A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
-  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && w.prof === 'mimport' ? w.mlPid : w.prof;
+  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && (w.prof === 'mimport' || w.prof === 'nexus') ? w.mlPid : w.prof;
   /* the mods left for later are what the LOD step said were still to install; a start that was left for another one gets its own mods back */
   g.modsLater = wizHasMods(w) && wizModsOpen(w);
   Object.keys(w.snap || {}).forEach(id => { if (id !== S.active) wizSetupRestore(w, id); }); w.snap = {};

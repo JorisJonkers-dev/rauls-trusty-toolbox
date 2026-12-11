@@ -52,20 +52,20 @@ function seedList(sd) {
   return (SEEDL[sd.id] = { id: sd.id, name: sd.name, desc: sd.blurb, ttw: !!sd.ttw, bundled: true, seed: true, open: sd.open, groups, mods });
 }
 let SEEDL = {};
-const wizHasMods = w => w.prof === 'mimport' || SEED.some(x => x.id === w.prof);
+const wizHasMods = w => (w.prof === 'mimport' || w.prof === 'nexus') || SEED.some(x => x.id === w.prof);
 function wizListOf(w) {
   if (w.prof === 'beaut') return mlBeautiful();
-  if (w.prof === 'mimport') return w.mlList ? mlGet(w.mlList) || null : null;
+  if ((w.prof === 'mimport' || w.prof === 'nexus')) return w.mlList ? mlGet(w.mlList) || null : null;
   const sd = SEED.find(x => x.id === w.prof); return sd ? seedList(sd) : null;
 }
 function wizTargetOf(w) {
-  if (w.prof === 'mimport') return w.mlPid ? prof(w.mlPid) : null;
+  if ((w.prof === 'mimport' || w.prof === 'nexus')) return w.mlPid ? prof(w.mlPid) : null;
   return SEED.some(x => x.id === w.prof) ? prof(w.prof) : null;
 }
 /* entering the Mods step: a starting profile's mods are taken out and kept aside, and its TTW follows the setup choice */
 function wizSetupEnter(w) {
   const p = wizTargetOf(w), L = wizListOf(w); if (!p || !L) return;
-  if (w.prof !== 'mimport') {
+  if ((w.prof !== 'mimport' && w.prof !== 'nexus')) {
     if (!w.snap) w.snap = {};
     if (!w.snap[p.id]) { w.snap[p.id] = clone({ mods: p.mods, plugins: p.plugins, groups: p.groups, ttwOn: p.ttwOn }); p.mods = []; p.plugins = []; p.groups = [{ id: 'ug', name: 'Ungrouped', open: true }]; }
   }

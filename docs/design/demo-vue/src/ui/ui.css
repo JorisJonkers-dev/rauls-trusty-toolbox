@@ -114,3 +114,11 @@
 .ui-panel>.ui-folder{background:none;padding:0;border-radius:0}.ui-panel>.ui-folder+.ui-folder{margin-top:8px}
 /* sections of a card: a line and room between one folder block or row list and the next */
 .ui-panel>.ui-folder+.ui-folder,.ui-panel>.ui-folder+.rows{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.ui-pcards .pcard{border-radius:10px;border:1px solid transparent}
+.ui-pcards .pcard[aria-checked=true]{background:rgba(61,214,198,.10);border-color:rgba(61,214,198,.45)}
+.ui-pcards .pcard[aria-checked=true] .pt svg:first-child{color:var(--accent)}
+.ui-pcards .pcard:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ui-pcards .pt{display:flex;align-items:center;gap:8px;font-weight:700}
+.ui-pcard-meta{margin-top:auto;font-size:.85rem}.ui-pcard-tag{margin-left:auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:.75rem}
+.ui-panel>.ui-pcards+.ui-pcards{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.ui-pcards .pcard{padding:12px 14px;gap:4px}
