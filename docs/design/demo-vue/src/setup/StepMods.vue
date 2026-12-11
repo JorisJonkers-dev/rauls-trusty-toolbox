@@ -74,7 +74,8 @@ const v = computed(() => {
     installing: !!inst && inst.list === L.id && inst.state === 'running',
     run: !!run,
     folder: run?.folder ?? '',
-    auto: items.filter((x) => x.auto),
+    /* every mod Premium brings in, also those from before this run; the run gives the live state of its own */
+    auto: G.wizAutoList(L).map((b) => items.find((x) => x.auto && x.id === b.id) ?? b),
     manual: items.filter((x) => !x.auto),
   }
 })
@@ -82,9 +83,13 @@ const at = computed(() => IDS.indexOf(stage.value))
 /* Automatic has nothing to do without Premium: Back and Next pass it, the stepper still opens it */
 const noAuto = computed(() => !!v.value && !v.value.auto.length && !(v.value.prem && v.value.nexus))
 /* once the downloads run, or when there is nothing to download, every stage can be opened */
-const reach = computed(() => v.value && (v.value.run || !v.value.get)
-  ? 3
-  : 0)
+/* every stage opens once the downloads run, when nothing is left to download, or when some came in before */
+const reach = computed(() => {
+  const x = v.value
+  return x && (x.run || !x.get || x.auto.some((m) => m.st === 'done'))
+    ? 3
+    : 0
+})
 function step(d: 1 | -1): StageId | undefined {
   const to = IDS[at.value + d]
   return to === 'auto' && noAuto.value
@@ -100,6 +105,15 @@ watch(() => !!v.value?.run, (r, was) => {
 const items = computed(() => stage.value === 'auto'
   ? (v.value?.auto ?? [])
   : (v.value?.manual ?? []))
+/* the count of a download stage, beside its buttons: the list keeps the height */
+const tally = computed(() => {
+  if ((stage.value !== 'auto' && stage.value !== 'manual') || !items.value.length) return ''
+  const done = items.value.filter((x) => x.st === 'done' || x.st === 'skipped').length
+  const tip = stage.value === 'manual'
+    ? ' · Ctrl click opens a page behind'
+    : ''
+  return `${done} of ${items.value.length} downloaded${tip}`
+})
 /* Next of a stage: from Overview it starts the downloads, which opens their stage; otherwise the next stage */
 function onward(): void {
   const x = v.value
@@ -188,8 +202,8 @@ function toTtw(): void {
         state="ok" @commit="act('mdwFolder')" @browse="act('mdwFolder')" @open="act('mdwFolder')"
       />
       <UiDownloadRun
-        :items="items" :note="stage === 'auto' ? 'Nexus Premium, by itself' : 'Open any page, several at once'"
-        @open="act('wizOpenPage', $event)" @choose="act('mdwChoose', $event)"
+        plain :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
+        @choose="act('mdwChoose', $event)"
       />
     </template>
     <UiNotice
@@ -201,8 +215,12 @@ function toTtw(): void {
       <template #action><UiButton kind="sec" icon="dl" label="Download" @click="act('wizGetMods')" /></template>
     </UiNotice>
     <UiStageNav label="Stages of getting the mods">
+      <template #note>{{ tally }}</template>
       <template v-if="prev" #back><UiButton kind="ghost" icon="back" label="Back" @click="stage = prev" /></template>
-      <UiButton v-if="items.length && (stage === 'auto' || stage === 'manual')" kind="ghost" label="Pause" @click="act('wizGetStop')" />
+      <template v-if="items.length && (stage === 'auto' || stage === 'manual')">
+        <UiButton v-if="v.run" kind="ghost" label="Pause" @click="act('wizGetStop')" />
+        <UiButton v-else-if="v.get" kind="sec" icon="dl" label="Continue downloads" @click="act('wizGetMods')" />
+      </template>
       <template v-if="stage === 'install'">
         <UiStatus v-if="!v.left" kind="ok" label="All in" />
         <UiButton v-else-if="v.installing" kind="primary" busy label="Installing" />

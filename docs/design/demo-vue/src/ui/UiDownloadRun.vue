@@ -3,7 +3,8 @@
      row ends in the same three columns, so automated and manual runs line up: a small bar (only while the mod comes in),
      the state in a fixed width, then the row's buttons. Automated mods go Queued, Downloading, Downloaded by themselves.
      A manual mod has Open page on its row, any of them and several at once; once its page is open it shows In your
-     browser until the file is picked up. The folder button picks the file by hand. Emits open and choose with the id. -->
+     browser until the file is picked up. The folder button picks the file by hand. Emits open (id, behind) and choose (id): behind is true for a Ctrl, Cmd or
+     middle click, which opens the page in a background tab so the person stays here and opens the next one. -->
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -23,8 +24,13 @@ export interface RunItem {
   /* downloaded by Raul (Nexus Premium), not by the person */
   auto?: boolean | undefined
 }
-const p = defineProps<{ items: RunItem[]; note?: string | undefined }>()
-const emit = defineEmits<{ open: [id: string]; choose: [id: string] }>()
+/* plain: only the bar, no line of text under it; the caller shows the count elsewhere (a card short of height) */
+const p = defineProps<{ items: RunItem[]; note?: string | undefined; plain?: boolean | undefined }>()
+const emit = defineEmits<{ open: [id: string, behind: boolean]; choose: [id: string] }>()
+function open(id: string, e: MouseEvent): void {
+  if (e.button > 1) return
+  emit('open', id, e.ctrlKey || e.metaKey || e.button === 1)
+}
 const done = computed(() => p.items.filter((x) => x.st === 'done' || x.st === 'skipped').length)
 const PARTS: RowParts = { acts: '344px' }
 const box = ref<HTMLElement | null>(null)
@@ -36,8 +42,9 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
 
 <template>
   <div class="ui-run">
+    <UiBar v-if="plain" :segs="[['ok', done]]" :total="Math.max(1, items.length)" />
     <UiTimeBar
-      :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
+      v-else :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
       :centre="`${Math.round(100 * done / Math.max(1, items.length))} %`" :right="note"
     />
     <div ref="box" class="ui-run-list" tabindex="0" aria-label="Mods of this run">
@@ -60,7 +67,11 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
                 <UiStatus v-else kind="hand" label="Needs you" />
               </span>
               <span v-if="!x.auto && x.st !== 'done'" class="ui-run-a">
-                <UiButton v-if="x.st !== 'waiting'" kind="sec" sm icon="ext" label="Open page" @click="emit('open', x.id)" />
+                <UiButton
+                  kind="sec" sm icon="ext" :label="x.st === 'waiting' ? 'Open again' : 'Open page'"
+                  title="Ctrl click or middle click opens it behind, so you stay here"
+                  @click="open(x.id, $event)" @auxclick="open(x.id, $event)" @mousedown.middle.prevent
+                />
                 <UiButton kind="ghost" sm icon="folder" title="Choose the file yourself" @click="emit('choose', x.id)" />
               </span>
             </span>

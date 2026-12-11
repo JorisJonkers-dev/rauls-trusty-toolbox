@@ -119,17 +119,27 @@ function wizModsSummary(L, p, x) {
 /* the same run as plain data, for the Vue card: what each mod is waiting for, which one needs the person now */
 function wizGetModel(L) {
   const w = UM.mw[L.id]; if (!w || !w.inline) return null;
-  const r = nxState().run, nx = r && r.list === L.id ? r : null, nq = nx ? nx.queue : [], nDone = nx ? (nx.state === 'done' ? nq.length : nx.i) : 0;
+  const r = nxState().run, nx = r && r.list === L.id ? r : null;
+  /* the automated queue stays known after its run is gone: the stage keeps the list of what came in by itself */
+  if (nx) w.auto = nx.queue.slice();
+  const nq = nx ? nx.queue : w.auto || [], here = nx ? null : mlCounts(L, P()).st;
+  const nDone = nx ? (nx.state === 'done' ? nq.length : nx.i) : nq.filter(id => here.get(id) !== 'missing').length;
   const cur = w.step === 'mod' ? w.ids[w.i] : null, mod = id => L.mods.find(x => x.id === id);
   const site = m => m.src === 'nexus' ? 'Nexus' : siteName(m.url) || 'Mod page';
   const items = nq.map((id, j) => { const m = mod(id); return { id, auto: true, name: m.name, meta: `${site(m)} · ${mlSz(m.size || 0)}`,
-      st: j < nDone ? 'done' : j === nx.i && nx.state === 'running' ? 'running' : nx.state === 'paused' ? 'paused' : 'queued', p: j === nx.i ? nx.p : null }; })
+      st: (nx ? j < nDone : here.get(id) !== 'missing') ? 'done' : !nx ? 'queued' : j === nx.i && nx.state === 'running' ? 'running' : nx.state === 'paused' ? 'paused' : 'queued', p: nx && j === nx.i ? nx.p : null }; })
     .concat(w.ids.map((id, k) => { const m = mod(id), s = w.st[id], f = mdwFile(m, k), now = id === cur;
       return { id, auto: false, name: m.name, meta: `${site(m)} · ${now ? f.name + ' · ' : ''}${f.size}`, st: s === 'done' || s === 'found' ? 'done' : s === 'skipped' ? 'skipped' : s === 'waiting' ? 'waiting' : s === 'wrong' ? 'wrong' : now ? 'now' : 'needs', p: null }; }));
   const n = mdwCounts(w), total = nq.length + n.total, done = nDone + n.done, all = (!nx || nx.state === 'done') && w.step === 'done';
   const right = [nq.length ? `Automatic ${nDone} of ${nq.length}` : '', n.total ? `Manual ${n.done} of ${n.total}` : ''].filter(Boolean).join(' · ');
   return { folder: MDW_FOLDERS[w.folder], title: `Getting the mods of ${L.name}`, all, skipped: n.skipped, done, total, right, items };
 }
+/* what Premium downloads by itself, with where each mod stands now: the Automated downloads stage shows it when no run is known */
+const wizAutoList = L => {
+  if (typeof nxPremium !== 'function' || !nxPremium()) return [];
+  const st = mlCounts(L, P()).st;
+  return L.mods.filter(m => m.src === 'nexus' && st.get(m.id) !== 'off').map(m => ({ id: m.id, auto: true, name: m.name, meta: `Nexus · ${mlSz(m.size || 0)}`, st: st.get(m.id) === 'missing' ? 'queued' : 'done', p: null }));
+};
 const wizGetN = L => { const prem = typeof nxPremium === 'function' && nxPremium(); return (prem ? mdwAuto(L).length : 0) + mdwIds(L, prem ? 'rest' : 'nokey').length; };
 /* Getting the mods, in the step (approved: version C). One job card for the whole run: Nexus mods download by themselves, the mod that
    needs you has Open page and Choose file in its row, the list scrolls to it. */

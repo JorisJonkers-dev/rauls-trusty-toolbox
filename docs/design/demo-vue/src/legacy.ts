@@ -117,6 +117,7 @@ export interface Legacy {
   /* LOD quality: label, GB, minutes, what it means */
   QUAL: Record<string, [label: string, gb: number, min: number, text: string]>
   wizGetCard: (L: ModList) => string
+  wizAutoList: (L: ModList) => RunItem[]
   wizGetModel: (L: ModList) => { folder: string; title: string; all: boolean; skipped: number; done: number; total: number; right: string; items: RunItem[] } | null
   UM: { mw: Record<string, { inline?: boolean } | undefined> }
   nxHas: () => boolean

@@ -129,11 +129,15 @@
 /* an inline notice stacks its sentence over the details: the sentence keeps its own height */
 .notice.inl .nt{flex:none}.notice.inl:not(:has(.nd)){align-items:center;padding-top:6px;padding-bottom:6px}.notice.inl:not(:has(.nd))>svg{margin-top:0}
 /* the run card inside a Setup step: its list scrolls within the step height */
-.wiz .ui-panel .ui-run-list{max-height:128px}
+/* in Setup the list takes the height the card has left; the folder above it costs 74px */
+.wiz .ui-panel .ui-run-list{max-height:224px}
+.wiz .ui-panel .ui-folder~.ui-run .ui-run-list{max-height:148px}
 /* a run's mod list: scrolls by itself, rows boxed like every row in a card */
-.ui-run-list{max-height:190px;overflow:auto;margin-top:4px}
-.ui-run-list .rows{display:grid;gap:8px;background:none}
-.ui-run-list .r{border-radius:6px!important;border:1px solid var(--line)!important;background:var(--raise2);min-height:42px!important}
+.ui-run-list{max-height:190px;overflow:auto}
+.ui-run-list .rows,.wiz .wizcard .wizpg .ui-run-list .rows{display:grid;gap:4px;background:none}
+/* compact rows, 34px: the list shows whole rows, four beside a folder and six without */
+.ui-run-list .btn.sm{height:28px}
+.ui-run-list .r{border-radius:6px!important;border:1px solid var(--line)!important;background:var(--raise2);min-height:34px!important;padding-top:2px!important;padding-bottom:2px!important}
 .ui-run-list .mrow.jnow .r{border-color:rgba(61,214,198,.45)!important}
 /* downloading: the download arrow drops and comes back, like a file coming in */
 @keyframes ui-dlmove{0%{transform:translateY(-3px);opacity:.35}45%{transform:none;opacity:1}100%{transform:translateY(2px);opacity:.35}}
