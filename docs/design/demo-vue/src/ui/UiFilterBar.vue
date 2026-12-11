@@ -3,11 +3,13 @@
      lives on the column header row (UiColumns). v-model is the list's state (newList() in list.ts). -->
 <script setup lang="ts">
 import type { ListState } from './types'
+import { computed } from 'vue'
+import { providePlace } from './context'
 import UiSearch from './UiSearch.vue'
 import UiSeg from './UiSeg.vue'
 import UiSelect from './UiSelect.vue'
 
-withDefaults(defineProps<{
+const p = withDefaults(defineProps<{
   ph?: string | undefined
   label?: string | undefined
   chips?: [value: string, label: string, count?: number][] | undefined
@@ -22,6 +24,8 @@ withDefaults(defineProps<{
   noun: 'result',
   search: true,
 })
+/* the search, the chips and the drop-downs size themselves for this bar */
+providePlace(computed(() => (p.compact ? 'fbar-compact' : 'fbar')))
 const s = defineModel<ListState>({ required: true })
 const selLabel = (opts: [string, string][], id: string): string => (opts.find((o) => o[0] === s.value.x[id]) ?? opts[0])?.[1] ?? ''
 function setSel(opts: [string, string][], id: string, label: string): void {

@@ -9,8 +9,8 @@ import { provide, toValue } from 'vue'
    the history buttons of the top bar, a list row (open or not), a row's detail, a group header, the chip strip's
    chevrons, the action of an empty picture, a task card Setup's Back and Next, the buttons of a dialog and of the footer (the legacy script finds those two by their classes),
    the two halves of a split run button, a sunk card and the page bar; and the lists that draw their rows their own way: the
-   rows of a group, of a panel, of a download run and of the job card */
-export type Place = 'bar' | 'tabs' | 'notice' | 'nav' | 'row' | 'row-open' | 'group' | 'strip' | 'empty' | 'task' | 'wiznav' | 'dialog' | 'foot' | 'split' | 'sunk' | 'pbar' | 'toast' | 'grouped' | 'panel' | 'run' | 'jobs'
+   rows of a group, of a panel, of a download run and of the job card; the filter bar (compact or not) and a settings page */
+export type Place = 'bar' | 'tabs' | 'notice' | 'nav' | 'row' | 'row-open' | 'group' | 'strip' | 'empty' | 'task' | 'wiznav' | 'dialog' | 'foot' | 'split' | 'sunk' | 'pbar' | 'toast' | 'grouped' | 'panel' | 'run' | 'jobs' | 'fbar' | 'fbar-compact' | 'gset'
 export const PLACE: InjectionKey<MaybeRefOrGetter<Place | undefined>> = Symbol('place')
 
 /* the components in this component's slots sit in `place` (or in no place at all with undefined) */

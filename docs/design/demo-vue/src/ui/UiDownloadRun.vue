@@ -69,7 +69,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
         <template #acts><slot name="acts" /></template>
       </UiRow>
     </UiRows>
-    <slot />
+    <PlaceScope place="panel"><slot /></PlaceScope>
     <UiBar v-if="plain" :segs="[['ok', done]]" :total="Math.max(1, items.length)" />
     <UiTimeBar
       v-else :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
@@ -120,12 +120,6 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
 .ui-run {
   display: grid;
   gap: var(--ui-gap-m);
-
-  /* a folder between the head and the bar is a field of the run, with no block of its own */
-  > .ui-folder {
-    padding: 0;
-    background: none;
-  }
 
   /* a run's mod list scrolls by itself; rows boxed like every row in a card */
   .ui-run-list {

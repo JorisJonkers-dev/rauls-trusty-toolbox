@@ -3,61 +3,6 @@
    the rules that restyle legacy classes the not yet ported pages still draw, and the Setup layout (until it is a component).
    The legacy sheet is in the layer `legacy` (vite.config.ts), so these rules win over it without long selectors. */
 
-/* ===== the corner rule: a group is rounded 6px at its outer edge, its header and rows are square with dividers ===== */
-.sec.grp {
-  border-radius: var(--grp-r, var(--ui-r-card));
-  overflow: hidden;
-}
-
-.sec.grp > .sech,
-.sec.grp > .rows,
-.mrow,
-.mrow > .r,
-.rows > .r {
-  border-radius: 0;
-}
-
-.sech .grip.fixed {
-  visibility: visible;
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-/* a field in the actions column of a row takes the room that is left */
-.mrow .act > .fldw {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-
-/* every cell of a row sits in its grid column, so a missing part leaves its column empty */
-.mrow > .r.rc > * {
-  grid-row: 1;
-}
-
-.mrow > .r.rc .grip.fixed {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-/* the search field: a frame that shows the focus */
-.srch {
-  border: 1px solid transparent;
-
-  &:hover {
-    color: var(--text);
-  }
-
-  &:focus-within {
-    border-color: var(--accent);
-    color: var(--text);
-  }
-
-  input:focus-visible {
-    outline: 0;
-  }
-}
-
 /* an inline notice stacks its sentence over the details: the sentence keeps its own height */
 .notice.inl {
   .nt {
@@ -87,20 +32,11 @@
   .btn,
   .cnt,
   .card,
-  .jcard,
-  .hsel,
-  .segc,
-  .fld {
+  .jcard {
     border-radius: var(--ui-r-row);
   }
 
   .sw {
     border-radius: 999px;
-  }
-
-  .hsel .ar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 }

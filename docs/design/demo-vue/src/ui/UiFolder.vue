@@ -5,7 +5,8 @@
      (shows it in the file manager). space: the folder's drive as one bar, used already (blue), needed here (orange), free (green), and what is
      needed, drawn as one block with the bar and "142 GB free on D:" under it. -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { PLACE, toValue } from './context'
 import UiBar from './UiBar.vue'
 import UiButton from './UiButton.vue'
 import UiField from './UiField.vue'
@@ -25,6 +26,8 @@ const p = defineProps<{
   space?: { free: number; need: number; total?: number | undefined } | undefined
 }>()
 const emit = defineEmits<{ commit: [path: string]; browse: []; find: []; open: [] }>()
+/* in a card the folder has no block of its own; in a list of rows it is one row */
+const where = inject(PLACE, undefined)
 const draft = ref(p.path)
 watch(() => p.path, (v) => {
   draft.value = v
@@ -52,7 +55,7 @@ const parts = computed(() => {
 </script>
 
 <template>
-  <div class="ui-folder" :class="{ low }">
+  <div class="ui-folder" :class="[{ low }, toValue(where) === 'panel' && 'ui-folder-bare', toValue(where) === 'grouped' && 'ui-folder-in-group']">
     <UiField
       :id="id" v-model="draft" :label="label" mono :ro="fixed" :error="state === 'err' ? why : undefined"
       :hint="state === 'err' ? undefined : !path && none ? none : why" @enter="commit" @blur="commit"
@@ -90,7 +93,7 @@ const parts = computed(() => {
   border-radius: var(--ui-r-card);
   background: var(--raise);
 
-  .ft {
+  .ui-fld-t {
     display: flex;
     gap: 2px;
   }
@@ -138,9 +141,16 @@ const parts = computed(() => {
 }
 
 /* in a list of rows the folder is one row, with no block of its own */
-.ui-group .rows > .ui-folder {
+.ui-folder.ui-folder-in-group {
   background: none;
   border-radius: 0;
   padding: 10px var(--ui-pad-card);
+}
+
+/* in a card the folder is a field of the card */
+.ui-folder.ui-folder-bare {
+  background: none;
+  border-radius: 0;
+  padding: 0;
 }
 </style>

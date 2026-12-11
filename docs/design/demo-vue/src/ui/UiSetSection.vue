@@ -10,9 +10,9 @@ const open = defineModel<boolean | undefined>('open', { default: false })
 </script>
 
 <template>
-  <section :id="id" class="gsec">
-    <h3 v-if="!foldable" class="gsh">{{ title }}</h3>
-    <h3 v-else class="gsh ui-gsfold">
+  <section :id="id" class="ui-setsec">
+    <h3 v-if="!foldable" class="ui-setsh">{{ title }}</h3>
+    <h3 v-else class="ui-setsh ui-gsfold">
       <button type="button" :aria-expanded="open" @click="open = !open">
         {{ title }}<UiIcon name="chev" :size="16" :class="{ 'ui-on': open }" />
       </button>
@@ -22,27 +22,49 @@ const open = defineModel<boolean | undefined>('open', { default: false })
 </template>
 
 <style>
-/* a foldable heading: the whole line is the button, the chevron at the end turns when it is open */
-.gsh.ui-gsfold {
-  padding: 0;
+.ui-setsec {
+  scroll-margin-top: 4px;
 
-  > button {
-    all: unset;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    height: 100%;
-    padding: 0 6px;
-    cursor: pointer;
+  & + & {
+    margin-top: 28px;
+  }
+}
 
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-    }
+/* the heading of a section of settings */
+.ui-setsh {
+  display: flex;
+  align-items: center;
+  height: var(--h);
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
 
-    > .ui-on {
-      transform: rotate(90deg);
+  /* a foldable heading: the whole line is the button, the chevron at the end turns when it is open */
+  &.ui-gsfold {
+    padding: 0;
+
+    > button {
+      all: unset;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      height: 100%;
+      padding: 0 6px;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+      }
+
+      > .ui-on {
+        transform: rotate(90deg);
+      }
     }
   }
 }

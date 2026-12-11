@@ -7,6 +7,7 @@
 import UiButton from './UiButton.vue'
 import UiField from './UiField.vue'
 import UiSearch from './UiSearch.vue'
+import UiSetRow from './UiSetRow.vue'
 import UiTag from './UiTag.vue'
 
 export interface IniLine {
@@ -62,43 +63,35 @@ const q = defineModel<string>('q', { default: '' })
     </div>
     <div class="inip">
       <div class="inih">
-        <UiSearch v-model="q" label="Search lines" :ph="ph" />
+        <UiSearch v-model="q" label="Search lines" :ph="ph" grow />
         <span v-if="ro" class="muted">{{ ro }}</span>
       </div>
       <div v-if="!sections.length" class="muted inie">{{ empty }}</div>
       <template v-for="s in sections" :key="s.name">
         <div class="gh2 ini mono">[{{ s.name }}]</div>
-        <div v-for="l in s.lines" :key="l.id" class="grow" :class="{ dim: !l.edit, hl: l.hl }">
-          <label class="gl mono" :for="`ini-${l.id}`">{{ l.key }}</label>
-          <span class="gc">
-            <UiField
-              v-if="l.edit" :id="`ini-${l.id}`" :model-value="l.value" :label="l.key" :k="l.k" mono compact
-              @update:model-value="emit('edit', l.id, $event ?? '')"
-            />
-            <span v-else class="mono muted">{{ l.value }}</span>
-            <UiTag v-if="l.tag" :label="l.tag" tone="warn" />
-            <UiButton
-              v-if="l.link" kind="ghost" icon="link" :title="l.linkTitle" @click="emit('go', l.link)"
-            />
-          </span>
-        </div>
+        <UiSetRow v-for="l in s.lines" :key="l.id" :label="l.key" :for-id="`ini-${l.id}`" mono :dim="!l.edit" :hl="l.hl">
+          <UiField
+            v-if="l.edit" :id="`ini-${l.id}`" :model-value="l.value" :label="l.key" :k="l.k" mono compact
+            @update:model-value="emit('edit', l.id, $event ?? '')"
+          />
+          <span v-else class="ui-ini-v">{{ l.value }}</span>
+          <UiTag v-if="l.tag" :label="l.tag" tone="warn" />
+          <UiButton
+            v-if="l.link" kind="ghost" icon="link" :title="l.linkTitle" @click="emit('go', l.link)"
+          />
+        </UiSetRow>
       </template>
     </div>
   </div>
 </template>
 
 <style>
-.ui-ini .grow.hl {
-  background: var(--sel);
-  border-radius: var(--ui-r-row);
-}
-
-.ui-ini .gl {
-  font-size: 0.88rem;
-  font-weight: 400;
-}
-
-.ui-ini .grow.dim .gl {
+.ui-ini-v {
   color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.9em;
+  font-weight: 400;
+  cursor: text;
+  user-select: text;
 }
 </style>

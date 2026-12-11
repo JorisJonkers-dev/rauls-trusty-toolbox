@@ -15,7 +15,7 @@ const q = defineModel<string>({ default: '' })
 <template>
   <div class="ui-pal-scrim" @click.self="emit('close')" @keydown.esc="emit('close')">
     <div class="ui-pal" role="dialog" aria-modal="true" :aria-label="label">
-      <UiSearch v-model="q" :label="label" :ph="ph" :k="k" />
+      <UiSearch v-model="q" :label="label" :ph="ph" :k="k" wide />
       <div class="ui-pal-list" role="listbox">
         <button
           v-for="(it, i) in items" :key="it.label" type="button" class="ui-pal-row" :class="{ on: i === cur }" role="option"
@@ -48,11 +48,6 @@ const q = defineModel<string>({ default: '' })
   border-radius: var(--ui-r-hero);
   background: var(--raise);
   box-shadow: var(--ui-shadow-float);
-
-  .srch {
-    width: 100%;
-    margin-bottom: var(--ui-gap-m);
-  }
 }
 
 .ui-pal-row {

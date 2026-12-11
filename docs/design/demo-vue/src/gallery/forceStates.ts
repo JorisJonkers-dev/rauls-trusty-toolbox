@@ -12,7 +12,7 @@ const STATES: [RegExp, string][] = [
 const CONTROL = [
   '.ui-r',
   '.ui-pick-row',
-  '.hsel',
+  '.ui-sel',
   'input',
   'button',
   '[tabindex]',

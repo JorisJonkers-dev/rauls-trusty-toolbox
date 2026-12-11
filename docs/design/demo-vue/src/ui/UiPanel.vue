@@ -26,13 +26,6 @@ providePlace('panel')
     margin: 0;
   }
 
-  /* a folder in a card has no block of its own */
-  > .ui-folder {
-    background: none;
-    padding: 0;
-    border-radius: 0;
-  }
-
   /* sections of a card: a line and room between one folder block, row list or pick list and the next */
   > .ui-folder + .ui-folder,
   > .ui-folder + .ui-rows,
