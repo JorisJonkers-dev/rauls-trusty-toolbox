@@ -13,7 +13,9 @@ export interface GameSettings {
   ttwInstalled?: boolean
   autoCheck?: boolean
   engChan?: string
-  scen: { game?: boolean; fo3?: boolean; disk?: boolean }
+  scen: { game?: boolean; fo3?: boolean; disk?: boolean; ttwFile?: boolean }
+  ttwFile?: string
+  ttwVer?: string
 }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
 export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: number }
@@ -40,12 +42,16 @@ export interface WizState {
   step: number
   game?: { path: string | null; ok: boolean } | null
   engine?: boolean
+  fo3?: { path: string | null; ok: boolean } | null
+  ttw?: 'added' | 'skipped' | null
   store?: { path: string; free: number } | null
 }
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
   U: UiState
   J: Record<string, unknown>
+  /* the TTW installer file: found, where, and whether Downloads is being watched for it */
+  UT: { found: boolean; path: string; watch: boolean }
   NX: { phase?: string | null; replacing?: boolean }
   PAGES: Record<string, () => string>
   ABAR: string

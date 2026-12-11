@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiBar, UiButton, UiFolder, UiStatus, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiWizNav } from '../ui'
 
 /* the places the search goes through, in order */
 const PLACES = [
@@ -36,7 +36,6 @@ const v = computed(() => {
       : ok
         ? 'ok' as const
         : game ? 'err' as const : 'off' as const,
-    place: PLACES[Math.min(PLACES.length - 1, Math.floor((p ?? 0) * PLACES.length))] ?? '',
     where: path.includes('SteamLibrary') || path.includes('Steam')
       ? 'your Steam library'
       : path.includes('GOG')
@@ -76,16 +75,10 @@ function next(): void {
     id="wfnv" label="Fallout: New Vegas · Steam or GOG, any drive" :path="v.path" :state="v.state" find
     @commit="typed" @browse="act('pickFolder', 'wfnv')" @find="act('findFolder', 'wfnv')" @open="opened"
   >
-    <div class="ui-folder-space" role="status">
-      <UiBar v-if="v.ok && v.p === null" :segs="[['ok', 1]]" :total="1" />
-      <UiBar v-else :p="v.p ?? 1" :tone="v.p !== null ? undefined : 'err'" />
-      <span class="ui-folder-info">
-        <UiStatus v-if="v.p !== null" kind="run" :label="`Looking in ${v.place}`" />
-        <UiStatus v-else-if="v.ok" kind="ok" :label="`Found Fallout: New Vegas in ${v.where}`" />
-        <UiStatus v-else-if="v.path" kind="fail" label="No FalloutNV.exe in that folder. Pick the folder that holds it." />
-        <UiStatus v-else kind="fail" label="Not found in Steam, GOG, Epic or on your drives. Browse for the folder." />
-      </span>
-    </div>
+    <UiFindBar
+      :p="v.p" :places="PLACES" :ok="v.ok ? `Found Fallout: New Vegas in ${v.where}` : null"
+      :fail="v.path ? 'No FalloutNV.exe in that folder. Pick the folder that holds it.' : 'Not found in Steam, GOG, Epic or on your drives. Browse for the folder.'"
+    />
   </UiFolder>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>

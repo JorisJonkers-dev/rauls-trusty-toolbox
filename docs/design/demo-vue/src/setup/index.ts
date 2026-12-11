@@ -4,5 +4,11 @@ import type { Component } from 'vue'
 import StepEngine from './StepEngine.vue'
 import StepGame from './StepGame.vue'
 import StepStorage from './StepStorage.vue'
+import StepTtw from './StepTtw.vue'
 
-export const STEPS_VUE: Record<number, Component> = { 1: StepGame, 2: StepStorage, 3: StepEngine }
+export const STEPS_VUE: Record<number, Component> = {
+  1: StepGame,
+  2: StepStorage,
+  3: StepEngine,
+  4: StepTtw,
+}

@@ -111,3 +111,4 @@
 .ui-panel .rows{background:none;display:grid;gap:8px}
 /* the legacy list rules square every row with !important; a panel row keeps the field's 6px corners */
 .ui-panel .rows .r{min-height:52px;box-sizing:border-box;padding:6px 14px;border-radius:6px!important;background:var(--raise2);border:1px solid var(--line)!important}
+.ui-panel>.ui-folder{background:none;padding:0;border-radius:0}.ui-panel>.ui-folder+.ui-folder{margin-top:8px}
