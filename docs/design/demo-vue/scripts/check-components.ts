@@ -21,7 +21,6 @@ const WAITING = new Set([
   'UiHowSteps', // the first step of the old manual wizard (the gallery's); the app's ManualDialog has no such step
   'UiModPick', // one mod of that wizard; the app's ManualDialog lists the mods as a download run instead
   'UiSpark', // the last runs as a small line, for a card on Home or Benchmarks (no page shows one yet)
-  'UiTabs', // a tab row of its own; the app's tabs are the page bar's (UiPageBar), which draws the same tab by itself
   'UiWindow', // the desktop window; the app's is still drawn by ../demo/src/body.html
 ])
 

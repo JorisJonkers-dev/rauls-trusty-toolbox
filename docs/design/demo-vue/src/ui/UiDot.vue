@@ -4,14 +4,13 @@
 defineProps<{
   sev: 'warn' | 'err'
   why: string
-  tab?: boolean | undefined
   /* after the spinner of a running job (the sidebar): a little room instead of the right edge */
   after?: boolean | undefined
 }>()
 </script>
 
 <template>
-<span class="ui-dot" :class="[`ui-dot-${sev}`, { 'ui-dot-tab': tab, 'ui-dot-after': after }]" role="img" :title="why" :aria-label="why" />
+<span class="ui-dot" :class="[`ui-dot-${sev}`, { 'ui-dot-after': after }]" role="img" :title="why" :aria-label="why" />
 </template>
 
 <style>
@@ -22,12 +21,6 @@ defineProps<{
   border-radius: 50%;
   margin-left: auto;
   flex: none;
-
-  /* after the label of a tab: a little room, and level with its text */
-  &.ui-dot-tab {
-    margin-left: 6px;
-    vertical-align: 1px;
-  }
 
   &.ui-dot-after {
     margin-left: 8px;

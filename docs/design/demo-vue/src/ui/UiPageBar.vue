@@ -2,13 +2,15 @@
 <!-- The one page bar (approved B): icon, title, chips, status, actions on the right; then the tabs; then the list tools,
      search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
+import type { Tab } from './UiTabs.vue'
+import { computed } from 'vue'
 import { providePlace, useArea } from './context'
 import UiButton from './UiButton.vue'
 import UiChip from './UiChip.vue'
-import UiDot from './UiDot.vue'
 import UiIcon from './UiIcon.vue'
+import UiTabs from './UiTabs.vue'
 
-defineProps<{
+const props = defineProps<{
   icon?: string | undefined
   title: string
   status?: string | undefined
@@ -26,7 +28,8 @@ const emit = defineEmits<{ back: [] }>()
 providePlace('pbar')
 const onPage = useArea() === 'page'
 
-const tab = defineModel<string>('tab')
+const tab = defineModel<string | undefined>('tab')
+const tabList = computed<Tab[]>(() => (props.tabs ?? []).map(([id, label, n, dot]) => ({ id, label, n, dot })))
 </script>
 
 <template>
@@ -42,14 +45,7 @@ const tab = defineModel<string>('tab')
       <span class="ui-pbsp" />
       <slot name="actions" />
     </div>
-    <div v-if="tabs && tabs.length" class="ui-pbtabs" role="tablist">
-      <button
-        v-for="[id, label, n, dot] in tabs" :key="id" type="button" role="tab" class="ui-pbtab" :aria-selected="id === tab"
-        @click="tab = id"
-      >
-        {{ label }}<UiChip v-if="n !== undefined" :n="n" /><UiDot v-if="dot" :sev="dot.sev" :why="dot.why" />
-      </button>
-    </div>
+    <UiTabs v-if="tabs && tabs.length" v-model="tab" :tabs="tabList" bar />
     <div v-if="$slots.search || $slots.filters" class="ui-pblist">
       <slot name="search" /><span class="ui-pbsp" /><slot name="filters" />
       <UiChip v-if="count" :n="count" class="ui-pbcount" role="status" />
@@ -120,33 +116,6 @@ const tab = defineModel<string>('tab')
 
 .ui-pbsp {
   flex: 1;
-}
-
-.ui-pbtabs {
-  display: flex;
-  gap: 2px;
-  margin-bottom: -1px;
-}
-
-.ui-pbtab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--btn-ig);
-  height: var(--h);
-  padding: 0 var(--ui-gap-l);
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-
-  &:hover {
-    color: var(--text);
-  }
-
-  &[aria-selected="true"] {
-    border-bottom-color: var(--accent);
-    color: var(--text);
-  }
 }
 
 .ui-pblist {
