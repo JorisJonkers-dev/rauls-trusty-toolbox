@@ -284,7 +284,8 @@ const v = computed(() => {
       tip: `${x.n} · ${x.s} s · ${hitchText(x.h)}${x.issue
         ? ' · slow or warned'
         : ''} · click for its log`,
-      tone: bad(x)
+      /* a bar is only marked once this run measured it: what the last run found there says nothing about this one */
+      tone: bad(x) && (live < 0 || i < live)
         ? 'warn'
         : undefined,
       selected: U.stabPick === x.n,
