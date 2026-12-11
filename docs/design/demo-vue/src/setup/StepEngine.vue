@@ -77,7 +77,6 @@ function install(): void {
     </UiRow>
   </UiRows>
   <UiTimeBar
-    :label="v.done ? 'Engine installed' : v.err ? 'The download stopped' : 'Installing the engine'"
     :segs="[[v.err ? 'err' : 'ok', pct]]" :total="100" :centre="`${pct} %`"
     :left="v.done ? undefined : `Step ${v.step + 1} of 3 · ${STEPS[v.step]}`"
   />

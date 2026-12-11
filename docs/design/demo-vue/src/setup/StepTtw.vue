@@ -3,11 +3,16 @@
      bar, both looked for by themselves when the step opens. Skip goes on without TTW; Next installs TTW (the bar under
      the card) and goes on when it is in. Next pressed while something is missing turns red and shakes. -->
 <script setup lang="ts">
+import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
 
 const GB = 25
+const PARTS: RowParts = {
+  lead: '24px',
+  meta: ['max-content'],
+}
 const FO3 = [
   'Steam library · C:\\Program Files (x86)\\Steam',
   'Steam library · D:\\SteamLibrary',
@@ -129,8 +134,18 @@ function opened(path: string): void {
         :fail="G.UT.watch ? 'Watching Downloads for the file…' : blocked ? 'Required for TTW. Download it from the TTW site.' : 'Not found. Download it from the TTW site.'"
       />
     </UiFolder>
+    <UiRows>
+      <UiRow :parts="PARTS" :name="`Tale of Two Wastelands ${G.S.g.ttwVer ?? '3.4.0'}`" sub="Fallout 3 inside New Vegas · about 25 GB">
+        <template #lead><UiStatus :kind="v.added ? 'ok' : v.p !== null ? 'run' : 'wait'" /></template>
+        <template #meta0>
+          <UiStatus v-if="v.added" kind="ok" label="Installed" />
+          <UiStatus v-else-if="v.p !== null" kind="run" label="Installing" />
+          <UiStatus v-else kind="wait" label="Installs on Next" />
+        </template>
+      </UiRow>
+    </UiRows>
     <UiTimeBar
-      v-if="v.p !== null || v.added" :label="v.added ? 'TTW installed' : 'Installing Tale of Two Wastelands'"
+      v-if="v.p !== null || v.added"
       :segs="[['ok', pct]]" :total="100" :centre="`${pct} %`" :left="v.added ? undefined : `Step ${step + 1} of 4 · ${STEPS[step]}`"
     />
     <UiNotice v-if="!v.room" kind="warn" inline :text="`Not enough space for TTW: it needs ${GB} GB and the storage folder has ${v.free} GB free.`" />
