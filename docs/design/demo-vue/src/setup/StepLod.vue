@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP } from './job'
 
 const STAGES = [
@@ -80,7 +80,7 @@ function skip(): void {
           <template #lead><UiStatus kind="info" /></template>
           <template #acts><UiSeg v-model="q" :opts="OPTS" label="LOD quality" /></template>
         </UiRow>
-        <UiRow :parts="{ lead: '24px', meta: ['max-content'] }" name="LOD" :sub="run ? stage : v.far === 'later' ? 'Left for later: the LOD page builds it' : 'Builds on Next'">
+        <UiRow :parts="STEP_ROW" name="LOD" :sub="run ? stage : v.far === 'later' ? 'Left for later: the LOD page builds it' : 'Builds on Next'">
           <template #lead><UiStatus :kind="v.far === 'built' ? 'ok' : run ? 'run' : 'off'" /></template>
           <template #meta0>
             <UiStatus v-if="v.far === 'built'" kind="ok" label="Built" />

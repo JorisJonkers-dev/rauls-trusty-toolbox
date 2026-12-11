@@ -3,17 +3,11 @@
      under it, which stays (full) when the install is done. Next is never greyed out: pressed before the engine is in,
      it turns red and shakes and the row says Required. A failed download offers Try again on the row. -->
 <script setup lang="ts">
-import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP, useAutoStart } from './job'
 
-const PARTS: RowParts = {
-  lead: '24px',
-  meta: ['160px'],
-  acts: 'max-content',
-}
 const STEPS = ['Downloading', 'Checking the download', 'Unpacking']
 const tried = ref(false)
 /* where the bar stood last, so a failed download keeps its place */
@@ -48,7 +42,7 @@ function install(): void {
 <template>
   <UiPanel>
   <UiRows>
-    <UiRow :parts="PARTS" name="Engine 0.24.0" sub="Runs the game, script extenders built in · 182 MB">
+    <UiRow :parts="STEP_ROW" name="Engine 0.24.0" sub="Runs the game, script extenders built in · 182 MB">
       <template #lead><UiStatus :kind="v.done ? 'ok' : v.err || blocked ? 'fail' : v.p !== null ? 'run' : 'wait'" /></template>
       <template #meta0>
         <UiStatus v-if="v.done" kind="ok" label="Installed" />

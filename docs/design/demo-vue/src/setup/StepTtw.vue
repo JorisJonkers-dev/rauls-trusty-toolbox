@@ -3,17 +3,12 @@
      bar, both looked for by themselves when the step opens. Skip goes on without TTW; Next installs TTW (the bar under
      the card) and goes on when it is in. Next pressed while something is missing turns red and shakes. -->
 <script setup lang="ts">
-import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP, useAutoStart } from './job'
 
 const GB = 25
-const PARTS: RowParts = {
-  lead: '24px',
-  meta: ['max-content'],
-}
 const FO3 = [
   'Steam library · C:\\Program Files (x86)\\Steam',
   'Steam library · D:\\SteamLibrary',
@@ -117,7 +112,7 @@ function opened(path: string): void {
       />
     </UiFolder>
     <UiRows>
-      <UiRow :parts="PARTS" :name="`Tale of Two Wastelands ${G.S.g.ttwVer ?? '3.4.0'}`" sub="Fallout 3 inside New Vegas · about 25 GB">
+      <UiRow :parts="STEP_ROW" :name="`Tale of Two Wastelands ${G.S.g.ttwVer ?? '3.4.0'}`" sub="Fallout 3 inside New Vegas · about 25 GB">
         <template #lead><UiStatus :kind="v.added ? 'ok' : v.p !== null ? 'run' : 'wait'" /></template>
         <template #meta0>
           <UiStatus v-if="v.added" kind="ok" label="Installed" />

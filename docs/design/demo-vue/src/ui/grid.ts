@@ -29,6 +29,13 @@ export interface Grid {
   count: number
 }
 
+/* the status rows of a Setup step: a leading status icon, the status at the end, and room for one action (Try again) */
+export const STEP_ROW: RowParts = {
+  lead: '24px',
+  meta: ['max-content'],
+  acts: 'max-content',
+}
+
 export const ROW_PARTS: InjectionKey<() => RowParts> = Symbol('row parts')
 
 export function rowGrid(p: RowParts): Grid {
