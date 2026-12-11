@@ -29,7 +29,7 @@ watch(() => p.cur, () => nextTick(follow))
 </script>
 
 <template>
-  <div ref="box" class="rows ui-joblist" tabindex="0" :aria-label="label">
+  <div ref="box" class="ui-joblist" tabindex="0" :aria-label="label">
     <UiRow
       v-for="(it, i) in items" :key="i" :name="it.name" :meta="[it.meta ?? '']" :mw="['220px']" bar :bw="endWidth" :bar-end="it.buttons"
       :cls="i === cur ? 'ui-jnow' : ''"

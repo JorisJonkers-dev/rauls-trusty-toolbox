@@ -70,7 +70,7 @@ function head(ev: MouseEvent): void {
 
 <template>
   <section class="ui-group" :class="{ 'ui-group-shut': !open, 'ui-lifted': lifted, 'ui-group-page': onPage }">
-    <div class="ui-gh" :class="{ 'click': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
+    <div class="ui-gh" :class="{ 'ui-foldable': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
       <span
         class="ui-gg" :class="{ 'ui-fixed': grip === 'fixed', 'ui-none': !grip }" :style="one(g.col.grip)"
         :title="grip === 'fixed' ? 'Fixed position' : grip ? 'Drag to move the group' : undefined"
@@ -138,7 +138,7 @@ function head(ev: MouseEvent): void {
       min-width: 0;
     }
 
-    &.click {
+    &.ui-foldable {
       cursor: pointer;
       user-select: none;
 

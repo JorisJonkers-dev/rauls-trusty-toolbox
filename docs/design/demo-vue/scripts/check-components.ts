@@ -25,26 +25,24 @@ const WAITING = new Set([
   'UiWindow', // the desktop window; the app's is still drawn by ../demo/src/body.html
 ])
 
-/* bare classes the legacy JS (../demo/src) or the bridge selects, so they stay on the element; each names the file */
+/* bare classes the legacy JS (../demo/src) or the bridge selects in the Vue app's own DOM, so they stay on the element;
+   each names the file and the call. Checked at run time by logging every selector the legacy script runs: the others
+   (the group header's click, the footer's foot, a page's pg, the tip's svgtip) matched nothing the script uses any more. */
 const HOOKS = new Set([
-  'abar', // core.js: the action bar is measured
-  'btn', // actions.js, core.js: [data-act] buttons
+  'abar', // core.js placeBars: the floating action bar is placed
+  'btn', // actions.js: the buttons of a dialog (.dlg .cca .btn), set on UiButton in the dialog place only
   'cca', // actions.js: the dialog's button row, to find the default button
-  'click', // v2.js: a clickable section header
-  'danger', // actions.js: the default button of a dialog
+  'danger', // actions.js: the default button of a dialog (.btn.danger)
   'dlg', // actions.js: the open dialog
-  'foot', // core.js: the footer
-  'main', // core.js: the page area
-  'mrow', // actions.js, v2.js: the row a drag starts from
-  'mscroll', // actions.js, core.js, v2.js, bridge.ts: the scrolling page
-  'pg', // actions.js, v2.js, pagebar.js: the page
-  'primary', // actions.js, pages.js: the default button of a dialog
-  'rows', // actions.js: the list a dragged row drops into
-  'svgtip', // mine.js: the tip of a chart
-  'vbar', // core.js: the action bar of a version
-  'toast', // core.js: a toast
-  'toasts', // core.js: the toast stack
-  'wiz', // core.js, bridge.ts: the Setup area
+  'main', // core.js placeBars: the page area is measured
+  'mrow', // actions.js: a dragged mod or plugin row (.mrow[data-mod], .mrow[data-plugin])
+  'mscroll', // actions.js (drag scrolls it), core.js, bridge.ts: the scrolling page
+  'primary', // actions.js: the default button of a dialog (.btn.primary)
+  'rows', // actions.js: the body of a group a mod is dragged into (a group card without it is folded)
+  'toast', // core.js: a toast (.toast[data-key]), its hover pause
+  'toasts', // core.js placeBars: the toast stack moves up above a bar
+  'vbar', // core.js placeBars: the changes bar
+  'wiz', // core.js, bridge.ts: the Setup area, scrolled to the top
 ])
 /* component: bare classes it still sets for its own style (rename each to `ui-...`, then take it off) */
 const PENDING_BARE: Record<string, string[]> = {}

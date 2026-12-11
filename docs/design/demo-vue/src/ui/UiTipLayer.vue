@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div v-show="text" ref="box" class="svgtip ui-tiplayer" role="tooltip" :style="{ ...pos, display: text ? 'block' : 'none' }">{{ text }}</div>
+    <div v-show="text" ref="box" class="ui-tiplayer" role="tooltip" :style="{ ...pos, display: text ? 'block' : 'none' }">{{ text }}</div>
   </Teleport>
 </template>
 

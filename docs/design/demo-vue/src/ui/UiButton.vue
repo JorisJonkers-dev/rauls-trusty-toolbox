@@ -37,8 +37,8 @@ const p = withDefaults(defineProps<{
 }>(), { kind: 'sec', arg: '' })
 const inherited = inject(PLACE, undefined)
 const where = computed(() => p.place ?? toValue(inherited))
-/* the legacy script finds the buttons of a dialog and of the footer by .btn, .primary and .danger: those stay on them as bare hooks */
-const hook = computed(() => where.value === 'dialog' || where.value === 'foot')
+/* the legacy script finds the buttons of a dialog by .btn, .primary and .danger: those stay on them as bare hooks */
+const hook = computed(() => where.value === 'dialog')
 /* a verb gives the icon, the label and the busy label */
 const ico = computed(() => p.icon ?? (p.verb ? ACTIONS[p.verb][0] : undefined))
 const text = computed(() => p.verb

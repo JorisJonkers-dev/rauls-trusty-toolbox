@@ -22,7 +22,7 @@ const area = useArea()
 
 <template>
   <div
-    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced, 'ui-rows-divided': divided }, toValue(where) && `ui-rows-in-${toValue(where)}`, area && `ui-rows-on-${area}`]"
+    class="ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced, 'ui-rows-divided': divided }, toValue(where) && `ui-rows-in-${toValue(where)}`, area && `ui-rows-on-${area}`]"
     :role="label ? 'list' : undefined" :aria-label="label"
   >
     <slot />
