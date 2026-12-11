@@ -13,7 +13,9 @@
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "typecheck": "vue-tsc --noEmit",
-    "verify": "pnpm lint && pnpm typecheck && pnpm build"
+    "verify": "pnpm lint && pnpm typecheck && pnpm build",
+    "lint:css": "stylelint \"src/**/*.{css,vue}\" --max-warnings 0",
+    "check": "node scripts/check-components.mjs"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
@@ -21,9 +23,14 @@
     "@vitejs/plugin-vue": "^6.1.1",
     "eslint": "^10.16.0",
     "jiti": "^2.7.0",
+    "postcss-html": "^2.0.1",
+    "stylelint": "^18.2.0",
+    "stylelint-config-recommended-vue": "^2.0.0",
+    "stylelint-config-standard": "^41.1.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vue": "^3.5.47",
     "vue-tsc": "^3.3.14"
-  }
+  },
+  "packageManager": "pnpm@12.26.0"
 }
