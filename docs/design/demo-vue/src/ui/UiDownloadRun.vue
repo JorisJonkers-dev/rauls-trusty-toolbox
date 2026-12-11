@@ -46,9 +46,15 @@ const done = computed(() => p.items.filter((x) => x.st === 'done' || x.st === 's
 const PARTS: RowParts = { acts: '344px' }
 const HEAD: RowParts = { lead: '24px', acts: 'max-content' }
 const box = ref<HTMLElement | null>(null)
-/* the row that needs the person scrolls into view */
+/* the row that downloads now sits in the middle of the list; the first and the last few cannot, the list ends there */
 watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
-  nextTick(() => box.value?.querySelectorAll('.mrow')[i]?.scrollIntoView({ block: 'nearest' }))
+  nextTick(() => {
+    const el = box.value
+    const row = el?.querySelectorAll('.mrow')[i]
+    if (!el || !(row instanceof HTMLElement)) return
+    const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+    el.scrollTo({ top: top - (el.clientHeight - row.offsetHeight) / 2, behavior: 'smooth' })
+  })
 }, { immediate: true })
 </script>
 
@@ -120,6 +126,15 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
   .ui-run-list {
     max-height: 190px;
     overflow: auto;
+
+    /* the scrollbar shows only under the pointer or with the keyboard in the list: the list also scrolls by itself */
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+
+    &:hover,
+    &:focus-visible {
+      scrollbar-color: var(--line) transparent;
+    }
 
     /* alone in a Setup card, and under a folder field there */
     &.ui-fit-tall {
