@@ -17,9 +17,11 @@ import {
   UiJobCard,
   UiModPick,
   UiPager,
+  UiPanel,
   UiQuestion,
   UiRow,
   UiSeg,
+  UiStageNav,
   UiStatus,
   UiStepper,
   UiTimeBar,
@@ -199,7 +201,18 @@ function status(s: St): [string, string] {
     <h2>Download run (Setup, Mods)</h2>
     <div class="jg-stage">
       <div class="pg jg-col">
-        <UiDownloadRun title="Getting the mods of Beautiful" :all="false" :skipped="0" :done="1" :total="6" right="Automatic 1 of 2 · Manual 0 of 4" :items="RUN" />
+        <UiPanel>
+          <UiStepper
+            :steps="['Overview', 'Automatic', 'Manual', 'Install']" :cur="2" :notes="[undefined, '1 of 2', '0 of 4', '11 of 330']"
+            :busy="[1]" :reach="3" label="Stages of getting the mods"
+          />
+          <UiDownloadRun :items="RUN" note="You open each page, the file is picked up" />
+          <UiStageNav label="Stages of getting the mods">
+            <template #back><UiButton kind="ghost" icon="back" label="Automatic" /></template>
+            <UiButton kind="ghost" label="Pause" />
+            <UiButton kind="sec" trail="chev" label="Install" />
+          </UiStageNav>
+        </UiPanel>
       </div>
     </div>
   </section>

@@ -127,7 +127,7 @@
 /* an inline notice stacks its sentence over the details: the sentence keeps its own height */
 .notice.inl .nt{flex:none}.notice.inl:not(:has(.nd)){align-items:center;padding-top:6px;padding-bottom:6px}.notice.inl:not(:has(.nd))>svg{margin-top:0}
 /* the run card inside a Setup step: its list scrolls within the step height */
-.wiz .ui-panel .ui-run-list{max-height:170px}
+.wiz .ui-panel .ui-run-list{max-height:176px}
 /* a run's mod list: scrolls by itself, rows boxed like every row in a card */
 .ui-run-list{max-height:190px;overflow:auto;margin-top:4px}
 .ui-run-list .rows{display:grid;gap:6px;background:none}
@@ -137,23 +137,35 @@
 @keyframes ui-dlmove{0%{transform:translateY(-3px);opacity:.35}45%{transform:none;opacity:1}100%{transform:translateY(2px);opacity:.35}}
 .ui-dlmove{animation:ui-dlmove 1s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.ui-dlmove{animation:none}}
-/* a finished step of the stepper is a button back to it */
-.wstp .ui-stp-go{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;position:relative;z-index:1}
-.wstp .ui-stp-go:hover .n{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(61,214,198,.25)}
-.wstp .ui-stp-go:hover .lb{color:var(--text)}
-.wstp .ui-stp-go:focus-visible{outline:none}.wstp .ui-stp-go:focus-visible .n{outline:2px solid var(--accent);outline-offset:2px}
+/* a step of the stepper: one column of circle and name; a step that can be opened is a button */
+.wstp .ui-stp-go{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;position:relative;z-index:1}
+.wstp button.ui-stp-go{cursor:pointer}
+.wstp button.ui-stp-go:hover .n{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(61,214,198,.25)}
+.wstp button.ui-stp-go:hover .lb{color:var(--text)}
+.wstp button.ui-stp-go:focus-visible{outline:none}.wstp button.ui-stp-go:focus-visible .n{outline:2px solid var(--accent);outline-offset:2px}
+.wstp .s.busy .n{background:var(--raise);border:2px solid var(--accent);color:var(--accent)}
+.wstp .s.skipped .n{background:var(--raise2);color:var(--muted)}
+.wstp .lb{display:block}
+.wstp .lb .ui-stp-note{font-weight:400;font-size:inherit;color:var(--muted)}
+/* the Back and Next of the stages inside a card */
+.ui-stagenav{display:flex;align-items:center;gap:8px;min-height:32px;padding-top:8px;border-top:1px solid var(--line)}
+.ui-stagenav-note{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem}
+.ui-stagenav-note:first-child{padding-left:2px}
 /* the stepper of a step's own stages, at the top of its card */
-.ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:2px 0 12px;border-bottom:1px solid var(--line)}
+.ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:0 0 8px;border-bottom:1px solid var(--line)}
+/* the stages' stepper is the same stepper, one size smaller than Setup's */
+.ui-panel>.stp.wstp .n{width:24px;height:24px;font-size:.8rem}
+.ui-panel>.stp.wstp .s::after{top:10px}
+.ui-panel>.stp.wstp .ui-stp-go{gap:4px}
 /* every row of a run ends in the same three columns: bar, state, buttons */
 .ui-run-cols{display:grid;grid-template-columns:56px 132px 184px;column-gap:8px;align-items:center;width:100%}
 .ui-run-b .pb{width:100%}
 .ui-run-s{min-width:0;white-space:nowrap}
 .ui-run-a{display:flex;align-items:center;justify-content:flex-end;gap:4px}
-/* in a card the run has no box of its own: card, then rows */
-.ui-panel>.jcard{background:none;padding:0;border:0;box-shadow:none;border-radius:0}
 /* an account: its letter in a circle; a tall row gives it room and lets the line under the name wrap */
 .ui-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent);font-weight:700;font-size:1rem}
 .ui-avatar.none{background:var(--ctl);color:var(--muted)}
 .mrow.ui-tall .r{min-height:68px!important}
 .mrow.ui-tall>.r.rc .sub{white-space:normal;line-height:1.35}
 .mrow.ui-tall .nm{display:flex;align-items:center;gap:8px}
+.ui-run{display:grid;gap:8px}

@@ -101,7 +101,7 @@ function typed(value: string | undefined): void {
   <UiRow v-else-if="v.mode === 'key'" :parts="KEY" cls="ui-tall" name="Nexus Mods">
     <template #lead><UiAvatar icon="key" /></template>
     <template #sub>
-      A Premium account downloads every mod by itself. Without one you open each mod page yourself.
+      A Premium account downloads every mod by itself; without one you open each page.
       <UiLink label="Get your key" @click="act('nxLink')" />
     </template>
     <template #acts>

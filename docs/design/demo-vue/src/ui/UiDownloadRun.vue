@@ -1,18 +1,18 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A download run: its title, state and Stop, the bar of the run, then one boxed row per mod. Every row ends in the same
-     three columns, so automatic and manual runs line up: a small bar (only while the mod comes in), the state in a fixed
-     width, then the row's buttons. Automatic mods go Queued, Downloading, Downloaded by themselves. The mod that needs
-     the person has Open page, Choose file and Skip; once its page is open it shows In your browser until the file is
-     picked up. In a card (UiPanel) the run has no box of its own. Emits open, choose and skip with the mod's id, and stop. -->
+<!-- A download run: the bar of the run, then one boxed row per mod. It has no box of its own: it sits in a card. Every
+     row ends in the same three columns, so automatic and manual runs line up: a small bar (only while the mod comes in),
+     the state in a fixed width, then the row's buttons. Automatic mods go Queued, Downloading, Downloaded by themselves.
+     The mod that needs the person has Open page, Choose file and Skip; once its page is open it shows In your browser
+     until the file is picked up. Emits open, choose and skip with the mod's id. -->
 <script setup lang="ts">
 import type { RowParts } from './grid'
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import UiBar from './UiBar.vue'
 import UiButton from './UiButton.vue'
-import UiJobCard from './UiJobCard.vue'
 import UiRow from './UiRow.vue'
 import UiRows from './UiRows.vue'
 import UiStatus from './UiStatus.vue'
+import UiTimeBar from './UiTimeBar.vue'
 
 export interface RunItem {
   id: string
@@ -23,16 +23,9 @@ export interface RunItem {
   /* downloaded by Raul (Nexus Premium), not by the person */
   auto?: boolean | undefined
 }
-const p = defineProps<{
-  title: string
-  all: boolean
-  skipped: number
-  done: number
-  total: number
-  right: string
-  items: RunItem[]
-}>()
-const emit = defineEmits<{ open: [id: string]; choose: [id: string]; skip: [id: string]; stop: [] }>()
+const p = defineProps<{ items: RunItem[]; note?: string | undefined }>()
+const emit = defineEmits<{ open: [id: string]; choose: [id: string]; skip: [id: string] }>()
+const done = computed(() => p.items.filter((x) => x.st === 'done' || x.st === 'skipped').length)
 const PARTS: RowParts = { acts: '388px' }
 const box = ref<HTMLElement | null>(null)
 /* the row that needs the person scrolls into view */
@@ -42,11 +35,11 @@ watch(() => p.items.findIndex((x) => x.st === 'now' || x.st === 'running'), (i) 
 </script>
 
 <template>
-  <UiJobCard
-    kind="dl" :title="title" :state="all ? 'done' : 'running'" :state-text="all ? (skipped ? `${skipped} skipped` : 'Done') : undefined"
-    :bar="{ segs: [['ok', done]], total: Math.max(1, total), left: `${done} of ${total} downloaded`, centre: `${Math.round(100 * done / Math.max(1, total))} %`, right }"
-  >
-    <template #action><UiButton kind="ghost" sm :label="all ? 'Close' : 'Stop'" @click="emit('stop')" /></template>
+  <div class="ui-run">
+    <UiTimeBar
+      :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
+      :centre="`${Math.round(100 * done / Math.max(1, items.length))} %`" :right="note"
+    />
     <div ref="box" class="ui-run-list" tabindex="0" aria-label="Mods of this run">
       <UiRows>
         <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :sub="x.meta" :cls="x.st === 'now' ? 'jnow' : undefined">
@@ -80,5 +73,5 @@ watch(() => p.items.findIndex((x) => x.st === 'now' || x.st === 'running'), (i) 
         </UiRow>
       </UiRows>
     </div>
-  </UiJobCard>
+  </div>
 </template>
