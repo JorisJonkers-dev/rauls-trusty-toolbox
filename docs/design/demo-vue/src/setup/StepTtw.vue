@@ -7,6 +7,7 @@ import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
 import { UiButton, UiFindBar, UiFolder, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { jobP, useAutoStart } from './job'
 
 const GB = 25
 const PARTS: RowParts = {
@@ -33,21 +34,16 @@ const STEPS = [
 ]
 const tried = ref(false)
 const last = ref(0)
-function prog(j: unknown): number | null {
-  return typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
-    ? j.p
-    : null
-}
 const v = computed(() => {
   tick()
   const W = G.S.wiz
   const fo3 = W.fo3 ?? null
-  const ttwF = prog(G.J['find:ttwfile'])
+  const ttwF = jobP('find:ttwfile')
   const fileOk = G.UT.found || !G.S.g.scen.ttwFile
   const free = W.store?.free ?? 0
   return {
     fo3,
-    fo3P: prog(G.J['find:wfo3']),
+    fo3P: jobP('find:wfo3'),
     fo3Ok: !!fo3?.ok,
     fileP: ttwF,
     fileOk,
@@ -56,7 +52,7 @@ const v = computed(() => {
       : '',
     room: free >= GB,
     free,
-    p: prog(G.J.wttw),
+    p: jobP('wttw'),
     added: W.ttw === 'added',
   }
 })
@@ -64,12 +60,8 @@ watch(() => v.value.p, (p) => {
   if (p !== null) last.value = p
 })
 /* both are looked for by themselves when the step opens */
-watch(() => !v.value.fo3 && v.value.fo3P === null, (idle) => {
-  if (idle) act('findFolder', 'wfo3')
-}, { immediate: true })
-watch(() => !v.value.fileOk && v.value.fileP === null && !G.UT.watch, (idle) => {
-  if (idle) act('ttwFind')
-}, { immediate: true })
+useAutoStart(() => !v.value.fo3 && v.value.fo3P === null, () => act('findFolder', 'wfo3'))
+useAutoStart(() => !v.value.fileOk && v.value.fileP === null && !G.UT.watch, () => act('ttwFind'))
 /* goes on by itself once the install is done */
 watch(() => v.value.added, (added, was) => {
   if (added && was === false) act('wizNext')

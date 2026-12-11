@@ -7,6 +7,7 @@ import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
 import { UiButton, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { jobP, useAutoStart } from './job'
 
 const PARTS: RowParts = {
   lead: '24px',
@@ -19,10 +20,7 @@ const tried = ref(false)
 const last = ref(0)
 const v = computed(() => {
   tick()
-  const j = G.J.wengine
-  const p = typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
-    ? j.p
-    : null
+  const p = jobP('wengine')
   const done = !!G.S.wiz.engine
   const err = !!G.U.wEngErr && p === null
   return {
@@ -36,9 +34,7 @@ watch(() => v.value.p, (p) => {
   if (p !== null) last.value = p
 })
 /* starts by itself whenever the engine is neither in, nor installing, nor failed */
-watch(() => !v.value.done && v.value.p === null && !v.value.err, (idle) => {
-  if (idle) act('wizEngine')
-}, { immediate: true })
+useAutoStart(() => !v.value.done && v.value.p === null && !v.value.err, () => act('wizEngine'))
 const pct = computed(() => v.value.done
   ? 100
   : Math.round((v.value.p ?? last.value) * 100))

@@ -6,6 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
 import { UiButton, UiLodHero, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { jobP } from './job'
 
 const STAGES = [
   'Reading your mods',
@@ -18,10 +19,7 @@ const last = ref(0)
 const v = computed(() => {
   tick()
   const W = G.S.wiz
-  const j = G.J.wfar
-  const p = typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
-    ? j.p
-    : null
+  const p = jobP('wfar')
   const left = G.wizModsOpen()
     ? G.wizModsLeft()
     : -1

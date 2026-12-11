@@ -3,9 +3,10 @@
      game by itself when the step opens and names each place it looks, then says where it found the game (green) or that
      it did not (red, with Browse). A typed or browsed folder is checked the same way. -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { act, G, tick } from '../bridge'
 import { UiButton, UiFindBar, UiFolder, UiNextButton, UiPanel, UiWizNav } from '../ui'
+import { jobP, useAutoStart } from './job'
 
 const tried = ref(false)
 /* the places the search goes through, in order */
@@ -18,10 +19,7 @@ const PLACES = [
 ]
 const v = computed(() => {
   tick()
-  const j = G.J['find:wfnv']
-  const p = typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
-    ? j.p
-    : null
+  const p = jobP('find:wfnv')
   const game = G.S.wiz.game ?? null
   const ok = !!game?.ok
   const path = game?.path ?? ''
@@ -43,9 +41,7 @@ const v = computed(() => {
   }
 })
 /* looks by itself when the step opens with no game picked and no search running */
-watch(() => !v.value.game && v.value.p === null, (idle) => {
-  if (idle) act('findFolder', 'wfnv')
-}, { immediate: true })
+useAutoStart(() => !v.value.game && v.value.p === null, () => act('findFolder', 'wfnv'))
 /* Next pressed with no game in: the folder says Required */
 const blocked = computed(() => tried.value && !v.value.ok)
 function typed(path: string): void {
