@@ -25,3 +25,4 @@ body.judge .desk{display:none}
 .jg-col{display:flex;flex-direction:column;gap:14px}
 .jg-stage .pg.jg-flex{flex-direction:row;align-items:center;flex-wrap:wrap}
 .jg-stage .pg.jg-col{align-items:stretch}
+.jg-h3{font-size:.85rem;color:var(--muted);font-weight:600;margin:16px 0 6px}

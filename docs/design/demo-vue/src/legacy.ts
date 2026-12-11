@@ -37,6 +37,7 @@ export interface Legacy {
   PAGES: Record<string, () => string>
   ABAR: string
   A: Record<string, ((arg: string) => void) | undefined>
+  IN: Record<string, ((value: string, el: HTMLElement) => void) | undefined>
   NAV: [string, [string, string, string][]][]
   NOTES: () => { nav: string; sev: 'warn' | 'err'; text: string }[]
   runningJobs: () => { nav: string }[]

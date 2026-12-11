@@ -2,9 +2,9 @@
 <!-- Settings, built only from the shared components. General: where the games and the Toolbox's files are, and Nexus.
      More: appearance, updates and the advanced rows. -->
 <script setup lang="ts">
-import type { MenuItem } from '../legacy'
+import type { MenuItem, RowParts } from '../ui'
 import { computed } from 'vue'
-import { act, G, tick } from '../bridge'
+import { act, G, inp, tick } from '../bridge'
 import {
   UiButton,
   UiField,
@@ -146,33 +146,28 @@ function nexus(): Nexus {
     {
       label: 'Check now',
       icon: 'refresh',
-      act: 'nxCheck',
-      arg: '',
+      run: () => act('nxCheck', ''),
       dis: !!ph,
     },
     {
       label: 'Replace key',
       icon: 'edit',
-      act: 'nxReplace',
-      arg: 'yes',
+      run: () => act('nxReplace', 'yes'),
       dis: env,
     },
     {
       label: 'Remove key…',
       icon: 'trash',
-      act: 'nxRemove',
-      arg: '',
-      danger: 1,
+      run: () => act('nxRemove', ''),
+      danger: true,
       dis: env,
     },
-    { sep: 1 },
+    { sep: true },
     {
       label: 'Kept in',
       note: G.nxKept()[0],
       icon: env ? 'lock' : 'key',
-      act: 'noop',
-      arg: '',
-      dis: 1,
+      dis: true,
     },
   ]
   const left = n.left
@@ -217,6 +212,15 @@ const v = computed(() => {
   }
 })
 const open = (k: string): boolean => v.value.o[k] !== false
+/* the grids of the lists on this page (grid.ts) */
+const LOC: RowParts = { lead: '24px', acts: '112px' }
+const NX: RowParts = {
+  lead: '24px',
+  tags: '140px',
+  acts: '320px',
+  menu: true,
+}
+const MORE: RowParts = { acts: 'max-content', sw: true }
 function chanHelp(c?: string): string {
   return c === 'rolling'
     ? 'Rolling: the newest engine, dev and preview builds included. Not yet tested with this Toolbox.'
@@ -228,23 +232,24 @@ function chanHelp(c?: string): string {
   <UiPage id="settings">
     <template #bar>
       <UiPageBar
-        icon="settings" title="Settings" status="Changes save as you go" tab-key="settings" :cur="v.tab"
-        :tabs="[['general', 'General'], ['more', 'More']]"
+        icon="settings" title="Settings" status="Changes save as you go" :tab="v.tab"
+        :tabs="[['general', 'General'], ['more', 'More']]" @update:tab="act('ptab', `settings:${$event}`)"
       />
     </template>
 
     <template v-if="v.tab === 'general'">
-      <UiGroup v-for="[key, title, rows] in v.groups" :key="key" :title="title" :arg="key" :open="open(key)">
+      <UiGroup v-for="[key, title, rows] in v.groups" :key="key" :title="title" :parts="LOC" :open="open(key)" @update:open="act('secS', key)">
         <UiLocRow
           v-for="r in rows" :key="r.id" :name="r.name" :note="r.note" :path="r.path" :none="r.none" :state="r.state"
-          :why="r.title" :pick="r.pick ? r.id : undefined"
+          :why="r.title" :pick="r.pick" @pick="act('pickFolder', r.id)"
+          @copy="act('copyPath', r.path)"
         >
-          <UiButton v-if="r.find" kind="ghost" icon="search" act="findFolder" :arg="r.id" :busy="r.state === 'run'" title="Find" />
-          <UiButton v-if="r.act" kind="ghost" :icon="r.act[0]" :act="r.act[1]" :arg="r.act[2]" :title="r.act[3]" />
+          <UiButton v-if="r.find" kind="ghost" icon="search" :busy="r.state === 'run'" title="Find" @click="act('findFolder', r.id)" />
+          <UiButton v-if="r.act" kind="ghost" :icon="r.act[0]" :title="r.act[3]" @click="r.act && act(r.act[1], r.act[2])" />
         </UiLocRow>
       </UiGroup>
 
-      <UiGroup title="Nexus Mods" arg="s_nexus" :foldable="false">
+      <UiGroup title="Nexus Mods" :foldable="false" :parts="NX">
         <UiRow v-if="v.nx.mode === 'checking'" name="Automatic downloads" sub="Checking your key…" acts>
           <template #lead>
             <UiIcon name="dl" />
@@ -258,15 +263,14 @@ function chanHelp(c?: string): string {
             <UiIcon name="dl" />
           </template>
           <template #sub>
-            Premium accounts download everything by themselves. <UiLink label="Get your key" act="nxLink" />
+            Premium accounts download everything by themselves. <UiLink label="Get your key" @click="act('nxLink')" />
           </template>
           <template #acts>
-            <UiField id="nxSet" type="password" icon="key" label="Nexus key" input="nxKey" k="nxkey">
-              <template #trail>
-                <UiButton kind="ghost" sm icon="eye" act="fieldReveal" arg="nxSet" k="fr:nxSet" title="Show or hide the key" />
-              </template>
-            </UiField>
-            <UiButton v-if="v.nx.replacing" kind="ghost" sm label="Cancel" act="nxReplace" arg="no" />
+            <UiField
+              id="nxSet" type="password" icon="key" label="Nexus key" reveal
+              @update:model-value="inp('nxKey', $event ?? '')" @enter="act('nxSave')"
+            />
+            <UiButton v-if="v.nx.replacing" kind="ghost" sm label="Cancel" @click="act('nxReplace', 'no')" />
           </template>
         </UiRow>
         <UiRow v-else :name="v.nx.name" :sub="v.nx.line" tags tw="140px" menu>
@@ -277,34 +281,34 @@ function chanHelp(c?: string): string {
             <UiStatus :kind="v.nx.plan[0]" :label="v.nx.plan[1]" />
           </template>
           <template #menu>
-            <UiMore id="nx" :items="v.nx.items" title="More: replace, remove or check the key" />
+            <UiMore :items="v.nx.items" title="More: replace, remove or check the key" />
           </template>
         </UiRow>
       </UiGroup>
     </template>
 
     <template v-else>
-      <UiGroup title="Appearance" arg="s_look" :open="open('s_look')">
+      <UiGroup title="Appearance" :parts="MORE" :open="open('s_look')" @update:open="act('secS', 's_look')">
         <UiRow name="Reduce motion" sub="Spinners pulse, bars stay still." sw>
           <template #sw>
-            <UiSwitch :on="!v.gp.motion" act="gset" arg="motion" label="Reduce motion" />
+            <UiSwitch :model-value="!v.gp.motion" label="Reduce motion" @update:model-value="act('gset', 'motion')" />
           </template>
         </UiRow>
         <UiRow name="High contrast" sub="Black background, outlines on every block." sw>
           <template #sw>
-            <UiSwitch :on="!!v.gp.hc" act="gset" arg="hc" label="High contrast" />
+            <UiSwitch :model-value="!!v.gp.hc" label="High contrast" @update:model-value="act('gset', 'hc')" />
           </template>
         </UiRow>
         <UiRow name="Larger text" sw>
           <template #sw>
-            <UiSwitch :on="!!v.gp.big" act="gset" arg="big" label="Larger text" />
+            <UiSwitch :model-value="!!v.gp.big" label="Larger text" @update:model-value="act('gset', 'big')" />
           </template>
         </UiRow>
       </UiGroup>
-      <UiGroup title="Updates" arg="s_upd" :open="open('s_upd')">
+      <UiGroup title="Updates" :parts="MORE" :open="open('s_upd')" @update:open="act('secS', 's_upd')">
         <UiRow name="Check for updates when System opens" sub="At most once every 5 minutes." sw>
           <template #sw>
-            <UiSwitch :on="!!v.gp.autoCheck" act="gset" arg="autoCheck" label="Check for updates automatically" />
+            <UiSwitch :model-value="!!v.gp.autoCheck" label="Check for updates automatically" @update:model-value="act('gset', 'autoCheck')" />
           </template>
         </UiRow>
         <UiRow name="Engine channel" :sub="chanHelp(v.gp.engChan)" acts>
@@ -316,15 +320,15 @@ function chanHelp(c?: string): string {
           </template>
         </UiRow>
       </UiGroup>
-      <UiGroup title="Advanced" arg="adv" :open="open('adv')">
+      <UiGroup title="Advanced" :parts="MORE" :open="open('adv')" @update:open="act('secS', 'adv')">
         <UiRow name="Bug report" sub="One zip with versions, system and logs. Nothing is sent." acts>
           <template #acts>
-            <UiButton sm icon="archive" label="Make a bug report…" act="bundleOpen" />
+            <UiButton sm icon="archive" label="Make a bug report…" @click="act('bundleOpen')" />
           </template>
         </UiRow>
         <UiRow name="Start setup again" sub="Forgets every choice and profile change, then runs setup from the start." acts>
           <template #acts>
-            <UiButton sm danger icon="refresh" label="Start setup again…" act="resetAll" />
+            <UiButton sm danger icon="refresh" label="Start setup again…" @click="act('resetAll')" />
           </template>
         </UiRow>
       </UiGroup>

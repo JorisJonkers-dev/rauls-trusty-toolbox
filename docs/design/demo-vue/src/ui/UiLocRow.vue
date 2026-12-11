@@ -13,8 +13,9 @@ withDefaults(defineProps<{
   none?: string | undefined
   state: string
   why: string
-  pick?: string | undefined
+  pick?: boolean | undefined
 }>(), { path: '', none: 'Not set' })
+const emit = defineEmits<{ pick: []; copy: [] }>()
 </script>
 
 <template>
@@ -22,11 +23,11 @@ withDefaults(defineProps<{
     <template #lead><UiStatus :kind="state" :title="why" :size="18" /></template>
     <template #extra>
       <div class="lpl">
-        <button v-if="path" type="button" class="lp mono" data-act="copyPath" :data-arg="path" :title="`${path} (click to copy)`">{{ path }}</button>
+        <button v-if="path" type="button" class="lp mono" :title="`${path} (click to copy)`" @click="emit('copy')">{{ path }}</button>
         <span v-else class="lp muted">{{ none }}</span>
         <template v-if="pick">
-          <UiButton v-if="path" kind="ghost" sm icon="edit" act="pickFolder" :arg="pick" :title="`Change the folder for ${name}`" />
-          <UiButton v-else kind="ghost" sm label="Choose…" act="pickFolder" :arg="pick" />
+          <UiButton v-if="path" kind="ghost" sm icon="edit" :title="`Change the folder for ${name}`" @click="emit('pick')" />
+          <UiButton v-else kind="ghost" sm label="Choose…" @click="emit('pick')" />
         </template>
       </div>
     </template>

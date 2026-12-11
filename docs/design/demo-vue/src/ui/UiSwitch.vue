@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The one switch. on: true | false | 'mixed'. -->
+<!-- The one switch. v-model: true | false | 'mixed'; a click on mixed turns it on. -->
 <script setup lang="ts">
-withDefaults(defineProps<{ on?: boolean | 'mixed' | undefined; act: string; arg?: string | number | undefined; label: string; dis?: boolean | undefined }>(), { on: false, arg: '' })
+defineProps<{ label: string; dis?: boolean | undefined }>()
+const on = defineModel<boolean | 'mixed' | undefined>({ default: false })
 </script>
 
 <template>
   <button
-    type="button" class="sw" role="switch" :aria-checked="on === 'mixed' ? 'mixed' : !!on" :data-act="act"
-    :data-arg="arg" :data-k="`${act}:${arg}`" :aria-label="label" :title="label" :disabled="dis"
+    type="button" class="sw" role="switch" :aria-checked="on === 'mixed' ? 'mixed' : on" :aria-label="label"
+    :title="label" :disabled="dis" @click="on = on !== true"
   />
 </template>

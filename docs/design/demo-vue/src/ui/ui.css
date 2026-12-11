@@ -24,3 +24,37 @@
 /* the Setup welcome card, the same wherever it is drawn */
 .hero.welcome{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;flex-wrap:nowrap;text-align:center;background:var(--raise);border-radius:20px;padding:28px 28px 44px}
 .hero.welcome .lead{margin-left:auto;margin-right:auto}
+/* a menu opens under its button, right-aligned */
+.ui-more{position:relative;display:inline-flex}
+.ui-more>.menu{position:absolute;right:0;top:calc(100% + 6px);left:auto}
+.sech .grip.fixed{visibility:visible;opacity:.35;cursor:not-allowed}
+/* a bar in a group header grows to fill the space before the chip */
+.ui-gbar{display:flex;min-width:0}
+/* ===== the group (UiGroup) and its header: one grid with its rows (grid.ts) ===== */
+.ui-group{background:var(--raise);border-radius:var(--grp-r,10px);overflow:hidden;margin:0 0 14px;padding:0}
+.ui-group>.rows{display:flex;flex-direction:column;gap:0;margin:0;padding:0}
+.ui-group>.rows>.mrow{background:var(--bg);border-bottom:1px solid var(--line)}
+.ui-group>.rows>.mrow:last-child{border-bottom:0}
+.ui-group>.rows>.mrow:hover{background:var(--hover)}
+.ui-group>.rows>.empty{margin:8px;border-radius:6px}
+.ui-gh{display:grid;grid-template-columns:var(--rc);gap:8px;align-items:center;padding:0 8px;min-height:44px;background:var(--raise)}
+.ui-group:not(.shut)>.ui-gh{border-bottom:1px solid var(--line)}
+.ui-gh>*{grid-row:1;min-width:0}
+.ui-gh.click{cursor:pointer;user-select:none}
+.ui-gh.click:focus-within{outline:none}
+.ui-gh .grip{display:inline-flex;justify-content:center;color:var(--muted);opacity:.5}
+.ui-gh:hover .grip{opacity:1}
+.ui-gh .grip.none{visibility:hidden}
+.ui-gh .grip.fixed{opacity:.35;cursor:not-allowed}
+.ui-gt{font-weight:700;color:var(--text);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;padding:0}
+.ui-gmid{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.ui-gmid>.pb,.ui-gmid>.ui-gbar{flex:1;min-width:0}
+.ui-gchip{display:inline-flex;flex:none}
+.ui-gctl{display:flex;justify-content:center;align-items:center}
+.ui-gh .fold{width:24px;height:24px;background:none;color:var(--muted)}
+.ui-gh.click:hover .fold{color:var(--text)}
+.ui-gh .btn.ghost{background:none;box-shadow:none}
+/* rows: every cell sits in its grid column, so a missing part leaves its column empty */
+.mrow>.r.rc>*{grid-row:1}
+.mrow>.r.rc .ui-menuc,.mrow>.r.rc .ui-chevc{display:flex;justify-content:center;align-items:center}
+.mrow>.r.rc .grip.fixed{opacity:.35;cursor:not-allowed}

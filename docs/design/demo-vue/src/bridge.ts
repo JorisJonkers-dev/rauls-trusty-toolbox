@@ -63,3 +63,8 @@ export function install(): void {
 export function act(name: string, arg = ''): void {
   G.A[name]?.(arg)
 }
+
+/* hand a typed value to a legacy input handler by name, until the store holds it */
+export function inp(name: string, value: string): void {
+  G.IN[name]?.(value, document.createElement('input'))
+}

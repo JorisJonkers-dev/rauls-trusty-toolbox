@@ -71,13 +71,13 @@ const manBar = {
         <div class="jg-ol"><b>A, chosen</b><span>the gallery's text field on the right of the row</span></div>
         <div class="jg-stage mscroll">
 <div class="pg">
-          <UiGroup title="Nexus Mods" arg="j1a" :foldable="false">
+          <UiGroup title="Nexus Mods" :foldable="false">
             <UiRow name="Automatic downloads" acts aw="320px">
               <template #lead><UiIcon name="dl" /></template>
-              <template #sub>Premium accounts download everything by themselves. <UiLink label="Get your key" act="noop" /></template>
+              <template #sub>Premium accounts download everything by themselves. <UiLink label="Get your key" /></template>
               <template #acts>
                 <UiField id="j1a" type="password" icon="key" label="Nexus key">
-                  <template #trail><UiButton kind="ghost" sm icon="eye" act="noop" title="Show or hide the key" /></template>
+                  <template #trail><UiButton kind="ghost" sm icon="eye" title="Show or hide the key" /></template>
                 </UiField>
               </template>
             </UiRow>
@@ -95,7 +95,7 @@ const manBar = {
         <div class="jg-stage mscroll">
 <div class="pg">
           <UiJobCard kind="dl" title="Downloading Beautiful" :bar="run">
-            <template #action><UiButton kind="ghost" label="Cancel" act="noop" /></template>
+            <template #action><UiButton kind="ghost" label="Cancel" /></template>
             <UiJobList :items="dlItems" :cur="0" label="Files of this download">
               <template #end="{ index }">
                 <UiBar v-if="index === 0" :p="0.34" />
@@ -115,14 +115,14 @@ const manBar = {
         <div class="jg-ol"><b>{{ l }}, chosen</b><span>{{ r }}</span></div>
         <div class="jg-stage mscroll">
 <div class="pg" :style="{ '--grp-r': r }">
-          <UiGroup title="Characters" :arg="`j3${l}`">
+          <UiGroup title="Characters">
             <template #chip><UiChip :x="0" :of="40" verb="installed" /></template>
-            <template #ctl><UiSwitch :on="true" act="noop" label="All mods in Characters" /></template>
+            <template #ctl><UiSwitch :model-value="true" label="All mods in Characters" /></template>
             <UiRow name="Fallout Character Overhaul" :meta="['1.2']" :mw="['60px']" sw>
-              <template #sw><UiSwitch :on="true" act="noop" label="Fallout Character Overhaul" /></template>
+              <template #sw><UiSwitch :model-value="true" label="Fallout Character Overhaul" /></template>
             </UiRow>
             <UiRow name="Better Beards" :meta="['3.0']" :mw="['60px']" sw>
-              <template #sw><UiSwitch act="noop" label="Better Beards" /></template>
+              <template #sw><UiSwitch label="Better Beards" /></template>
             </UiRow>
           </UiGroup>
         </div>
@@ -145,15 +145,15 @@ const manBar = {
 <div class="pg">
 <div class="jg-dlg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
-            <template #action><UiButton kind="ghost" label="Close" act="noop" /></template>
+            <template #action><UiButton kind="ghost" label="Close" /></template>
             <UiJobList :items="getRows" :cur="2" label="Mods of this run" end-width="360px">
               <template #end="{ item }">
                 <UiStatus v-if="item.st === 'ok'" kind="ok" label="Downloaded" />
                 <UiBar v-else-if="item.st === 'nx'" :p="0.6" />
                 <template v-else-if="item.st === 'now'">
-                  <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
-                  <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
-                  <UiButton kind="ghost" sm label="Skip" act="noop" />
+                  <UiButton kind="primary" sm icon="ext" label="Open page" />
+                  <UiButton kind="ghost" sm icon="folder" label="Choose file" />
+                  <UiButton kind="ghost" sm label="Skip" />
                 </template>
                 <UiStatus v-else kind="wait" label="Needs you" />
               </template>
@@ -170,22 +170,22 @@ const manBar = {
 <div class="jg-dlg">
           <div class="jg-dh"><b>Get the mods</b><UiStatus kind="run" label="Mod 3 of 18" /></div>
           <UiTimeBar v-bind="manBar" />
-          <UiGroup title="Copper Rocks IV" arg="j4b" :foldable="false">
+          <UiGroup title="Copper Rocks IV" :foldable="false">
             <UiRow name="File to pick" sub="copper-rocks-iv-3.2.7z">
               <template #lead><UiIcon name="box" /></template>
             </UiRow>
             <UiRow name="On GitHub" sub="Version 3.2 · 38 MB" acts>
               <template #lead><UiIcon name="ext" /></template>
-              <template #acts><UiButton kind="primary" sm icon="ext" label="Open page" act="noop" /></template>
+              <template #acts><UiButton kind="primary" sm icon="ext" label="Open page" /></template>
             </UiRow>
             <UiRow name="Watching Downloads" sub="It moves on by itself when the file is here" acts>
               <template #lead><UiStatus kind="run" /></template>
-              <template #acts><UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" /></template>
+              <template #acts><UiButton kind="ghost" sm icon="folder" label="Choose file" /></template>
             </UiRow>
           </UiGroup>
           <div class="jg-df">
-<UiButton kind="ghost" icon="back" label="Back" act="noop" /><span class="jg-sp" />
-            <UiButton kind="sec" label="Skip" act="noop" />
+<UiButton kind="ghost" icon="back" label="Back" /><span class="jg-sp" />
+            <UiButton kind="sec" label="Skip" />
 </div>
         </div>
 </div>
@@ -199,15 +199,15 @@ const manBar = {
         <div class="jg-stage mscroll">
 <div class="pg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
-            <template #action><UiButton kind="ghost" label="Pause" act="noop" /></template>
+            <template #action><UiButton kind="ghost" label="Pause" /></template>
             <UiJobList :items="getRows" :cur="2" label="Mods of this run" end-width="360px">
               <template #end="{ item }">
                 <UiStatus v-if="item.st === 'ok'" kind="ok" label="Downloaded" />
                 <UiBar v-else-if="item.st === 'nx'" :p="0.6" />
                 <template v-else-if="item.st === 'now'">
-                  <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
-                  <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
-                  <UiButton kind="ghost" sm label="Skip" act="noop" />
+                  <UiButton kind="primary" sm icon="ext" label="Open page" />
+                  <UiButton kind="ghost" sm icon="folder" label="Choose file" />
+                  <UiButton kind="ghost" sm label="Skip" />
                 </template>
                 <UiStatus v-else kind="wait" label="Needs you" />
               </template>

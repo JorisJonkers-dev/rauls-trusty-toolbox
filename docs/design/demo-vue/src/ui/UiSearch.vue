@@ -4,7 +4,7 @@
 import UiIcon from './UiIcon.vue'
 
 withDefaults(defineProps<{ label: string; ph?: string | undefined }>(), { ph: 'Search' })
-const q = defineModel<string>({ default: '' })
+const q = defineModel<string | undefined>({ default: '' })
 </script>
 
 <template>

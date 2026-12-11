@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- THE list row (approved A). One grid; a list gives every row the same parts so the columns line up.
-     Parts left to right (a slot, or a prop that turns the column on): grip, num, lead (lw), name + note + sub + extra,
-     tags (tw), meta[] (mw[]), bar (bw), acts (aw), sw, menu, chev. act/arg open the row on click; open shows #detail. -->
+<!-- THE list row (approved A). The grid comes from the group the row is in (UiGroup :parts), so every row of a list and its
+     header line up; outside a group the row's own props make the grid. Parts left to right, each a slot or a prop:
+     grip (true | 'fixed' muted | 'off' hidden), num, lead (lw), name + note + sub + extra, tags (tw), meta[] (mw[]), bar (bw), acts (aw), sw, menu,
+     chev (true | 'off'). click: the row opens on a click or Enter and emits open; open shows #detail. -->
 <script setup lang="ts">
-import { computed, useSlots } from 'vue'
+import type { RowParts } from './grid'
+import { computed, inject, useSlots } from 'vue'
+import { ROW_PARTS, rowGrid } from './grid'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{
-  grip?: boolean | 'off' | undefined
+  grip?: boolean | 'off' | 'fixed' | undefined
   num?: number | string | undefined
   lead?: boolean | undefined
   lw?: string | undefined
@@ -25,9 +28,7 @@ const p = withDefaults(defineProps<{
   sw?: boolean | undefined
   menu?: boolean | undefined
   chev?: boolean | 'off' | undefined
-  act?: string | undefined
-  arg?: string | number | undefined
-  k?: string | undefined
+  click?: boolean | undefined
   open?: boolean | undefined
   dim?: boolean | undefined
   cls?: string | undefined
@@ -38,62 +39,82 @@ const p = withDefaults(defineProps<{
   mw: () => [],
   bw: '220px',
   aw: 'max-content',
-  arg: '',
   grip: false,
   chev: false,
 })
-
+const emit = defineEmits<{ open: [] }>()
 const slots = useSlots()
-type Part = 'lead' | 'tags' | 'bar' | 'acts' | 'sw' | 'menu'
-const has = (n: Part): boolean => !!p[n] || !!slots[n]
-const cols = computed(() => {
-  const c: string[] = []
-  if (p.grip) c.push('16px')
-  if (p.num !== undefined) c.push('30px')
-  if (has('lead')) c.push(p.lw)
-  c.push('minmax(0,1fr)')
-  if (has('tags')) c.push(p.tw)
-  p.meta.forEach((_, i) => c.push(p.mw[i] ?? '120px'))
-  if (has('bar')) c.push(p.bw)
-  if (has('acts')) c.push(p.aw)
-  if (has('sw')) c.push('48px')
-  if (has('menu')) c.push('32px')
-  if (p.chev) c.push('28px')
-  return c.join(' ')
-})
+const fromGroup = inject(ROW_PARTS, null)
+type Slot = 'lead' | 'tags' | 'bar' | 'acts' | 'sw' | 'menu'
+const has = (n: Slot): boolean => !!p[n] || !!slots[n]
+const own = computed((): RowParts => ({
+  grip: !!p.grip,
+  num: p.num !== undefined,
+  lead: has('lead')
+    ? p.lw
+    : undefined,
+  tags: has('tags')
+    ? p.tw
+    : undefined,
+  meta: p.meta.map((_, i) => p.mw[i] ?? '120px'),
+  bar: has('bar')
+    ? p.bw
+    : undefined,
+  acts: has('acts')
+    ? p.aw
+    : undefined,
+  sw: has('sw'),
+  menu: has('menu'),
+  chev: !!p.chev,
+}))
+const grid = computed(() => rowGrid(fromGroup?.() ?? own.value))
+function at(c: number | undefined): { gridColumn: string } | undefined {
+  return c
+    ? {
+        gridColumn: String(c),
+      }
+    : undefined
+}
+function key(ev: KeyboardEvent): void {
+  if (p.click && (ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) {
+    ev.preventDefault()
+    emit('open')
+  }
+}
 </script>
 
 <template>
   <div class="mrow" :class="[{ open }, cls]">
     <div
-      class="r rc" :class="{ click: !!act }" :style="{ '--rc': cols }" :role="act ? 'button' : undefined"
-      :tabindex="act ? 0 : undefined" :aria-expanded="act ? open : undefined"
-      :data-act="act" :data-arg="act ? arg : undefined"
+      class="r rc" :class="{ click }" :style="{ '--rc': grid.template }" :role="click ? 'button' : undefined"
+      :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="click && emit('open')"
+      @keydown="key"
     >
-      <span v-if="grip" class="grip" :style="grip === 'off' ? 'visibility:hidden' : undefined"><UiIcon name="grip" :size="16" /></span>
-      <span v-if="num !== undefined" class="num">{{ num }}</span>
-      <span v-if="has('lead')" class="li"><slot name="lead" /></span>
-      <div class="nmc">
-        <span class="nm" :style="dim ? 'color:var(--muted)' : undefined" :data-k="k">
+      <span v-if="grid.col.grip" class="grip" :class="{ fixed: grip === 'fixed' }" :title="grip === 'fixed' ? 'Fixed position' : undefined" :style="[at(grid.col.grip), grip === true || grip === 'fixed' ? {} : { visibility: 'hidden' }]">
+        <UiIcon name="grip" :size="16" />
+      </span>
+      <span v-if="grid.col.num" class="num" :style="at(grid.col.num)">{{ num }}</span>
+      <span v-if="grid.col.lead" class="li" :style="at(grid.col.lead)"><slot name="lead" /></span>
+      <div class="nmc" :style="at(grid.col.name)">
+        <span class="nm" :style="dim ? 'color:var(--muted)' : undefined">
           <slot name="name">{{ name }}</slot><span v-if="note" class="muted ui-note"> · {{ note }}</span>
         </span>
         <div v-if="sub || $slots.sub" class="sub"><slot name="sub">{{ sub }}</slot></div>
         <slot name="extra" />
       </div>
-      <span class="end">
-        <span v-if="has('tags')" class="tg"><slot name="tags" /></span>
-        <span v-for="(m, i) in meta" :key="i" class="ver"><slot :name="`meta${i}`">{{ m }}</slot></span>
-        <span v-if="has('bar')" class="rbar"><slot name="bar" /></span>
-        <span v-if="has('acts')" class="act"><slot name="acts" /></span>
-        <span v-if="has('sw')" class="swc"><slot name="sw" /></span>
-        <slot v-if="has('menu')" name="menu"><span /></slot>
+      <span v-if="grid.col.tags" class="tg" :style="at(grid.col.tags)"><slot name="tags" /></span>
+      <span v-for="(c, i) in grid.meta" :key="c" class="ver" :style="at(c)"><slot :name="`meta${i}`">{{ meta[i] }}</slot></span>
+      <span v-if="grid.col.bar" class="rbar" :style="at(grid.col.bar)"><slot name="bar" /></span>
+      <span v-if="grid.col.acts" class="act" :style="at(grid.col.acts)"><slot name="acts" /></span>
+      <span v-if="grid.col.sw" class="swc" :style="at(grid.col.sw)"><slot name="sw" /></span>
+      <span v-if="grid.col.menu" class="ui-menuc" :style="at(grid.col.menu)"><slot name="menu" /></span>
+      <span v-if="grid.col.chev" class="ui-chevc" :style="at(grid.col.chev)">
         <button
-          v-if="chev === true" type="button" class="chev" :class="{ on: open }" :data-act="act" :data-arg="arg" tabindex="-1"
-          :aria-label="`Details for ${name || 'this row'}`"
+          v-if="chev === true" type="button" class="chev" :class="{ on: open }" tabindex="-1"
+          :aria-label="`Details for ${name || 'this row'}`" @click.stop="emit('open')"
         >
           <UiIcon name="chev" :size="16" />
         </button>
-        <span v-else-if="chev" class="chev" />
       </span>
     </div>
     <slot v-if="open" name="detail" />

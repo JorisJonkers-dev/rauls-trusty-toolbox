@@ -8,12 +8,13 @@ import UiButton from './UiButton.vue'
 import UiSelect from './UiSelect.vue'
 
 const p = defineProps<{ total: number }>()
-const page = defineModel<number>('page', { default: 0 })
-const size = defineModel<number>('size', { default: 10 })
-const pages = computed(() => Math.max(1, Math.ceil(p.total / size.value)))
-const cur = computed(() => Math.min(page.value, pages.value - 1))
-const a = computed(() => cur.value * size.value)
-const b = computed(() => Math.min(p.total, a.value + size.value))
+const page = defineModel<number | undefined>('page', { default: 0 })
+const size = defineModel<number | undefined>('size', { default: 10 })
+const per = computed(() => size.value ?? 10)
+const pages = computed(() => Math.max(1, Math.ceil(p.total / per.value)))
+const cur = computed(() => Math.min(page.value ?? 0, pages.value - 1))
+const a = computed(() => cur.value * per.value)
+const b = computed(() => Math.min(p.total, a.value + per.value))
 const nums = computed(() => {
   const out: number[] = []
   for (let i = 0; i < pages.value; i++) {
@@ -40,7 +41,7 @@ function setSize(v: string): void {
       <UiButton kind="ghost" sm icon="chev" label="Next" :dis="cur >= pages - 1" @click="page = cur + 1" />
     </span>
     <UiSelect
-      :model-value="`${size} per page`" :opts="PAGE_SIZES.map((x) => `${x} per page`)" label="Rows per page"
+      :model-value="`${per} per page`" :opts="PAGE_SIZES.map((x) => `${x} per page`)" label="Rows per page"
       @update:model-value="setSize"
     />
   </nav>

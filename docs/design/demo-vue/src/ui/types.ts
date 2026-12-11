@@ -13,6 +13,7 @@ export interface MenuItem {
   danger?: boolean | undefined
   note?: string | undefined
   title?: string | undefined
+  run?: (() => void) | undefined
 }
 export interface NavItem { id: string; label: string; icon: string; on?: boolean | undefined; busy?: boolean | undefined; dot?: { sev: 'warn' | 'err'; why: string } | undefined }
 export interface NavGroup { head: string; items: NavItem[] }

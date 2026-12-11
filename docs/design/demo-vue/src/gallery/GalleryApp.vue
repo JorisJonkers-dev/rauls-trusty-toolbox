@@ -31,6 +31,7 @@ import {
   UiToast,
   UiToasts,
 } from '../ui'
+import GalleryLists from './GalleryLists.vue'
 
 const sel = ref('Medium')
 const big = ref('Mod 1')
@@ -115,6 +116,8 @@ const segs: BarSeg[] = [
 </div>
     </section>
 
+    <GalleryLists />
+
     <section class="jg-item">
       <h2>Filter bar, column header, list, paginator</h2>
       <div class="jg-stage mscroll">
@@ -123,11 +126,8 @@ const segs: BarSeg[] = [
           v-model="list" ph="Search mods" noun="mod" :count="[shown.length, rows.length]"
           :chips="[['all', 'All', rows.length], ['on', 'Enabled', rows.filter((r) => r.on).length], ['off', 'Disabled', rows.filter((r) => !r.on).length]]"
         />
-        <UiGroup title="Mods" arg="gal-list" :foldable="false">
-          <UiColumns
-            v-model="list" rc="110px minmax(0,1fr) 120px"
-            :cols="[{}, { id: 'n', label: 'Name', sort: true }, { id: 'size', label: 'Size', sort: true }]"
-          />
+        <UiGroup title="Mods" :foldable="false" :parts="{ lead: '110px', meta: ['120px'] }">
+          <UiColumns v-model="list" :cols="{ name: { label: 'Name', sort: 'n' }, meta0: { label: 'Size', sort: 'size' } }" />
           <UiRow v-for="r in pageSlice(shown, page, size)" :key="r.n" :name="r.n" :meta="[`${r.size} MB`]" lw="110px">
             <template #lead><UiStatus :kind="r.on ? 'ok' : 'off'" :label="r.on ? 'Enabled' : 'Disabled'" /></template>
           </UiRow>

@@ -1,39 +1,42 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's Run button with its settings (runSplit, approved A): one accent button in two halves; the caret opens the
-     run's settings menu (anchored at pmenu:<menu>). -->
+<!-- The gallery's Run button with its settings (runSplit, approved A): one accent button in two halves. The left half emits
+     run; the caret opens the run's settings menu (items), like UiMore. -->
 <script setup lang="ts">
-import { computed } from 'vue'
-import { G, tick } from '../bridge'
+import type { MenuItem } from './types'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import UiButton from './UiButton.vue'
+import UiMenu from './UiMenu.vue'
 
-const p = withDefaults(defineProps<{
+withDefaults(defineProps<{
   label?: string | undefined
   icon?: string | undefined
-  act: string
-  arg?: string | undefined
-  menu: string
+  items: MenuItem[]
   menuTitle?: string | undefined
   dis?: boolean | undefined
   busy?: boolean | undefined
   title?: string | undefined
-}>(), {
-  label: 'Run',
-  icon: 'play',
-  arg: '',
-  menuTitle: 'Settings of the run',
-})
-const open = computed(() => {
-  tick()
-  return G.U.menu?.anchor === `pmenu:${p.menu}`
-})
+}>(), { label: 'Run', icon: 'play', menuTitle: 'Settings of the run' })
+const emit = defineEmits<{ run: []; pick: [item: MenuItem] }>()
+const open = ref(false)
+const root = ref<HTMLElement | null>(null)
+function pick(it: MenuItem): void {
+  open.value = false
+  it.run?.()
+  emit('pick', it)
+}
+function outside(ev: PointerEvent): void {
+  if (ev.target instanceof Node && !root.value?.contains(ev.target)) open.value = false
+}
+watch(open, (o) => o
+  ? document.addEventListener('pointerdown', outside, true)
+  : document.removeEventListener('pointerdown', outside, true))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true))
 </script>
 
 <template>
-  <span class="pacts split run">
-    <UiButton kind="primary" :label="label" :icon="icon" :act="act" :arg="arg" :dis="dis" :busy="busy" :title="title" />
-    <UiButton
-      kind="primary" icon="chevd" act="pmenu" :arg="menu" :k="`pmenu:${menu}`" pop="menu" :exp="open" :title="menuTitle"
-      :dis="busy"
-    />
+  <span ref="root" class="pacts split run ui-more">
+    <UiButton kind="primary" :label="label" :icon="icon" :dis="dis" :busy="busy" :title="title" @click="emit('run')" />
+    <UiButton kind="primary" icon="chevd" pop="menu" :exp="open" :title="menuTitle" :dis="busy" @click="open = !open" />
+    <UiMenu v-if="open" :label="menuTitle" :items="items" @pick="pick" @close="open = false" />
   </span>
 </template>

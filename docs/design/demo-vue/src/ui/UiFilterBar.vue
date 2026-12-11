@@ -37,7 +37,7 @@ function setSel(opts: [string, string][], id: string, label: string): void {
 
 <template>
   <div class="fbar" :class="{ compact }">
-    <UiSearch v-if="search" :model-value="s.q" :label="label" :ph="ph" @update:model-value="s = { ...s, q: $event }" />
+    <UiSearch v-if="search" :model-value="s.q" :label="label" :ph="ph" @update:model-value="s = { ...s, q: $event ?? '' }" />
     <UiSeg v-if="chips" :model-value="s.f" :opts="chips" label="Filter" @update:model-value="s = { ...s, f: $event }" />
     <UiSelect
       v-for="[id, l, opts] in sels" :key="id" :model-value="selLabel(opts, id)" :opts="opts.map((o) => o[1])" :label="l"

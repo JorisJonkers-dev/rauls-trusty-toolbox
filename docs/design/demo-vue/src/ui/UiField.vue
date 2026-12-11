@@ -1,14 +1,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The gallery's text field: the label sits inside, where a placeholder would be while empty, and moves small to the top
      once focused or filled. One line of hint or error under it. icon on the left; #trail holds trailing buttons.
-     input: the legacy IN handler (data-in) that gets the value. The value is not bound, so typing never redraws it. -->
+     v-model holds the text; Enter emits enter; reveal adds the eye that shows a password. -->
 <script setup lang="ts">
+import { ref } from 'vue'
 import UiIcon from './UiIcon.vue'
 
 withDefaults(defineProps<{
   id: string
   label: string
-  value?: string | undefined
   type?: string | undefined
   hint?: string | undefined
   error?: string | undefined
@@ -16,24 +16,30 @@ withDefaults(defineProps<{
   dis?: boolean | undefined
   ro?: boolean | undefined
   mono?: boolean | undefined
-  input?: string | undefined
-  k?: string | undefined
-}>(), { value: '', type: 'text' })
+  reveal?: boolean | undefined
+}>(), { type: 'text' })
+const emit = defineEmits<{ enter: [] }>()
+const value = defineModel<string | undefined>({ default: '' })
+const shown = ref(false)
 </script>
 
 <template>
   <div class="fldw">
-    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon, hast: !!$slots.trail }">
+    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon, hast: !!$slots.trail || reveal }">
       <span v-if="icon" class="fi"><UiIcon :name="icon" /></span>
       <div class="fb">
         <input
-          :id="id" class="fin" :class="{ mono }" :type="type" placeholder=" " :value="value" autocomplete="off"
+          :id="id" v-model="value" class="fin" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type"
+          placeholder=" " autocomplete="off"
           spellcheck="false" :disabled="dis" :readonly="ro" :aria-invalid="error ? true : undefined"
-          :aria-describedby="hint || error ? `${id}-h` : undefined" :data-in="input" :data-k="k"
+          :aria-describedby="hint || error ? `${id}-h` : undefined" @keydown.enter="emit('enter')"
         >
         <label :for="id">{{ label }}</label>
       </div>
-      <span v-if="$slots.trail" class="ft"><slot name="trail" /></span>
+      <span v-if="$slots.trail || reveal" class="ft">
+        <slot name="trail" />
+        <button v-if="reveal" type="button" class="btn ghost icon sm" title="Show or hide the key" @click="shown = !shown"><UiIcon name="eye" /></button>
+      </span>
     </div>
     <div v-if="hint || error" :id="`${id}-h`" class="fh" :class="{ err: !!error }" :role="error ? 'alert' : undefined">{{ error || hint }}</div>
   </div>

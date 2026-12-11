@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's checkbox. on: true | false | 'mixed'. -->
+<!-- The one checkbox. v-model: true | false | 'mixed'; a click on mixed ticks it. -->
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
-withDefaults(defineProps<{ on?: boolean | 'mixed' | undefined; act: string; arg?: string | number | undefined; label: string }>(), { on: false, arg: '' })
+defineProps<{ label: string; dis?: boolean | undefined }>()
+const on = defineModel<boolean | 'mixed' | undefined>({ default: false })
 </script>
 
 <template>
   <button
-    type="button" class="cb" :class="{ mixed: on === 'mixed' }" role="checkbox" :aria-checked="on === 'mixed' ? 'mixed' : !!on"
-    :data-act="act" :data-arg="arg" :data-k="`${act}:${arg}`" :aria-label="label"
+    type="button" class="cb" :class="{ mixed: on === 'mixed' }" role="checkbox" :aria-checked="on === 'mixed' ? 'mixed' : on"
+    :aria-label="label" :disabled="dis" @click="on = on !== true"
   >
     <span v-if="on === 'mixed'" class="dash" /><UiIcon v-else-if="on" name="check" :size="15" />
   </button>

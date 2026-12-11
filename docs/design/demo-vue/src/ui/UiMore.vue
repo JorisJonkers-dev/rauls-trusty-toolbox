@@ -1,24 +1,33 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's overflow menu (⋮): the menu opens at the button with the given items. -->
+<!-- The gallery's overflow menu (⋮): the button opens UiMenu under it, right-aligned; a pick or a click outside closes it.
+     Each pick emits pick with the item, and runs the item's run() when it has one. -->
 <script setup lang="ts">
-import type { MenuItem } from '../legacy'
-import { computed } from 'vue'
-import { G, tick } from '../bridge'
+import type { MenuItem } from './types'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import UiButton from './UiButton.vue'
+import UiMenu from './UiMenu.vue'
 
-const p = defineProps<{ id: string; items: MenuItem[]; title: string }>()
-const open = computed(() => {
-  tick()
-  return G.U.menu?.anchor === `pmenu:${p.id}`
-})
-/* the legacy menu reads the items of the page menu when it opens */
-function arm(): void {
-  G.U.pactItems = p.items
+withDefaults(defineProps<{ items: MenuItem[]; title: string; icon?: string | undefined }>(), { icon: 'more' })
+const emit = defineEmits<{ pick: [item: MenuItem] }>()
+const open = ref(false)
+const root = ref<HTMLElement | null>(null)
+function pick(it: MenuItem): void {
+  open.value = false
+  it.run?.()
+  emit('pick', it)
 }
+function outside(ev: PointerEvent): void {
+  if (ev.target instanceof Node && !root.value?.contains(ev.target)) open.value = false
+}
+watch(open, (o) => o
+  ? document.addEventListener('pointerdown', outside, true)
+  : document.removeEventListener('pointerdown', outside, true))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true))
 </script>
 
 <template>
-  <span class="ui-more" @pointerdown.capture="arm" @keydown.capture="arm">
-    <UiButton kind="ghost" icon="more" act="pmenu" :arg="id" :k="`pmenu:${id}`" pop="menu" :exp="open" :title="title" />
+  <span ref="root" class="ui-more">
+    <UiButton kind="ghost" :icon="icon" pop="menu" :exp="open" :title="title" @click="open = !open" />
+    <UiMenu v-if="open" :label="title" :items="items" @pick="pick" @close="open = false" />
   </span>
 </template>
