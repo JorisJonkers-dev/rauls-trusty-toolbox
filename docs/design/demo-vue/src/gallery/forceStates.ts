@@ -31,39 +31,56 @@ export function markStates(root: ParentNode): void {
   }
 }
 
-function copy(sheet: CSSStyleSheet, rules: CSSRuleList): void {
+/**
+ * The rules of `rules` that mention a state, as CSS text with the state swapped for its forced class. A layer block
+ *  keeps its layer, so a copied rule sits at the same place in the cascade as its original. A nested style rule (native
+ *  CSS nesting) is resolved against its parent selector first.
+ */
+function copy(rules: CSSRuleList, parent?: string): string {
+  let css = ''
   for (const r of [...rules]) {
-    if (r instanceof CSSMediaRule) {
-      copy(sheet, r.cssRules)
-      continue
-    }
-    if (!(r instanceof CSSStyleRule) || r.selectorText.includes('jg-')) continue
-    for (const [re, to] of STATES) {
-      if (!re.test(r.selectorText)) continue
-      re.lastIndex = 0
-      try {
-        sheet.insertRule(`${r.selectorText.replace(re, to)}{${r.style.cssText}}`, sheet.cssRules.length)
-      } catch {
-        /* a selector the browser does not take after the swap; that state is not shown */
+    if (r instanceof CSSLayerBlockRule) {
+      const inner = copy(r.cssRules, parent)
+      if (inner) css += `@layer ${r.name}{${inner}}`
+    } else if (r instanceof CSSMediaRule) {
+      const inner = copy(r.cssRules, parent)
+      if (inner) css += `@media ${r.conditionText}{${inner}}`
+    } else if (r instanceof CSSStyleRule) {
+      const sel = resolve(r.selectorText, parent)
+      if (!sel.includes('jg-')) {
+        for (const [re, to] of STATES) {
+          if (re.test(sel)) css += `${sel.replace(re, to)}{${r.style.cssText}}`
+          re.lastIndex = 0
+        }
       }
+      css += copy(r.cssRules, sel)
     }
   }
+  return css
+}
+
+/** A nested selector against its parent: `&` stands for the parent, a selector without it is a descendant of it. */
+function resolve(selector: string, parent?: string): string {
+  if (!parent) return selector
+  const up = `:is(${parent})`
+  return selector.includes('&')
+    ? selector.replaceAll('&', up)
+    : `${up} ${selector}`
 }
 
 let done = false
 export function forceStates(): void {
   if (done) return
   done = true
-  const own = document.createElement('style')
-  document.head.append(own)
-  const sheet = own.sheet
-  if (!sheet) return
+  let css = ''
   for (const s of [...document.styleSheets]) {
-    if (s === sheet) continue
     try {
-      copy(sheet, s.cssRules)
+      css += copy(s.cssRules)
     } catch {
       /* a sheet from another origin cannot be read */
     }
   }
+  const own = document.createElement('style')
+  own.textContent = css
+  document.head.append(own)
 }

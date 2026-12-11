@@ -31,6 +31,13 @@ const ORDER = [
   'pagebar',
 ]
 
+/* The legacy sheet sits in the layer `legacy`, so every unlayered rule of the Vue side wins over its normal declarations
+   whatever the selectors. The reverse holds for `!important`: an important declaration of an earlier layer beats a later
+   one, and any layered one beats an unlayered one. A Vue rule that has to beat a legacy `!important` therefore goes in
+   `@layer force { ... !important }`, which is declared before `legacy`. The sheet has no @import, @charset or @font-face;
+   its @keyframes work inside a layer. */
+const LAYERS = '@layer force, legacy;'
+
 function legacy(): Plugin {
   return {
     name: 'raul-legacy',
@@ -53,7 +60,7 @@ function legacy(): Plugin {
       ].join('\n')
       const js = `"use strict";\n${files}\n${access}\n`
       return html
-        .replace('<!--legacy-style-->', () => `<style>\n${css}\n</style>`)
+        .replace('<!--legacy-style-->', () => `<style>\n${LAYERS}\n@layer legacy {\n${css}\n}\n</style>`)
         .replace('<!--legacy-body-->', () => `${body}\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`)
     },
   }
