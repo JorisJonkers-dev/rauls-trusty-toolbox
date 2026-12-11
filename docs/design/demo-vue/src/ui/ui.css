@@ -169,3 +169,14 @@
 .mrow.ui-tall>.r.rc .sub{white-space:normal;line-height:1.35}
 .mrow.ui-tall .nm{display:flex;align-items:center;gap:8px}
 .ui-run{display:grid;gap:8px}
+/* in a card the run has no box of its own: card, then rows */
+.ui-panel>.jcard{background:none;padding:0;border:0;box-shadow:none;border-radius:0}
+/* small looks that were inline styles */
+.tchip.still{cursor:default}
+.xlg .sw-warn{background:var(--warn)}
+.xlg .sw-err{background:var(--err)}
+.hero.welcome .hero-note{margin:0}
+.nm.dim{color:var(--muted)}
+.abar.above{bottom:56px}
+.abar.below{bottom:2px}
+.btn .kbd.flat{margin:0}

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- A part not yet ported: legacy HTML, merged into the DOM with the legacy morph so focus, inputs and animations survive.
-     display:contents keeps the legacy layout (its parts are grid items of #app). -->
+     The ui-html class (display:contents) keeps the legacy layout (its parts are grid items of #app). -->
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { G } from '../bridge'
@@ -18,5 +18,5 @@ watch(() => props.html, apply, { flush: 'post' })
 </script>
 
 <template>
-<div ref="el" class="legacy" style="display:contents" />
+<div ref="el" class="legacy ui-html" />
 </template>

@@ -4,16 +4,18 @@
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
-defineProps<{
+const props = defineProps<{
   label: string
   note?: string | undefined
   noteIcon?: string | undefined
   version?: boolean | undefined
+  /* above: set when another bar sits at the bottom, so this one rides above it; false puts it at the edge */
+  above?: boolean | undefined
 }>()
 </script>
 
 <template>
-  <div class="abar" :class="{ vbar: version }" role="toolbar" :aria-label="label">
+  <div class="abar" :class="{ vbar: version, above: props.above === true, below: props.above === false }" role="toolbar" :aria-label="label">
     <span v-if="note" class="note"><UiIcon :name="noteIcon ?? 'edit'" :size="16" /><span>{{ note }}</span></span>
     <template v-if="$slots.lead"><slot name="lead" /><span class="wsp" /></template>
     <slot />

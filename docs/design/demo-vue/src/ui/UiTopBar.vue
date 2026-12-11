@@ -17,7 +17,7 @@ defineProps<{
 <template>
   <header class="top">
     <div class="brand"><UiIcon name="app" :size="22" />Raul's Toolbox</div>
-    <span v-if="setup" class="tchip" style="cursor:default">Setup</span>
+    <span v-if="setup" class="tchip still">Setup</span>
     <template v-else>
       <span class="hnav" role="group" aria-label="History">
         <UiButton kind="ghost" icon="back" act="histBack" k="histback" title="Back (Alt+Left)" :dis="!canBack" />

@@ -98,7 +98,7 @@ function key(ev: KeyboardEvent): void {
       <span v-if="grid.col.num" class="num" :style="at(grid.col.num)">{{ num }}</span>
       <span v-if="grid.col.lead" class="li" :style="at(grid.col.lead)"><slot name="lead" /></span>
       <div class="nmc" :style="at(grid.col.name)">
-        <span class="nm" :style="dim ? 'color:var(--muted)' : undefined">
+        <span class="nm" :class="{ dim }">
           <slot name="name">{{ name }}</slot><span v-if="note" class="muted ui-note"> · {{ note }}</span>
         </span>
         <div v-if="sub || $slots.sub" class="sub"><slot name="sub">{{ sub }}</slot></div>

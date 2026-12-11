@@ -10,7 +10,7 @@ import FolderPicker from './dialogs/FolderPicker.vue'
 import { PAGES_VUE } from './pages'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiKbd, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
 const QUIT = '<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>'
@@ -152,7 +152,7 @@ function goStep(i: number): void {
       </UiActionBar>
       <UiActionBar
         v-else-if="view.changes === 'profile'" label="Changes" note="Unsaved changes" version
-        :style="{ bottom: view.abar ? '56px' : '2px' }"
+        :above="!!view.abar"
       >
         <UiButton kind="ghost" label="Discard" act="vDiscard" />
         <UiButton kind="primary" label="View changes" act="vChanges" />
@@ -161,15 +161,10 @@ function goStep(i: number): void {
       <UiActionBar v-if="view.abar" label="Page actions"><LegacyHtml :html="view.abar" /></UiActionBar>
     </main>
     <UiFooter>
-      <button
-        type="button" class="btn ghost sm" data-act="changed" data-arg="" data-k="changed:"
-        title="What this proposal changes compared with the current app"
-      >
-        Design notes
-      </button>
-      <button type="button" class="btn ghost sm" data-act="shortcuts" data-arg="" data-k="shortcuts:">
-        <span class="kbd" style="margin:0">?</span><span>Shortcuts</span>
-      </button>
+      <UiButton
+        kind="ghost" sm label="Design notes" act="changed" title="What this proposal changes compared with the current app"
+      />
+      <UiButton kind="ghost" sm act="shortcuts"><UiKbd class="flat">?</UiKbd><span>Shortcuts</span></UiButton>
     </UiFooter>
     <LegacyHtml :html="view.overlays" />
     <FolderPicker v-if="folderDlg" />
