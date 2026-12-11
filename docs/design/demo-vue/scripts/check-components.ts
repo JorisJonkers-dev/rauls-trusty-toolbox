@@ -22,7 +22,6 @@ const WAITING = new Set([
   'UiHowSteps',
   'UiLegend',
   'UiModPick',
-  'UiQuestion',
   'UiSpark',
   'UiTabs',
   'UiWelcomeMark',

@@ -119,6 +119,10 @@ function wizModsSummary(L, p, x) {
 /* the same run as plain data, for the Vue card: what each mod is waiting for, which one needs the person now */
 function wizGetModel(L) {
   const w = UM.mw[L.id]; if (!w || !w.inline) return null;
+  return mdwRunModel(L, w);
+}
+/* the run of one collection's downloads, automated and by hand, as data: Setup's Mods step and the manual download dialog both draw it */
+function mdwRunModel(L, w) {
   const r = nxState().run, nx = r && r.list === L.id ? r : null;
   /* the automated queue stays known after its run is gone: the stage keeps the list of what came in by itself */
   if (nx) w.auto = nx.queue.slice();

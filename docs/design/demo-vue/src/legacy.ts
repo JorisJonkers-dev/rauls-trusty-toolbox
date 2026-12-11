@@ -48,6 +48,7 @@ export interface Dialog {
   extra?: string
   id?: string
   mode?: string
+  list?: string
 }
 /* a confirm dialog as data; more: a sentence ({ p, muted }) or a list ({ rows, scroll, label }) under the text */
 export type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
@@ -363,6 +364,15 @@ export interface Legacy {
     groups: { kind: string; open: boolean; lines: { name: string; from?: string; to: string; undo?: string }[] }[]
   }
   noticeModel: (d: Dialog) => { title: string; text: string; copy: string; acts: { label: string; k: 'primary' | 'sec' | 'ghost' | 'danger'; icon: string; act: string; arg: string; key: string }[] }
+  mdwDlgModel: (d: Dialog) => {
+    title: string
+    step: string
+    run: { folder: string; title: string; all: boolean; skipped: number; done: number; total: number; right: string; items: RunItem[] } | null
+    batch: { n: number; todo: number } | null
+    summary: { icon: string; q: string; sub: string } | null
+    back: boolean
+    next: { label: string; k: 'primary' | 'sec'; icon: string; act: string; dis: boolean }
+  } | null
   zoomModel: () => { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string } | null
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]

@@ -95,6 +95,19 @@ function mdwDlg(d, wrap) {
   const head = `<div class="mdwhd"><h2 id="dlgT">Get the mods</h2>${w.step === 'mod' ? `<span class="muted">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>`;
   return `<div class="dlg wide mdw mdw2" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg="">${head}${w.step === 'done' ? '' : `<div class="mdwtop">${bar}</div>`}<div class="mdwb">${mdwBody(L, w)}</div><div class="cca wfoot">${wizFoot(next, { back: w.i > 0 || w.step === 'done', backAct: 'mdwBack' })}</div></div>`;
 }
+/* the dialog as data: its heading, the run (the list Setup's Mods step draws), what the footer offers; the Vue app draws it
+   (demo-vue/src/dialogs/ManualDialog.vue) */
+function mdwDlgModel(d) {
+  const L = mlGet(d.list), w = UM.mw[d.list]; if (!L || !w) return null;
+  if (w.step === 'intro') mdwFirst(L);
+  const batchOn = w.step === 'mod' && (w.batch || 1) > 1, ids = batchOn ? mdwBatchIds(w) : [];
+  const gotIt = batchOn ? ids.every(id => ['found', 'done', 'skipped'].includes(w.st[id])) : (w.step === 'mod' && ['found', 'done'].includes(w.st[w.ids[w.i]]));
+  const todo = ids.filter(id => ['pending', 'wrong', 'skipped'].includes(w.st[id])).length;
+  const next = w.step === 'done' ? { label: 'Install now', k: 'primary', icon: 'dl', act: 'mdwInstall', dis: !mdwCounts(w).done }
+    : gotIt ? { label: 'Next', k: 'primary', icon: '', act: 'mdwNext', dis: false } : { label: 'Skip', k: 'sec', icon: '', act: 'mdwNext', dis: false };
+  const n = mdwCounts(w);
+  return { title: 'Get the mods', step: w.step === 'mod' ? mdwStepText(w) : '', run: mdwRunModel(L, w), batch: batchOn ? { n: ids.length, todo } : null, summary: w.step === 'done' ? { icon: n.skipped ? 'warn' : 'ok', q: `${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}`, sub: n.done ? 'They wait in your Downloads folder, ready to install.' : 'Nothing was downloaded yet.' } : null, back: w.i > 0 || w.step === 'done', next };
+}
 /* the only entries: the collection's "Download N manually" and the key dialog's "Download manually" */
 const mdwBar = (L, c, act = 'mdwOpen') => {
   const w = UM.mw[L.id], rest = w ? w.ids.filter(id => !['done', 'skipped'].includes(w.st[id])) : mdwIds(L, 'rest').filter(id => c.st.get(id) !== 'ready' && c.st.get(id) !== 'present');
@@ -112,12 +125,13 @@ Object.assign(A, {
   mdwOpen: a => { const L = mlGet(UM.open); if (!L) return; const w = mdwModel(L, a === 'nokey' || a === 'rest' ? (UM.mw[L.id] ? a : a) : 'rest'); if (!w.ids.length) { if (mdwAuto(L).length) { A.nxGoDl(''); toast('The mods download by themselves'); return; } toast('Nothing to download by hand'); return; } if (w.step === 'intro' && w.ids.some(id => w.st[id] !== 'pending')) mdwFirst(L); else if (w.step === 'mod') { const i = mdwNext(w); if (i >= 0) w.i = i; else w.step = 'done'; } if (w.step === 'intro') A.mdwStart(); openDlg({ t: 'mdw', list: L.id }); },
   mdwStart: () => { const L = mlGet(UM.open), r = nxState().run; if (mdwAuto(L).length && !(r && r.list === L.id && (r.state === 'running' || r.state === 'done'))) A.nxGoDl(''); mdwFirst(L); render(); },
   mdwFolder: () => { const w = UM.mw[mlGet(UM.open).id]; w.folder = (w.folder + 1) % MDW_FOLDERS.length; render(); },
-  mdwOpenPage: a => {
+  mdwOpenPage: arg => {
+    const a = String(arg).endsWith('|bg') ? String(arg).slice(0, -3) : arg; /* Ctrl or middle click: the tab opens behind */
     const L = mlGet(UM.open), w = UM.mw[L.id], m = L.mods.find(x => x.id === a); if (!m) return;
     if (mlBadLink && mlBadLink(m)) { toast(mlBadLinkText(m)); return render(); }
+    /* no toast: the page opening in the browser says it */
     if (w.st[a] === 'skipped' || w.st[a] === 'pending' || w.st[a] === 'wrong') { w.st[a] = 'waiting'; delete w.wrong[a]; }
     if (!mdwBatchIds(w).includes(a)) { w.i = w.ids.indexOf(a); w.step = 'mod'; }
-    toast(`The page for ${m.name} opened in your browser`);
     clearTimeout(w.t); w.t = setTimeout(() => A.mdwArrive(a + '|auto'), 4500); render();
   },
   /* a file landed in the watched folder: arg is "id" or "id|ok", "id|wrong", "id|auto" (the demo: the third mod's first file is the old version) */

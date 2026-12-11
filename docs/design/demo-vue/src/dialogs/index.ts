@@ -7,6 +7,7 @@ import CollOnDialog from './CollOnDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DesignNotesDialog from './DesignNotesDialog.vue'
 import FolderPicker from './FolderPicker.vue'
+import ManualDialog from './ManualDialog.vue'
 import NameDialog from './NameDialog.vue'
 import NoticeDialog from './NoticeDialog.vue'
 import ShortcutsDialog from './ShortcutsDialog.vue'
@@ -22,4 +23,5 @@ export const DIALOGS: Record<string, Component> = {
   changed: DesignNotesDialog,
   changes: ChangesDialog,
   notice: NoticeDialog,
+  mdw: ManualDialog,
 }
