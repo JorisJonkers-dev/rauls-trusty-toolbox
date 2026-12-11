@@ -387,6 +387,11 @@ function key(ev: KeyboardEvent): void {
   }
 }
 
+/* high contrast: a row is a box with a line around it */
+:root[data-hc="1"] .ui-row {
+  border: 1px solid var(--line);
+}
+
 /* a tall row, and the line under the name wraps */
 .ui-row.ui-tall {
   > .ui-r {
