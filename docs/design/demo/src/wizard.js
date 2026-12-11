@@ -140,5 +140,5 @@ function wizGetCard(L) {
     act: all ? btn('Close', { k: 'ghost', cls: 'sm', act: 'wizGetStop', arg: '' }) : btn('Stop', { k: 'ghost', cls: 'sm', act: 'wizGetStop', arg: '' }),
     j: { p: done / Math.max(1, total), start: Date.now(), total, skipped: n.skipped },
     bar: { kind: 'download', left: `${done} of ${total} downloaded`, right, still: true },
-    more: jobFiles(items, curIdx, 'Mods of this run', '360px') });
+    more: jobFiles(items, curIdx, 'Mods of this run', '290px', '120px') });
 }

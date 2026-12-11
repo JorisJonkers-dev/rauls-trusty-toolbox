@@ -3,6 +3,7 @@
 import type { Component } from 'vue'
 import StepEngine from './StepEngine.vue'
 import StepGame from './StepGame.vue'
+import StepMods from './StepMods.vue'
 import StepProfile from './StepProfile.vue'
 import StepStorage from './StepStorage.vue'
 import StepTtw from './StepTtw.vue'
@@ -13,4 +14,5 @@ export const STEPS_VUE: Record<number, Component> = {
   3: StepEngine,
   4: StepTtw,
   5: StepProfile,
+  6: StepMods,
 }

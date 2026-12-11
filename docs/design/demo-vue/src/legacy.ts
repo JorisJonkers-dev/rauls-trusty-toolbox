@@ -35,6 +35,7 @@ export interface UiState {
   vbarGone?: string | null
   pactItems?: MenuItem[]
 }
+export interface ModList { id: string; name: string; ttw?: boolean; mods: unknown[] }
 export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
 /* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
 export interface WizState {
@@ -99,6 +100,18 @@ export interface Legacy {
   mlBeautiful: () => { mods: { on: boolean }[] }
   storeLow: () => boolean
   nxState: () => NexusState
+  /* the Mods step: the list the profile installs, the profile it goes into, and where each mod stands */
+  wizListOf: (w: WizState) => ModList | null
+  wizTargetOf: (w: WizState) => unknown
+  mlCounts: (L: ModList, p: unknown) => { present: number; ready: number; missing: number; failed: number; asks: number; all: number; off: number }
+  mlNeedsTtw: (L: ModList, p: unknown) => boolean
+  mlRun: () => { list: string; state: string; i: number; queue: string[] } | null
+  mdwAuto: (L: ModList) => unknown[]
+  mdwIds: (L: ModList, kind: string) => unknown[]
+  nxPremium: () => boolean
+  wizModsLeft: () => number
+  wizGetCard: (L: ModList) => string
+  UM: { mw: Record<string, { inline?: boolean } | undefined> }
   nxHas: () => boolean
   nxEnv: () => boolean
   nxKept: () => [string, string]

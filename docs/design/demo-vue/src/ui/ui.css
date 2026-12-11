@@ -124,3 +124,7 @@
 .ui-pcards .pcard{padding:12px 14px;gap:4px}
 /* every Setup page starts at the same line: the welcome card where the stepper of the other steps is */
 .wiz .inner .pg.wizpg{padding-top:0}
+/* an inline notice stacks its sentence over the details: the sentence keeps its own height */
+.notice.inl .nt{flex:none}.notice.inl:not(:has(.nd)){align-items:center;padding-top:6px;padding-bottom:6px}.notice.inl:not(:has(.nd))>svg{margin-top:0}
+/* the run card inside a Setup step: its list scrolls within the step height */
+.wiz .ui-panel .jq.jscroll{max-height:190px}
