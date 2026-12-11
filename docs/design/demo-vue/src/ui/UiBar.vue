@@ -74,8 +74,9 @@ const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v
   height: 8px;
   overflow: hidden;
   border-radius: var(--ui-r-bar);
+  /* the outline is a real border, so the parts fill the inside of the track and never paint over its edge */
+  border: 1px solid var(--line);
   background: repeating-linear-gradient(135deg, var(--sel) 0 6px, var(--raise2) 6px 12px);
-  box-shadow: inset 0 0 0 1px var(--line);
 
   > i {
     display: block;
