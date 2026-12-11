@@ -8,11 +8,66 @@
 use super::{Flags, Halt, SceneLauncher, lib_start, profile_start, setup, soak_request};
 use fork_scene::tool;
 use raul_core::context::Context;
+use raul_core::update::BenchWindow;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+
+/// The environment of the game start for the benchmark window `window`: the start goes straight to the first place (no
+/// main menu and no intro movie, which run at a locked 60 fps and measure nothing), plays no sound, and a windowed run
+/// ignores input. `live`, when given, is the file the engine keeps the current place and frame rate in. These are the
+/// engine's own settings (nv-rs `docs/fork/SCENE.md`, "bench"); an engine that does not know one ignores it.
+pub fn bench_env(window: BenchWindow, live: Option<&Path>) -> Vec<(String, String)> {
+    let mut env: Vec<(&str, &str)> = vec![("NV_SCENE_MENU", "0"), ("NV_SCENE_INTRO", "0")];
+    match window {
+        BenchWindow::Headless => {}
+        BenchWindow::Minimized => env.extend([
+            // An empty NV_D3D9_OFFSCREEN is none: the game makes its window.
+            ("NV_D3D9_OFFSCREEN", ""),
+            ("NV_WINDOW_START", "minimized"),
+            ("NV_WINDOW_INPUT", "off"),
+            ("NV_WINDOW_UNPACED", "1"),
+            ("NV_BORDERLESS", "0"),
+            ("NV_SHOW_FPS", "0"),
+        ]),
+        BenchWindow::FullScreen => env.extend([
+            ("NV_D3D9_OFFSCREEN", ""),
+            ("NV_WINDOW_INPUT", "off"),
+            ("NV_BORDERLESS", "1"),
+            ("NV_SHOW_FPS", "1"),
+        ]),
+    }
+    let mut env: Vec<(String, String)> = env
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    if let Some(file) = live {
+        env.push(("NV_SCENE_LIVE".to_owned(), file.display().to_string()));
+    }
+    env
+}
+
+/// Where a running benchmark is: the place the game is at and the frame rate of its last frames.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchLive {
+    /// The place's name.
+    pub place: String,
+    /// Frames per second now.
+    pub fps: f64,
+}
+
+/// The live file the engine keeps: `place<TAB>fps`. `None` while there is none or it says nothing readable.
+fn read_live(file: &Path) -> Option<BenchLive> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let (place, fps) = text.lines().next()?.split_once('\t')?;
+    let fps = fps.trim().parse::<f64>().ok().filter(|f| f.is_finite())?;
+    (!place.is_empty()).then(|| BenchLive {
+        place: place.to_owned(),
+        fps,
+    })
+}
 
 /// How often a stop is looked for.
 const TICK: Duration = Duration::from_millis(200);
@@ -24,6 +79,10 @@ pub struct BenchPlace {
     pub place: String,
     /// Its average frames per second.
     pub fps: f64,
+    /// Why the engine marked the place as measured under a frame cap (a limiter, or a rate at a cap value such as a
+    /// cutscene's 60); `None` for a place of an unlocked frame rate.
+    #[serde(default)]
+    pub capped: Option<String>,
 }
 
 /// What a finished benchmark measured: the headline numbers over the whole run and the frame rate of each place.
@@ -68,6 +127,10 @@ pub fn parse_summary(text: &str) -> Result<BenchSummary, String> {
                     Some(BenchPlace {
                         place: name.strip_suffix(".measured").unwrap_or(name).to_owned(),
                         fps: row.get("fps")?.as_f64()?,
+                        capped: row
+                            .get("capped")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned),
                     })
                 })
                 .collect()
@@ -198,10 +261,39 @@ pub fn bench_built_in_observed(
     stop: &(dyn Fn() -> bool + Sync),
     progress: &mut dyn FnMut(u32, u32),
 ) -> Result<BenchEnd, String> {
+    bench_built_in_live(
+        ctx,
+        instance,
+        profile,
+        suite,
+        None,
+        stop,
+        progress,
+        &mut |_| {},
+    )
+}
+
+/// [`bench_built_in_observed`] in the game window `window` (`None`: the person's setting) that also tells `live` the place
+/// the game is at and its frame rate, about once a second, whenever either changes.
+///
+/// # Errors
+/// As [`bench_built_in`].
+#[allow(clippy::too_many_arguments)]
+pub fn bench_built_in_live(
+    ctx: &Context,
+    instance: Option<&Path>,
+    profile: Option<&str>,
+    suite: &str,
+    window: Option<BenchWindow>,
+    stop: &(dyn Fn() -> bool + Sync),
+    progress: &mut dyn FnMut(u32, u32),
+    live: &mut dyn FnMut(&BenchLive),
+) -> Result<BenchEnd, String> {
     let flags = Flags {
         instance: instance.map(Path::to_path_buf),
         profile: profile.map(str::to_owned),
         suite: Some(suite.to_owned()),
+        window,
         ..Flags::default()
     };
     let s = setup(ctx, "bench", &flags)?;
@@ -218,6 +310,14 @@ pub fn bench_built_in_observed(
     request.soak.exclusive = true;
     request.soak.passes = Some(5);
     request.suite = Some(suite.to_owned());
+    // The game's window, and the file the engine keeps its place and frame rate in.
+    let live_file = request.soak.start.out.join("live.txt");
+    request
+        .soak
+        .start
+        .env
+        .extend(bench_env(start.window, Some(&live_file)));
+    let mut told_live: Option<BenchLive> = None;
     // The engine appends a row to this report as it finishes a place; the rows are the progress.
     let mut places = Places::start(&request.soak.start.out, suite);
     request.soak.progress = places.as_ref().map(|p| p.file.clone());
@@ -239,6 +339,14 @@ pub fn bench_built_in_observed(
                 super::stability::end_start(halt.pid.load(Ordering::SeqCst));
             }
             tell(progress);
+            if let Some(now) = read_live(&live_file)
+                && told_live
+                    .as_ref()
+                    .is_none_or(|t| t.place != now.place || (t.fps - now.fps).abs() >= 0.5)
+            {
+                live(&now);
+                told_live = Some(now);
+            }
             if finished {
                 break;
             }
@@ -284,11 +392,13 @@ mod tests {
             [
                 BenchPlace {
                     place: "a".into(),
-                    fps: 68.0
+                    fps: 68.0,
+                    capped: None
                 },
                 BenchPlace {
                     place: "b".into(),
-                    fps: 71.5
+                    fps: 71.5,
+                    capped: None
                 },
             ]
         );
@@ -373,6 +483,67 @@ mod tests {
         std::fs::write(&places.file, row.repeat(usize::try_from(of).unwrap() + 3)).unwrap();
         places.tell(&mut |done, of| heard.push((done, of)));
         assert_eq!(heard, vec![(0, of), (1, of), (of, of)]);
+    }
+
+    #[test]
+    fn the_summary_names_the_places_the_engine_found_under_a_cap() {
+        let capped = r#"{"metrics":{"frame_time_play":{"fps":74.0,"avg_ms":13.5,"p99_ms":23.0,"low1_fps":47.0},
+            "phases":[{"name":"a.measured","fps":60.0,"capped":"measured 60 fps is within 2% of the 60 fps cap value"},
+                      {"name":"b.measured","fps":71.5,"capped":null}]}}"#;
+        let s = parse_summary(capped).unwrap();
+        assert!(
+            s.places[0]
+                .capped
+                .as_deref()
+                .unwrap()
+                .contains("60 fps cap")
+        );
+        assert_eq!(s.places[1].capped, None);
+    }
+
+    /// The window decides what the game start is told: every mode skips the menu and the intro; the windowed ones also
+    /// make a real window and ignore input; the live file is named when asked for.
+    #[test]
+    fn each_window_mode_tells_the_game_start_how_to_run() {
+        let has = |env: &[(String, String)], k: &str, v: &str| {
+            env.iter().any(|(key, value)| key == k && value == v)
+        };
+        for mode in BenchWindow::ALL {
+            let env = bench_env(mode, None);
+            assert!(
+                has(&env, "NV_SCENE_MENU", "0") && has(&env, "NV_SCENE_INTRO", "0"),
+                "{mode:?}"
+            );
+            assert!(!env.iter().any(|(k, _)| k == "NV_SCENE_LIVE"));
+        }
+        let headless = bench_env(BenchWindow::Headless, None);
+        assert!(!headless.iter().any(|(k, _)| k == "NV_D3D9_OFFSCREEN"));
+        let min = bench_env(BenchWindow::Minimized, Some(Path::new("/run/live.txt")));
+        assert!(has(&min, "NV_D3D9_OFFSCREEN", "") && has(&min, "NV_WINDOW_START", "minimized"));
+        assert!(has(&min, "NV_WINDOW_INPUT", "off") && has(&min, "NV_SHOW_FPS", "0"));
+        assert!(has(&min, "NV_SCENE_LIVE", "/run/live.txt"));
+        let full = bench_env(BenchWindow::FullScreen, None);
+        assert!(has(&full, "NV_BORDERLESS", "1") && has(&full, "NV_SHOW_FPS", "1"));
+        assert!(!has(&full, "NV_WINDOW_START", "minimized"));
+    }
+
+    #[test]
+    fn the_live_file_is_a_place_and_a_rate_and_nothing_else_counts() {
+        let dir = nvmod_testkit::TempDir::new("bench-live");
+        let file = dir.path().join("live.txt");
+        assert_eq!(read_live(&file), None, "no file yet");
+        std::fs::write(&file, "novac\t71.4\n").unwrap();
+        assert_eq!(
+            read_live(&file),
+            Some(BenchLive {
+                place: "novac".into(),
+                fps: 71.4
+            })
+        );
+        for bad in ["", "novac", "novac\tfast\n", "\t5\n"] {
+            std::fs::write(&file, bad).unwrap();
+            assert_eq!(read_live(&file), None, "{bad:?}");
+        }
     }
 
     #[test]

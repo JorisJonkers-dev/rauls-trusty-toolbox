@@ -14,12 +14,14 @@ use fork_scene::tool;
 use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
+use raul_core::update::BenchWindow;
 
 mod benchmark;
 mod pictures;
 mod stability;
 pub use benchmark::{
-    BenchEnd, BenchPlace, BenchSummary, bench_built_in, bench_built_in_observed, parse_summary,
+    BenchEnd, BenchLive, BenchPlace, BenchSummary, bench_built_in, bench_built_in_live,
+    bench_built_in_observed, parse_summary,
 };
 pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
@@ -32,7 +34,7 @@ pub use stability::{
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
 
-const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite`, `compare` or `summary`";
+const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`), `compare` or `summary`";
 const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
@@ -104,6 +106,8 @@ pub struct Start {
     pub baseline: Option<String>,
     /// `--save-baseline` name.
     pub save_baseline: Option<String>,
+    /// A bench: how the game's window is (`--window`, else the setting; minimized unless chosen).
+    pub window: BenchWindow,
 }
 
 /// What raul asks of the engine.
@@ -203,6 +207,10 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             req.soak.realtime = true;
             req.soak.exclusive = true;
             req.soak.passes = Some(5);
+            req.soak
+                .start
+                .env
+                .extend(benchmark::bench_env(s.window, None));
             req.suite = Some(s.suite.clone()).filter(|n| !n.is_empty());
             req.baseline.clone_from(&s.baseline);
             req.save_baseline.clone_from(&s.save_baseline);
@@ -587,6 +595,7 @@ struct Flags {
     suite: Option<String>,
     baseline: Option<String>,
     save_baseline: Option<String>,
+    window: Option<BenchWindow>,
     noise: Option<PathBuf>,
     rest: Vec<String>,
 }
@@ -636,6 +645,12 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--suite" => f.suite = Some(value()?),
             "--baseline" => f.baseline = Some(value()?),
             "--save-baseline" => f.save_baseline = Some(value()?),
+            "--window" => {
+                let word = value()?;
+                f.window = Some(BenchWindow::parse(&word).ok_or_else(|| {
+                    format!("--window needs headless, minimized or fullscreen, not {word}")
+                })?);
+            }
             "--noise" => f.noise = Some(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => f.rest.push(other.to_owned()),
@@ -863,6 +878,7 @@ fn run_folder(f: &Flags, who: &str) -> Result<PathBuf, String> {
     Ok(run_dir)
 }
 
+#[allow(clippy::too_many_lines)]
 fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
     let instance_root = f.instance.clone().or_else(|| {
         ctx.config_file()
@@ -964,8 +980,16 @@ fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
             suite: f.suite.clone().unwrap_or_default(),
             baseline: f.baseline.clone(),
             save_baseline: f.save_baseline.clone(),
+            window: f.window.unwrap_or_else(|| stored_window(ctx)),
             ..Start::default()
         },
+    })
+}
+
+/// The benchmark window the person's settings say; minimized when they say nothing.
+fn stored_window(ctx: &Context) -> BenchWindow {
+    ctx.settings_file().map_or_else(BenchWindow::default, |f| {
+        raul_core::update::Settings::load(&f).benchmark_window
     })
 }
 

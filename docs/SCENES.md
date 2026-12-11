@@ -58,6 +58,16 @@ lock exclusively and waits until no other game runs; it is never run by CI. `rau
 (the synthetic suite and its history) are unchanged and never start the game. Frame times of a soak are not a
 measurement. Two runs of the same build differ by a few per cent: a change below that is not a finding.
 
+A bench goes straight to its first place, the way the stability test does: no main menu and no intro movie (both run at a
+locked 60 fps and measure nothing). `--window headless|minimized|fullscreen` says how the game's window is; without it the
+person's setting is used (the Benchmarks page's "Game window", `benchmark_window` in `settings.toml`; minimized by default).
+Headless draws offscreen. Minimized makes the real window and minimizes it at once, silent, without pacing its frames to the
+display; it can be opened to watch and ignores keys and clicks. Full screen is the borderless window over the screen with
+the frame rate counter on, also ignoring input. Sound is off in every mode, and off whenever the game's window is minimized.
+A place the engine finds at a frame cap (a limiter, or a rate at a usual cap value) is flagged in the summary, left out of
+the run's numbers, and named under the result in the window. While a run goes, the Benchmarks card shows the place and the
+current frame rate. This needs an engine that knows the settings (nv-rs `docs/fork/SCENE.md`); an older one ignores them.
+
 ## What raul does for you
 
 - The Profile's Mods, Plugins and Load order are resolved by `raul`; no overlay folders or plugin lists by hand.
