@@ -20,6 +20,7 @@ export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: 
 export interface UiState {
   page: string
   dlg?: Dialog | null
+  wEngErr?: boolean
   quit?: boolean
   focus: string | null
   scrollTop?: boolean
@@ -38,6 +39,7 @@ export interface WizState {
   done: boolean
   step: number
   game?: { path: string | null; ok: boolean } | null
+  engine?: boolean
   store?: { path: string; free: number } | null
 }
 export interface Legacy {
