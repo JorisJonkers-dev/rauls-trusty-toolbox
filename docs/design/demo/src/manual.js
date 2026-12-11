@@ -166,8 +166,7 @@ A.wizOpenPage = arg => {
   const bg = String(arg).endsWith('|bg'), a = bg ? String(arg).slice(0, -3) : arg;
   const L = wizListOf(S.wiz), w = L && UM.mw[L.id], m = w && L.mods.find(x => x.id === a); if (!m) return;
   if (w.st[a] !== 'done') { w.st[a] = 'waiting'; delete w.wrong[a]; }
-  /* Ctrl or middle click: the tab opens behind, the Toolbox keeps the front, so no toast either */
-  if (!bg) toast(`The page for ${m.name} opened in your browser`);
+  /* no toast: the page opening in the browser says it; Ctrl or middle click opens the tab behind */
   setTimeout(() => { if (UM.mw[L.id] && UM.mw[L.id].st[a] === 'waiting') A.mdwArrive(a + '|auto'); }, 4500); render();
 };
 A.wizGetStop = () => { const L = wizListOf(S.wiz), w = L && UM.mw[L.id]; if (!w) return; w.inline = false; clearTimeout(w.t); const r = nxState().run; if (r && r.list === L.id && r.state === 'running') A.nxPause(); render(); };
