@@ -3,8 +3,8 @@ import type { RunItem } from './ui/UiDownloadRun.vue'
 /* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
 export interface MenuItem { title?: string | undefined; head?: string; label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; cur?: boolean; danger?: number; sep?: number }
 /* the open menu: what it is for, the data-k of its trigger, which edge it lines up with, and its items */
-export interface MenuModel { id: string; anchor: string; alignLeft: boolean; scroll: boolean; label: string; items: MenuItem[] }
-export interface GameSettings {
+interface MenuModel { id: string; anchor: string; alignLeft: boolean; scroll: boolean; label: string; items: MenuItem[] }
+interface GameSettings {
   lodUnderstood?: boolean
   hc?: boolean
   motion?: boolean
@@ -36,7 +36,7 @@ export interface GameSettings {
 /* a finding of the Mod Organizer 2 import: how bad, what it is about, what it says, and its code */
 export interface Mo2Find { sev: string; name: string; text: string; code: string }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
-export interface Dialog {
+interface Dialog {
   t: string
   kind?: string
   sel?: number | null
@@ -55,8 +55,8 @@ export interface Dialog {
   step?: string
 }
 /* a confirm dialog as data; more: a sentence ({ p, muted }) or a list ({ rows, scroll, label }) under the text */
-export type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
-export interface ConfirmModel { title: string; text: string; more: ConfirmMore[]; ok: string; danger: boolean; act: string; arg: string; cancel: string; cancelAct: string; cancelArg: string }
+type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
+interface ConfirmModel { title: string; text: string; more: ConfirmMore[]; ok: string; danger: boolean; act: string; arg: string; cancel: string; cancelAct: string; cancelArg: string }
 /* one page of install options: the picture, and the options with their action argument */
 export interface FomodModel {
   title: string
@@ -70,7 +70,7 @@ export interface FomodModel {
   ask: boolean
   opts: { id: string; label: string; text: string; on: boolean; arg: string; tag: string; lock: boolean; note: string }[]
 }
-export interface UiState {
+interface UiState {
   page: string
   dlg?: Dialog | null
   wEngErr?: boolean
@@ -133,7 +133,7 @@ export interface UiState {
    (label, action, argument); go the page a failed check opens when it is not the usual one */
 export interface HomeCheck { id: string; n: string; st: string; t: string; why?: string; fix?: [label: string, act: string, arg: string]; chip?: string; go?: string }
 /* one session of the game: when it began, how long it lasted, and its profile */
-export interface Session { t: number; mins: number; pid: string }
+interface Session { t: number; mins: number; pid: string }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
 /* a running legacy job: progress 0 to 1, its start, the estimate of its total length */
@@ -213,7 +213,7 @@ export interface DownloadRun {
   pb?: Job
 }
 /* the manual download model of one collection */
-export interface ManualWizard {
+interface ManualWizard {
   ids: string[]
   st: Record<string, string | undefined>
   wrong: Record<string, string | undefined>
@@ -223,14 +223,14 @@ export interface ManualWizard {
   inline?: boolean
 }
 /* an installer of the collection: its steps hold groups of options */
-export interface ChOption { id: string; n: string; on?: number; lock?: number; src?: string; why?: string; bad?: number }
-export interface ChGroup { t: string; kind: 'one' | 'many'; o: ChOption[] }
-export interface ChMod { id: string; n: string; ask?: number; steps: { t: string; g: ChGroup[] }[] }
-export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number }; run?: DownloadRun | null }
+interface ChOption { id: string; n: string; on?: number; lock?: number; src?: string; why?: string; bad?: number }
+interface ChGroup { t: string; kind: 'one' | 'many'; o: ChOption[] }
+interface ChMod { id: string; n: string; ask?: number; steps: { t: string; g: ChGroup[] }[] }
+interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number }; run?: DownloadRun | null }
 /* the Install from Nexus run: download, install, sort the load order, build the LOD */
-export interface CollAdd { list: string; pid: string; stage: string; p: number; state: 'running' | 'hand' | 'paused' | 'done'; all: boolean; update: boolean }
+interface CollAdd { list: string; pid: string; stage: string; p: number; state: 'running' | 'hand' | 'paused' | 'done'; all: boolean; update: boolean }
 /* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
-export interface WizState {
+interface WizState {
   done: boolean
   step: number
   game?: { path: string | null; ok: boolean } | null
@@ -265,7 +265,7 @@ export interface Profile {
 export interface Mod { id: string; on: boolean; g: string; at: number; ver?: string; opts?: string[] }
 export interface Group { id: string; name: string; open?: boolean }
 /* a mod of the catalogue: its plugins are [file, rank, masters, note] */
-export interface CatMod {
+interface CatMod {
   name: string
   ver?: string
   kind?: string
@@ -276,16 +276,16 @@ export interface CatMod {
 }
 /* the LOD of a profile: its quality, the fine-tune values, what was built, the advanced settings and the restore point */
 export interface FarFine { tex: number; dist: number; trees: string; plants: boolean }
-export interface FarBuilt { t: number; size: number; q: string; n: number }
-export interface FarState { genOff?: boolean; q: string; fine: FarFine | null; built: FarBuilt | null; adv?: Record<string, string | boolean | undefined>; rp?: unknown }
+interface FarBuilt { t: number; size: number; q: string; n: number }
+interface FarState { genOff?: boolean; q: string; fine: FarFine | null; built: FarBuilt | null; adv?: Record<string, string | boolean | undefined>; rp?: unknown }
 /* an advanced LOD setting: id, label, help, kind, default and a default text */
 export type AdvSetting = [id: string, label: string, help: string, kind: 'sw' | 'num' | 'names', def?: boolean | null, defText?: string]
 /* one kind of LOD in the build: how many of it are made, and what is missing */
-export interface LodType { k: string; n: string; sub: string; tot: number; unit: string; done: number; state: 'none' | 'run' | 'queued' | 'done' | 'part'; miss: [number, string, string, string[]] | null; p: number }
+interface LodType { k: string; n: string; sub: string; tot: number; unit: string; done: number; state: 'none' | 'run' | 'queued' | 'done' | 'part'; miss: [number, string, string, string[]] | null; p: number }
 /* a saved version of a profile: its snapshot of the mods */
 export interface Version { id: string; t: number; name?: string; snap: { mods: { id: string; on: boolean }[] } }
 /* the sorting preview of Load order: the files in the order Sort would put them, and what moves (positive: up) */
-export interface SortPreview { pid: string; sorted: string[]; moves: [file: string, by: number][] }
+interface SortPreview { pid: string; sorted: string[]; moves: [file: string, by: number][] }
 /* the drag of a row in progress */
 export interface Drag {
   kind: string
@@ -320,9 +320,9 @@ export interface GsField {
 /* a line of an INI file: set by an option (ui), edited as text (ini), a line with no option (raw), or a mod's (mod) */
 export interface GsLine { sec: string; key: string; val: string; own: 'ui' | 'ini' | 'raw' | 'mod'; f?: GsField | undefined; id?: string }
 /* a location of a stability test: its load time (s), its hitches, and whether the log warns about it */
-export interface StabPlace { n: string; reg: string; s: number; h: number; issue: boolean }
+interface StabPlace { n: string; reg: string; s: number; h: number; issue: boolean }
 /* a line of the stability log: k is info, warn or err */
-export interface StabLine { k: 'info' | 'warn' | 'err'; tm: string; t: string; d: string }
+interface StabLine { k: 'info' | 'warn' | 'err'; tm: string; t: string; d: string }
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
   U: UiState

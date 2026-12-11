@@ -16,7 +16,7 @@ defineProps<{
 
 <template>
   <div class="ui-shero" role="status">
-    <span class="ui-shi" :class="`tone-${tone}`"><UiIcon :name="icon" :size="44" /></span>
+    <span class="ui-shi" :class="`ui-shi-${tone}`"><UiIcon :name="icon" :size="44" /></span>
     <div>
       <div class="ui-sht">{{ title }}</div>
       <div v-if="sub" class="ui-shs">{{ sub }}</div>
@@ -39,19 +39,19 @@ defineProps<{
   > .ui-shi {
     display: inline-flex;
 
-    &.tone-ok {
+    &.ui-shi-ok {
       color: var(--ok);
     }
 
-    &.tone-warn {
+    &.ui-shi-warn {
       color: var(--warn);
     }
 
-    &.tone-err {
+    &.ui-shi-err {
       color: var(--err);
     }
 
-    &.tone-off {
+    &.ui-shi-off {
       color: var(--muted);
     }
   }

@@ -25,7 +25,7 @@ function height(v: number): string {
   <div class="ui-bchart" role="list" :aria-label="label">
     <button
       v-for="i in items" :key="i.id" type="button" role="listitem" class="ui-bbar"
-      :class="[i.tone ? `tone-${i.tone}` : '', { 'ui-bbar-sel': i.selected }]" :style="{ height: height(i.value) }"
+      :class="[i.tone ? `ui-bbar-${i.tone}` : '', { 'ui-bbar-sel': i.selected }]" :style="{ height: height(i.value) }"
       :aria-pressed="!!i.selected" :data-tip="i.tip" :aria-label="i.label" @click="emit('pick', i.id)"
     />
   </div>
@@ -49,7 +49,7 @@ function height(v: number): string {
   opacity: 0.7;
   border-radius: var(--ui-r-row) var(--ui-r-row) 0 0;
 
-  &.tone-warn {
+  &.ui-bbar-warn {
     background: var(--warn);
     opacity: 0.9;
 

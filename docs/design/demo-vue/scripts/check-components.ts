@@ -102,6 +102,10 @@ function setClasses(code: string): Set<string> {
         if (c) out.add(c)
       }
     }
+    /* a class built from a template literal: its fixed front must be a ui- class too */
+    for (const q of v.matchAll(/`([a-z][\w-]*)\$\{/g)) {
+      if (q[1]) out.add(q[1])
+    }
     for (const o of v.matchAll(/(?<!\$)\{([^{}]*)\}/g)) {
       for (const e of (o[1] ?? '').split(',')) {
         const k = /^\s*([a-z][\w-]*)\s*(?::|$)/.exec(e)

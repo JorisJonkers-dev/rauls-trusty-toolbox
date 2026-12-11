@@ -130,11 +130,6 @@ function move(d: number): void {
     font-size: 0.86rem;
     min-width: 0;
     overflow: hidden;
-
-    .pmid {
-      font-family: var(--mono);
-      font-size: 0.84rem;
-    }
   }
 
   .ui-pick-m {

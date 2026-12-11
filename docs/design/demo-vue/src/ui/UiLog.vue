@@ -42,7 +42,7 @@ const LEVEL = { info: '', warn: 'warning', err: 'error' } as const
       <span class="ui-log-only"><UiSwitch v-model="only" label="Warnings only" /><span>Warnings only</span></span>
     </div>
     <div class="ui-log-box" :class="{ 'ui-log-short': short, 'ui-log-tall': tall }" role="log" tabindex="0" :aria-label="label">
-      <div v-for="(l, i) in lines" :key="i" class="ui-log-l" :class="`lv-${l.level}`">
+      <div v-for="(l, i) in lines" :key="i" class="ui-log-l" :class="`ui-log-${l.level}`">
         <span class="ui-log-tm">{{ l.tm }}</span><span class="ui-log-lv">{{ LEVEL[l.level] }}</span><span>{{ l.text }}</span>
         <div v-if="l.detail" class="ui-log-d">{{ l.detail }}</div>
       </div>
@@ -117,11 +117,11 @@ const LEVEL = { info: '', warn: 'warning', err: 'error' } as const
       min-width: 7ch;
     }
 
-    .lv-warn .ui-log-lv {
+    .ui-log-warn .ui-log-lv {
       color: var(--warn);
     }
 
-    .lv-err .ui-log-lv {
+    .ui-log-err .ui-log-lv {
       color: var(--err);
     }
 

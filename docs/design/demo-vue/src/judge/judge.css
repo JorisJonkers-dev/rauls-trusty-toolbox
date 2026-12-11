@@ -18,7 +18,6 @@ body.judge .desk{display:none}
 .jg-frame{transform:translateZ(0);height:64px}
 .jg-stage .pg{padding:0;opacity:1!important;animation:none!important;max-width:none}
 .jg-dlg{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:20px 22px 16px;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.jg-dlg .jcard{margin:0}
 .jg-dh{display:flex;align-items:center;gap:12px;font-size:1.15rem}
 .jg-df{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .jg-sp{flex:1}

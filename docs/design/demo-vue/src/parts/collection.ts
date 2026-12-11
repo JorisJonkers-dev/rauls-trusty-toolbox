@@ -15,8 +15,6 @@ export const TABS: [id: string, label: string][] = [
   ['ch', 'Installer choices'],
   ['log', 'Run log'],
 ]
-/* what each tab of the list filters by */
-export const TAB_FILT: Record<string, string | undefined> = { dl: 'missing', rd: 'ready', in: 'present' }
 
 export interface CollRow {
   id: string
