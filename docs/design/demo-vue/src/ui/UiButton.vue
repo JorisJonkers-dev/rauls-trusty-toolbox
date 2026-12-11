@@ -26,6 +26,8 @@ const p = withDefaults(defineProps<{
   busy?: boolean | undefined
   /* trail: an icon after the text, as the chevron on Next */
   trail?: string | undefined
+  /* nudge: an accent ring that pulses three times, on the control that unblocks a step */
+  nudge?: boolean | undefined
 }>(), { kind: 'sec', arg: '' })
 /* a verb gives the icon, the label and the busy label */
 const ico = computed(() => p.icon ?? (p.verb ? ACTIONS[p.verb][0] : undefined))
@@ -38,7 +40,7 @@ const text = computed(() => p.verb
 
 <template>
   <button
-    type="button" class="btn" :class="[kind, { sm, lg, danger, icon: !text, busy }]" :data-act="act" :data-arg="arg"
+    type="button" class="btn" :class="[kind, { sm, lg, danger, 'icon': !text, busy, 'ui-nudge': nudge }]" :data-act="act" :data-arg="arg"
     :data-k="k || (act ? `${act}:${arg}` : undefined)" :disabled="dis || busy" :title="title"
     :aria-label="text ? undefined : title" :aria-haspopup="pop" :aria-expanded="pop ? exp : undefined"
   >
@@ -63,7 +65,31 @@ const text = computed(() => p.verb
   &.primary.danger {
     background: var(--err);
     border-color: var(--err);
-    color: #fff;
+    color: var(--ui-on-danger);
+  }
+}
+
+/* attention: the control that unblocks a step pulses an accent ring */
+.btn.ui-nudge {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: ui-nudge 1.2s ease-out 3;
+  color: var(--text);
+}
+
+@keyframes ui-nudge {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.ui-nudge {
+    animation: none;
   }
 }
 </style>

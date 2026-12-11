@@ -16,11 +16,10 @@ defineProps<{ title: string; lead: string; note?: string | undefined }>()
 /* the Setup welcome card, the same wherever it is drawn */
 .ui-hero {
   display: flex;
-  flex-direction: column;
+  flex-flow: column nowrap;
   gap: 28px;
   align-items: center;
   justify-content: center;
-  flex-wrap: nowrap;
   text-align: center;
   background: var(--raise);
   border-radius: var(--ui-r-hero);

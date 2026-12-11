@@ -74,10 +74,12 @@
 }
 
 /* the legacy list rules square and unframe every row with !important; a row in a card keeps its box */
+/* stylelint-disable declaration-no-important -- the force layer exists to beat the legacy sheet's !important */
 @layer force {
   .ui-panel .rows .r {
     border-radius: var(--ui-r-row) !important;
     border: 1px solid var(--line) !important;
   }
 }
+/* stylelint-enable declaration-no-important */
 </style>

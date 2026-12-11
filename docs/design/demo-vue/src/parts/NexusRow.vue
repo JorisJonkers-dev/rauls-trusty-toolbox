@@ -94,11 +94,11 @@ function typed(value: string | undefined): void {
 </script>
 
 <template>
-  <UiRow v-if="v.mode === 'saving'" :parts="KEY" cls="ui-tall" name="Nexus Mods" sub="Checking your key…">
+  <UiRow v-if="v.mode === 'saving'" :parts="KEY" tall name="Nexus Mods" sub="Checking your key…">
     <template #lead><UiAvatar icon="key" /></template>
     <template #acts><UiStatus kind="run" label="Checking…" /></template>
   </UiRow>
-  <UiRow v-else-if="v.mode === 'key'" :parts="KEY" cls="ui-tall" name="Nexus Mods">
+  <UiRow v-else-if="v.mode === 'key'" :parts="KEY" tall name="Nexus Mods">
     <template #lead><UiAvatar icon="key" /></template>
     <template #sub>
       A Premium account downloads every mod by itself; without one you open each page.
@@ -112,7 +112,7 @@ function typed(value: string | undefined): void {
       <UiButton v-if="v.replacing" kind="ghost" sm label="Cancel" @click="act('nxReplace', 'no')" />
     </template>
   </UiRow>
-  <UiRow v-else :parts="ACCOUNT" cls="ui-tall" :sub="v.line">
+  <UiRow v-else :parts="ACCOUNT" tall :sub="v.line">
     <template #lead><UiAvatar :name="v.name" /></template>
     <template #name>{{ v.name }}</template>
     <template #tags>
@@ -122,18 +122,3 @@ function typed(value: string | undefined): void {
     <template #menu><UiMore :items="v.items" title="More: check, replace or remove the key" /></template>
   </UiRow>
 </template>
-
-<style>
-/* an account row is taller, and the line under the name wraps */
-.ui-tall .sub {
-  white-space: normal;
-  line-height: 1.35;
-}
-
-/* the list rules of the legacy sheet fix the row height with !important */
-@layer force {
-  .ui-tall .r {
-    min-height: var(--ui-row-h-tall) !important;
-  }
-}
-</style>

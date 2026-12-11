@@ -124,9 +124,9 @@ const places = [
         <UiPicture kind="town" q="performance" label="Performance" caption="Performance LOD" />
       </div>
       <div class="pg jg-col">
-        <UiLodHero st="ok" q="high"><b>LOD matches your mods</b><p class="muted">Built 2 days ago, high quality.</p></UiLodHero>
+        <UiLodHero st="ok" q="high" head="LOD matches your mods" sub="Built 2 days ago, high quality." />
         <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><p class="muted">3 mods changed.</p><UiButton verb="rebuild" /></UiLodHero>
-        <UiLodHero st="building" q="performance"><b>Building distant land</b></UiLodHero>
+        <UiLodHero st="building" q="performance" head="Building distant land" />
         <UiLodHero st="never" q="balanced"><b>No LOD yet</b><p class="muted">Far views show the plain game.</p><UiButton verb="run" label="Build LOD" kind="primary" /></UiLodHero>
         <UiChart :runs="runs" :marks="marks" label="Benchmark history" />
         <UiChart :runs="[]" label="Benchmark history: empty" />

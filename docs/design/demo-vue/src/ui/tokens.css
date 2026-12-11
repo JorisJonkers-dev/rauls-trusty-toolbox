@@ -12,6 +12,8 @@
   --ui-row-h-compact: 34px;
   --ui-row-h-tall: 68px;
   --ui-head-h: 44px;
-  --ui-tint: rgb(61 214 198 / 10%);
-  --ui-tint-line: rgb(61 214 198 / 45%);
+  --ui-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --ui-tint-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  /* text on the danger button */
+  --ui-on-danger: #fff;
 }

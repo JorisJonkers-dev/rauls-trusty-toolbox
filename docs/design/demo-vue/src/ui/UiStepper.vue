@@ -74,7 +74,7 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
     &:hover {
       .n {
         filter: brightness(1.12);
-        box-shadow: 0 0 0 3px rgb(61 214 198 / 25%);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
       }
 
       .lb {

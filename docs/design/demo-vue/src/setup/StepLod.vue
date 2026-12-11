@@ -71,10 +71,10 @@ function skip(): void {
       :text="v.left ? `${v.left} mods are still to install. LOD is built from your mods: build it from the LOD page once they are in.` : 'The collection is not in yet. Build LOD from the LOD page once it is.'"
     />
     <template v-else>
-      <UiLodHero :st="hero" :q="v.q">
-        <b>Distant land</b>
-        <div class="muted">What you see far away. About {{ info.min }} min · {{ info.gb }} GB</div>
-      </UiLodHero>
+      <UiLodHero
+        :st="hero" :q="v.q" head="Distant land"
+        :sub="`What you see far away. About ${info.min} min · ${info.gb} GB`"
+      />
       <UiRows>
         <UiRow :parts="{ lead: '24px', acts: 'max-content' }" name="Quality" :sub="info.text">
           <template #lead><UiStatus kind="info" /></template>

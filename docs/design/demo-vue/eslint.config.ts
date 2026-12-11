@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/* The estate's lint rules (the same as home-portal), plus one rule of this demo: pages only put the shared components together.
-   A page may not use raw HTML elements, class or style attributes, or a <style> block; that is what keeps one look everywhere. */
+/* The estate's lint rules (the same as home-portal), plus one rule of this demo: pages, Setup steps, parts and dialogs only put the
+   shared components together. They may not use raw HTML elements, class or style attributes, or a <style> block; that is what keeps one look everywhere. */
 import antfu from '@antfu/eslint-config'
 
 const RAW_HTML = [
@@ -115,7 +115,22 @@ export default antfu(
     },
   },
   {
-    files: ['src/pages/**/*.vue'],
+    /* a fixed style attribute is styling outside the component's style block: nowhere, the gallery included */
+    files: ['**/*.vue'],
+    rules: {
+      'vue/no-restricted-static-attribute': [
+        'error',
+        { key: 'style', message: 'No inline styles: use a class of the component, or a prop.' },
+      ],
+    },
+  },
+  {
+    files: [
+      'src/pages/**/*.vue',
+      'src/setup/**/*.vue',
+      'src/parts/**/*.vue',
+      'src/dialogs/**/*.vue',
+    ],
     rules: {
       'vue/no-restricted-html-elements': [
         'error',

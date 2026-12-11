@@ -1,11 +1,17 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The LOD picture: near objects at full detail on the left, the far view on the right, coloured by the LOD state
      (ok: matches your mods, never: not built, building, stale). Denser with a higher quality. The card holds the picture
-     on the left and #default (the state and its action) on the right. -->
+     on the left; on the right head and sub (the state in words) and #default (its action). -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const p = defineProps<{ st: 'ok' | 'never' | 'building' | 'stale'; q: 'performance' | 'balanced' | 'high' }>()
+const p = defineProps<{
+  st: 'ok' | 'never' | 'building' | 'stale'
+  q: 'performance' | 'balanced' | 'high'
+  /* the two lines beside the picture; #default adds the action under them */
+  head?: string | undefined
+  sub?: string | undefined
+}>()
 const farCol = computed(() => p.st === 'ok'
   ? 'var(--accent)'
   : p.st === 'never'
@@ -66,6 +72,10 @@ const title = computed(() => `LOD${p.st === 'ok'
     <path d="M14 120H546" stroke="var(--line)" stroke-width="2" />
   </svg>
   </div>
-  <div><slot /></div>
+  <div>
+<b v-if="head">{{ head }}</b>
+<div v-if="sub" class="muted">{{ sub }}</div>
+<slot />
+</div>
   </div>
 </template>

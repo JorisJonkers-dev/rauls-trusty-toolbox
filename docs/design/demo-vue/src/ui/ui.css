@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* What is left global. Each component keeps its own rules in the <style> block of its .vue file; this file only holds
+/* What is left global. Each component keeps its own rules in the \3c style> block of its .vue file; this file only holds
    the rules that restyle legacy classes the not yet ported pages still draw, and the Setup layout (until it is a component).
    The legacy sheet is in the layer `legacy` (vite.config.ts), so these rules win over it without long selectors. */
 

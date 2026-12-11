@@ -34,6 +34,8 @@ const p = withDefaults(defineProps<{
   open?: boolean | undefined
   dim?: boolean | undefined
   cls?: string | undefined
+  /* tall: a higher row whose line under the name may wrap (an account, a key) */
+  tall?: boolean | undefined
 }>(), {
   lw: '24px',
   tw: '200px',
@@ -86,7 +88,7 @@ function key(ev: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="mrow ui-row" :class="[{ open }, cls]">
+  <div class="mrow ui-row" :class="[{ open, 'ui-tall': tall }, cls]">
     <div
       class="r rc" :class="{ click }" :style="{ '--rc': grid.template }" :role="click ? 'button' : undefined"
       :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="click && emit('open')"
@@ -149,4 +151,19 @@ v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidde
     align-items: center;
   }
 }
+
+/* a tall row, and the line under the name wraps */
+.ui-tall .sub {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+/* the list rules of the legacy sheet fix the row height with !important */
+/* stylelint-disable declaration-no-important -- the force layer exists to beat the legacy sheet's !important */
+@layer force {
+  .ui-tall .r {
+    min-height: var(--ui-row-h-tall) !important;
+  }
+}
+/* stylelint-enable declaration-no-important */
 </style>

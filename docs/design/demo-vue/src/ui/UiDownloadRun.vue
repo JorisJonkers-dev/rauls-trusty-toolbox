@@ -134,6 +134,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
 }
 
 /* compact rows of 34px: the list shows whole rows; the legacy list rules need !important to be beaten */
+/* stylelint-disable declaration-no-important -- the force layer exists to beat the legacy sheet's !important */
 @layer force {
   .ui-run-list .r {
     border-radius: var(--ui-r-row) !important;
@@ -147,4 +148,5 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     border-color: var(--ui-tint-line) !important;
   }
 }
+/* stylelint-enable declaration-no-important */
 </style>
