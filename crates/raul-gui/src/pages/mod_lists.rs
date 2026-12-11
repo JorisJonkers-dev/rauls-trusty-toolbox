@@ -263,8 +263,8 @@ crate::errors!(ERRORS {
         "The collection is installed. The line below says why."
     );
     ML_DOWNLOAD_FAILED = (
-        "The mods were not downloaded",
-        "The files that came in stay in your downloads folder. The line below says why."
+        "Some mods were not downloaded from Nexus",
+        "The mods that came in are kept. Press Download to try the rest again. The line below says why."
     );
 });
 
