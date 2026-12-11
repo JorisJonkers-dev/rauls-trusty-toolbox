@@ -1,4 +1,5 @@
-export type { JobItem, MenuItem, NavGroup, NavItem } from './types'
+export { clockT, etaText, fmtT } from './time'
+export type { BarSeg, JobItem, MenuItem, NavGroup, NavItem, TimeBar } from './types'
 // SPDX-License-Identifier: GPL-3.0-only
 /* The component set: every component of the gallery artifact, built in Vue. Pages import from here only. */
 export { default as UiActionBar } from './UiActionBar.vue'
@@ -42,6 +43,7 @@ export { default as UiStatus } from './UiStatus.vue'
 export { default as UiStepper } from './UiStepper.vue'
 export { default as UiSwitch } from './UiSwitch.vue'
 export { default as UiTag } from './UiTag.vue'
+export { default as UiTimeBar } from './UiTimeBar.vue'
 export { default as UiTip } from './UiTip.vue'
 export { default as UiToast } from './UiToast.vue'
 export { default as UiToasts } from './UiToasts.vue'

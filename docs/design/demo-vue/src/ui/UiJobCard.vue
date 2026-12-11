@@ -2,17 +2,18 @@
 <!-- The gallery's job card (approved, "terrific"): kind icon, title, state and one action; the bar under it at full width;
      then the card's own lines (#default). The bar is the time bar of the job. -->
 <script setup lang="ts">
+import type { TimeBar } from './types'
 import { computed } from 'vue'
-import UiBar from './UiBar.vue'
 import UiIcon from './UiIcon.vue'
 import UiStatus from './UiStatus.vue'
+import UiTimeBar from './UiTimeBar.vue'
 
 const p = withDefaults(defineProps<{
   kind?: string | undefined
   title: string
   state?: 'idle' | 'running' | 'paused' | 'failed' | 'done' | undefined
   stateText?: string | undefined
-  bar: Record<string, unknown>
+  bar: TimeBar
 }>(), { kind: 'box', state: 'running' })
 const ST = {
   idle: ['wait', 'Waiting'],
@@ -31,7 +32,7 @@ const st = computed(() => ST[p.state])
       <UiStatus :kind="st[0]" :label="stateText || st[1]" />
       <span v-if="$slots.action" class="ja"><slot name="action" /></span>
     </div>
-    <UiBar :time="bar" />
+    <UiTimeBar v-bind="bar" />
     <slot />
   </div>
 </template>

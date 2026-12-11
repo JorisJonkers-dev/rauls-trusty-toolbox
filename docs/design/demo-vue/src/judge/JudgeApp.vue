@@ -1,17 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The judge page. Each item is something the gallery does not have yet; each option is drawn with the real components. -->
 <script setup lang="ts">
-import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiJobList, UiLink, UiRow, UiStatus, UiSwitch } from '../ui'
+import type { BarSeg } from '../ui'
+import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiJobList, UiLink, UiRow, UiStatus, UiSwitch, UiTimeBar } from '../ui'
 
 /* one download run, frozen: file 4 of 259, the current file a third done */
 const run = {
-  kind: 'download',
   total: 259,
   segs: [
     ['ok', 3],
-  ],
+  ] satisfies BarSeg[],
   pct: 2,
-  still: true,
   left: 'File 4 of 259 · Cactus Rocks',
   right: '971 MB of 40.3 GB · 17 MB/s · 38m left',
 }
@@ -22,13 +21,11 @@ const radii = [
 
 /* 4. Get the mods: one run of 24 mods, 6 from Nexus by themselves and 18 by hand, the third by-hand mod in front of you */
 const getRun = {
-  kind: 'download',
   total: 24,
   segs: [
     ['ok', 7],
-  ],
+  ] satisfies BarSeg[],
   pct: 29,
-  still: true,
   left: '7 of 24 downloaded',
   right: 'Automatic 5 of 6 · Manual 2 of 18',
 }
@@ -44,13 +41,11 @@ const dlItems = [
   ...queued.map((name) => ({ name, meta: '' })),
 ]
 const manBar = {
-  kind: 'time',
   total: 18,
   segs: [
     ['ok', 2],
-  ],
+  ] satisfies BarSeg[],
   pct: 11,
-  still: true,
   left: '2 of 18 downloaded',
   centre: '',
   right: 'Automatic 5 of 6',
@@ -174,7 +169,7 @@ const manBar = {
 <div class="pg">
 <div class="jg-dlg">
           <div class="jg-dh"><b>Get the mods</b><UiStatus kind="run" label="Mod 3 of 18" /></div>
-          <UiBar :time="manBar" />
+          <UiTimeBar v-bind="manBar" />
           <UiGroup title="Copper Rocks IV" arg="j4b" :foldable="false">
             <UiRow name="File to pick" sub="copper-rocks-iv-3.2.7z">
               <template #lead><UiIcon name="box" /></template>
