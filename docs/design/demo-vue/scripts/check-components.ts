@@ -36,7 +36,6 @@ const WAITING = new Set([
   'UiStatTiles',
   'UiTabs',
   'UiTip',
-  'UiToast',
   'UiWelcomeMark',
   'UiWindow',
 ])

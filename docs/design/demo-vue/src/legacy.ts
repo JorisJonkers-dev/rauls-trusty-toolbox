@@ -50,6 +50,11 @@ export interface UiState {
   vopen?: string | null
   doc?: unknown
   gadv?: boolean
+  lq?: string
+  lfilt?: string
+  sortPrev?: SortPreview | null
+  drag?: Drag | null
+  undo: Record<string, { label: string }[] | undefined>
   iniFile?: string
   iniQ?: string
   hl?: string | null
@@ -75,6 +80,20 @@ export interface WizState {
   far?: 'built' | 'later' | null
   q?: 'performance' | 'balanced' | 'high'
 }
+/* a plugin of a profile's load order */
+export interface Plugin { f: string; on: boolean; lock?: boolean }
+export interface Profile {
+  id: string
+  name: string
+  pending?: string | null
+  plugins: Plugin[]
+  dismissed: string[]
+  mods: { id: string; on: boolean }[]
+}
+/* the sorting preview of Load order: the files in the order Sort would put them, and what moves (positive: up) */
+export interface SortPreview { pid: string; sorted: string[]; moves: [file: string, by: number][] }
+/* the drag of a row in progress */
+export interface Drag { kind: string; id: string; x: number; y: number; moved: boolean; to?: number | null }
 /* Game settings: one option with its control and the INI keys it writes */
 export interface GsField {
   id: string
@@ -116,7 +135,7 @@ export interface Legacy {
   runningJobs: () => { nav: string }[]
   HIST: { back: unknown[]; fwd: unknown[] }
   histTrack: () => void
-  P: () => { name: string; pending?: string | null } | undefined
+  P: () => Profile | undefined
   hm: (mins: number) => string
   sinceMins: (t: number) => number
   wizSteps: () => [string, number][]
@@ -195,6 +214,22 @@ export interface Legacy {
   engShown: (v: string) => string
   DEV_WHY: string
   jobEta: (j: Job) => { el: number; left: number | null }
+  /* Load order */
+  BASE: string[]
+  CAT: Record<string, { name: string } | undefined>
+  pinfo: (f: string) => { f: string; mod: string | null; rank: number; masters: string[]; note: string }
+  visPlugins: (p: Profile) => Plugin[]
+  allActiveFiles: (p: Profile) => string[]
+  missingMasters: (p: Profile) => [file: string, master: string][]
+  outOfOrder: (p: Profile) => number
+  sortMoves: (p: Profile) => { moves: [string, number][]; sorted: string[] }
+  ttwActive: (p: Profile) => boolean
+  ttwFiles: (p: Profile) => string[]
+  stableNow: (p: Profile) => boolean
+  lastStable: (p: Profile) => unknown
+  sig: (p: Profile) => string
+  gx: (x: number) => number
+  gy: (y: number) => number
   /* Game settings */
   GS_FIELDS: GsField[]
   GS_FILES: string[]

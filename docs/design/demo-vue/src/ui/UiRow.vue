@@ -34,6 +34,11 @@ const p = withDefaults(defineProps<{
   open?: boolean | undefined
   dim?: boolean | undefined
   cls?: string | undefined
+  /* mono: the name in the code font (a file name) */
+  mono?: boolean | undefined
+  /* reorder: the row can be moved by dragging its handle or with Alt+Up and Alt+Down on its name; kind and id tell the
+     page what moves, k is the focus key the name gets */
+  reorder?: { kind: string; id: string; k: string } | undefined
   /* tall: a higher row whose line under the name may wrap (an account, a key) */
   tall?: boolean | undefined
 }>(), {
@@ -102,14 +107,18 @@ function key(ev: KeyboardEvent): void {
     >
       <span
 v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidden': grip !== true && grip !== 'fixed' }"
-        :title="grip === 'fixed' ? 'Fixed position' : undefined" :style="at(grid.col.grip)"
+        :title="reorder ? 'Drag to move. Keyboard: Alt+Up or Alt+Down.' : grip === 'fixed' ? 'Fixed position' : undefined"
+        :style="at(grid.col.grip)" :data-grip="reorder?.kind" :data-id="reorder?.id"
       >
         <UiIcon name="grip" :size="16" />
       </span>
       <span v-if="grid.col.num" class="num" :style="at(grid.col.num)">{{ num }}</span>
       <span v-if="grid.col.lead" class="li" :style="at(grid.col.lead)"><slot name="lead" /></span>
       <div class="nmc" :style="at(grid.col.name)">
-        <span class="nm" :class="{ dim }">
+        <span
+          class="nm" :class="{ dim, mono }" :tabindex="reorder ? 0 : undefined" :data-move="reorder?.kind"
+          :data-id="reorder?.id" :data-k="reorder?.k"
+        >
           <slot name="name">{{ name }}</slot><span v-if="note" class="muted ui-note"> · {{ note }}</span>
         </span>
         <div v-if="sub || $slots.sub" class="sub"><slot name="sub">{{ sub }}</slot></div>

@@ -10,10 +10,14 @@ import {
   UiChangelog,
   UiChip,
   UiDetail,
+  UiDragGhost,
+  UiDropLine,
   UiEmpty,
   UiGroup,
+  UiHit,
   UiIcon,
   UiMore,
+  UiNote,
   UiRow,
   UiRows,
   UiStatus,
@@ -350,5 +354,32 @@ const lockedParts: RowParts = {
       <UiEmpty text="Loading…" loading />
     </div>
 </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Reorderable rows: handle, drop line, drag ghost, search match, note</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-col">
+        <UiNote text="A restore point is made first, and Undo stays after." />
+        <UiGroup title="Your plugins" :parts="{ grip: true, num: true, tags: '200px' }" :foldable="false">
+          <template #chip><UiChip :n="3" /></template>
+          <UiRow
+            v-for="(f, i) in ['Nevada Skies.esp', 'WFO.esp']" :key="f" grip :num="11 + i" mono sub="A mod name"
+            :reorder="{ kind: 'plugin', id: f, k: `plug:${f}` }"
+          >
+            <template #name><UiHit :text="f" q="sky" /></template>
+            <template #tags><UiStatus kind="ok" label="Active" /></template>
+          </UiRow>
+          <UiDropLine />
+          <UiRow grip :num="13" mono name="ILO - New Vegas.esp" dim>
+            <template #tags><UiTag label="Off in Installed" icon="off" /></template>
+          </UiRow>
+        </UiGroup>
+        <!-- the ghost is fixed to the window: a transform makes this box its frame -->
+        <div class="jg-frame">
+          <UiDragGhost :x="10" :y="30" label="WFO.esp" tag="Moving" mono />
+        </div>
+      </div>
+    </div>
   </section>
 </template>
