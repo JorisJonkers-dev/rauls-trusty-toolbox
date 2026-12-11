@@ -40,6 +40,7 @@ import GalleryManual from './GalleryManual.vue'
 import GalleryPages from './GalleryPages.vue'
 import GallerySettings from './GallerySettings.vue'
 import GalleryShell from './GalleryShell.vue'
+import GalleryStates from './GalleryStates.vue'
 
 const sel = ref('Medium')
 const big = ref('Mod 1')
@@ -133,6 +134,7 @@ const segs: BarSeg[] = [
     <GallerySettings />
     <GalleryDialogs />
     <GalleryManual />
+    <GalleryStates />
 
     <section class="jg-item">
       <h2>Filter bar, column header, list, paginator</h2>

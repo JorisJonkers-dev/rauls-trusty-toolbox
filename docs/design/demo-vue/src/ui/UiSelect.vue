@@ -71,12 +71,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
     :aria-disabled="dis ? 'true' : undefined" aria-haspopup="listbox" :aria-expanded="open" :aria-label="label"
     @click="toggle" @keydown="key"
   >
-    <button type="button" tabindex="-1" class="ar" aria-label="Previous" :disabled="cur <= 0 || dis" @click.stop="step(-1)">‹</button>
+    <button type="button" tabindex="-1" class="ar" aria-label="Previous" :disabled="cur <= 0 || dis" @click.stop="step(-1)"><UiIcon name="back" :size="14" /></button>
     <b>{{ value }}</b><span class="car"><UiIcon name="chevd" :size="14" /></span>
     <button
       type="button" tabindex="-1" class="ar" aria-label="Next" :disabled="cur >= list.length - 1 || dis"
       @click.stop="step(1)"
-    >›</button>
+    ><UiIcon name="chev" :size="14" /></button>
     <ul v-if="open" class="hlist" :class="{ pop: big || list.some((o) => o.d), none: !shown.length }" role="listbox" @click.stop>
       <li v-if="big" class="hq">
         <UiIcon name="search" :size="14" />
