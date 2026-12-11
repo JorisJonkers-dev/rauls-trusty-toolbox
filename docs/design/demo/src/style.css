@@ -1421,3 +1421,6 @@ body{line-height:1.35}
 .jcard .jscroll .rbar:has(.btn){display:flex;gap:8px;justify-content:flex-end;align-items:center}
 .jcard .jscroll .rbar .stt+.btn{margin-left:auto}
 .jcard .jscroll .rbar{display:flex;align-items:center}
+/* Setup welcome: mark over the text, all centred */
+.wiz .hero{flex-direction:column;text-align:center;justify-content:center;flex-wrap:nowrap}
+.wiz .hero .lead{margin-left:auto;margin-right:auto}
