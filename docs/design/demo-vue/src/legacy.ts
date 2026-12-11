@@ -238,8 +238,6 @@ export interface Legacy {
   testLog: (p: unknown) => StabLine[]
   STAB_SUITES: Record<string, { name: string; places: number; mins: number; note: string }>
   PLACES: [id: string, name: string, region: string, kind: string][]
-  fdate: (t: number) => string
-  vName: (v: unknown) => string
   /* TTW */
   TTW_STEPS: string[]
   ttwFileOk: () => boolean
@@ -290,7 +288,7 @@ export interface Legacy {
   gsModFiles: (p: unknown) => Legacy['GS_MODINIS']
   /* Versions */
   GB: (x: number) => string
-  vName: (v: Version) => string
+  vName: (v: { id: string; t: number; name?: string }) => string
   vLabel: (t: number) => string
   vStatus: (p: Profile, v: Version) => 'pass' | 'fail' | 'untested'
   vSize: (p: Profile, v: Version) => number

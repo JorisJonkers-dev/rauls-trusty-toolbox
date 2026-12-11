@@ -325,8 +325,8 @@ const v = computed(() => {
   <UiPage v-if="v" id="stab">
     <template #bar>
       <UiPageBar
-        icon="shield" title="Stability" :tab="v.tab" :dots="v.dots"
-        :tabs="[['o', 'Overview'], ['p', 'Locations', v.count], ['l', 'Log'], ['h', 'History', v.runsCount]]"
+        icon="shield" title="Stability" :tab="v.tab"
+        :tabs="[['o', 'Overview'], ['p', 'Locations', v.count], ['l', 'Log', undefined, v.dots.l], ['h', 'History', v.runsCount]]"
         @update:tab="act('ptab', `stab:${$event}`)"
       >
         <template #actions>

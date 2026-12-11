@@ -13,9 +13,6 @@ defineProps<{
   /* note: a muted line after the status (Checked 2 min ago) */
   note?: string | undefined
   back?: boolean | undefined
-  tabs?: [string, string, number?][] | undefined
-  /* dots: the attention dot of a tab, by tab id */
-  dots?: Record<string, { sev: 'warn' | 'err'; why: string } | undefined> | undefined
   /* tabs: [id, label, count, dot]: the dot is the shared attention dot with its reason */
   tabs?: [string, string, (number | undefined)?, ({ sev: 'warn' | 'err'; why: string } | undefined)?][] | undefined
   /* count: the result count of the list tools, after the filters (3 versions, 2 of 5) */
@@ -43,8 +40,6 @@ const tab = defineModel<string>('tab')
         v-for="[id, label, n, dot] in tabs" :key="id" type="button" role="tab" :aria-selected="id === tab"
         @click="tab = id"
       >
-        {{ label }}<i v-if="n !== undefined" class="cnt">{{ n }}</i>
-        <UiDot v-if="dots?.[id]" :sev="dots[id].sev" :why="dots[id].why" />
         {{ label }}<i v-if="n !== undefined" class="cnt">{{ n }}</i><UiDot v-if="dot" :sev="dot.sev" :why="dot.why" />
       </button>
     </div>
