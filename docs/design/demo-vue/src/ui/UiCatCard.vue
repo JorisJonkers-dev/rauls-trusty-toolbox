@@ -13,3 +13,9 @@ withDefaults(defineProps<{ icon?: string | undefined; title: string; desc: strin
     <span class="pf"><span class="pm muted">{{ meta }}</span><span class="pa"><slot /></span></span>
   </div>
 </template>
+
+<style>
+.ui-ico {
+  display: inline-flex;
+}
+</style>

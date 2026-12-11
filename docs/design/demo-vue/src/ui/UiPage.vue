@@ -7,3 +7,15 @@ defineProps<{ id: string }>()
 <template>
   <div class="pg ui-page" :data-key="id"><slot name="bar" /><div class="ui-body"><slot /></div></div>
 </template>
+
+<style>
+.ui-page > .ui-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  > .sec {
+    margin: 0;
+  }
+}
+</style>

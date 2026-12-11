@@ -63,3 +63,40 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
     </div>
   </div>
 </template>
+
+<style>
+/* the folder block: one shared background for the field, its buttons and the space under it */
+.ui-folder {
+  display: grid;
+  gap: var(--ui-gap-l);
+  padding: var(--ui-pad-card);
+  border-radius: var(--ui-r-card);
+  background: var(--raise);
+
+  .ft {
+    display: flex;
+    gap: 2px;
+  }
+
+  /* the space block is also drawn by UiFindBar */
+  .ui-folder-space {
+    display: grid;
+    gap: 6px;
+  }
+
+  .ui-folder-info {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.88rem;
+  }
+}
+
+/* in a list of rows the folder is one row, with no block of its own */
+.ui-group .rows > .ui-folder {
+  background: none;
+  border-radius: 0;
+  padding: 10px var(--ui-pad-card);
+}
+</style>

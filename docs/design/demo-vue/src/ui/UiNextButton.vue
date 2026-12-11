@@ -31,3 +31,33 @@ function press(): void {
     :class="{ 'ui-shake': shake && tried && !ready }" @click="press" @animationend="shake = false"
   />
 </template>
+
+<style>
+/* attention: a pressed action that cannot go on shakes once */
+.ui-shake {
+  animation: ui-shake 0.36s ease;
+}
+
+@keyframes ui-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-shake {
+    animation: none;
+  }
+}
+</style>

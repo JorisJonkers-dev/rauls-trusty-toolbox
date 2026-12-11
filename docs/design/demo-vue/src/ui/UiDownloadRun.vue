@@ -81,3 +81,70 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     </div>
   </div>
 </template>
+
+<style>
+.ui-run {
+  display: grid;
+  gap: var(--ui-gap-m);
+
+  /* a run's mod list scrolls by itself; rows boxed like every row in a card */
+  .ui-run-list {
+    max-height: 190px;
+    overflow: auto;
+
+    .rows {
+      display: grid;
+      gap: var(--ui-gap-s);
+      background: none;
+    }
+
+    .btn.sm {
+      height: 28px;
+    }
+
+    .r {
+      background: var(--raise2);
+    }
+  }
+
+  /* every row of a run ends in the same three columns: bar, state, buttons */
+  .ui-run-cols {
+    display: grid;
+    grid-template-columns: 56px 132px 140px;
+    column-gap: var(--ui-gap-m);
+    align-items: center;
+    width: 100%;
+  }
+
+  .ui-run-b .pb {
+    width: 100%;
+  }
+
+  .ui-run-s {
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .ui-run-a {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ui-gap-s);
+  }
+}
+
+/* compact rows of 34px: the list shows whole rows; the legacy list rules need !important to be beaten */
+@layer force {
+  .ui-run-list .r {
+    border-radius: var(--ui-r-row) !important;
+    border: 1px solid var(--line) !important;
+    min-height: var(--ui-row-h-compact) !important;
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+  }
+
+  .ui-run-list .mrow.jnow .r {
+    border-color: var(--ui-tint-line) !important;
+  }
+}
+</style>

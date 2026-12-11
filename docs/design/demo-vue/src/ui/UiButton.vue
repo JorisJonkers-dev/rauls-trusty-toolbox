@@ -48,3 +48,22 @@ const text = computed(() => p.verb
     <UiIcon v-if="trail && !busy" :name="trail" />
   </button>
 </template>
+
+<style>
+.btn {
+  &.lg {
+    height: 44px;
+    padding: 0 34px;
+    font-size: 1rem;
+    min-width: 180px;
+    justify-content: center;
+  }
+
+  /* a primary button that cannot go on yet */
+  &.primary.danger {
+    background: var(--err);
+    border-color: var(--err);
+    color: #fff;
+  }
+}
+</style>

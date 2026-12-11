@@ -1,199 +1,173 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The component layer. Each component draws with the classes of its gallery original, so the look comes from the shared
-   stylesheet; this file only holds what the Vue wrappers add, and the corner rule:
-   the outer container of a group is rounded 6px; its header and its rows are square, with dividers between rows.
-   Buttons, fields, chips and cards are rounded 6px. */
-.ui-html,.ui-more{display:contents}
-.ui-note{font-weight:400}
-.ui-ico{display:inline-flex}
+/* What is left global. Each component keeps its own rules in the <style> block of its .vue file; this file only holds
+   the rules that restyle legacy classes the not yet ported pages still draw, and the Setup layout (until it is a component).
+   The legacy sheet is in the layer `legacy` (vite.config.ts), so these rules win over it without long selectors. */
 
-.sec.grp{border-radius:var(--grp-r,10px);overflow:hidden}
-.sec.grp>.sech,.sec.grp>.rows,.mrow,.mrow>.r,.rows>.r{border-radius:0}
-
-.ui-body{display:flex;flex-direction:column;gap:10px}
-.ui-body>.sec{margin:0}
-.mrow .act>.fldw{flex:1;min-width:0}
-.mrow .act>.fldw{margin:0}
-.ui-tip{display:inline-flex;position:relative}
-.ui-loading{display:flex;gap:8px;align-items:center;justify-content:center}
-.hero .hero-act{margin-top:6px}
-.btn.lg{height:44px;padding:0 34px;font-size:1rem;min-width:180px;justify-content:center}
-/* the Setup welcome card, the same wherever it is drawn */
-.hero.welcome{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;flex-wrap:nowrap;text-align:center;background:var(--raise);border-radius:20px;padding:28px 28px 44px}
-.hero.welcome .lead{margin-left:auto;margin-right:auto}
-/* a menu opens under its button, right-aligned */
-.ui-more{position:relative;display:inline-flex}
-.ui-more>.menu{position:absolute;right:0;top:calc(100% + 6px);left:auto}
-.sech .grip.fixed{visibility:visible;opacity:.35;cursor:not-allowed}
-/* a bar in a group header grows to fill the space before the chip */
-.ui-gbar{display:flex;min-width:0}
-/* ===== the group (UiGroup) and its header: one grid with its rows (grid.ts) ===== */
-.ui-group{background:var(--raise);border-radius:var(--grp-r,10px);overflow:hidden;margin:0 0 14px;padding:0}
-.ui-group>.rows{display:flex;flex-direction:column;gap:0;margin:0;padding:0}
-.ui-group>.rows>.mrow{background:var(--bg);border-bottom:1px solid var(--line)}
-/* on an app page the rows of a group are transparent over the group (the gallery shows them on the page background) */
-.mscroll .ui-group>.rows>.mrow{background:transparent}
-.ui-group>.rows>.mrow:last-child{border-bottom:0}
-.ui-group>.rows>.mrow:hover{background:var(--hover)}
-.ui-group>.rows>.empty{margin:8px;border-radius:6px}
-.ui-gh{display:grid;grid-template-columns:var(--rc);gap:8px;align-items:center;padding:0 8px;min-height:44px;background:var(--raise)}
-.ui-group:not(.shut)>.ui-gh{border-bottom:1px solid var(--line)}
-.ui-gh>*{grid-row:1;min-width:0}
-.ui-gh.click{cursor:pointer;user-select:none}
-.ui-gh.click:focus-within{outline:none}
-.ui-gh .grip{display:inline-flex;justify-content:center;color:var(--muted);opacity:.5}
-.ui-gh:hover .grip{opacity:1}
-.ui-gh .grip.none{visibility:hidden}
-.ui-gh .grip.fixed{opacity:.35;cursor:not-allowed}
-.ui-gt{font-weight:700;color:var(--text);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;padding:0}
-.ui-gmid{display:flex;align-items:center;justify-content:flex-end;gap:10px}
-.ui-gmid>.pb,.ui-gmid>.ui-gbar{flex:1;min-width:0}
-.ui-gchip{display:inline-flex;flex:none}
-.ui-gctl{display:flex;justify-content:center;align-items:center}
-.ui-gh .fold{width:24px;height:24px;background:none;color:var(--muted)}
-.ui-gh.click:hover .fold{color:var(--text)}
-.ui-gh .btn.ghost{background:none;box-shadow:none}
-/* rows: every cell sits in its grid column, so a missing part leaves its column empty */
-.mrow>.r.rc>*{grid-row:1}
-.mrow>.r.rc .ui-menuc,.mrow>.r.rc .ui-chevc{display:flex;justify-content:center;align-items:center}
-.mrow>.r.rc .grip.fixed{opacity:.35;cursor:not-allowed}
-.ui-slider{display:inline-flex;align-items:center;gap:10px}
-.win.ui-win-inline{position:relative;left:auto;top:auto;transform:none;width:100%;height:auto}
-.ui-pic{margin:0;display:grid;gap:6px}.ui-pic-art{aspect-ratio:16/9;border-radius:6px;overflow:hidden}.ui-pic-art svg{width:100%;height:100%;display:block}
-/* Setup: the step and its Back and Next sit together in the middle; no room kept for a bottom bar, so no scroll without overflow */
-.wiz{padding-bottom:14px}
-.wizpg{padding-bottom:0}
-.wiznav{display:flex;align-items:center;gap:10px;margin-top:16px}
-.wiznav .wsp{flex:1}
-.wiznav .btn.primary:last-child{height:42px;padding:0 26px;font-size:.95rem}
-/* a step and its Back and Next start right under the stepper: no gap that moves with the step's height, no frame */
-.wizcard{padding:8px 0 0}
-.wizcard .wizpg{margin:0;padding:0}
-/* Setup: rows sit apart by space, not lines */
-.wizcard .wizpg .mrow,.wizcard .wizpg .r{border-bottom:0}
-.wizcard .wiznav{margin-top:28px}
-:where(.wizcard .wizpg) .rows{display:grid;gap:8px}
-/* the folder block: one shared background for the field, its buttons and the space under it */
-.ui-folder{display:grid;gap:12px;padding:14px;border-radius:10px;background:var(--raise)}
-.ui-folder .ft{display:flex;gap:2px}
-.ui-folder-space{display:grid;gap:6px}
-.ui-folder-info{display:flex;align-items:center;justify-content:center;gap:6px;font-size:.88rem}
-.ui-group .rows>.ui-folder{background:none;border-radius:0;padding:10px 14px}
-/* the pick list: whole rows, one grid, no dividers; the chosen row tinted with the accent */
-.ui-pick{display:grid;gap:4px}
-.ui-pick-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto 20px;align-items:center;gap:12px;width:100%;min-height:52px;
-  padding:8px 12px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);text-align:left;cursor:pointer}
-.ui-pick-row:hover{background:var(--hover)}
-.ui-pick-row:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.ui-pick-row[aria-checked=true]{background:rgba(61,214,198,.10);border-color:rgba(61,214,198,.45)}
-.ui-pick-row:disabled{opacity:.5;cursor:default}
-.ui-pick-i{display:flex;justify-content:center;color:var(--muted)}
-.ui-pick-row[aria-checked=true] .ui-pick-i,.ui-pick-c{color:var(--accent)}
-.ui-pick-t{display:grid;gap:2px;min-width:0}
-.ui-pick-t b{font-weight:600}
-.ui-pick-s{color:var(--muted);font-size:.86rem;min-width:0;overflow:hidden}
-.ui-pick-s .pmid{font-family:var(--mono);font-size:.84rem}
-.ui-pick-m{color:var(--muted);font-size:.86rem;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ui-dlgh{display:flex;align-items:center;gap:12px;margin-bottom:10px}.ui-dlgh h2{margin:0}
-.cca>.wiznav{flex:1;margin-top:0}
-.srch{border:1px solid transparent}.srch:hover{color:var(--text)}.srch:focus-within{border-color:var(--accent);color:var(--text)}
-.srch input:focus-visible{outline:0}
-/* attention: a pressed action that cannot go on shakes once; the control that unblocks it pulses an accent ring */
-@keyframes ui-shake{0%,100%{transform:none}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
-.ui-shake{animation:ui-shake .36s ease}
-@keyframes ui-nudge{0%{box-shadow:0 0 0 0 rgba(61,214,198,.55)}100%{box-shadow:0 0 0 10px rgba(61,214,198,0)}}
-.btn.ui-nudge{outline:2px solid var(--accent);outline-offset:2px;animation:ui-nudge 1.2s ease-out 3;color:var(--text)}
-.btn.primary.danger{background:var(--err);border-color:var(--err);color:#fff}
-@media (prefers-reduced-motion:reduce){.ui-shake,.btn.ui-nudge{animation:none}}
-.ui-panel{display:grid;gap:12px;padding:14px;border-radius:10px;background:var(--raise)}
-/* one gap between the parts of a card: a notice brings no margin of its own */
-.ui-panel>.notice{margin:0}
-/* a row in a panel is a box like the folder field: the same height, background, line and corners */
-.ui-panel .rows{background:none;display:grid;gap:8px}
-/* a panel row is a box: the legacy list rules square and unframe rows with !important, see the `force` layer below */
-.ui-panel .rows .r{min-height:52px;box-sizing:border-box;padding:6px 14px;background:var(--raise2)}
-.ui-panel>.ui-folder{background:none;padding:0;border-radius:0}.ui-panel>.ui-folder+.ui-folder{margin-top:8px}
-/* sections of a card: a line and room between one folder block or row list and the next */
-.ui-panel>.ui-folder+.ui-folder,.ui-panel>.ui-folder+.rows{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
-.ui-pcards .pcard{border-radius:10px;border:1px solid transparent}
-.ui-pcards .pcard[aria-checked=true]{background:rgba(61,214,198,.10);border-color:rgba(61,214,198,.45)}
-.ui-pcards .pcard[aria-checked=true] .pt svg:first-child{color:var(--accent)}
-.ui-pcards .pcard:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.ui-pcards .pt{display:flex;align-items:center;gap:8px;font-weight:700}
-.ui-pcard-meta{margin-top:auto;font-size:.85rem}.ui-pcard-tag{margin-left:auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:.75rem}
-.ui-panel>.ui-pcards+.ui-pcards{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
-.ui-pcards .pcard{padding:12px 14px;gap:4px}
-/* every Setup page starts at the same line: the welcome card where the stepper of the other steps is */
-.wizpg{padding-top:0}
-/* an inline notice stacks its sentence over the details: the sentence keeps its own height */
-.notice.inl .nt{flex:none}.notice.inl:not(:has(.nd)){align-items:center;padding-top:6px;padding-bottom:6px}.notice.inl:not(:has(.nd))>svg{margin-top:0}
-/* the run card inside a Setup step: its list scrolls within the step height */
-/* in Setup the list takes the height the card has left; the folder above it costs 74px */
-.wiz .ui-panel .ui-run-list{max-height:224px}
-.wiz .ui-panel .ui-folder~.ui-run .ui-run-list{max-height:148px}
-/* a run's mod list: scrolls by itself, rows boxed like every row in a card */
-.ui-run-list{max-height:190px;overflow:auto}
-.ui-run-list .rows{display:grid;gap:4px;background:none}
-/* compact rows, 34px: the list shows whole rows, four beside a folder and six without */
-.ui-run-list .btn.sm{height:28px}
-.ui-run-list .r{background:var(--raise2)}
-/* downloading: the download arrow drops and comes back, like a file coming in */
-@keyframes ui-dlmove{0%{transform:translateY(-3px);opacity:.35}45%{transform:none;opacity:1}100%{transform:translateY(2px);opacity:.35}}
-.ui-dlmove{animation:ui-dlmove 1s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.ui-dlmove{animation:none}}
-/* a step of the stepper: one column of circle and name; a step that can be opened is a button */
-.wstp .ui-stp-go{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;position:relative;z-index:1}
-.wstp button.ui-stp-go{cursor:pointer}
-.wstp button.ui-stp-go:hover .n{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(61,214,198,.25)}
-.wstp button.ui-stp-go:hover .lb{color:var(--text)}
-.wstp button.ui-stp-go:focus-visible{outline:none}.wstp button.ui-stp-go:focus-visible .n{outline:2px solid var(--accent);outline-offset:2px}
-.wstp .s.skipped .n{background:var(--raise2);color:var(--muted)}
-/* the Back and Next of the stages inside a card */
-.ui-stagenav{display:flex;align-items:center;gap:8px;min-height:32px;padding-top:12px;border-top:1px solid var(--line)}
-.ui-stagenav-note{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem}
-.ui-stagenav-note:first-child{padding-left:2px}
-/* the stepper of a step's own stages, at the top of its card */
-.ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:0 0 12px;border-bottom:1px solid var(--line)}
-/* the stages' stepper is the same stepper, one size smaller than Setup's */
-.ui-panel>.stp.wstp .n{width:24px;height:24px;font-size:.8rem}
-.ui-panel>.stp.wstp .s::after{top:10px}
-.ui-panel>.stp.wstp .ui-stp-go{gap:6px}
-/* every row of a run ends in the same three columns: bar, state, buttons */
-.ui-run-cols{display:grid;grid-template-columns:56px 132px 140px;column-gap:8px;align-items:center;width:100%}
-.ui-run-b .pb{width:100%}
-.ui-run-s{min-width:0;white-space:nowrap}
-.ui-run-a{display:flex;align-items:center;justify-content:flex-end;gap:4px}
-/* an account: its letter in a circle; a tall row gives it room and lets the line under the name wrap */
-.ui-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent);font-weight:700;font-size:1rem}
-.ui-avatar.none{background:var(--ctl);color:var(--muted)}
-.ui-tall .sub{white-space:normal;line-height:1.35}
-.ui-run{display:grid;gap:8px}
-/* in a card the run has no box of its own: card, then rows */
-/* small looks that were inline styles */
-.tchip.still{cursor:default}
-.xlg .sw-warn{background:var(--warn)}
-.xlg .sw-err{background:var(--err)}
-.hero.welcome .hero-note{margin:0}
-.nm.dim{color:var(--muted)}
-.abar.above{bottom:56px}
-.abar.below{bottom:2px}
-.btn .kbd.flat{margin:0}
-/* a bar part for what is here but not in yet: grey, between the accent (in) and the striped rest (not here) */
-.pb.seg .s-got{background:var(--muted)}
-
-/* Where a Vue rule has to beat a legacy `!important`: an important declaration of the earlier layer wins over the later
-   `legacy` layer (the order is declared in vite.config.ts), whatever the selectors. Only these: */
-@layer force {
-  .ui-panel .rows .r{border-radius:6px!important;border:1px solid var(--line)!important}
-  .ui-run-list .r{border-radius:6px!important;border:1px solid var(--line)!important;min-height:34px!important;padding-top:2px!important;padding-bottom:2px!important}
-  .ui-run-list .mrow.jnow .r{border-color:rgba(61,214,198,.45)!important}
-  .ui-tall .r{min-height:68px!important}
+/* ===== the corner rule: a group is rounded 6px at its outer edge, its header and rows are square with dividers ===== */
+.sec.grp {
+  border-radius: var(--grp-r, var(--ui-r-card));
+  overflow: hidden;
 }
 
+.sec.grp > .sech,
+.sec.grp > .rows,
+.mrow,
+.mrow > .r,
+.rows > .r {
+  border-radius: 0;
+}
+
+.sech .grip.fixed {
+  visibility: visible;
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* a field in the actions column of a row takes the room that is left */
+.mrow .act > .fldw {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* every cell of a row sits in its grid column, so a missing part leaves its column empty */
+.mrow > .r.rc > * {
+  grid-row: 1;
+}
+
+.mrow > .r.rc .grip.fixed {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* the search field: a frame that shows the focus */
+.srch {
+  border: 1px solid transparent;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &:focus-within {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  input:focus-visible {
+    outline: 0;
+  }
+}
+
+/* an inline notice stacks its sentence over the details: the sentence keeps its own height */
+.notice.inl {
+  .nt {
+    flex: none;
+  }
+
+  &:not(:has(.nd)) {
+    align-items: center;
+    padding-top: 6px;
+    padding-bottom: 6px;
+
+    > svg {
+      margin-top: 0;
+    }
+  }
+}
+
+/* a bar part for what is here but not in yet: grey, between the accent (in) and the striped rest (not here) */
+.pb.seg .s-got {
+  background: var(--muted);
+}
+
+/* ===== Setup: the layout of a step, until UiSetupLayout owns it ===== */
+/* the step and its Back and Next sit together in the middle; no room kept for a bottom bar, so no scroll without overflow */
+.wiz {
+  padding-bottom: 14px;
+}
+
+.wizpg {
+  padding-bottom: 0;
+  padding-top: 0;
+}
+
+.wiznav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+
+  .wsp {
+    flex: 1;
+  }
+
+  .btn.primary:last-child {
+    height: 42px;
+    padding: 0 26px;
+    font-size: 0.95rem;
+  }
+}
+
+/* a step and its Back and Next start right under the stepper: no gap that moves with the step's height, no frame */
+.wizcard {
+  padding: 8px 0 0;
+
+  .wizpg {
+    margin: 0;
+    padding: 0;
+  }
+
+  .wiznav {
+    margin-top: 28px;
+  }
+
+  /* rows sit apart by space, not lines */
+  .wizpg .mrow,
+  .wizpg .r {
+    border-bottom: 0;
+  }
+}
+
+:where(.wizcard .wizpg) .rows {
+  display: grid;
+  gap: var(--ui-gap-m);
+}
+
+.cca > .wiznav {
+  flex: 1;
+  margin-top: 0;
+}
+
+/* the run card inside a Setup step: its list takes the height the card has left; the folder above it costs 74px */
+.wiz .ui-panel .ui-run-list {
+  max-height: 224px;
+}
+
+.wiz .ui-panel .ui-folder ~ .ui-run .ui-run-list {
+  max-height: 148px;
+}
+
+/* ===== the legacy layer ===== */
 /* Rules that keep the cascade they had against the legacy sheet: they sit in its layer, after it, so a more specific
    legacy rule (`.abar .btn`, `.fbar .hsel .ar`, ...) still beats them as before. */
 @layer legacy {
-  .btn,.cnt,.card,.jcard,.hsel,.segc,.fld{border-radius:6px}
-  .sw{border-radius:999px}
-  .hsel .ar{display:inline-flex;align-items:center;justify-content:center}
+  .btn,
+  .cnt,
+  .card,
+  .jcard,
+  .hsel,
+  .segc,
+  .fld {
+    border-radius: var(--ui-r-row);
+  }
+
+  .sw {
+    border-radius: 999px;
+  }
+
+  .hsel .ar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }

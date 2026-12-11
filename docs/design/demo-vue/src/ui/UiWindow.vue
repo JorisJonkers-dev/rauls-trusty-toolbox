@@ -17,3 +17,15 @@ const emit = defineEmits<{ close: [] }>()
     <slot />
   </div>
 </template>
+
+<style>
+/* the window drawn inside a page instead of centred on the desk */
+.win.ui-win-inline {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 100%;
+  height: auto;
+}
+</style>

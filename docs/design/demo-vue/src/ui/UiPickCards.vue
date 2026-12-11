@@ -35,3 +35,49 @@ function choose(id: string): void {
     </button>
   </div>
 </template>
+
+<style>
+.ui-pcards {
+  .pcard {
+    border-radius: var(--ui-r-card);
+    border: 1px solid transparent;
+    padding: var(--ui-gap-l) var(--ui-pad-card);
+    gap: var(--ui-gap-s);
+
+    &[aria-checked="true"] {
+      background: var(--ui-tint);
+      border-color: var(--ui-tint-line);
+
+      .pt svg:first-child {
+        color: var(--accent);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+
+  .pt {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap-m);
+    font-weight: 700;
+  }
+
+  .ui-pcard-meta {
+    margin-top: auto;
+    font-size: 0.85rem;
+  }
+
+  .ui-pcard-tag {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-gap-s);
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+}
+</style>

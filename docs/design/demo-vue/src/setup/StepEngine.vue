@@ -64,3 +64,29 @@ function install(): void {
   </UiPanel>
   <UiStepNav :ready="v.done" @back="act('wizBack')" @next="act('wizNext')" @blocked="tried = true" />
 </template>
+
+<style>
+/* attention: the control that unblocks a step pulses an accent ring */
+.btn.ui-nudge {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: ui-nudge 1.2s ease-out 3;
+  color: var(--text);
+}
+
+@keyframes ui-nudge {
+  0% {
+    box-shadow: 0 0 0 0 rgb(61 214 198 / 55%);
+  }
+
+  100% {
+    box-shadow: 0 0 0 10px rgb(61 214 198 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.ui-nudge {
+    animation: none;
+  }
+}
+</style>

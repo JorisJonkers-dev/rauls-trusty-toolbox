@@ -47,3 +47,16 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style>
+.ui-dlgh {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-l);
+  margin-bottom: 10px;
+
+  h2 {
+    margin: 0;
+  }
+}
+</style>

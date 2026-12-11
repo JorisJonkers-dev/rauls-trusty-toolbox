@@ -32,3 +32,33 @@ const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
     <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : kind === 'dling' ? 'ui-dlmove' : ''" /><span v-if="label">{{ label }}</span>
   </span>
 </template>
+
+<style>
+/* downloading: the arrow drops and comes back, like a file coming in */
+.ui-dlmove {
+  animation: ui-dlmove 1s ease-in-out infinite;
+}
+
+@keyframes ui-dlmove {
+  0% {
+    transform: translateY(-3px);
+    opacity: 0.35;
+  }
+
+  45% {
+    transform: none;
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(2px);
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlmove {
+    animation: none;
+  }
+}
+</style>

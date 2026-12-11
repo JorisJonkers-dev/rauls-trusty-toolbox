@@ -59,3 +59,89 @@ function move(d: number): void {
     </button>
   </div>
 </template>
+
+<style>
+/* the pick list: whole rows, one grid, no dividers; the chosen row tinted with the accent */
+.ui-pick {
+  display: grid;
+  gap: var(--ui-gap-s);
+
+  .ui-pick-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto 20px;
+    align-items: center;
+    gap: var(--ui-gap-l);
+    width: 100%;
+    min-height: var(--ui-row-h);
+    padding: var(--ui-gap-m) var(--ui-gap-l);
+    border-radius: var(--ui-r-row);
+    border: 1px solid transparent;
+    background: none;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    &[aria-checked="true"] {
+      background: var(--ui-tint);
+      border-color: var(--ui-tint-line);
+
+      .ui-pick-i {
+        color: var(--accent);
+      }
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  .ui-pick-i {
+    display: flex;
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .ui-pick-c {
+    color: var(--accent);
+  }
+
+  .ui-pick-t {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+
+    b {
+      font-weight: 600;
+    }
+  }
+
+  .ui-pick-s {
+    color: var(--muted);
+    font-size: 0.86rem;
+    min-width: 0;
+    overflow: hidden;
+
+    .pmid {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+    }
+  }
+
+  .ui-pick-m {
+    color: var(--muted);
+    font-size: 0.86rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+</style>

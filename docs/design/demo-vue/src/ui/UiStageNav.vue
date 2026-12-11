@@ -13,3 +13,28 @@ defineProps<{ label: string }>()
     <slot />
   </nav>
 </template>
+
+<style>
+/* the Back and Next of the stages inside a card */
+.ui-stagenav {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-m);
+  min-height: 32px;
+  padding-top: var(--ui-gap-l);
+  border-top: 1px solid var(--line);
+
+  .ui-stagenav-note {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.88rem;
+
+    &:first-child {
+      padding-left: 2px;
+    }
+  }
+}
+</style>

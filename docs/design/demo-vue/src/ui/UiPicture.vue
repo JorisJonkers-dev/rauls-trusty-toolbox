@@ -17,3 +17,23 @@ const svg = computed(() => scene(p))
     <figcaption v-if="caption" class="muted">{{ caption }}</figcaption>
   </figure>
 </template>
+
+<style>
+.ui-pic {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+
+  .ui-pic-art {
+    aspect-ratio: 16 / 9;
+    border-radius: var(--ui-r-row);
+    overflow: hidden;
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  }
+}
+</style>

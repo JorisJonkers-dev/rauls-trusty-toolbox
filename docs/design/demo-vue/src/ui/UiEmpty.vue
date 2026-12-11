@@ -11,3 +11,12 @@ defineProps<{ text: string; loading?: boolean | undefined }>()
     <UiIcon v-if="loading" name="refresh" :size="16" cls="spin" />{{ text }} <slot />
   </div>
 </template>
+
+<style>
+.ui-loading {
+  display: flex;
+  gap: var(--ui-gap-m);
+  align-items: center;
+  justify-content: center;
+}
+</style>

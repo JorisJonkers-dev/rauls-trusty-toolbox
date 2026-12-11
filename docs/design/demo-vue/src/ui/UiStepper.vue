@@ -49,3 +49,52 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
     </div>
   </div>
 </template>
+
+<style>
+/* a step of the stepper: one column of circle and name; a step that can be opened is a button */
+.wstp {
+  .ui-stp-go {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    position: relative;
+    z-index: 1;
+  }
+
+  button.ui-stp-go {
+    cursor: pointer;
+
+    &:hover {
+      .n {
+        filter: brightness(1.12);
+        box-shadow: 0 0 0 3px rgb(61 214 198 / 25%);
+      }
+
+      .lb {
+        color: var(--text);
+      }
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      .n {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .s.skipped .n {
+    background: var(--raise2);
+    color: var(--muted);
+  }
+}
+</style>

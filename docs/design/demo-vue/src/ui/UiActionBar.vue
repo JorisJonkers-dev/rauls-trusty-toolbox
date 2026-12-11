@@ -21,3 +21,15 @@ const props = defineProps<{
     <slot />
   </div>
 </template>
+
+<style>
+.abar {
+  &.above {
+    bottom: 56px;
+  }
+
+  &.below {
+    bottom: 2px;
+  }
+}
+</style>

@@ -21,3 +21,11 @@ const shown = (): string => p.names?.[v.value] ?? `${v.value}${p.unit}`
     ><span class="rv">{{ shown() }}</span>
   </span>
 </template>
+
+<style>
+.ui-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+</style>

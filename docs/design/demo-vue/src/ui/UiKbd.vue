@@ -3,3 +3,9 @@
 <template>
   <span class="kbd"><slot /></span>
 </template>
+
+<style>
+.btn .kbd.flat {
+  margin: 0;
+}
+</style>

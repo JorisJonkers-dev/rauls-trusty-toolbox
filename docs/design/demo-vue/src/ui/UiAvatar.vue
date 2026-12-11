@@ -12,3 +12,23 @@ defineProps<{ name?: string | undefined; icon?: string | undefined }>()
     <UiIcon v-else :name="icon ?? 'user'" :size="18" />
   </span>
 </template>
+
+<style>
+/* an account: its letter in a circle */
+.ui-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--raise2));
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 1rem;
+
+  &.none {
+    background: var(--ctl);
+    color: var(--muted);
+  }
+}
+</style>

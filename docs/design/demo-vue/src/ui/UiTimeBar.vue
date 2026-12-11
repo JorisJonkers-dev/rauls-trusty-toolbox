@@ -34,3 +34,15 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
     </div>
   </div>
 </template>
+
+<style>
+.xlg {
+  .sw-warn {
+    background: var(--warn);
+  }
+
+  .sw-err {
+    background: var(--err);
+  }
+}
+</style>

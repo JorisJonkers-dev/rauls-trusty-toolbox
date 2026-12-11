@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The sizes the Vue components share, so that a corner, a card padding or a gap is changed in one place. */
+:root {
+  --ui-r-row: 6px;
+  --ui-r-card: 10px;
+  --ui-r-hero: 20px;
+  --ui-pad-card: 14px;
+  --ui-gap-l: 12px;
+  --ui-gap-m: 8px;
+  --ui-gap-s: 4px;
+  --ui-row-h: 52px;
+  --ui-row-h-compact: 34px;
+  --ui-row-h-tall: 68px;
+  --ui-head-h: 44px;
+  --ui-tint: rgb(61 214 198 / 10%);
+  --ui-tint-line: rgb(61 214 198 / 45%);
+}

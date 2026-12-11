@@ -8,3 +8,10 @@ defineProps<{ tip: string; edge?: 'l' | undefined }>()
 <template>
   <span class="ui-tip" :data-tip="tip" :data-tipx="edge"><slot /></span>
 </template>
+
+<style>
+.ui-tip {
+  display: inline-flex;
+  position: relative;
+}
+</style>

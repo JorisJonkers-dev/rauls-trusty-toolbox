@@ -20,3 +20,10 @@ watch(() => props.html, apply, { flush: 'post' })
 <template>
 <div ref="el" class="legacy ui-html" />
 </template>
+
+<style>
+/* its parts are grid items of #app, so the wrapper adds no box */
+.ui-html {
+  display: contents;
+}
+</style>

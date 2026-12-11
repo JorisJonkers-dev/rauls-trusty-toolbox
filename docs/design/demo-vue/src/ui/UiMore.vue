@@ -31,3 +31,18 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
     <UiMenu v-if="open" :label="title" :items="items" @pick="pick" @close="open = false" />
   </span>
 </template>
+
+<style>
+/* a menu opens under its button, right-aligned */
+.ui-more {
+  position: relative;
+  display: inline-flex;
+
+  > .menu {
+    position: absolute;
+    right: 0;
+    left: auto;
+    top: calc(100% + 6px);
+  }
+}
+</style>

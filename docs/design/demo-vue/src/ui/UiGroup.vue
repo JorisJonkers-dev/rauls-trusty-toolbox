@@ -77,3 +77,145 @@ function fold(): void {
     <div v-if="open" class="rows"><slot /></div>
   </section>
 </template>
+
+<style>
+/* The group and its header: one grid with its rows (grid.ts). The outer container is rounded; the header and the rows
+   are square, with dividers between the rows. */
+.ui-group {
+  background: var(--raise);
+  border-radius: var(--grp-r, var(--ui-r-card));
+  overflow: hidden;
+  margin: 0 0 var(--ui-pad-card);
+  padding: 0;
+
+  > .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+
+    > .mrow {
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+
+      &:last-child {
+        border-bottom: 0;
+      }
+
+      /* on an app page the rows of a group are transparent over the group (the gallery shows them on the page background) */
+      .mscroll & {
+        background: transparent;
+      }
+
+      &:hover {
+        background: var(--hover);
+      }
+    }
+
+    > .empty {
+      margin: var(--ui-gap-m);
+      border-radius: var(--ui-r-row);
+    }
+  }
+
+  > .ui-gh {
+    display: grid;
+    grid-template-columns: var(--rc);
+    gap: var(--ui-gap-m);
+    align-items: center;
+    padding: 0 var(--ui-gap-m);
+    min-height: var(--ui-head-h);
+    background: var(--raise);
+
+    > * {
+      grid-row: 1;
+      min-width: 0;
+    }
+
+    &.click {
+      cursor: pointer;
+      user-select: none;
+
+      &:focus-within {
+        outline: none;
+      }
+
+      &:hover .fold {
+        color: var(--text);
+      }
+    }
+
+    .grip {
+      display: inline-flex;
+      justify-content: center;
+      color: var(--muted);
+      opacity: 0.5;
+
+      &.none {
+        visibility: hidden;
+      }
+    }
+
+    &:hover .grip {
+      opacity: 1;
+    }
+
+    /* a fixed handle stays dim, also under the pointer */
+    .grip.fixed {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .fold {
+      width: 24px;
+      height: 24px;
+      background: none;
+      color: var(--muted);
+    }
+
+    .btn.ghost {
+      background: none;
+      box-shadow: none;
+    }
+  }
+
+  &:not(.shut) > .ui-gh {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ui-gt {
+    font-weight: 700;
+    color: var(--text);
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    padding: 0;
+  }
+
+  .ui-gmid {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+
+    > .pb {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  .ui-gchip {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .ui-gctl {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+}
+</style>

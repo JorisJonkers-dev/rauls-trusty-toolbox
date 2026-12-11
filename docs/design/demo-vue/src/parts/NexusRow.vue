@@ -122,3 +122,18 @@ function typed(value: string | undefined): void {
     <template #menu><UiMore :items="v.items" title="More: check, replace or remove the key" /></template>
   </UiRow>
 </template>
+
+<style>
+/* an account row is taller, and the line under the name wraps */
+.ui-tall .sub {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+/* the list rules of the legacy sheet fix the row height with !important */
+@layer force {
+  .ui-tall .r {
+    min-height: var(--ui-row-h-tall) !important;
+  }
+}
+</style>

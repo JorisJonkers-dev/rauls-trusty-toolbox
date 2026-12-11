@@ -86,7 +86,7 @@ function key(ev: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="mrow" :class="[{ open }, cls]">
+  <div class="mrow ui-row" :class="[{ open }, cls]">
     <div
       class="r rc" :class="{ click }" :style="{ '--rc': grid.template }" :role="click ? 'button' : undefined"
       :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="click && emit('open')"
@@ -122,3 +122,23 @@ function key(ev: KeyboardEvent): void {
     <slot v-if="open" name="detail" />
   </div>
 </template>
+
+<style>
+.ui-row {
+  .ui-note {
+    font-weight: 400;
+  }
+
+  .nm.dim {
+    color: var(--muted);
+  }
+
+  /* the menu and the chevron sit centred in their column */
+  .ui-menuc,
+  .ui-chevc {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+}
+</style>

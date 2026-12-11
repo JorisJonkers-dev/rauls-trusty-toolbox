@@ -39,3 +39,9 @@ defineProps<{
     </template>
   </header>
 </template>
+
+<style>
+.tchip.still {
+  cursor: default;
+}
+</style>

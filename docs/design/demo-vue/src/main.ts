@@ -2,6 +2,7 @@
 import { createApp, nextTick } from 'vue'
 import App from './App.vue'
 import { afterRender, install } from './bridge'
+import './ui/tokens.css'
 import './ui/ui.css'
 
 install()
