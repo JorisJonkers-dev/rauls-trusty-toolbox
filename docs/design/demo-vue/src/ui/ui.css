@@ -67,9 +67,9 @@
 .wiznav .wsp{flex:1}
 .wiznav .btn.primary:last-child{height:42px;padding:0 26px;font-size:.95rem}
 /* a step and its Back and Next start right under the stepper: no gap that moves with the step's height, no frame */
-.wizcard{padding:24px 0 0}
+.wizcard{padding:8px 0 0}
 .wiz .inner .wizcard .pg.wizpg{margin:0;padding:0}
 /* Setup: rows sit apart by space, not lines */
-.wiz .wizcard .wizpg .mrow,.wiz .wizcard .wizpg .mrow>.r{border-bottom:0}
+.wiz .wizcard .wizpg .mrow,.wiz .wizcard .wizpg .r{border-bottom:0}
 .wizcard .wiznav{margin-top:28px}
 .wiz .wizcard .wizpg .rows{display:grid;gap:8px}
