@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796941383334,
+  "lastUpdate": 1796963697212,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -21951,6 +21951,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.673262,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72d01366babf0bcc546c94e37b10dfeb570bc700",
+          "message": "chore(deps): pin jorisjonkers-dev/github-workflows action to v1.2.0 (#1088)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-11T04:32:47Z",
+          "tree_id": "39698c9975c9dbf2f2e3d4a299a8909b2261f7a0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/72d01366babf0bcc546c94e37b10dfeb570bc700"
+        },
+        "date": 1796963695359,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.690452,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.840189,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 50.271209,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.9566159999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.116423,
             "unit": "ms"
           }
         ]
