@@ -1368,21 +1368,55 @@ fn include_rules_are_requested_only_for_a_load_order_with_their_plugin() {
 }
 
 #[test]
-fn lod_estimate_says_the_size_and_time_of_the_terrain_plan_and_is_refused_without_terrain() {
+fn lod_estimate_is_a_first_estimate_until_a_build_is_recorded_then_follows_it_and_is_refused_without_terrain()
+ {
     let f = Fixture::new("raul-lodgen-estimate");
     let inst = f.instance();
     let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
     assert!(out.status.success(), "{out:?}");
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["worlds"], serde_json::json!(["Island"]));
-    assert_eq!(doc["covers"], serde_json::json!(["terrain"]));
+    assert_eq!(doc["covers"], serde_json::json!(["all"]));
+    assert_eq!(doc["basis"], "first_estimate", "{doc}");
     assert!(doc["output_bytes"].as_u64().unwrap() > 0, "{doc}");
     assert!(doc["expected_seconds"].as_u64().unwrap() > 0, "{doc}");
     let text = f.raul(&["lod", "estimate", "--instance", s(&inst)]);
+    let words = String::from_utf8_lossy(&text.stdout).into_owned();
     assert!(
-        String::from_utf8_lossy(&text.stdout).contains("Island"),
-        "{text:?}"
+        words.contains("Island") && words.contains("first estimate"),
+        "{words}"
     );
+    // A build records its settings, the time of its steps and its size; the next estimate follows the record.
+    let (code, _, _) = f.generate(&[]);
+    assert_eq!(code, Some(0));
+    let runs = lod::history::load(&inst, "Default");
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let run = &runs[0];
+    assert!(run.seconds > 0.0 && run.output_bytes > 0, "{run:?}");
+    assert!(run.model_seconds > 0 && run.model_bytes > 0, "{run:?}");
+    assert!(run.steps.iter().any(|st| st.step == "pack"), "{run:?}");
+    assert!(run.steps.iter().any(|st| st.step == "add_mod"), "{run:?}");
+    let counts = run.counts.expect("the build records what it was made from");
+    assert!(counts.plugins > 0 && counts.worlds == 1, "{counts:?}");
+    assert!(
+        inst.join(".raul/lod-runs/Default.content.json").is_file(),
+        "the counts are kept under a hash of the content"
+    );
+    let out = f.raul(&["lod", "estimate", "--json", "--instance", s(&inst)]);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["basis"], "measured", "{doc}");
+    assert_eq!(doc["runs"], 1);
+    let bytes = doc["output_bytes"].as_u64().unwrap();
+    assert!(
+        bytes.abs_diff(run.output_bytes) <= 1,
+        "{bytes} against {}",
+        run.output_bytes
+    );
+    assert!(!doc["steps"].as_array().unwrap().is_empty(), "{doc}");
+    // A second run over an unchanged Load order is up to date, builds nothing and is not recorded.
+    let (code, _, _) = f.generate(&[]);
+    assert_eq!(code, Some(0));
+    assert_eq!(lod::history::load(&inst, "Default").len(), 1);
     let world = f.raul(&[
         "lod",
         "estimate",
