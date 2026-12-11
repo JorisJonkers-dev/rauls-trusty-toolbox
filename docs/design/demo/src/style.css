@@ -1396,9 +1396,8 @@ body{line-height:1.35}
 /* the filter bar: the gallery search field and segmented control on one line above the list, apart from it */
 .fbar{align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
 .fbar .segc button b{font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
-/* the Mods step of Setup lays its lists out as the app pages do, and wider */
+/* the Mods step of Setup lays its lists out as the app pages do, at the width of every other step */
 .wzm.mscroll{overflow:visible!important;height:auto!important;padding:0!important;position:static!important}
-.wiz .inner:has(.wzm){max-width:1100px}
 /* the Mods step: room between its parts */
 .wzm{display:flex;flex-direction:column;gap:16px}
 .wzm>*{margin-top:0!important;margin-bottom:0!important}
