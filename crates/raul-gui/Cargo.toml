@@ -116,12 +116,12 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 # The toolkit (ADR-0012): glow renders with OpenGL, which software rendering covers on a machine with no GPU.
 # `clipboard` lets Cmd/Ctrl+C and the "Copy details" buttons reach the system clipboard; `links` opens web links in the
 # browser. Without them both silently do nothing.
-eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
+eframe = { version = "=0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
 # The native file and folder dialogs (MIT). On Linux they go through the XDG desktop portal over D-Bus, so there is no
 # GTK to build or ship; on Windows and macOS they are the system dialogs.
 rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal"] }
 # Headless page tests. `wgpu` is for `examples/pictures.rs` only, which draws the pages for a person to look at.
-egui_kittest = { version = "=0.37.0", features = ["eframe", "wgpu"] }
+egui_kittest = { version = "=0.38.0", features = ["eframe", "wgpu"] }
 
 # Cargo reads [patch] and [profile] from the root of the build only, so the settings of nv-rs's root Cargo.toml that
 # the engine needs are repeated here; tools/check-component-locks keeps them equal. wgpu-hal is nv-rs's vendored
