@@ -51,6 +51,15 @@ const RUN_COLS = {
 const TABS = ['o', 'p', 'l', 'h']
 const places = ref<ListState>(newList())
 
+/* a time of day as seconds, and back */
+function clockSecs(tm: string): number {
+  const [h = 0, m = 0, x = 0] = tm.split(':').map(Number)
+  return h * 3600 + m * 60 + x
+}
+function clockText(t: number): string {
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return `${two(Math.floor(t / 3600) % 24)}:${two(Math.floor(t / 60) % 60)}:${two(t % 60)}`
+}
 function line(l: { k: 'info' | 'warn' | 'err'; tm: string; t: string; d: string }): LogLine {
   return {
     tm: l.tm,
@@ -96,6 +105,11 @@ const v = computed(() => {
   const h = j
     ? Math.floor(j.p * 3)
     : 0
+  /* while a test runs the chart fills as it goes: the locations before this index are measured, this one is being
+     loaded, the rest is still to come (-1: no run) */
+  const live = j
+    ? Math.min(pl.length, Math.floor(Math.min(1, j.p / 0.9) * pl.length))
+    : -1
   const bar: TimeBar | null = j
     ? {
         ...clockBar(
@@ -127,6 +141,14 @@ const v = computed(() => {
         skipLabel: '',
       }
     : null
+  /* a location without lines of its own in the log still gets the time it was loaded at: the run's start plus the
+     locations before it, so every log line carries a time */
+  const start = clockSecs(log[0]?.tm ?? '14:02:00')
+  const timeAt = (name: string, plus: number): string => {
+    const i = pl.findIndex((x) => x.n === name)
+    const before = pl.slice(0, i).reduce((a, x) => a + x.s + 34, 0)
+    return clockText(start + Math.round(before) + plus)
+  }
   /* the log of the location picked in the chart, or what the run measured there */
   const pk = pl.find((x) => x.n === U.stabPick)
   const own = pk
@@ -136,9 +158,13 @@ const v = computed(() => {
     ? (own.length
         ? own.map(line)
         : [
-            { tm: '', level: 'info', text: `Loaded ${pk.n} in ${pk.s} s` },
             {
-              tm: '',
+              tm: timeAt(pk.n, 0),
+              level: 'info',
+              text: `Loaded ${pk.n} in ${pk.s} s`,
+            },
+            {
+              tm: timeAt(pk.n, 4),
               level: pk.h > 1
                 ? 'warn'
                 : 'info',
@@ -246,8 +272,13 @@ const v = computed(() => {
         : ''}`
       : '',
     tiles,
-    bars: pl.map((x): BarItem => ({
+    bars: pl.map((x, i): BarItem => ({
       id: x.n,
+      state: live < 0 || i < live
+        ? undefined
+        : i === live
+          ? 'now'
+          : 'todo',
       value: x.s,
       label: `${x.n}, ${x.s} seconds, ${x.h} hitches`,
       tip: `${x.n} · ${x.s} s · ${hitchText(x.h)}${x.issue
