@@ -16,16 +16,13 @@ import process from 'node:process'
 const ROOT = new URL('..', import.meta.url).pathname
 /* lines of docs/design/demo/src/style.css; lower it when a legacy page is ported, never raise it */
 const BUDGET = 1430
-/* shown in no gallery page yet: a debt, take a name off when its gallery entry exists */
-const NOT_SHOWN_YET = new Set(['UiPage', 'UiPath'])
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
-  'UiHowSteps',
-  'UiLegend',
-  'UiModPick',
-  'UiSpark',
-  'UiTabs',
-  'UiWindow',
+  'UiHowSteps', // the first step of the old manual wizard (the gallery's); the app's ManualDialog has no such step
+  'UiModPick', // one mod of that wizard; the app's ManualDialog lists the mods as a download run instead
+  'UiSpark', // the last runs as a small line, for a card on Home or Benchmarks (no page shows one yet)
+  'UiTabs', // a tab row of its own; the app's tabs are the page bar's (UiPageBar), which draws the same tab by itself
+  'UiWindow', // the desktop window; the app's is still drawn by ../demo/src/body.html
 ])
 
 /* bare classes the legacy JS (../demo/src) or the bridge selects, so they stay on the element; each names the file */
@@ -71,16 +68,12 @@ const errors: string[] = []
 for (const name of ui) {
   if (!uses(name, index)) errors.push(`${name}: not exported from src/ui/index.ts`)
   const shown = uses(name, gallery)
-  if (!shown && !NOT_SHOWN_YET.has(name)) errors.push(`${name}: not shown in the gallery (src/gallery)`)
-  if (shown && NOT_SHOWN_YET.has(name)) errors.push(`${name}: is in the gallery now, take it off NOT_SHOWN_YET`)
+  if (!shown) errors.push(`${name}: not shown in the gallery (src/gallery)`)
   const used = app.some((p) => !p.endsWith(`/${name}.vue`) && uses(name, read(p)))
   if (!used && !WAITING.has(name)) errors.push(`${name}: used nowhere in the app; use it, remove it, or list it as WAITING`)
   if (used && WAITING.has(name)) errors.push(`${name}: is used now, take it off WAITING`)
 }
-for (const name of [
-  ...WAITING,
-  ...NOT_SHOWN_YET,
-]) {
+for (const name of WAITING) {
   if (!ui.includes(name)) errors.push(`${name}: listed in this check but there is no such component`)
 }
 /* the part of a .vue file outside its <style> block, and the <style> block */

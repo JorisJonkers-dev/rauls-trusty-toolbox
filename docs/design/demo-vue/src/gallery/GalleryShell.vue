@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import { UiActionBar, UiButton, UiFolder, UiFooter, UiMuted, UiNextButton, UiPageBar, UiPanel, UiSetupLayout, UiSidebar, UiStatus, UiStepNav, UiStepper, UiStepProgress, UiTopBar, UiWindow, UiWizNav } from '../ui'
+import { UiActionBar, UiButton, UiFolder, UiFooter, UiMuted, UiNextButton, UiNotice, UiPage, UiPageBar, UiPanel, UiSetupLayout, UiSidebar, UiStatus, UiStepNav, UiStepper, UiStepProgress, UiTopBar, UiWindow, UiWizNav } from '../ui'
 import PageStage from './PageStage.vue'
 
 const nav: NavGroup[] = [
@@ -103,6 +103,17 @@ const tab = ref('a')
       <div class="pg"><UiPageBar title="Beautiful" back /></div>
       <div class="pg"><UiPageBar v-model:tab="tab" icon="bolt" title="Benchmarks" :tabs="[['a', 'Results', 12], ['b', 'Settings'], ['c', 'Log']]" /></div>
     </PageStage>
+  </section>
+
+  <section class="jg-item">
+    <h2>Page (UiPage): its bar, then its body</h2>
+    <div class="jg-stage">
+      <UiPage id="gallery">
+        <template #bar><UiPageBar icon="box" title="Collections" status="1 collection" /></template>
+        <UiNotice kind="info" text="The body of a page holds components only." />
+        <UiStatus kind="ok" label="Nothing else sits in a page" />
+      </UiPage>
+    </div>
   </section>
 
   <section class="jg-item">

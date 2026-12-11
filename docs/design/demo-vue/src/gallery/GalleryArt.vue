@@ -6,7 +6,7 @@ import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
 import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLegend, UiLodHero, UiLog, UiLogBox, UiMuted, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiTimeBar, UiWelcomeMark } from '../ui'
+import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiMuted, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiTimeBar, UiWelcomeMark } from '../ui'
 import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
@@ -135,7 +135,6 @@ const routes: RouteMap[] = [
         <UiTimeBar :segs="[['ok', 100]]" :total="100" left="Done" right="12 min" />
         <UiTimeBar :segs="[['ok', 80], ['fail', 3]]" :total="100" incomplete left="Stopped" right="83 of 100" />
         <UiBar :p="0.6" /><UiBar :segs="[['ok', 12, 'Installed'], ['ready', 5, 'Ready'], ['hitch', 2, 'Manual'], ['fail', 1, 'Failed']]" :total="30" />
-        <UiLegend :items="[['ok', 12, 'Installed'], ['ready', 5, 'Not installed'], ['dl', 8, 'To download'], ['hand', 2, 'Manual'], ['fail', 1, 'Failed']]" />
         <UiStatTiles :tiles="[['Average', '74 fps', 'ok'], ['1 % low', '47 fps'], ['To download', 287, 'warn'], ['Failed', 2, 'err']]" />
         <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'ok', 'ok'], ['Hitches', 2, 'warn', 'warn'], ['Crashes', 0, 'ok', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
         <UiBanner kind="info" icon="info" title="LOD is out of date" text="3 mods changed since the last build."><UiButton verb="rebuild" sm /></UiBanner>

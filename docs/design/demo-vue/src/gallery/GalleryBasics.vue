@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { MenuItem, PickCard, Verb } from '../ui'
 import { ref } from 'vue'
-import { ACTIONS, UiAvatar, UiButton, UiCheckbox, UiChip, UiChipStrip, UiChoice, UiDot, UiField, UiFindBar, UiFolder, UiKbd, UiKv, UiLink, UiMenu, UiMore, UiMuted, UiPanel, UiRunSplit, UiSelect, UiSlider, UiStatus, UiSwitch, UiTabs, UiTag, UiTip } from '../ui'
+import { ACTIONS, UiAvatar, UiButton, UiCheckbox, UiChip, UiChipStrip, UiChoice, UiDot, UiField, UiFindBar, UiFolder, UiKbd, UiKv, UiLink, UiMenu, UiMore, UiMuted, UiPanel, UiPath, UiRunSplit, UiSelect, UiSlider, UiStatus, UiSwitch, UiTabs, UiTag, UiTip } from '../ui'
 import PageStage from './PageStage.vue'
 
 const verbs = Object.keys(ACTIONS).filter((v): v is Verb => v in ACTIONS)
@@ -225,6 +225,17 @@ const list: MenuItem[] = [
             <UiFindBar :p="null" :places="[]" fail="Not found in Steam, GOG, Epic or on your drives. Browse for the folder." />
           </UiFolder>
         </UiPanel>
+      </div>
+    </PageStage>
+  </section>
+
+  <section class="jg-item">
+    <h2>Path (UiPath): cut in the middle, the folder's own name stays; the whole path on hover</h2>
+    <PageStage>
+      <div class="pg jg-col">
+        <UiPath path="D:\SteamLibrary\steamapps\common\Fallout New Vegas" />
+        <UiPath path="C:\Users\Raul\AppData\Local\Programs\RaulsToolbox\storage\profiles\Beautiful\mods\Frontier Signs" />
+        <UiPath path="/home/raul/Games/falloutnv" />
       </div>
     </PageStage>
   </section>
