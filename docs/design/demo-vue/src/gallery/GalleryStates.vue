@@ -6,6 +6,7 @@ import type { PickItem } from '../ui'
 import { nextTick, onMounted, ref } from 'vue'
 import { UiButton, UiCheckbox, UiField, UiPickList, UiRow, UiRows, UiSearch, UiSelect, UiSwitch } from '../ui'
 import { forceStates, markStates } from './forceStates'
+import PageStage from './PageStage.vue'
 
 const box = ref<HTMLElement | null>(null)
 onMounted(() => {
@@ -37,7 +38,7 @@ const item: PickItem[] = [
 <template>
   <section ref="box" class="jg-item">
     <h2>Hover and focus</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-states">
         <span />
         <b v-for="[c] in COLS" :key="c">{{ c }}</b><b>Disabled</b>
@@ -74,6 +75,6 @@ const item: PickItem[] = [
         <span class="muted">List row</span>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiRows><UiRow name="Copper Fix" :meta="['4 MB']" /></UiRows></div>
       </div>
-    </div>
+    </PageStage>
   </section>
 </template>

@@ -2,7 +2,7 @@
 <!-- The one page bar (approved B): icon, title, chips, status, actions on the right; then the tabs; then the list tools,
      search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
-import { providePlace } from './context'
+import { providePlace, useArea } from './context'
 import UiButton from './UiButton.vue'
 import UiChip from './UiChip.vue'
 import UiDot from './UiDot.vue'
@@ -24,47 +24,147 @@ defineProps<{
 const emit = defineEmits<{ back: [] }>()
 
 providePlace('pbar')
+const onPage = useArea() === 'page'
 
 const tab = defineModel<string>('tab')
 </script>
 
 <template>
-  <div class="pbar" :class="{ 'has-tabs': tabs && tabs.length, 'has-list': !!$slots.search || !!$slots.filters }">
-    <div class="pbl1">
+  <div class="ui-pbar" :class="{ 'ui-pbar-tabs': tabs && tabs.length, 'ui-pbar-page': onPage }">
+    <div class="ui-pbl1">
       <UiButton v-if="back" kind="ghost" icon="back" title="Back" @click="emit('back')" />
-      <span v-else-if="icon" class="pbi"><UiIcon :name="icon" :size="20" /></span>
-      <h1 class="pbt">{{ title }}</h1>
+      <span v-else-if="icon" class="ui-pbi"><UiIcon :name="icon" :size="18" /></span>
+      <h1 class="ui-pbt">{{ title }}</h1>
       <slot name="chips" />
-      <span v-if="status || $slots.status || note" class="pbs">
-        <slot name="status">{{ status }}</slot><span v-if="note" class="muted ui-pbn">{{ note }}</span>
+      <span v-if="status || $slots.status || note" class="ui-pbs">
+        <slot name="status">{{ status }}</slot><span v-if="note" class="ui-pbn">{{ note }}</span>
       </span>
-      <span class="pbsp" />
+      <span class="ui-pbsp" />
       <slot name="actions" />
     </div>
-    <div v-if="tabs && tabs.length" class="pbtabs" role="tablist">
+    <div v-if="tabs && tabs.length" class="ui-pbtabs" role="tablist">
       <button
-        v-for="[id, label, n, dot] in tabs" :key="id" type="button" role="tab" :aria-selected="id === tab"
+        v-for="[id, label, n, dot] in tabs" :key="id" type="button" role="tab" class="ui-pbtab" :aria-selected="id === tab"
         @click="tab = id"
       >
         {{ label }}<UiChip v-if="n !== undefined" :n="n" /><UiDot v-if="dot" :sev="dot.sev" :why="dot.why" />
       </button>
     </div>
-    <div v-if="$slots.search || $slots.filters" class="pblist">
-      <slot name="search" /><span class="pbsp" /><slot name="filters" />
+    <div v-if="$slots.search || $slots.filters" class="ui-pblist">
+      <slot name="search" /><span class="ui-pbsp" /><slot name="filters" />
       <UiChip v-if="count" :n="count" class="ui-pbcount" role="status" />
     </div>
   </div>
 </template>
 
 <style>
-.pbs {
+.ui-pbar {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+
+  /* on an app page the bar sticks to the top of the scrolling page and runs to its edges */
+  &.ui-pbar-page {
+    position: sticky;
+    top: calc(-1 * var(--pad));
+    z-index: 30;
+    margin: 0 calc(-1 * var(--gut, var(--pad)));
+    padding: 0 var(--gut, var(--pad));
+  }
+}
+
+.ui-pbl1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+
+.ui-pbi {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ui-r-pbi);
+  background: var(--raise2);
+  color: var(--accent);
+}
+
+.ui-pbt {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.2rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-pbs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-gap-m);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a quiet line after the status */
+.ui-pbn {
+  color: var(--muted);
+}
+
+.ui-pbsp {
+  flex: 1;
+}
+
+.ui-pbtabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: -1px;
+}
+
+.ui-pbtab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--btn-ig);
+  height: var(--h);
+  padding: 0 var(--ui-gap-l);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+}
+
+.ui-pblist {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-l);
+  margin-bottom: -1px;
+  padding: 6px 0 var(--ui-gap-m);
+
+  .ui-pbar-tabs > & {
+    padding-top: var(--ui-gap-m);
+    border-top: 1px solid var(--line);
+  }
 }
 
 .ui-pbcount {
-  margin-left: 8px;
+  margin-left: var(--ui-gap-m);
   padding: 0 10px;
+  white-space: nowrap;
 }
 </style>

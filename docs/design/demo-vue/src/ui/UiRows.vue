@@ -5,7 +5,7 @@
      with a gap between them. -->
 <script setup lang="ts">
 import { inject } from 'vue'
-import { PLACE, toValue } from './context'
+import { PLACE, toValue, useArea } from './context'
 
 defineProps<{
   scroll?: boolean | undefined
@@ -14,11 +14,13 @@ defineProps<{
   label?: string | undefined
 }>()
 const where = inject(PLACE, undefined)
+/* on an app page the rows have no gap whatever the place; in a Setup step they sit apart by space */
+const area = useArea()
 </script>
 
 <template>
   <div
-    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced }, toValue(where) && `ui-rows-in-${toValue(where)}`]"
+    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced }, toValue(where) && `ui-rows-in-${toValue(where)}`, area && `ui-rows-on-${area}`]"
     :role="label ? 'list' : undefined" :aria-label="label"
   >
     <slot />
@@ -44,6 +46,12 @@ const where = inject(PLACE, undefined)
     margin: 10px 0;
   }
 
+  /* the rows of a Setup step sit apart by a gap; a list with a place of its own keeps its own gap */
+  &.ui-rows-on-setup {
+    display: grid;
+    gap: var(--ui-gap-m);
+  }
+
   /* the rows of a panel and of a download run are boxes with a gap between them */
   &.ui-rows-in-panel {
     display: grid;
@@ -53,6 +61,11 @@ const where = inject(PLACE, undefined)
   &.ui-rows-in-run {
     display: grid;
     gap: var(--ui-gap-s);
+  }
+
+  /* on an app page: no gap, a place of its own or not */
+  &.ui-rows-on-page {
+    gap: 0;
   }
 
   /* in a dialog the rows keep their own height */

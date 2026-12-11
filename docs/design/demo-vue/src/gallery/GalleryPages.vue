@@ -20,6 +20,7 @@ import {
   UiSwitch,
   UiTag,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 const INST: RowParts = {
   grip: true,
@@ -334,7 +335,7 @@ const batch = [
 <template>
   <section class="jg-item">
     <h2>List row: every page that uses it</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <h3 class="jg-sub">Installed: draggable, switch, ⋮ menu, expandable</h3>
         <UiGroup title="Textures" grip :parts="INST">
@@ -512,6 +513,6 @@ const batch = [
           </UiRow>
         </UiGroup>
       </div>
-    </div>
+    </PageStage>
   </section>
 </template>

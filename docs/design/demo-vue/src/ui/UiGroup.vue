@@ -7,8 +7,8 @@
      v-model:open folds it (open by default); the header's own controls never fold it. -->
 <script setup lang="ts">
 import type { RowParts } from './grid'
-import { computed, provide } from 'vue'
-import { providePlace } from './context'
+import { computed, inject, provide } from 'vue'
+import { PLACE, providePlace, toValue } from './context'
 import { ROW_PARTS, rowGrid } from './grid'
 import PlaceScope from './internal/PlaceScope.vue'
 import UiIcon from './UiIcon.vue'
@@ -36,6 +36,8 @@ const parts = computed((): RowParts => ({
 /* without parts the rows keep their own grid, and the header only has its handle, name and fold */
 if (p.parts) provide(ROW_PARTS, () => parts.value)
 /* the rows of a group are drawn as the rows of a group; the header's own slots say where they sit (PlaceScope) */
+/* directly on an app page the group has no room of its own under it: the page's gap is that room */
+const onPage = toValue(inject(PLACE, undefined)) === 'page'
 providePlace('grouped')
 const g = computed(() => rowGrid(parts.value))
 const nameFrom = computed(() => (g.value.col.grip ?? 0) + 1)
@@ -67,7 +69,7 @@ function head(ev: MouseEvent): void {
 </script>
 
 <template>
-  <section class="ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted }">
+  <section class="ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted, 'ui-group-page': onPage }">
     <div class="ui-gh" :class="{ 'click': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
       <span
         class="ui-gg" :class="{ 'ui-fixed': grip === 'fixed', 'ui-none': !grip }" :style="one(g.col.grip)"
@@ -108,6 +110,10 @@ function head(ev: MouseEvent): void {
   overflow: hidden;
   margin: 0 0 var(--ui-pad-card);
   padding: 0;
+
+  &.ui-group-page {
+    margin: 0;
+  }
 
   > .ui-gbody {
     display: flex;

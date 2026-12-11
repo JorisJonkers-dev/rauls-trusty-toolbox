@@ -3,8 +3,8 @@
      run; the caret opens the run's settings menu (items) in UiMenu, like UiMore. -->
 <script setup lang="ts">
 import type { MenuItem } from './types'
-import { ref } from 'vue'
-import { providePlace } from './context'
+import { inject, ref } from 'vue'
+import { PLACE, providePlace, toValue } from './context'
 import UiButton from './UiButton.vue'
 import UiMenu from './UiMenu.vue'
 
@@ -18,6 +18,8 @@ withDefaults(defineProps<{
   title?: string | undefined
 }>(), { label: 'Run', icon: 'play', menuTitle: 'Settings of the run' })
 const emit = defineEmits<{ run: []; pick: [item: MenuItem] }>()
+/* in the page bar's first line the button keeps its width when the title is long */
+const where = toValue(inject(PLACE, undefined))
 providePlace('split')
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -33,7 +35,7 @@ function close(why: string): void {
 </script>
 
 <template>
-  <span ref="root" class="pacts split run ui-runsplit">
+  <span ref="root" class="ui-runsplit" :class="{ 'ui-runsplit-pbar': where === 'pbar' }">
     <UiButton kind="primary" :label="label" :icon="icon" :dis="dis" :busy="busy" :title="title" @click="emit('run')" />
     <UiButton kind="primary" icon="chevd" pop="menu" :exp="open" :title="menuTitle" :dis="busy" @click="open = !open" />
     <UiMenu v-if="open" :label="menuTitle" :items="items" :anchor="root" @pick="pick" @close="close" />
@@ -43,5 +45,12 @@ function close(why: string): void {
 <style>
 .ui-runsplit {
   display: inline-flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+
+  &.ui-runsplit-pbar {
+    flex-shrink: 0;
+  }
 }
 </style>

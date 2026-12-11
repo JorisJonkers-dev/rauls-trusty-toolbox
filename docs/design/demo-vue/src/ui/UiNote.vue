@@ -5,11 +5,12 @@ defineProps<{ text: string }>()
 </script>
 
 <template>
-  <p class="muted ui-hint">{{ text }}</p>
+  <p class="ui-hint">{{ text }}</p>
 </template>
 
 <style>
 .ui-hint {
   margin: 0 var(--ui-gap-s);
+  color: var(--muted);
 }
 </style>

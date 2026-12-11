@@ -41,6 +41,7 @@ import GalleryPages from './GalleryPages.vue'
 import GallerySettings from './GallerySettings.vue'
 import GalleryShell from './GalleryShell.vue'
 import GalleryStates from './GalleryStates.vue'
+import PageStage from './PageStage.vue'
 
 const sel = ref('Medium')
 const big = ref('Mod 1')
@@ -79,7 +80,7 @@ const segs: BarSeg[] = [
 
     <section class="jg-item">
       <h2>Buttons</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-flex">
         <UiButton kind="primary" label="Install" icon="dl" />
         <UiButton kind="sec" label="Review" />
@@ -90,12 +91,12 @@ const segs: BarSeg[] = [
         <UiButton kind="ghost" icon="more" title="More" />
         <UiButton kind="primary" lg label="Start" />
       </div>
-</div>
+</PageStage>
     </section>
 
     <section class="jg-item">
       <h2>Progress bars</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-col">
         <UiBar :p="0.4" />
         <UiBar :p="0.7" tone="warn" />
@@ -110,12 +111,12 @@ const segs: BarSeg[] = [
           <template #action><UiButton kind="ghost" sm label="Stop" /></template>
         </UiJobCard>
       </div>
-</div>
+</PageStage>
     </section>
 
     <section class="jg-item">
       <h2>Inputs</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-flex">
         <UiSelect v-model="sel" :opts="['Low', 'Medium', 'High', 'Ultra']" label="Quality" />
         <UiSelect v-model="big" :opts="rows.slice(0, 20).map((r) => r.n)" label="Mod" />
@@ -123,7 +124,7 @@ const segs: BarSeg[] = [
         <UiSeg v-model="seg" :opts="[['all', 'All', 15], ['on', 'Enabled', 10], ['off', 'Disabled', 5]]" label="Show" />
         <UiSearch v-model="q" label="Search mods" ph="Search mods" />
       </div>
-</div>
+</PageStage>
     </section>
 
     <GalleryBasics />
@@ -138,7 +139,7 @@ const segs: BarSeg[] = [
 
     <section class="jg-item">
       <h2>Filter bar, column header, list, paginator</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg">
         <UiFilterBar
           v-model="list" ph="Search mods" noun="mod" :count="[shown.length, rows.length]"
@@ -157,12 +158,12 @@ const segs: BarSeg[] = [
         <UiEmpty text="Loading…" loading />
         <UiEmpty text="Run the checks to see how your setup is doing" detail="Game folder · Engine · Load order" />
       </div>
-</div>
+</PageStage>
     </section>
 
     <section class="jg-item">
       <h2>Notices</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-col">
         <UiNotice kind="info" text="LOD is out of date." />
         <UiNotice kind="acc" spin text="Checking for updates…" />
@@ -172,19 +173,19 @@ const segs: BarSeg[] = [
         <UiNotice kind="err" text="Fallout: New Vegas: not found" details="Pick the game folder in Settings." />
         <UiNotice kind="ok" text="Everything is ready." inline details="Shown inside a dialog: no Details link." />
       </div>
-</div>
+</PageStage>
     </section>
 
     <section class="jg-item">
       <h2>Dialogs and toasts</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-flex">
         <UiButton kind="sec" label="Open a confirm" @click="dlg = 'confirm'" />
         <UiButton kind="sec" label="Open a danger confirm" @click="dlg = 'danger'" />
         <UiButton kind="sec" label="Show a toast" @click="toast('Saved. You can undo this.')" />
         <UiButton kind="sec" label="Toast with Undo" @click="toast('Mod disabled', true)" />
       </div>
-</div>
+</PageStage>
       <UiDialog v-if="dlg === 'confirm'" title="Stop the LOD build?" @close="dlg = ''">
         <p>The LOD you had stays in place.</p>
         <template #actions>
@@ -208,7 +209,7 @@ const segs: BarSeg[] = [
 
     <section class="jg-item">
       <h2>Setup</h2>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg jg-col">
         <UiStepper :steps="['Game', 'Engine', 'Storage', 'Mods', 'LOD']" :cur="2" />
         <UiQuestion icon="drive" q="Where should the Toolbox keep its files?" sub="Mods, LOD and versions go here." />
@@ -216,7 +217,7 @@ const segs: BarSeg[] = [
           <template #action><UiButton kind="primary" lg label="Start" /></template>
         </UiHero>
       </div>
-</div>
+</PageStage>
     </section>
   </div>
 </template>

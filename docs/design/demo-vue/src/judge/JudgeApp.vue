@@ -2,6 +2,7 @@
 <!-- The judge page. Each item is something the gallery does not have yet; each option is drawn with the real components. -->
 <script setup lang="ts">
 import type { BarSeg } from '../ui'
+import PageStage from '../gallery/PageStage.vue'
 import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiJobList, UiLink, UiRow, UiStatus, UiSwitch, UiTimeBar } from '../ui'
 
 /* one download run, frozen: file 4 of 259, the current file a third done */
@@ -69,7 +70,7 @@ const manBar = {
       </p>
       <div class="jg-opt">
         <div class="jg-ol"><b>A, chosen</b><span>the gallery's text field on the right of the row</span></div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg">
           <UiGroup title="Nexus Mods" :foldable="false">
             <UiRow name="Automatic downloads" acts aw="320px">
@@ -83,7 +84,7 @@ const manBar = {
             </UiRow>
           </UiGroup>
         </div>
-</div>
+</PageStage>
       </div>
     </section>
 
@@ -92,7 +93,7 @@ const manBar = {
       <p class="jg-why">The main bar is the whole run. The list holds every file, scrolls, and follows the file that starts.</p>
       <div class="jg-opt">
         <div class="jg-ol"><b>A, chosen</b><span>every file in a list that scrolls; the current file has its own bar, size and speed</span></div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg">
           <UiJobCard kind="dl" title="Downloading Beautiful" :bar="run">
             <template #action><UiButton kind="ghost" label="Cancel" /></template>
@@ -104,7 +105,7 @@ const manBar = {
             </UiJobList>
           </UiJobCard>
         </div>
-</div>
+</PageStage>
       </div>
     </section>
 
@@ -113,7 +114,7 @@ const manBar = {
       <p class="jg-why">The outer container of a group is rounded; its header and rows stay square. Which radius?</p>
       <div v-for="[l, r] in radii" :key="l" class="jg-opt">
         <div class="jg-ol"><b>{{ l }}, chosen</b><span>{{ r }}</span></div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg" :style="{ '--grp-r': r }">
           <UiGroup title="Characters">
             <template #chip><UiChip :x="0" :of="40" verb="installed" /></template>
@@ -126,7 +127,7 @@ const manBar = {
             </UiRow>
           </UiGroup>
         </div>
-</div>
+</PageStage>
       </div>
     </section>
 
@@ -141,7 +142,7 @@ const manBar = {
 <b>A</b><span>a dialog with the job card: every mod in one list, the one that needs you has its
           buttons in its row</span>
 </div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg">
 <div class="jg-dlg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
@@ -161,11 +162,11 @@ const manBar = {
           </UiJobCard>
         </div>
 </div>
-</div>
+</PageStage>
       </div>
       <div class="jg-opt">
         <div class="jg-ol"><b>B</b><span>a dialog, one mod at a time, drawn as a group of rows</span></div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg">
 <div class="jg-dlg">
           <div class="jg-dh"><b>Get the mods</b><UiStatus kind="run" label="Mod 3 of 18" /></div>
@@ -189,14 +190,14 @@ const manBar = {
 </div>
         </div>
 </div>
-</div>
+</PageStage>
       </div>
       <div class="jg-opt">
         <div class="jg-ol">
 <b>C</b><span>no dialog: the job card of A sits in the Setup step itself, where the totals are
           now</span>
 </div>
-        <div class="jg-stage mscroll">
+        <PageStage>
 <div class="pg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
             <template #action><UiButton kind="ghost" label="Pause" /></template>
@@ -214,7 +215,7 @@ const manBar = {
             </UiJobList>
           </UiJobCard>
         </div>
-</div>
+</PageStage>
       </div>
     </section>
   </div>

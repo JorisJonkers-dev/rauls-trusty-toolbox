@@ -26,8 +26,11 @@ body.judge .desk{display:none}
 .jg-col{display:flex;flex-direction:column;gap:14px}
 .jg-stage .pg.jg-flex{flex-direction:row;align-items:center;flex-wrap:wrap}
 .jg-stage .pg.jg-col{align-items:stretch}
-/* on an app page (mscroll) the legacy sheet sets the gap of a page; there the stage keeps it */
-.jg-stage.mscroll .pg.jg-flex,.jg-stage.mscroll .pg.jg-col{gap:var(--gap)}
+/* a stage that shows an app page (PageStage): the scrolling area of the app, gutters included, and a page that keeps its gap */
+.jg-page{--gut:max(16px,calc((100cqw - 1200px) / 2));flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;padding:14px var(--gut) var(--pad)}
+.jg-page .pg{display:flex;flex-direction:column;gap:var(--gap)}
+.jg-page .pg>*{margin-top:0;margin-bottom:0}
+.jg-page .pg.jg-flex,.jg-page .pg.jg-col{gap:var(--gap)}
 .jg-h3{font-size:.85rem;color:var(--muted);font-weight:600;margin:16px 0 6px}
 .jg-stage .pg.jg-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .jg-stage .pg.jg-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}

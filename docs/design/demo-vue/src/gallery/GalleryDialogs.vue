@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { UiBigPicture, UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiFloat, UiNotice, UiPalette, UiPickList, UiText, UiToast, UiZoom } from '../ui'
+import PageStage from './PageStage.vue'
 
 const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder' | 'palette' | 'zoom' | 'options' | 'float'>('')
 const pal = ref('')
@@ -55,7 +56,7 @@ const patches = ref(['wmx'])
 <template>
   <section class="jg-item">
     <h2>Dialogs</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-flex">
         <UiButton label="Name dialog" @click="open = 'name'" />
         <UiButton label="Full size picture" @click="open = 'zoom'" />
@@ -72,7 +73,7 @@ const patches = ref(['wmx'])
           <template #actions><UiButton kind="sec" sm label="Run a test" /><UiButton kind="ghost" sm label="Later" /></template>
         </UiToast>
       </div>
-    </div>
+    </PageStage>
     <UiPalette
       v-if="open === 'palette'" v-model="pal" label="Search or go to…" ph="Pages, actions, profiles, mods" :items="palItems"
       :cur="0" @go="open = ''" @close="open = ''"

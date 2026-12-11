@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { computed, inject, useSlots } from 'vue'
-import { PLACE, providePlace, toValue } from './context'
+import { PLACE, providePlace, toValue, useArea } from './context'
 import { ROW_PARTS, rowGrid } from './grid'
 import UiIcon from './UiIcon.vue'
 
@@ -63,6 +63,8 @@ const slots = useSlots()
 const fromGroup = inject(ROW_PARTS, null)
 /* the list this row is in (a group, a panel, a run) draws its rows its own way: the row turns that into a variant of its own */
 const where = inject(PLACE, undefined)
+/* on an app page the rows of a group are transparent over the group; in a Setup step rows sit apart by space, not lines */
+const area = useArea()
 type Slot = 'lead' | 'tags' | 'bar' | 'acts' | 'sw' | 'menu'
 const has = (n: Slot): boolean => !!p[n] || !!slots[n]
 const own = computed((): RowParts => ({
@@ -108,7 +110,7 @@ function key(ev: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="mrow ui-row" :class="[{ open, 'ui-tall': tall }, cls, toValue(where) && `ui-row-in-${toValue(where)}`]">
+  <div class="mrow ui-row" :class="[{ open, 'ui-tall': tall }, cls, toValue(where) && `ui-row-in-${toValue(where)}`, area && `ui-row-on-${area}`]">
     <div
       class="ui-r" :class="{ 'ui-click': click }" :style="{ '--rc': grid.template }" :role="click ? 'button' : undefined"
       :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="press"
@@ -398,7 +400,7 @@ function key(ev: KeyboardEvent): void {
 }
 
 /* the rows of a group: on the page background, with a divider; the last one has none. On an app page they are transparent
-   over the group (the gallery shows them on the page background) */
+   over the group (a stage in the gallery is a page too) */
 .ui-row.ui-row-in-grouped {
   background: var(--bg);
 
@@ -406,13 +408,18 @@ function key(ev: KeyboardEvent): void {
     border-bottom: 0;
   }
 
-  .mscroll & {
+  &.ui-row-on-page {
     background: transparent;
   }
 
   &:hover {
     background: var(--hover);
   }
+}
+
+/* in a Setup step the rows sit apart by space, not lines */
+.ui-row.ui-row-on-setup {
+  border-bottom: 0;
 }
 
 /* the rows of a panel and of a download run are boxes, apart by a gap: the same box as the folder field */

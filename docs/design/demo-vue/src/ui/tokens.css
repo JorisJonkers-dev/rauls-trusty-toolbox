@@ -55,6 +55,9 @@
   color-scheme: dark;
 
   --ui-r-row: 6px;
+  --ui-r-top: 14px;
+  --ui-r-actbar: 12px;
+  --ui-r-pbi: 9px;
   --ui-r-card: 10px;
   --ui-r-hero: 20px;
   --ui-r-empty: 12px;
@@ -67,6 +70,7 @@
   --ui-scrim: rgb(0 0 0 / 55%);
   --ui-shadow-dlg: 0 20px 60px rgb(0 0 0 / 60%);
   --ui-shadow-toast: 0 10px 30px rgb(0 0 0 / 50%);
+  --ui-shadow-bar: 0 10px 30px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 5%);
   --ui-shadow-tip: 0 4px 14px rgb(0 0 0 / 35%);
   --ui-pad-card: 14px;
   --ui-gap-l: 12px;

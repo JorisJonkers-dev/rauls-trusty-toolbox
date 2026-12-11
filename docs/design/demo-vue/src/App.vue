@@ -82,15 +82,15 @@ function goStep(i: number): void {
 <template>
   <UiTipLayer />
   <div v-if="view.mode === 'quit'" class="wiz ui-quit">
-    <div class="inner">
+    <div class="ui-quit-inner">
       <h1>Raul’s Toolbox has closed</h1>
-      <p class="lead">Your setup is saved.</p>
+      <p class="ui-quit-lead">Your setup is saved.</p>
       <UiButton kind="primary" label="Open again" act="reopen" />
     </div>
   </div>
   <template v-else-if="view.mode === 'setup'">
     <UiTopBar setup />
-    <main id="main" class="main wizm" aria-label="Setup">
+    <main id="main" class="main ui-main ui-main-setup" aria-label="Setup">
       <UiSetupLayout :welcome="view.welcome" :page-key="view.key">
         <template v-if="!view.welcome" #stepper>
           <UiStepper :steps="view.steps" :cur="view.cur" @go="goStep" />
@@ -126,11 +126,11 @@ function goStep(i: number): void {
       </template>
     </UiTopBar>
     <UiSidebar :groups="view.nav" :cur="view.cur" />
-    <main id="main" class="main" :aria-label="view.title">
-      <div class="mscroll">
+    <main id="main" class="main ui-main" :aria-label="view.title">
+      <div class="mscroll ui-scroll-area">
         <component :is="view.page" v-if="view.page" :key="view.key" />
       </div>
-      <UiActionBar v-if="view.changes === 'game'" label="Unsaved settings" note="Unsaved settings" version class="gbar">
+      <UiActionBar v-if="view.changes === 'game'" label="Unsaved settings" note="Unsaved settings" version>
         <UiButton kind="ghost" label="Revert" act="gsDiscard" />
         <UiButton kind="primary" icon="check" label="Apply" act="gsSave" />
       </UiActionBar>
@@ -151,13 +151,74 @@ function goStep(i: number): void {
 </template>
 
 <style>
-/* the screen after the window closed */
-.ui-quit .inner {
-  text-align: center;
-  padding-top: 160px;
+/* The app shell: the window's content is a grid, the top bar over everything, the sidebar and the page side by side, the
+   footer under everything. #app is the element the legacy markup (body.html) leaves for it. The legacy script finds the
+   page by main, mscroll and wiz. */
+[id="app"] {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 52px 1fr 28px;
+  grid-template-columns: 184px 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
 
-  .lead {
-    margin: 0 auto 18px;
+.ui-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+
+  /* Setup has no sidebar: the step takes the whole width */
+  &.ui-main-setup {
+    grid-column: 1 / 3;
+    grid-row: 2 / 3;
   }
+}
+
+/* the scrolling area of an app page; the gutter is what the page bar and the tabs reach into, so they run edge to edge */
+.ui-scroll-area {
+  --gut: max(16px, calc((100cqw - 1200px) / 2));
+
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--pad) var(--gut);
+}
+
+/* the screen after the window closed */
+.ui-quit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 32px var(--ui-pad-card);
+
+  h1 {
+    margin: 0 0 var(--ui-gap-m);
+    font-size: 1.9rem;
+    letter-spacing: -0.01em;
+  }
+}
+
+.ui-quit-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 160px;
+  text-align: center;
+}
+
+.ui-quit-lead {
+  max-width: 520px;
+  margin: 0 auto 18px;
+  color: var(--muted);
+  font-size: 1.05rem;
 }
 </style>

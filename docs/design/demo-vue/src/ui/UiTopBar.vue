@@ -15,33 +15,165 @@ defineProps<{
 </script>
 
 <template>
-  <header class="top">
-    <div class="brand"><UiIcon name="app" :size="22" />Raul's Toolbox</div>
-    <span v-if="setup" class="tchip still">Setup</span>
+  <header class="ui-top">
+    <div class="ui-top-brand"><UiIcon name="app" :size="22" />Raul's Toolbox</div>
+    <span v-if="setup" class="ui-top-chip ui-top-still">Setup</span>
     <template v-else>
-      <span class="hnav" role="group" aria-label="History">
+      <span class="ui-top-hist" role="group" aria-label="History">
         <UiButton kind="ghost" place="nav" icon="back" act="histBack" k="histback" title="Back (Alt+Left)" :dis="!canBack" />
         <UiButton kind="ghost" place="nav" icon="chev" act="histFwd" title="Forward (Alt+Right)" :dis="!canFwd" />
       </span>
       <button
-        type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu"
+        type="button" class="ui-top-chip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu"
         :aria-expanded="!!profileOpen"
       >
         <UiIcon name="user" :size="16" />Profile <b>{{ profile }}</b><UiIcon name="chevd" :size="14" />
       </button>
     </template>
-    <span class="tsp" />
+    <span class="ui-top-sp" />
     <template v-if="!setup">
-      <button type="button" class="srchbtn" data-act="palette" data-arg="" data-k="palette:">
-        <UiIcon name="search" :size="16" /><span>Search</span><span class="kbd">Ctrl K</span>
+      <button type="button" class="ui-top-search" data-act="palette" data-arg="" data-k="palette:">
+        <UiIcon name="search" :size="16" /><span class="ui-top-search-l">Search</span><span class="ui-top-kbd">Ctrl K</span>
       </button>
-      <span class="tplay"><slot name="play" /></span>
+      <span class="ui-top-play"><slot name="play" /></span>
     </template>
   </header>
 </template>
 
 <style>
-.tchip.still {
-  cursor: default;
+.ui-top {
+  grid-column: 1 / 3;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-m);
+  min-width: 0;
+  margin: 8px 8px 0;
+  padding: 0 10px 0 16px;
+  border-radius: var(--ui-r-top);
+  background: var(--raise);
+  container-type: inline-size;
+
+  [data-hc="1"] & {
+    border: 1px solid var(--line);
+  }
+}
+
+.ui-top-brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ui-gap-m);
+  margin-right: 10px;
+  color: var(--brand);
+  font-weight: 700;
+  white-space: nowrap;
+
+  @container (max-width: 600px) {
+    gap: 0;
+    font-size: 0;
+
+    svg {
+      margin-right: var(--ui-gap-s);
+    }
+  }
+}
+
+/* the profile chip, and the Setup chip (still: it does nothing) */
+.ui-top-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--btn-ig);
+  height: var(--btn-hs);
+  padding: 0 var(--btn-pxs);
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  line-height: 1;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--raise2);
+    color: var(--text);
+  }
+
+  b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  > svg {
+    flex: none;
+    display: block;
+  }
+
+  &.ui-top-still {
+    cursor: default;
+  }
+}
+
+.ui-top-hist {
+  display: inline-flex;
+  gap: var(--ui-gap-m);
+  margin: 0 var(--ui-gap-m) 0 -4px;
+}
+
+.ui-top-sp {
+  flex: 1;
+}
+
+.ui-top-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  gap: var(--btn-ig);
+  height: var(--btn-h);
+  padding: 0 var(--btn-pxs);
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  > svg {
+    flex: none;
+    display: block;
+  }
+
+  @container (max-width: 520px) {
+    .ui-top-search-l,
+    .ui-top-kbd {
+      display: none;
+    }
+  }
+}
+
+.ui-top-kbd {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: 6px;
+  border-radius: var(--ui-r-row);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  opacity: 0.75;
+  white-space: nowrap;
+
+  @container (max-width: 640px) {
+    display: none;
+  }
+}
+
+/* Play, at the right, at one width whatever its label */
+.ui-top-play {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: 150px;
+  margin-left: var(--ui-gap-s);
 }
 </style>

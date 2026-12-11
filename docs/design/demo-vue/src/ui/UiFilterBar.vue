@@ -5,6 +5,7 @@
 import type { ListState } from './types'
 import { computed } from 'vue'
 import { providePlace } from './context'
+import UiChip from './UiChip.vue'
 import UiSearch from './UiSearch.vue'
 import UiSeg from './UiSeg.vue'
 import UiSelect from './UiSelect.vue'
@@ -40,15 +41,41 @@ function setSel(opts: [string, string][], id: string, label: string): void {
 </script>
 
 <template>
-  <div class="fbar" :class="{ compact }">
+  <div class="ui-fbar" :class="{ 'ui-fbar-compact': compact }">
     <UiSearch v-if="search" :model-value="s.q" :label="label" :ph="ph" @update:model-value="s = { ...s, q: $event ?? '' }" />
     <UiSeg v-if="chips" :model-value="s.f" :opts="chips" label="Filter" @update:model-value="s = { ...s, f: $event }" />
     <UiSelect
       v-for="[id, l, opts] in sels" :key="id" :model-value="selLabel(opts, id)" :opts="opts.map((o) => o[1])" :label="l"
       @update:model-value="setSel(opts, id, $event)"
     />
-    <span v-if="count" class="fbn cnt" role="status">
-      {{ count[0] === count[1] ? `${count[1]} ${noun}${count[1] === 1 ? '' : 's'}` : `${count[0]} of ${count[1]}` }}
-    </span>
+    <UiChip
+      v-if="count" class="ui-fbn" role="status"
+      :n="count[0] === count[1] ? `${count[1]} ${noun}${count[1] === 1 ? '' : 's'}` : `${count[0]} of ${count[1]}`"
+    />
   </div>
 </template>
+
+<style>
+.ui-fbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-gap-l);
+  margin: 0 0 14px;
+
+  &.ui-fbar-compact {
+    flex-wrap: nowrap;
+  }
+}
+
+/* how many the list shows, at the right end */
+.ui-fbn {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  .ui-fbar-compact > & {
+    margin-left: 0;
+  }
+}
+</style>

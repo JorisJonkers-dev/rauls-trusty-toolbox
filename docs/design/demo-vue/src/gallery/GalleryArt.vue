@@ -31,6 +31,7 @@ import {
   UiTimeBar,
   UiWelcomeMark,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
   avg,
@@ -146,7 +147,7 @@ const routes: RouteMap[] = [
 <template>
   <section class="jg-item">
     <h2>Time bars and job bars</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiTimeBar :segs="[['ok', 16]]" :total="40" left="File 17 of 40 · Frontier Signs" right="3.8 of 9.6 GB · 12 MB/s · 2m 20s left" />
         <UiTimeBar label="Installing mods" :segs="[['ok', 17]]" :total="60" left="Mod 18 of 60 · Ojo Bueno" right="1m 20s left" />
@@ -163,12 +164,12 @@ const routes: RouteMap[] = [
         <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'okc', 'ok'], ['Hitches', 2, 'warnc', 'warn'], ['Crashes', 0, 'okc', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
         <UiBanner kind="info" icon="info" title="LOD is out of date" text="3 mods changed since the last build."><UiButton verb="rebuild" sm /></UiBanner>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>State hero, bar chart and log</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiStateHero icon="ok" tone="ok" title="Stable" sub="9 Dec · Extended · 7 min · 2 hitches" />
         <UiStateHero icon="warn" tone="warn" title="Stable with warnings" sub="9 Dec · Extended · 7 min · 3 locations with problems" />
@@ -181,12 +182,12 @@ const routes: RouteMap[] = [
           <UiLog v-model:q="logQ" v-model:only="logOnly" search :lines="logShown" label="Full log" />
         </UiSection>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Job cards: a scrolling file list that follows the current file</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiJobCard kind="dl" title="Downloading Beautiful" :bar="{ segs: [['ok', 16]], total: 40, left: 'File 17 of 40', right: '2m 20s left' }">
           <template #action><UiButton verb="stop" kind="ghost" sm /></template>
@@ -194,12 +195,12 @@ const routes: RouteMap[] = [
         </UiJobCard>
         <UiJobCard kind="refresh" title="Updating the engine to 0.25.0" note="The game keeps running on 0.24.0 until the next start." :bar="{ segs: [['ok', 40]], total: 100, left: 'Step 2 of 4 · Checking the download', right: '3s left' }" />
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Catalog grid</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg">
         <UiCatGrid>
           <UiCatCard icon="mods" title="Beautiful" desc="Tale of Two Wastelands with textures, light and weather turned up." meta="328 mods · 96 GB" done>
@@ -209,12 +210,12 @@ const routes: RouteMap[] = [
           <UiCatCard icon="lod" title="Viva" desc="New Vegas only, the full look." meta="210 mods · 60 GB"><UiButton verb="add" sm /></UiCatCard>
         </UiCatGrid>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Drawings</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-pics">
         <UiPicture v-for="k in places" :key="k" :kind="k" :look="k.length % 2 === 0" :trees="k.length > 4" q="balanced" :label="k" :caption="k" />
         <UiPicture kind="ruinsdc" dc look trees q="high" label="Capital Wasteland" caption="Capital Wasteland, high" />
@@ -247,6 +248,6 @@ const routes: RouteMap[] = [
         <UiSpark :vals="runs.map((r) => r.avg)" label="Average fps of the last 8 runs" :tips="runs.map((r) => r.tip)" />
         <UiWelcomeMark />
       </div>
-    </div>
+    </PageStage>
   </section>
 </template>

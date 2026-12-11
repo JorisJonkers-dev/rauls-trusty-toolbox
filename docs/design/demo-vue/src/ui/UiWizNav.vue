@@ -2,34 +2,42 @@
 <!-- The Setup wizard's Back and Next: right under the step, at the step's width, not in a bar at the bottom of the
      window. #back sits on the left, #default (Next, its main button 42px tall) on the right, with #extra before it. -->
 <script setup lang="ts">
-import { providePlace } from './context'
+import { inject } from 'vue'
+import { PLACE, providePlace, toValue } from './context'
 
+/* where the nav sits: a dialog's actions (it fills the row) or a Setup step (a little lower) */
+const where = toValue(inject(PLACE, undefined))
 providePlace('wiznav')
 </script>
 
 <template>
-  <nav class="wiznav" aria-label="Setup actions">
-    <template v-if="$slots.back"><slot name="back" /><span class="wsp" /></template>
+  <nav class="ui-wiznav" :class="where && `ui-wiznav-in-${where}`" aria-label="Setup actions">
+    <template v-if="$slots.back"><slot name="back" /><span class="ui-wiznav-sp" /></template>
     <slot name="extra" /><slot />
   </nav>
 </template>
 
 <style>
 /* the Back and Next of a step: Back at the left, the rest at the right, the last one (Next) a little larger */
-.wiznav {
+.ui-wiznav {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: var(--pad);
 
-  .wsp {
-    flex: 1;
+  /* under a Setup step, a little lower */
+  &.ui-wiznav-in-setup {
+    margin-top: 28px;
   }
 
   /* in the actions of a dialog it fills the row */
-  .cca > & {
+  &.ui-wiznav-in-dialog {
     flex: 1;
     margin-top: 0;
   }
+}
+
+.ui-wiznav-sp {
+  flex: 1;
 }
 </style>

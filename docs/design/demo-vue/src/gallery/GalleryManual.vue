@@ -26,6 +26,7 @@ import {
   UiTimeBar,
   UiWizNav,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 type St = '' | 'waiting' | 'found' | 'wrong' | 'skipped'
 /* the download run of Setup's Mods step: the mod that needs you now, one waiting for its file, one wrong, the rest */
@@ -214,7 +215,7 @@ function status(s: St): [string, string] {
   </section>
   <section class="jg-item">
     <h2>Manual download wizard</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiJobCard kind="box" title="Installing Beautiful" state="idle" :bar="{ segs: [['ok', 310]], total: 328, left: '310 of 328 installed', right: '18 to download by hand' }">
           <template #action>
@@ -223,7 +224,7 @@ function status(s: St): [string, string] {
           </template>
         </UiJobCard>
       </div>
-    </div>
+    </PageStage>
     <UiDialog v-if="open" title="Download manually" size="xl" :chip="chip" closable @close="open = false">
       <UiStepper :steps="['Start', 'Download', 'Done']" :cur="phase === 'intro' ? 0 : phase === 'mod' ? 1 : 2" label="Manual download steps" />
       <template v-if="phase === 'intro'">

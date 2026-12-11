@@ -32,6 +32,7 @@ import {
   UiToggle,
   UiToolbar,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 const sub = 'Fixes the reticle on the stock sights'
 const showOff = ref(false)
@@ -157,7 +158,7 @@ const lockedParts: RowParts = {
     <p class="jg-why">THE list row, the Installed row. One component, one grid: a page chooses the parts it needs.</p>
 
     <h3 class="jg-h3">plain</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="Iron Sights Aligned" :sub="sub" :meta="['3.4']" :mw="['110px']"><template #lead><UiStatus kind="ok" /></template></UiRow>
@@ -165,20 +166,20 @@ const lockedParts: RowParts = {
         <UiRow name="JIP LN NVSE" :meta="['3.4']" :mw="['110px']"><template #lead><UiStatus kind="ok" /></template></UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">draggable and drag-disabled, with an index</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow grip :num="1" name="Draggable" :meta="['3.4']" :mw="['110px']" />
         <UiRow grip="off" :num="2" name="Drag disabled (the space stays)" :meta="['3.5']" :mw="['110px']" />
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">switch: on, off, locked</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="On" sw><template #sw><UiSwitch v-model="on.a" label="On" /></template></UiRow>
@@ -186,10 +187,10 @@ const lockedParts: RowParts = {
         <UiRow name="Locked" sw><template #sw><UiStatus kind="lock" title="Always enabled" /></template></UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">expandable: collapsed and expanded, live</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow
@@ -208,10 +209,10 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">leading status icon (done, attention, failed, busy)</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow
@@ -222,10 +223,10 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">columns: version, size, site, date, FPS</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="Gear Checklist" :meta="['3.4', '12 MB', 'mod.pub', '5 Dec', '74 fps']" :mw="['70px', '80px', '110px', '70px', '70px']">
@@ -236,10 +237,10 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">a bar</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="Core fixes" bw="240px" :meta="['12 of 20']" :mw="['90px']">
@@ -247,10 +248,10 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">⋮ menu and row actions</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="With actions" aw="110px">
@@ -259,10 +260,10 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">states: default, hover (move the pointer), selected, locked</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow name="Default" :sub="sub" :meta="['3.4']" :mw="['110px']"><template #lead><UiStatus kind="ok" /></template></UiRow>
@@ -273,10 +274,10 @@ const lockedParts: RowParts = {
         <UiRow name="Locked" :sub="sub" :meta="['3.4']" :mw="['110px']" cls="dim"><template #lead><UiIcon name="lock" :size="16" /></template></UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
 
     <h3 class="jg-h3">long name</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiRows>
         <UiRow
@@ -287,7 +288,7 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiRows>
     </div>
-</div>
+</PageStage>
   </section>
 
   <section class="jg-item">
@@ -299,7 +300,7 @@ const lockedParts: RowParts = {
 
     <template v-for="v in variants" :key="v.label">
       <h3 class="jg-h3">{{ v.label }}</h3>
-      <div class="jg-stage mscroll">
+      <PageStage>
 <div class="pg">
         <UiGroup
           v-model:open="v.open" title="Group name" :parts="v.parts" :grip="v.grip" :foldable="v.fold"
@@ -331,11 +332,11 @@ const lockedParts: RowParts = {
           </UiRow>
         </UiGroup>
       </div>
-</div>
+</PageStage>
     </template>
 
     <h3 class="jg-h3">Built into the engine: locked</h3>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg">
       <UiGroup v-model:open="gOpen.ttw" title="Built into the engine" :parts="lockedParts">
         <template #extra><UiTag label="Always enabled" icon="lock" /></template>
@@ -347,12 +348,12 @@ const lockedParts: RowParts = {
         </UiRow>
       </UiGroup>
     </div>
-</div>
+</PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Lists: groups and states</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
 <div class="pg jg-col">
       <UiGroup title="Empty group" grip>
         <template #chip><UiChip :x="0" :of="0" verb="enabled" /></template>
@@ -379,12 +380,12 @@ const lockedParts: RowParts = {
       </UiGroup>
       <UiAddRow label="New group" />
     </div>
-</div>
+</PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Reorderable rows: handle, drop line, drag ghost, search match, note</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiNote text="A restore point is made first, and Undo stays after." />
         <UiGroup title="Your plugins" :parts="{ grip: true, num: true, tags: '200px' }" :foldable="false">
@@ -406,12 +407,12 @@ const lockedParts: RowParts = {
           <UiDragGhost :x="10" :y="30" label="WFO.esp" tag="Moving" mono />
         </div>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Tools over a list: search side, buttons side, a switch with words, where a mod comes from</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiToolbar>
           <UiToggle v-model="showOff" label="Show disabled" />
@@ -426,12 +427,12 @@ const lockedParts: RowParts = {
           </UiRow>
         </UiRows>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Task cards: what to do next, the last run, a place to go</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiTaskCards>
           <UiTaskCard icon="play" title="Next step" sub="Download 287 mods">
@@ -445,12 +446,12 @@ const lockedParts: RowParts = {
           </UiTaskCard>
         </UiTaskCards>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>A list to choose from and the chosen one: installer options, radio and locked</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-col">
         <UiSplit>
           <template #list>
@@ -464,6 +465,6 @@ const lockedParts: RowParts = {
           <UiOption kind="many" :on="true" name="Core files" :hue="120" why="The mod does not work without it" tag="Required" lock />
         </UiSplit>
       </div>
-    </div>
+    </PageStage>
   </section>
 </template>

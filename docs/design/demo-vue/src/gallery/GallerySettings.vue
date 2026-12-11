@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { UiButton, UiField, UiIni, UiLink, UiPageBar, UiSelect, UiSetGap, UiSetRow, UiSetSection, UiSettings, UiSlider, UiSwitch } from '../ui'
+import PageStage from './PageStage.vue'
 
 const vol: Record<string, number> = {
   Master: 80,
@@ -87,7 +88,7 @@ const edited = ref('')
 <template>
   <section class="jg-item">
     <h2>Game settings: one scroll of sections</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg">
         <UiPageBar icon="sliders" title="Game settings">
           <template #actions><UiButton kind="ghost" icon="check" label="Show advanced settings" sm pressed /></template>
@@ -144,7 +145,7 @@ const edited = ref('')
           </UiSetSection>
         </UiSettings>
       </div>
-    </div>
+    </PageStage>
   </section>
   <section class="jg-item">
     <h2>INI files: the files, the lines of the open one, fixed or to edit</h2>

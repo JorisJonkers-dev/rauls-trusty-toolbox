@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The layout of a Setup screen: the stepper (#stepper) under the top bar, then the step (default slot) and its Back and
      Next (#nav, for a step whose own buttons are not part of its body) in one card under the stepper. The welcome screen
-     has no stepper and no card. The legacy classes wiz, inner and wizpg stay: the legacy sheet sizes the screen with them. -->
+     has no stepper and no card. Everything in it sits in the Setup place (context.ts): rows apart by space, not lines, and
+     Back and Next a little lower. The legacy script finds the screen by wiz, and the scroll to its top. -->
 <script setup lang="ts">
 import PlaceScope from './internal/PlaceScope.vue'
 
@@ -10,51 +11,59 @@ defineProps<{ welcome?: boolean | undefined; pageKey?: string | undefined }>()
 
 <template>
   <div class="wiz ui-setup">
-    <div class="inner">
-      <PlaceScope place="setup"><slot name="stepper" /></PlaceScope>
-      <div :class="welcome ? undefined : 'wizcard ui-setup-card'">
-        <div class="pg wizpg ui-setup-pg" :data-key="pageKey"><slot /></div>
-        <slot name="nav" />
-      </div>
+    <div class="ui-setup-inner">
+      <PlaceScope place="setup">
+        <slot name="stepper" />
+        <div :class="welcome ? undefined : 'ui-setup-card'">
+          <div class="ui-setup-pg" :data-key="pageKey"><slot /></div>
+          <slot name="nav" />
+        </div>
+      </PlaceScope>
     </div>
   </div>
 </template>
 
 <style>
 .ui-setup {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
   /* no room kept for a bottom bar, so the step has no scroll without overflow */
-  padding-bottom: var(--ui-pad-card);
-
-  /* every Setup page starts at the same line: the welcome card where the stepper of the other steps is */
-  .ui-setup-pg {
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-
-  /* a step and its Back and Next start right under the stepper: no gap that moves with the step's height, no frame */
-  .ui-setup-card {
-    padding: 8px 0 0;
-
-    .ui-setup-pg {
-      margin: 0;
-      padding: 0;
-
-      /* rows sit apart by space, not lines */
-      .mrow,
-      .r {
-        border-bottom: 0;
-      }
-    }
-
-    .wiznav {
-      margin-top: 28px;
-    }
-  }
+  padding: 22px 32px var(--ui-pad-card);
 }
 
-/* the rows of a step sit apart by a gap; a list that sets its own gap (the zero specificity here) keeps it */
-:where(.ui-setup .ui-setup-card .ui-setup-pg) .rows {
-  display: grid;
-  gap: var(--ui-gap-m);
+.ui-setup-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* a step and its Back and Next start right under the stepper: no gap that moves with the step's height, no frame */
+.ui-setup-card {
+  padding: 8px 0 0;
+}
+
+/* every Setup page starts at the same line: the welcome card where the stepper of the other steps is */
+.ui-setup-pg {
+  margin: 0;
+  padding: 0;
+  animation: ui-setup-in 0.22s ease-out;
+}
+
+@keyframes ui-setup-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 </style>

@@ -22,6 +22,7 @@ import {
   UiWindow,
   UiWizNav,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 const nav: NavGroup[] = [
   {
@@ -101,7 +102,7 @@ const tab = ref('a')
 
   <section class="jg-item">
     <h2>Page bars</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg"><UiPageBar icon="box" title="Collections" status="1 collection" /></div>
       <div class="pg">
         <UiPageBar icon="mods" title="Versions of Beautiful">
@@ -118,7 +119,7 @@ const tab = ref('a')
       </div>
       <div class="pg"><UiPageBar title="Beautiful" back /></div>
       <div class="pg"><UiPageBar v-model:tab="tab" icon="bolt" title="Benchmarks" :tabs="[['a', 'Results', 12], ['b', 'Settings'], ['c', 'Log']]" /></div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">

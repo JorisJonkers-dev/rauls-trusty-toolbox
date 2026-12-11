@@ -31,6 +31,7 @@ import {
   UiTag,
   UiTip,
 } from '../ui'
+import PageStage from './PageStage.vue'
 
 const verbs = Object.keys(ACTIONS).filter((v): v is Verb => v in ACTIONS)
 const f = ref({
@@ -143,17 +144,17 @@ const list: MenuItem[] = [
 <template>
   <section class="jg-item">
     <h2>Menu (UiMenu): the one menu behind ⋮, the profile menu and every drop-down list</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-flex">
         <UiMenu label="Profiles" :items="menu" />
         <UiMenu label="Versions" :items="list" listbox search="Search 2 items" />
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Action buttons: one icon per verb, busy says what it does</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-flex">
         <UiButton v-for="v in verbs" :key="v" :verb="v" :kind="v === 'install' || v === 'run' ? 'primary' : 'ghost'" :danger="v === 'delete'" />
       </div>
@@ -169,12 +170,12 @@ const list: MenuItem[] = [
         <UiMore title="More actions" :items="[{ label: 'Rename', icon: 'edit' }, { label: 'Duplicate', icon: 'copy' }, { sep: true }, { label: 'Delete', icon: 'trash', danger: true }]" />
         <UiLink label="Open the log" />
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Status: icon and text, tags, chips, dots</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-flex">
         <UiStatus kind="ok" label="Found" /><UiStatus kind="warn" label="Out of date" /><UiStatus kind="fail" label="Failed" />
         <UiStatus kind="info" label="Update available" /><UiStatus kind="off" label="Off" /><UiStatus kind="run" label="Running" />
@@ -199,12 +200,12 @@ const list: MenuItem[] = [
         <UiTip tip="A tooltip, kept inside the window at the edges"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>
         <UiTip tip="A tooltip at the left edge" edge="l"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Fields: every state</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg jg-grid2">
         <UiField id="gf1" v-model="f.empty" label="Empty" />
         <UiField id="gf2" v-model="f.filled" label="Filled" />
@@ -232,12 +233,12 @@ const list: MenuItem[] = [
         <UiFolder id="gfo5" label="Fallout 3" path="" state="run" why="Looking for copies on your drives…" find />
         <UiFolder id="gfo6" label="Storage folder" path="" state="off" why="Type a folder, or Browse for one." />
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Step card (UiPanel) and find bar (UiFindBar): looking, found, not found</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg">
         <UiPanel>
           <UiFolder id="gfb1" label="Fallout: New Vegas" path="" state="run" find>
@@ -251,12 +252,12 @@ const list: MenuItem[] = [
           </UiFolder>
         </UiPanel>
       </div>
-    </div>
+    </PageStage>
   </section>
 
   <section class="jg-item">
     <h2>Tab bar, choice cards, label and value</h2>
-    <div class="jg-stage mscroll">
+    <PageStage>
       <div class="pg"><UiTabs v-model="t3" :tabs="tabs3" /></div>
       <div class="pg"><UiChipStrip v-model="place" :items="strip" label="Locations" /></div>
       <div class="pg">
@@ -278,10 +279,10 @@ const list: MenuItem[] = [
         />
         <UiKv :items="[['Version', '24'], ['Saved', '3 days ago'], ['Size', '12.4 GB'], ['Average', '74 fps'], ['Plugins', ['One.esp', 'Two.esm'], true]]" />
       </div>
-    </div>
+    </PageStage>
   </section>
     <section class="jg-item">
       <h2>Choice cards (UiPickCards): one chosen, a chip, a meta line with a red part</h2>
-      <div class="jg-stage mscroll"><div class="pg"><UiPickCards v-model="card" :cards="cards" :cols="3" label="Profiles" /></div></div>
+      <PageStage><div class="pg"><UiPickCards v-model="card" :cards="cards" :cols="3" label="Profiles" /></div></PageStage>
     </section>
 </template>

@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The gallery's banner: icon, title, one line under it, actions on the right. kind: info | ok | warn | err. -->
 <script setup lang="ts">
+import { useArea } from './context'
 import UiIcon from './UiIcon.vue'
 
 defineProps<{ kind: 'info' | 'ok' | 'warn' | 'err'; icon: string; title: string; text?: string | undefined }>()
+/* on an app page the banner is a flat line with a divider */
+const flat = useArea() === 'page'
 </script>
 
 <template>
-  <div class="ui-banner" :class="`ui-b-${kind}`" :role="kind === 'err' || kind === 'warn' ? 'alert' : 'status'">
+  <div class="ui-banner" :class="[`ui-b-${kind}`, { 'ui-banner-flat': flat }]" :role="kind === 'err' || kind === 'warn' ? 'alert' : 'status'">
     <span class="ui-bi"><UiIcon :name="icon" :size="22" /></span>
     <div><div class="ui-bt">{{ title }}</div><div v-if="text" class="ui-bs">{{ text }}</div></div>
     <div v-if="$slots.default" class="ui-ba"><slot /></div>
@@ -25,7 +28,7 @@ defineProps<{ kind: 'info' | 'ok' | 'warn' | 'err'; icon: string; title: string;
   border-radius: var(--ui-r-banner);
   background: var(--raise);
 
-  .mscroll & {
+  &.ui-banner-flat {
     margin: 0;
     padding: 10px var(--ui-gap-m);
     border: 0;
@@ -66,7 +69,7 @@ defineProps<{ kind: 'info' | 'ok' | 'warn' | 'err'; icon: string; title: string;
     color: var(--muted);
   }
 
-  .mscroll & {
+  .ui-banner-flat & {
     width: auto;
     height: auto;
     border-radius: 0;
@@ -74,15 +77,15 @@ defineProps<{ kind: 'info' | 'ok' | 'warn' | 'err'; icon: string; title: string;
     color: var(--muted);
   }
 
-  .mscroll .ui-b-ok > & {
+  .ui-banner-flat.ui-b-ok > & {
     color: var(--ok);
   }
 
-  .mscroll .ui-b-warn > & {
+  .ui-banner-flat.ui-b-warn > & {
     color: var(--warn);
   }
 
-  .mscroll .ui-b-err > & {
+  .ui-banner-flat.ui-b-err > & {
     color: var(--err);
   }
 }
