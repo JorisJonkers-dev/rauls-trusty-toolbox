@@ -9,10 +9,10 @@
 import type { RowParts, RunItem } from '../ui'
 import { computed, ref } from 'vue'
 import { act, G, tick } from '../bridge'
+import DownloadRun from '../parts/DownloadRun.vue'
 import NexusRow from '../parts/NexusRow.vue'
 import {
   UiButton,
-  UiDownloadRun,
   UiFolder,
   UiNotice,
   UiPanel,
@@ -193,11 +193,11 @@ function toTtw(): void {
       />
     </template>
     <template v-else-if="items.length">
-      <UiDownloadRun
+      <DownloadRun
         :title="stage === 'auto' ? 'Automated downloads' : 'Manual downloads'" :icon="stage === 'auto' ? 'dl' : 'hand'"
         :sub="stage === 'auto' ? 'From Nexus Mods, with your Premium account' : 'Open a page, download the mod, the Toolbox picks it up'"
-        :note="doing" :items="items" :fit="stage === 'auto' ? 'tall' : 'mid'" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
-        @choose="act('mdwChoose', $event)" @get="act('wizDlOne', $event)"
+        :note="doing" :items="items" :fit="stage === 'auto' ? 'tall' : 'mid'" open="wizOpenPage" choose="mdwChoose"
+        get="wizDlOne"
       >
         <UiFolder
           v-if="stage === 'manual'" id="wdl" label="Downloads folder · the Toolbox picks the files up here" :path="v.folder"
@@ -210,7 +210,7 @@ function toTtw(): void {
             @click="act('wizDlAll')"
           />
         </template>
-      </UiDownloadRun>
+      </DownloadRun>
     </template>
     <UiNotice
       v-else-if="stage === 'auto'" kind="info" inline icon="info"

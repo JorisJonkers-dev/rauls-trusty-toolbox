@@ -2,6 +2,7 @@
 /* the pages ported to Vue; every other page still renders through the legacy HTML */
 import type { Component } from 'vue'
 import BenchPage from './BenchPage.vue'
+import CollsPage from './CollsPage.vue'
 import DoctorPage from './DoctorPage.vue'
 import FarPage from './FarPage.vue'
 import FarsetPage from './FarsetPage.vue'
@@ -18,6 +19,7 @@ import VersionsPage from './VersionsPage.vue'
 
 export const PAGES_VUE: Record<string, Component> = {
   bench: BenchPage,
+  colls: CollsPage,
   doctor: DoctorPage,
   far: FarPage,
   farset: FarsetPage,

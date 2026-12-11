@@ -169,6 +169,8 @@ export interface InstallRun {
   fail?: Record<string, string | undefined>
   sort?: string
   t0?: number
+  /* the job of the card: its start and progress, which the time estimate reads */
+  pb?: Job
   /* a finished run: when, how many minutes, and whether it is the sample of the scenario */
   t?: number
   mins?: number
@@ -188,6 +190,7 @@ export interface DownloadRun {
   until?: number
   err?: { kind: string }
   t0?: number
+  pb?: Job
 }
 /* the manual download model of one collection */
 export interface ManualWizard {

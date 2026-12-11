@@ -8,7 +8,9 @@ import type { RowParts } from '../ui'
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
 import CollChoices from '../parts/CollChoices.vue'
+import CollDownload from '../parts/CollDownload.vue'
 import { TABS, useCollection } from '../parts/collection'
+import CollInstall from '../parts/CollInstall.vue'
 import CollLog from '../parts/CollLog.vue'
 import CollMods from '../parts/CollMods.vue'
 import CollOverview from '../parts/CollOverview.vue'
@@ -59,20 +61,10 @@ const tab = computed({
   get: () => coll.value?.tab ?? 'ov',
   set: (t) => act('mlTab', t),
 })
-/* an open collection: Install from Nexus and Export are in the ⋮ menu, Cancel run is the one button while it installs */
+/* an open collection: Install from Nexus, Export and Remove are in the ⋮ menu (Cancel is on the run's own card) */
 const open = computed((): ActBtn[] => {
   const c = coll.value
   return [
-    ...(c?.running
-      ? [
-          {
-            label: 'Cancel run',
-            kind: 'sec' as const,
-            act: 'mlCancel',
-            dis: !!c.mine?.stopping,
-          },
-        ]
-      : []),
     {
       label: 'Install from Nexus…',
       kind: 'ghost',
@@ -171,10 +163,14 @@ const v = computed(() => {
       </UiPageBar>
     </template>
 
-    <CollOverview v-if="coll.tab === 'ov'" :coll="coll" />
+    <CollOverview v-if="coll.tab === 'ov'" :coll="coll"><CollInstall :coll="coll" /></CollOverview>
     <CollChoices v-else-if="coll.tab === 'ch'" />
-    <CollLog v-else-if="coll.tab === 'log'" :coll="coll" :run="coll.mine?.state === 'done' ? coll.mine : null" />
+    <template v-else-if="coll.tab === 'log'">
+      <CollInstall v-if="coll.mine && coll.mine.state !== 'done'" :coll="coll" />
+      <CollLog v-else :coll="coll" :run="coll.mine" />
+    </template>
     <CollMods v-else :coll="coll" />
+    <CollDownload :coll="coll" />
   </UiPage>
   <UiPage v-else-if="v" id="mods-lists">
     <template #bar>
