@@ -147,7 +147,14 @@ const v = computed(() => {
   const partOn = (id: string): boolean => !!p.ttwOn && parts[id] !== false
   const ttwIn = !!S.g.ttwInstalled
   const ttwOn = !!p.ttwOn
+  /* a search or a filter also holds for this group: it shows only when it matches */
+  const ttwNamed = !q || 'tale of two wastelands ttw'.includes((q ?? '').toLowerCase())
+  const ttwFits = filt === 'all'
+    || (filt === 'on' && ttwIn && ttwOn)
+    || (filt === 'off' && ttwIn && !ttwOn)
+    || (filt === 'att' && !!S.g.ttwUpdate)
   const ttw = {
+    show: ttwNamed && ttwFits,
     open: !!U.secs.ttwgrp,
     installed: ttwIn,
     on: ttwOn,
@@ -391,7 +398,7 @@ const v = computed(() => {
     </UiGroup>
 
     <UiGroup
-      v-if="!v.ttw.installed" title="Tale of Two Wastelands" :parts="LIST" :open="v.ttw.open"
+      v-if="v.ttw.show && !v.ttw.installed" title="Tale of Two Wastelands" :parts="LIST" :open="v.ttw.open"
       @update:open="act('sec', 'ttwgrp')"
     >
       <template #chip><UiChip :x="0" :of="1" verb="enabled" /></template>
@@ -403,7 +410,7 @@ const v = computed(() => {
         </template>
       </UiRow>
     </UiGroup>
-    <UiGroup v-else title="Tale of Two Wastelands" :parts="LIST" :open="v.ttw.open" @update:open="act('sec', 'ttwgrp')">
+    <UiGroup v-else-if="v.ttw.show" title="Tale of Two Wastelands" :parts="LIST" :open="v.ttw.open" @update:open="act('sec', 'ttwgrp')">
       <template #chip><UiChip :x="v.ttw.x" :of="v.ttw.of" verb="enabled" /></template>
       <template #ctl>
         <UiSwitch :model-value="v.ttw.sw" :label="v.ttw.swLabel" @update:model-value="act('ttwToggle')" />
