@@ -28,6 +28,13 @@ const L = 34
 const R = 24
 const T = 18
 const B = 42
+/* a label under a point keeps to its own slot: a long one is cut with an ellipsis, so two never run into each other */
+function fit(t: string): string {
+  const max = Math.max(4, Math.floor((W - L - R) / Math.max(1, p.runs.length - 1) / 6.5))
+  return t.length > max
+    ? `${t.slice(0, max - 1)}…`
+    : t
+}
 const g = computed(() => {
   const vals = p.runs.flatMap((r) => [r.avg, r.low])
   const ticks = vals.length
@@ -96,8 +103,8 @@ const legend = computed(() => [
         />
       </g>
       <template v-for="(pt, i) in g.pts" :key="`l${i}`">
-        <text :x="pt.x" :y="H - 20" text-anchor="middle">{{ pt.r.label.split(' ').slice(0, -1).join(' ') }}</text>
-        <text :x="pt.x" :y="H - 6" text-anchor="middle">{{ pt.r.label.split(' ').at(-1) }}</text>
+        <text :x="pt.x" :y="H - 20" text-anchor="middle">{{ fit(pt.r.label.split(' ').slice(0, -1).join(' ')) }}</text>
+        <text :x="pt.x" :y="H - 6" text-anchor="middle">{{ fit(pt.r.label.split(' ').at(-1) ?? '') }}</text>
       </template>
     </template>
   </svg>

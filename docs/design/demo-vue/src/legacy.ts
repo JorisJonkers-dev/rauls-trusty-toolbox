@@ -246,7 +246,6 @@ export interface Legacy {
   testLog: (p: unknown) => StabLine[]
   STAB_SUITES: Record<string, { name: string; places: number; mins: number; note: string }>
   PLACES: [id: string, name: string, region: string, kind: string][]
-  fdate: (t: number) => string
   /* Benchmarks: the routes walked, the settings of the benchmark, what a run ran with, and what changed between runs */
   BENCH_ROUTES: [name: string, points: [number, number][] | null, why?: string][]
   bsCfg: (p: unknown) => { custom: boolean }
@@ -259,7 +258,6 @@ export interface Legacy {
   ROWNAV: Record<string, string | undefined>
   dayLabel: (t: number) => string
   prof: (id: string) => { name: string }
-  vName: (v: unknown) => string
   /* TTW */
   TTW_STEPS: string[]
   ttwFileOk: () => boolean

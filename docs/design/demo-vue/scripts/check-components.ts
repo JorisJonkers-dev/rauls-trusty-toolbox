@@ -20,8 +20,6 @@ const NOT_SHOWN_YET = new Set(['UiMenu', 'UiPage', 'UiPath'])
 const WAITING = new Set([
   'UiKbd',
   'UiCatGrid',
-  'UiChart',
-  'UiCheckbox',
   'UiChoice',
   'UiHowSteps',
   'UiLegend',
