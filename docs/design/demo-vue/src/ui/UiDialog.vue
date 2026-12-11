@@ -16,6 +16,8 @@ const box = ref<HTMLElement | null>(null)
 const back = document.activeElement
 function key(ev: KeyboardEvent): void {
   if (ev.key === 'Escape') {
+    /* an open menu (the list of a select) takes the key and closes alone */
+    if (document.querySelector('.ui-menu')) return
     ev.stopPropagation()
     emit('close')
   }

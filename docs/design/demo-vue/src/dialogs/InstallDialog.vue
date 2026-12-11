@@ -6,7 +6,7 @@ import type { KvItem } from '../ui'
 import { computed } from 'vue'
 import { act, G, inp, tick } from '../bridge'
 import FomodPage from '../parts/FomodPage.vue'
-import { jobOf, stepBar } from '../parts/jobs'
+import { clockBar, jobOf } from '../parts/jobs'
 import { UiBar, UiButton, UiDialog, UiKv, UiNotice, UiPickList, UiSelect, UiText, UiTimeBar } from '../ui'
 
 const m = computed(() => {
@@ -20,7 +20,7 @@ const job = computed(() => {
   tick()
   const j = jobOf('install')
   return j
-    ? stepBar(j, 'Adding the files and the plugins. A big archive takes a while.')
+    ? clockBar(j, 'Adding the files and the plugins. A big archive takes a while.')
     : null
 })
 const kv = computed((): KvItem[] => [

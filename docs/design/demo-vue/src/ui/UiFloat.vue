@@ -9,18 +9,18 @@ const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <div class="ui-float" role="dialog" :aria-label="title">
-    <div class="ui-float-h">
+  <div class="ui-flbox" role="dialog" :aria-label="title">
+    <div class="ui-flbox-h">
       <b>{{ title }}</b>
       <UiButton kind="ghost" icon="x" :title="closeTitle" @click="emit('close')" />
     </div>
     <slot />
-    <div v-if="$slots.actions" class="ui-float-a"><slot name="actions" /></div>
+    <div v-if="$slots.actions" class="ui-flbox-a"><slot name="actions" /></div>
   </div>
 </template>
 
 <style>
-.ui-float {
+.ui-flbox {
   position: fixed;
   right: var(--ui-gap-l);
   bottom: 44px;
@@ -35,14 +35,14 @@ const emit = defineEmits<{ close: [] }>()
   box-shadow: var(--ui-shadow-float);
 }
 
-.ui-float-h {
+.ui-flbox-h {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--ui-gap-m);
 }
 
-.ui-float-a {
+.ui-flbox-a {
   display: flex;
   justify-content: flex-end;
   gap: var(--ui-gap-m);
