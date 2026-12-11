@@ -12,6 +12,8 @@ const p = defineProps<{
   stages?: string[] | undefined
   stage?: number | undefined
   done?: boolean | undefined
+  /* right: the time left, at the right end under the bar */
+  right?: string | undefined
 }>()
 const left = computed(() => p.done || !p.stages
   ? undefined
@@ -19,5 +21,5 @@ const left = computed(() => p.done || !p.stages
 </script>
 
 <template>
-  <UiTimeBar :segs="[[err ? 'err' : 'ok', pct]]" :total="100" :centre="`${pct} %`" :left="left" />
+  <UiTimeBar :segs="[[err ? 'err' : 'ok', pct]]" :total="100" :centre="`${pct} %`" :left="left" :right="done ? undefined : right" />
 </template>
