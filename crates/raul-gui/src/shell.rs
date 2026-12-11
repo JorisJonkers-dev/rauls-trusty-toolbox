@@ -53,6 +53,20 @@ const CONTENT_TOP: f32 = crate::layout::PAGE_MARGIN_TOP;
 /// The content's bottom padding, which clears the action bar.
 const CONTENT_BOTTOM: f32 = crate::layout::PAGE_END_ROOM;
 
+/// Where a test finds what the page body's scroll area measured in its last frame.
+#[cfg(test)]
+const PAGE_SCROLL_PROBE: &str = "page-scroll-probe";
+
+/// What the page body's scroll area measured: its content height against the bottom of what the page drew.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+struct PageScroll {
+    content_height: f32,
+    drawn_bottom: f32,
+    content_top: f32,
+    viewport_height: f32,
+}
+
 const PROFILE_NEW: &str = "profile-new";
 const PROFILE_DUPLICATE: &str = "profile-duplicate";
 const PROFILE_RENAME: &str = "profile-rename";
@@ -1697,15 +1711,41 @@ impl App {
         let full = ui.max_rect();
         let body = egui::Rect::from_min_max(egui::pos2(full.left(), top), full.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            egui::ScrollArea::vertical()
+            let viewport = body.height();
+            let out = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let inner = ui.max_rect().shrink2(side);
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-                        page.ui(ui, cx);
-                    });
-                    ui.add_space(CONTENT_BOTTOM);
+                    let drawn = ui
+                        .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                            page.ui(ui, cx);
+                        })
+                        .response
+                        .rect;
+                    // The room after the last block is for scrolling it clear of the action bar. A page whose last
+                    // block ends above the bar has no use for it, so it does not scroll into empty space. The item
+                    // spacing comes before the space.
+                    let used = drawn.bottom() - ui.min_rect().top();
+                    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
+                    if used > viewport - bar {
+                        ui.add_space((CONTENT_BOTTOM - ui.spacing().item_spacing.y).max(0.0));
+                    }
+                    drawn.bottom()
                 });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::unique(PAGE_SCROLL_PROBE),
+                    PageScroll {
+                        content_height: out.content_size.y,
+                        drawn_bottom: out.inner,
+                        content_top: out.inner_rect.top(),
+                        viewport_height: out.inner_rect.height(),
+                    },
+                );
+            });
+            #[cfg(not(test))]
+            let _ = out;
         });
     }
 
@@ -2933,6 +2973,146 @@ mod tests {
         let asked = kept.borrow().clone();
         assert!(asked.has_requests(), "the dialog asked for the version");
         asked
+    }
+
+    /// Which fixtures keep asking for another frame once their first frames are drawn.
+    fn repainting_fixtures() -> Vec<String> {
+        let mut names = Vec::new();
+        for fixture in pages::fixtures() {
+            let name = fixture.name.to_string();
+            let app = App::fixture(
+                fixture,
+                Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+            );
+            let mut h = egui_kittest::Harness::builder()
+                .with_size([1280.0, 800.0])
+                .with_accessibility_check(false)
+                .build_eframe(|cc| {
+                    crate::set_up(&cc.egui_ctx);
+                    app
+                });
+            h.run_steps(3);
+            // A job a page starts on its own answers from another thread, and the frame that takes the answer is
+            // not a repaint nobody asked for: let those answers in (a slow runner is later with them than a quick
+            // one) before judging whether the window rests.
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            h.run_steps(3);
+            if h.try_run().is_err() {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// What the page body's scroll area measured for `fixture` once its first frames are drawn.
+    fn page_scroll_of(fixture: pages::Fixture, size: [f32; 2]) -> Option<PageScroll> {
+        let app = App::fixture(
+            fixture,
+            Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
+        );
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(size)
+            .with_accessibility_check(false)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        h.run_steps(6);
+        h.ctx
+            .data(|d| d.get_temp::<PageScroll>(egui::Id::unique(PAGE_SCROLL_PROBE)))
+    }
+
+    #[test]
+    fn a_page_scrolls_to_its_last_block_plus_the_page_end_room_and_no_further() {
+        // Every fixture, the long lists (`large-list`) and the short pages alike.
+        let mut off = Vec::new();
+        let mut seen = 0;
+        for fixture in pages::fixtures() {
+            let name = fixture.name.to_string();
+            let Some(s) = page_scroll_of(fixture, [1280.0, 800.0]) else {
+                continue;
+            };
+            seen += 1;
+            let used = s.drawn_bottom - s.content_top;
+            let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
+            if used <= s.viewport_height - bar {
+                // What ends above the action bar does not scroll.
+                if s.content_height > s.viewport_height + 0.5 {
+                    off.push(format!("{name}: fits ({used}) but is {}", s.content_height));
+                }
+            } else {
+                // What does not fit scrolls to its last block plus the room after it, and no further.
+                let expected = used + CONTENT_BOTTOM;
+                if (s.content_height - expected).abs() > 0.5 {
+                    off.push(format!("{name}: {} vs {expected}", s.content_height));
+                }
+            }
+        }
+        assert!(seen > 100, "the fixtures were measured: {seen}");
+        assert!(off.is_empty(), "scrolls past its end: {off:?}");
+    }
+
+    #[test]
+    fn home_fits_a_window_of_the_owners_size_with_and_without_a_notice_and_does_not_scroll() {
+        let mut checked = 0;
+        for fixture in pages::fixtures() {
+            let name = fixture.name.to_string();
+            if !["ready", "untested"].contains(&name.as_str()) {
+                continue;
+            }
+            let Some(s) = page_scroll_of(fixture, [1040.0, 763.0]) else {
+                continue;
+            };
+            let used = s.drawn_bottom - s.content_top;
+            if used <= s.viewport_height - (crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT)
+            {
+                checked += 1;
+                assert!(
+                    s.content_height <= s.viewport_height + 0.5,
+                    "{name}: content {} in a view of {}",
+                    s.content_height,
+                    s.viewport_height
+                );
+            }
+        }
+        assert!(checked > 0, "a Home page that fits was measured");
+    }
+
+    #[test]
+    fn an_idle_window_does_not_repaint_continuously() {
+        // An idle frame asks for no frame right after it, so a window nobody touches costs nothing, and a scroll
+        // gets the frame time that is not spent repainting. Only the states that show work in progress (a spinner,
+        // a bar, a countdown) may keep asking.
+        const ANIMATED: &[&str] = &[
+            "checking",
+            "running",
+            "install-installing",
+            "loading",
+            "waiting-for-file",
+            "installing",
+            "sorting",
+            "applying",
+            "generating",
+            "generating-objects",
+            "update-checking",
+            "update-installing",
+            "update-downloading",
+            "engine-updating",
+            "demo-running",
+            "saving",
+            "reading",
+            "game-looking",
+            "engine-working",
+            "file-search",
+            "installing-no-estimate",
+            "cancelling",
+            "run-in-progress",
+        ];
+        let busy: Vec<String> = repainting_fixtures()
+            .into_iter()
+            .filter(|n| !ANIMATED.contains(&n.as_str()))
+            .collect();
+        assert!(busy.is_empty(), "these idle fixtures repaint: {busy:?}");
     }
 
     #[test]
