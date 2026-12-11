@@ -18,7 +18,6 @@ const ROOT = new URL('..', import.meta.url).pathname
 const BUDGET = 1430
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
-  'UiSpark', // the last runs as a small line, for a card on Home or Benchmarks (no page shows one yet)
   'UiWindow', // the desktop window; the app's is still drawn by ../demo/src/body.html
 ])
 

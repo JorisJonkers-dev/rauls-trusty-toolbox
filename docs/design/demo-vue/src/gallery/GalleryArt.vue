@@ -6,7 +6,7 @@ import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
 import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiText, UiTimeBar, UiWelcomeMark } from '../ui'
+import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiPair, UiPicture, UiRouteMaps, UiSection, UiStateHero, UiStatTiles, UiTag, UiText, UiTimeBar, UiWelcomeMark } from '../ui'
 import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
@@ -220,7 +220,6 @@ const routes: RouteMap[] = [
           label="Routes walked"
           :routes="routes"
         />
-        <UiSpark :vals="runs.map((r) => r.avg)" label="Average fps of the last 8 runs" :tips="runs.map((r) => r.tip)" />
         <UiWelcomeMark />
       </div>
     </PageStage>
