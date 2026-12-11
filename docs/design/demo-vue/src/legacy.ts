@@ -345,20 +345,9 @@ export interface Legacy {
   hm: (mins: number) => string
   sinceMins: (t: number) => number
   wizSteps: () => [string, number][]
-  welcomeMark: () => string
-  ic: (name: string, size?: number, cls?: string) => string
-  status: (kind: string, label: string, o?: { title?: string }) => string
-  cntOf: (x: number, y: number, verb: string, o?: { warn?: boolean; err?: boolean; title?: string }) => string
-  cnt: (n: string) => string
-  pbar: (p: number, tone?: string) => string
-  hsel: (id: string, opts: string[], cur: string, set: (v: string) => void, label: string, dis?: boolean) => string
   render: () => void
-  morph: (a: Element, b: Element) => void
-  placeMenu: () => void
   placeBars: () => void
   pageTitle: () => string
-  /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; zoom?: boolean; scen?: boolean; dlg?: string[] }) => string
   palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
@@ -452,7 +441,6 @@ export interface Legacy {
   mlInstallModel: (d: Dialog) => { title: string; cur: string; kv: [string, string][]; opts: [string, string, string][] | null }
   scenModel: () => { id: string; title: string; desc: string; on: boolean }[]
   mlRemoveModel: (d: Dialog) => { title: string; list: string }
-  fomodModel: (d: Dialog) => FomodModel
   installModel: (d: Dialog) => {
     step: string
     sel?: number | null
@@ -496,14 +484,12 @@ export interface Legacy {
   mlCounts: (L: ModList, p: unknown) => CollCounts
   mlNeedsTtw: (L: ModList, p: unknown) => boolean
   mlRun: () => InstallRun | null
-  mdwAuto: (L: ModList) => unknown[]
   mdwIds: (L: ModList, kind: string) => unknown[]
   nxPremium: () => boolean
   wizModsLeft: () => number
   wizModsOpen: () => boolean
   /* LOD quality: label, GB, minutes, what it means */
   QUAL: Record<string, [label: string, gb: number, min: number, text: string]>
-  wizGetCard: (L: ModList) => string
   wizAutoList: (L: ModList) => RunItem[]
   wizGetModel: (L: ModList) => { folder: string; title: string; all: boolean; skipped: number; done: number; total: number; right: string; items: RunItem[] } | null
   UM: {
@@ -531,10 +517,6 @@ export interface Legacy {
   mlDlIds: (L: ModList, scope: string) => string[]
   mlRec: (m: CollMod) => { stale?: string }
   MLS: () => { custom?: Record<string, unknown>; mine: ModList[]; add?: CollAdd | null; dl: Record<string, string | undefined> }
-  nxMissing: (L: ModList, c: CollCounts) => CollMod[]
-  nxRowState: (k: string) => { html: string } | null
-  mdwFile: (m: CollMod, i?: number) => { name: string; ver: string; old: string; size: string }
-  mdwCounts: (w: ManualWizard) => { total: number; done: number; skipped: number }
   CH_MODS: ChMod[]
   hash: (s: string) => number
   sampleRun: (L: ModList, c: CollCounts) => InstallRun
@@ -542,10 +524,6 @@ export interface Legacy {
   nxHas: () => boolean
   nxEnv: () => boolean
   nxKept: () => [string, string]
-  notice: (kind: string, text: string, o?: { details?: string; act?: string; icon?: string; inline?: boolean }) => string
-  xbarHTML: (o: Record<string, unknown>) => string
-  segbar: (parts: [string, number][], total: number) => string
-  fbar: (id: string, o: Record<string, unknown>) => string
   fbGet: (id: string, d?: { s?: string; d?: string }) => { s?: string; d?: string; q?: string; f?: string; x?: Record<string, string> }
   fbSet: (id: string, patch: Record<string, unknown>) => void
   /* Doctor: the checks as items by id, in groups; plural(2, 'problem') is '2 problems' */
@@ -569,10 +547,7 @@ export interface Legacy {
   ROWNAV: Record<string, string | undefined>
   dayLabel: (t: number) => string
   prof: (id: string) => { name: string }
-  /* TTW */
-  TTW_STEPS: string[]
   ttwFileOk: () => boolean
-  ttwRoom: (free: number) => boolean
   /* System */
   isDev: () => boolean
   updAvail: () => boolean
@@ -655,5 +630,4 @@ export interface Legacy {
   }
   fdate: (t: number) => string
   plain: (s: string) => string
-  pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }

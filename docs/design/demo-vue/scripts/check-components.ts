@@ -12,8 +12,6 @@ import process from 'node:process'
 const ROOT = new URL('..', import.meta.url).pathname
 /* lines of docs/design/demo/src/style.css; lower it when a legacy page is ported, never raise it */
 const BUDGET = 1430
-/* components that are plumbing, not a look: nothing to show in the gallery */
-const NOT_SHOWN = new Set(['LegacyHtml'])
 /* shown in no gallery page yet: a debt, take a name off when its gallery entry exists */
 const NOT_SHOWN_YET = new Set(['UiPage', 'UiPath'])
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
@@ -23,7 +21,6 @@ const WAITING = new Set([
   'UiModPick',
   'UiSpark',
   'UiTabs',
-  'UiWelcomeMark',
   'UiWindow',
 ])
 
@@ -45,9 +42,9 @@ const uses = (name: string, text: string): boolean => new RegExp(`\\b${name}\\b`
 
 const errors: string[] = []
 for (const name of ui) {
-  if (!NOT_SHOWN.has(name) && !uses(name, index)) errors.push(`${name}: not exported from src/ui/index.ts`)
+  if (!uses(name, index)) errors.push(`${name}: not exported from src/ui/index.ts`)
   const shown = uses(name, gallery)
-  if (!shown && !NOT_SHOWN.has(name) && !NOT_SHOWN_YET.has(name)) errors.push(`${name}: not shown in the gallery (src/gallery)`)
+  if (!shown && !NOT_SHOWN_YET.has(name)) errors.push(`${name}: not shown in the gallery (src/gallery)`)
   if (shown && NOT_SHOWN_YET.has(name)) errors.push(`${name}: is in the gallery now, take it off NOT_SHOWN_YET`)
   const used = app.some((p) => !p.endsWith(`/${name}.vue`) && uses(name, read(p)))
   if (!used && !WAITING.has(name)) errors.push(`${name}: used nowhere in the app; use it, remove it, or list it as WAITING`)

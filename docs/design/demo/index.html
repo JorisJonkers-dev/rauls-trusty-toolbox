@@ -3337,16 +3337,14 @@ function wizGetCard(L) {
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, zoom: true, scen: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
-function overlays(skip) {
+function overlays() {
   let h = '';
-  if (U.menu && !(skip && skip.menu)) h += menuHTML();
-  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs), 'ml:remove' for one kind of a type */
-  if (U.dlg && !(skip && skip.dlg && (skip.dlg.includes(U.dlg.t) || skip.dlg.includes(U.dlg.t + ':' + U.dlg.k)))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
-  if (U.fzoom && U.dlg && !(skip && skip.zoom)) h += zoomHTML();
-  if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
-  if (U.scen && !(skip && skip.scen)) h += scenHTML();
-  if (!(skip && skip.toasts)) h += toastsHTML();
+  if (U.menu) h += menuHTML();
+  if (U.dlg) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  if (U.fzoom && U.dlg) h += zoomHTML();
+  if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
+  if (U.scen) h += scenHTML();
+  h += toastsHTML();
   return h;
 }
 /* The toasts as data: the running jobs that float on other pages, then the toasts. The legacy HTML and the Vue app

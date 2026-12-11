@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The app shell, built from the shared components: top bar, sidebar, the page, the bars along the bottom, the footer.
      Setup uses the same top bar, footer and action bar, with the stepper. A page in PAGES_VUE renders as a Vue component;
-     the others still come from the legacy builders. The dialogs in DIALOGS, the menu and the toasts are Vue; the other dialogs still come from the legacy overlay. -->
+     the others still come from the legacy builders. Every dialog (DIALOGS), the palette, the menu, the toasts, the full size
+     picture and the test situations panel are Vue; the legacy overlay is no longer drawn here. -->
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { computed } from 'vue'
@@ -15,8 +16,7 @@ import ScenPanel from './parts/ScenPanel.vue'
 import ToastLayer from './parts/ToastLayer.vue'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar } from './ui'
-import LegacyHtml from './ui/LegacyHtml.vue'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWelcomeMark } from './ui'
 
 /* the open dialog, when Vue draws it; the legacy overlay draws the others */
 const dialog = computed(() => {
@@ -42,21 +42,11 @@ const view = computed(() => {
     return {
       mode: 'setup' as const,
       welcome: s === 0,
-      mark: s === 0
-        ? G.welcomeMark()
-        : '',
       key: `wiz${s}`,
       steps: steps.map(([t]) => t),
       stepIds: steps.map(([, i]) => i),
       cur: steps.findIndex(([, i]) => i === s),
       vue,
-      overlays: G.overlays({
-        toasts: true,
-        menu: true,
-        zoom: true,
-        scen: true,
-        dlg: Object.keys(DIALOGS),
-      }),
     }
   }
   const page: Component | null = PAGES_VUE[U.page] ?? null
@@ -75,13 +65,6 @@ const view = computed(() => {
     nav: navGroups(),
     cur: U.page,
     changes: changesBar(),
-    overlays: G.overlays({
-      toasts: true,
-      menu: true,
-      zoom: true,
-      scen: true,
-      dlg: Object.keys(DIALOGS),
-    }),
   }
 })
 /* a finished Setup step from the stepper: back to it */
@@ -117,14 +100,13 @@ function goStep(i: number): void {
           lead="A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes."
           note="About 5 minutes, plus the LOD build if you want it now."
         >
-          <template #mark><LegacyHtml :html="view.mark" /></template>
+          <template #mark><UiWelcomeMark /></template>
           <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
         </UiHero>
         <component :is="view.vue" v-else-if="view.vue" />
       </UiSetupLayout>
     </main>
     <UiFooter />
-    <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
     <ZoomLayer />
@@ -159,7 +141,6 @@ function goStep(i: number): void {
       </UiActionBar>
     </main>
     <UiFooter />
-    <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
     <ZoomLayer />
