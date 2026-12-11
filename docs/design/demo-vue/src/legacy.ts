@@ -50,10 +50,24 @@ export interface Dialog {
   mode?: string
   list?: string
   k?: string
+  step?: string
 }
 /* a confirm dialog as data; more: a sentence ({ p, muted }) or a list ({ rows, scroll, label }) under the text */
 export type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
 export interface ConfirmModel { title: string; text: string; more: ConfirmMore[]; ok: string; danger: boolean; act: string; arg: string; cancel: string; cancelAct: string; cancelArg: string }
+/* one page of install options: the picture, and the options with their action argument */
+export interface FomodModel {
+  title: string
+  line: string
+  group: string
+  kind: 'one' | 'many'
+  act: string
+  pic: { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string }
+  last: boolean
+  first: boolean
+  ask: boolean
+  opts: { id: string; label: string; text: string; on: boolean; arg: string; tag: string; lock: boolean; note: string }[]
+}
 export interface UiState {
   page: string
   dlg?: Dialog | null
@@ -411,6 +425,30 @@ export interface Legacy {
     byhand?: string
   }
   mlRemoveModel: (d: Dialog) => { title: string; list: string }
+  fomodModel: (d: Dialog) => FomodModel
+  installModel: (d: Dialog) => {
+    step: string
+    sel?: number | null
+    items?: { id: string; title: string; sub: string; meta: string; dis: boolean }[]
+    fomod?: FomodModel
+    title?: string
+    group?: string
+    groups?: { id: string; name: string }[]
+    kv?: [string, string | string[], number?][]
+    warn?: { text: string; details: string } | null
+    job?: boolean
+    file?: string
+  }
+  mlAskModel: (d: Dialog) => {
+    step: string
+    fomod?: FomodModel
+    title?: string
+    line?: string
+    msg?: string
+    use?: string
+    stale?: string
+    lines?: { name: string; sub: string; lock: string; tag: [label: string, tone: string] | null }[]
+  }
   zoomModel: () => { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string } | null
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]

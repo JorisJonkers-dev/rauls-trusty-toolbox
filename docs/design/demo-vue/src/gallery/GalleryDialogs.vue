@@ -3,9 +3,9 @@
      persistent note (snack). -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPalette, UiPickList, UiText, UiToast, UiZoom } from '../ui'
+import { UiBigPicture, UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPalette, UiPickList, UiText, UiToast, UiZoom } from '../ui'
 
-const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder' | 'palette' | 'zoom'>('')
+const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder' | 'palette' | 'zoom' | 'options'>('')
 const pal = ref('')
 const palItems = [
   { icon: 'home', label: 'Home', kind: 'Page' },
@@ -48,6 +48,8 @@ const drives = [
 const name = ref('Fixes')
 const key = ref('')
 const how = ref('auto')
+const scope = ref('3d')
+const patches = ref(['wmx'])
 </script>
 
 <template>
@@ -57,6 +59,7 @@ const how = ref('auto')
       <div class="pg jg-flex">
         <UiButton label="Name dialog" @click="open = 'name'" />
         <UiButton label="Full size picture" @click="open = 'zoom'" />
+        <UiButton label="Install options" @click="open = 'options'" />
         <UiButton label="Nexus key" @click="open = 'key'" />
         <UiButton label="Connect Nexus to download" @click="open = 'connect'" />
         <UiButton label="Catalog (xl)" @click="open = 'catalog'" />
@@ -95,6 +98,20 @@ const how = ref('auto')
       <UiField v-if="how === 'auto'" id="nxIn2" v-model="key" label="Nexus key" icon="key" type="password" reveal />
       <UiNotice v-else kind="info" inline text="The guide opens each mod's page and waits for the file." />
       <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Continue" @click="open = ''" /></template>
+    </UiDialog>
+    <UiDialog v-if="open === 'options'" title="B42 Optics · install options" size="xl" @close="open = ''">
+      <UiText text="Page 1 of 2 · Scope style" tight />
+      <UiBigPicture kind="town" look trees q="balanced" label="Real lens view" @zoom="open = 'zoom'" />
+      <UiChoice
+        v-model="scope" label="Scope style" :cols="2"
+        :opts="[['3d', '3D scopes', 'You look through the real lens. Recommended.'], ['2d', 'Classic overlay', 'The flat scope picture from the base game.']]"
+      />
+      <UiChoice
+        v-model:ticked="patches" multi label="Compatibility" :cols="2"
+        :marks="{ wmx: { tag: 'You have this mod' }, wrp: { note: 'Locked by the collection: needs WRP', lock: true } }"
+        :opts="[['wmx', 'Weapon Mods Expanded patch', 'Scopes on WMX weapons.'], ['wrp', 'Weapon Retexture Project patch', 'Scopes on the retextured weapons.']]"
+      />
+      <template #actions><UiButton kind="ghost" label="Back" @click="open = ''" /><UiButton kind="primary" label="Next" @click="open = ''" /></template>
     </UiDialog>
     <UiZoom v-if="open === 'zoom'" kind="town" look trees q="high" label="Real lens view" @close="open = ''" />
     <UiDialog v-if="open === 'folder'" title="Pick a storage folder" @close="open = ''">

@@ -105,6 +105,37 @@ function dlgHTML() {
   if (d.t === 'install') return installHTML(d, wrap);
   return '';
 }
+/* one page of install options as data, for the install flow (d.t install, step opts) and for the options a collection asks (d.t ml, k ask):
+   its title, the line under it, the picture, the options (id, text, whether on, the action's argument, a tag, a note, whether locked) and what the footer offers.
+   The Vue app draws it (demo-vue/src/parts/FomodPage.vue). */
+function fomodModel(d) {
+  const p = P(), have = new Set(p.mods.map(m => m.id));
+  if (d.t === 'ml') {
+    const L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]), qs = mlQs(m), g = qs[d.page], left = d.ids.length - 1, rec = mlRec(m);
+    return { title: `${m.name} · install options`, line: `Page ${d.page + 1} of ${qs.length} · ${g.t}${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}`, group: g.t, kind: g.kind, act: 'mlOpt', pic: fomodPic(d), last: d.page >= qs.length - 1, first: !d.page, ask: true,
+      opts: g.opts.map(o => { const why = mlLockOf(rec, g, o); return { id: o[0], label: o[1], text: o[2], on: g.kind === 'one' ? d.ch[g.t] === o[0] : (d.ch[g.t] || []).includes(o[0]), arg: `${g.t}:${o[0]}:${g.kind}`, tag: '', lock: !!why,
+        note: why ? `Locked by the collection: ${why}` : rec.stale && o[1] === rec.stale ? 'The collection recommends this one, but the installer no longer had it under this name.' : '' }; }) };
+  }
+  const a = ARCH[d.sel], c = CAT[a.mod], g = a.fomod[d.page];
+  return { title: `${c.name} · install options`, line: `Page ${d.page + 1} of ${a.fomod.length} · ${g.t}`, group: g.t, kind: g.kind, act: 'optPick', pic: fomodPic(d), last: false, first: false, ask: false,
+    opts: g.opts.map(o => ({ id: o[0], label: o[1], text: o[2], on: g.kind === 'one' ? d.ch[g.id] === o[0] : (d.ch[g.id] || []).includes(o[0]), arg: `${g.id}:${o[0]}:${g.kind}`, lock: false, note: '',
+      tag: g.id === 'patch' && ((o[0] === 'wmx' && have.has('wmx')) || (o[0] === 'wrp' && have.has('wrp'))) ? 'You have this mod' : '' })) };
+}
+/* the install flow as data, by step: the archives to pick, the review, the work, the damaged archive; the options pages are fomodModel */
+function installModel(d) {
+  const p = P(), have = new Set(p.mods.map(m => m.id));
+  if (d.step === 'pick') return { step: 'pick', sel: d.sel, items: ARCH.map((a, i) => { const inst = !!(a.mod && have.has(a.mod)); return { id: String(i), title: a.file, sub: `${a.size >= 1000 ? (a.size / 1000).toFixed(1) + ' GB' : a.size + ' MB'}${a.fomod ? ' · has install options' : ''}`, meta: inst ? 'Installed' : '', dis: inst }; }) };
+  const a = ARCH[d.sel], c = a.mod ? CAT[a.mod] : null;
+  if (d.step === 'opts') return { step: 'opts', fomod: fomodModel(d) };
+  if (d.step === 'review') {
+    const plugs = instPlugins(d), mm = plugs.flatMap(f => pinfo(f).masters.filter(x => !allActiveFiles(p).includes(x) && !plugs.includes(x)).map(x => [f, x]));
+    return { step: 'review', title: `Install ${c.name}`, group: d.g, groups: p.groups.map(g => ({ id: g.id, name: g.name })),
+      kv: [['Version', c.ver], ['Plugins', plugs.length ? plugs : 'None · files only', plugs.length ? 1 : 0], ...(d.ch && Object.keys(d.ch).length ? [['Options', optLabels(d).join(' · ') || 'Defaults']] : [])],
+      warn: mm.length ? { text: `${mm[0][0]} requires ${mm[0][1]}`, details: 'It won’t load until that mod is enabled.' } : null };
+  }
+  if (d.step === 'busy') return { step: 'busy', title: `Installing ${c ? c.name : a.file}`, job: !!J.install };
+  return { step: 'error', title: 'This archive is damaged', file: a.file };
+}
 function installHTML(d, wrap) {
   const p = P(), have = new Set(p.mods.map(m => m.id));
   if (d.step === 'pick') return wrap('Install a mod', `<p>Archives in your download folder. Pick one.</p><div class="rows picker" role="listbox" aria-label="Archives" style="max-height:340px;overflow:auto">${ARCH.map((a, i) => { const inst = a.mod && have.has(a.mod); return `<div class="r" role="option" tabindex="${inst ? -1 : 0}" aria-selected="${d.sel === i}" aria-disabled="${!!inst}" data-act="${inst ? 'noop' : 'archSel'}" data-arg="${i}" data-k="arch:${i}" style="${inst ? 'opacity:.55;cursor:default' : ''}">${ic('archive', 18)}<div style="min-width:0"><div class="nm">${esc(a.file)}</div><div class="sub">${a.size >= 1000 ? (a.size / 1000).toFixed(1) + ' GB' : a.size + ' MB'}${a.fomod ? ' · has install options' : ''}</div></div><span class="end">${inst ? tag('Installed', 'ok') : ''}</span></div>`; }).join('')}</div>`,
@@ -138,11 +169,10 @@ function fomodBlock(g, optsHtml, pic) {
   const kind = g.kind;
   return `<div class="fomod"><button type="button" class="fpic" data-act="picZoom" data-arg="" data-k="fpic" aria-label="${esc(pic.label)}. Open the picture full size">${fomodSvg(pic, 'width:100%;display:block')}<span class="fcap">${esc(pic.label)}<span class="fz">${ic('ext', 14)} Full size</span></span></button><div class="fopts" role="${kind === 'one' ? 'radiogroup' : 'group'}" aria-label="${esc(g.t)}">${optsHtml}</div></div>`;
 }
+/* the picture of the options page that is open, as the scene to draw: the place, quality, trees, look, the seed and the caption */
+function fomodPic(d) { const p = fomodPicOf(d); return { kind: p.place, q: p.o.q, trees: !!p.o.trees, look: !!p.o.look, seed: p.o.seed, label: p.label }; }
 /* the full-size picture as data (the scene to draw and its caption), or null when none is open; the Vue app draws it (demo-vue/src/dialogs/ZoomLayer.vue) */
-function zoomModel() {
-  const d = U.dlg; if (!U.fzoom || !d) return null; const p = fomodPicOf(d);
-  return { kind: p.place, q: p.o.q, trees: !!p.o.trees, look: !!p.o.look, seed: p.o.seed, label: p.label };
-}
+function zoomModel() { const d = U.dlg; return U.fzoom && d ? fomodPic(d) : null; }
 function zoomHTML() {
   const d = U.dlg; if (!d) return ''; const p = fomodPicOf(d);
   return `<div class="scrim zoomscrim" data-act="zoomClose" data-arg="" style="z-index:50"><button type="button" class="zoom" data-act="zoomClose" data-arg="" data-k="zoom" aria-label="${esc(p.label)}. Close the full size picture">${fomodSvg(p, 'width:100%;display:block;border-radius:12px')}<span class="fcap">${esc(p.label)}</span></button></div>`;

@@ -388,6 +388,13 @@ function mlLockOf(rec, g, o) {
   return '';
 }
 const mlRecCh = rec => { const ch = {}; Object.keys(rec.ch).forEach(k => { ch[k] = Array.isArray(rec.ch[k]) ? rec.ch[k].filter(o => o !== 'night' || !rec.stale) : rec.ch[k]; }); return ch; };
+/* the options a collection asks about one mod, by step: the recommended options to accept (prompt), or the options pages (fomodModel); the Vue app draws it (demo-vue/src/dialogs/AskDialog.vue) */
+function mlAskModel(d) {
+  if (d.step !== 'prompt') return { step: 'opts', fomod: fomodModel(d) };
+  const L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]), rec = mlRec(m), qs = mlQs(m), left = d.ids.length - 1;
+  return { step: 'prompt', title: `${m.name} · install options`, line: `The collection recommends these options${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}`, msg: rec.msg, use: d.use, stale: rec.stale || '',
+    lines: qs.flatMap(g => g.opts.filter(o => g.kind === 'one' ? rec.ch[g.t] === o[0] : (rec.ch[g.t] || []).includes(o[0])).map(o => ({ name: `${g.t}: ${o[1]}`, sub: rec.why[o[0]] || '', lock: rec.lock[o[0]] || '', tag: rec.stale && o[1] === rec.stale ? ['Not in this version', 'warn'] : rec.lock[o[0]] ? ['Locked', 'info'] : null }))) };
+}
 function mlPrompt(d, m, wrap) {
   const rec = mlRec(m), qs = mlQs(m), left = d.ids.length - 1;
   const lines = qs.flatMap(g => g.opts.filter(o => g.kind === 'one' ? rec.ch[g.t] === o[0] : (rec.ch[g.t] || []).includes(o[0])).map(o => `<div class="r"><div style="min-width:0;flex:1"><div class="nm">${esc(g.t)}: ${esc(o[1])}</div><div class="sub">${esc(rec.why[o[0]] || '')}</div>${rec.lock[o[0]] ? `<div class="sub">${ic('lock', 14)} Locked: ${esc(rec.lock[o[0]])}</div>` : ''}</div>${rec.stale && o[1] === rec.stale ? tag('Not in this version', 'warn') : rec.lock[o[0]] ? tag('Locked', 'info', 'lock') : ''}</div>`));
