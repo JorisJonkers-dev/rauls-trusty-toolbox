@@ -22,6 +22,8 @@ export interface RunItem {
   meta: string
   st: 'done' | 'idle' | 'running' | 'queued' | 'paused' | 'now' | 'needs' | 'waiting' | 'wrong' | 'skipped'
   p: number | null
+  /* why the row stands as it does, in place of its meta: which version is needed and which came */
+  why?: string | undefined
   /* downloaded by Raul (Nexus Premium), not by the person */
   auto?: boolean | undefined
 }
@@ -74,7 +76,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     />
     <div ref="box" class="ui-run-list" :class="fit && `ui-fit-${fit}`" tabindex="0" aria-label="Mods of this run">
       <UiRows>
-        <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :note="x.meta">
+        <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :note="x.why || x.meta">
           <template #acts>
             <span class="ui-run-cols">
               <span class="ui-run-b">
@@ -89,8 +91,8 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
                 <UiStatus v-else-if="x.st === 'idle'" kind="off" label="Not downloaded" />
                 <UiStatus v-else-if="x.st === 'paused'" kind="wait" label="Paused" />
                 <UiStatus v-else-if="x.st === 'skipped'" kind="off" label="Skipped" />
-                <UiStatus v-else-if="x.st === 'wrong'" kind="warn" label="Wrong version" />
-                <UiStatus v-else kind="hand" label="Needs you" />
+                <UiStatus v-else-if="x.st === 'wrong'" kind="warn" label="Wrong version" :title="x.why" />
+                <UiStatus v-else kind="hand" label="Manual" />
               </span>
               <span v-if="x.auto && x.st === 'idle'" class="ui-run-a">
                 <UiButton kind="sec" sm icon="dl" label="Download" title="Download this mod now" @click="emit('get', x.id)" />
