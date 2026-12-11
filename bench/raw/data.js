@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796963697212,
+  "lastUpdate": 1796981309669,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22000,6 +22000,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.116423,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "60f93fd9ed343910e477c9bda24c9e6bf150ebb7",
+          "message": "ci: call github-workflows at its major tag again (#1089)\n\nRenovate pinned the calls to an exact release, so this repository\nstopped getting the releases v1 moves to.",
+          "timestamp": "2026-12-11T10:26:26+01:00",
+          "tree_id": "0f75d107007d6a9ad791f50250e1d50ba3a545f1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/60f93fd9ed343910e477c9bda24c9e6bf150ebb7"
+        },
+        "date": 1796981308763,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.6660350000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.827203,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 50.120573,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.0642450000000006,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.070879000000001,
             "unit": "ms"
           }
         ]
