@@ -11,6 +11,7 @@ import PaletteDialog from './dialogs/PaletteDialog.vue'
 import ZoomLayer from './dialogs/ZoomLayer.vue'
 import { PAGES_VUE } from './pages'
 import MenuLayer from './parts/MenuLayer.vue'
+import ScenPanel from './parts/ScenPanel.vue'
 import ToastLayer from './parts/ToastLayer.vue'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
@@ -24,6 +25,11 @@ const dialog = computed(() => {
   return d
     ? DIALOGS[`${d.t}:${d.k}`] ?? DIALOGS[d.t] ?? null
     : null
+})
+/* the test situations panel (Ctrl+Shift+D) */
+const scen = computed(() => {
+  tick()
+  return !!G.U.scen
 })
 const view = computed(() => {
   tick()
@@ -48,6 +54,7 @@ const view = computed(() => {
         toasts: true,
         menu: true,
         zoom: true,
+        scen: true,
         dlg: Object.keys(DIALOGS),
       }),
     }
@@ -72,6 +79,7 @@ const view = computed(() => {
       toasts: true,
       menu: true,
       zoom: true,
+      scen: true,
       dlg: Object.keys(DIALOGS),
     }),
   }
@@ -120,6 +128,7 @@ function goStep(i: number): void {
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
     <ZoomLayer />
+    <ScenPanel v-if="scen" />
     <MenuLayer />
     <ToastLayer />
   </template>
@@ -154,6 +163,7 @@ function goStep(i: number): void {
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
     <ZoomLayer />
+    <ScenPanel v-if="scen" />
     <MenuLayer />
     <ToastLayer />
   </template>

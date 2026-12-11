@@ -3405,7 +3405,7 @@ function wizGetCard(L) {
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, zoom: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
+/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, zoom: true, scen: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
@@ -3413,7 +3413,7 @@ function overlays(skip) {
   if (U.dlg && !(skip && skip.dlg && (skip.dlg.includes(U.dlg.t) || skip.dlg.includes(U.dlg.t + ':' + U.dlg.k)))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg && !(skip && skip.zoom)) h += zoomHTML();
   if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
-  if (U.scen) h += scenHTML();
+  if (U.scen && !(skip && skip.scen)) h += scenHTML();
   if (!(skip && skip.toasts)) h += toastsHTML();
   return h;
 }
@@ -3612,8 +3612,10 @@ function palHTML() {
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */
 const SCEN = [['game', 'Game folder missing', 'Play and Doctor fail on the game check'], ['engine', 'Engine files damaged', 'Fails the engine check; Repair fixes it'], ['disk', 'Low disk space', 'Storage warns; TTW install is blocked'], ['dl', 'Downloads fail', 'Update and engine install stop with an error'], ['stab', 'Next stability test crashes', 'The test fails in Freeside'], ['fo3', 'Fallout 3 not found', 'TTW step 1 fails until you browse'], ['dev', 'Local development build', 'Versions show as a development build with the commit; no update is offered']];
+/* the test situations as data (demo-vue/src/parts/ScenPanel.vue): each with its name, what it does and whether it is on */
+function scenModel() { return SCEN.map(([id, title, desc]) => ({ id, title, desc, on: !!S.g.scen[id] })); }
 function scenHTML() {
-  return `<div class="scen" role="dialog" aria-label="Test situations"><div style="display:flex;align-items:center;margin-bottom:8px"><b>Test situations</b><span style="margin-left:auto">${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'scenClose', arg: '', title: 'Close (Ctrl+Shift+D)' })}</span></div><div class="rows">${SCEN.map(([k, t, d]) => `<div class="r click" data-act="scen" data-arg="${k}"><div style="flex:1"><div class="nm" style="white-space:normal">${t}</div><div class="sub">${d}</div></div>${sw(S.g.scen[k], 'scen', k, t)}</div>`).join('')}</div>
+  return `<div class="scen" role="dialog" aria-label="Test situations"><div style="display:flex;align-items:center;margin-bottom:8px"><b>Test situations</b><span style="margin-left:auto">${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'scenClose', arg: '', title: 'Close (Ctrl+Shift+D)' })}</span></div><div class="rows">${scenModel().map(m => `<div class="r click" data-act="scen" data-arg="${m.id}"><div style="flex:1"><div class="nm" style="white-space:normal">${m.title}</div><div class="sub">${m.desc}</div></div>${sw(m.on, 'scen', m.id, m.title)}</div>`).join('')}</div>
   <div class="cca">${btn('Add play history', { k: 'ghost', cls: 'sm', act: 'scenHistory', arg: '' })}${btn('TTW update', { k: 'ghost', cls: 'sm', act: 'scenTtwUpd', arg: '' })}</div></div>`;
 }
 

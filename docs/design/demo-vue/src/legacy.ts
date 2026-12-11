@@ -91,6 +91,8 @@ export interface UiState {
   ptab?: Record<string, string | undefined>
   menu: { anchor: string; id: string } | null
   pal?: { q: string; i: number } | null
+  /* the test situations panel (Ctrl+Shift+D) is open */
+  scen?: boolean
   run?: { start: number; pid: string } | null
   play?: { state: string; i?: number; list?: HomeCheck[]; why?: string; stopAt?: number } | null
   gsDraft?: unknown
@@ -356,7 +358,7 @@ export interface Legacy {
   placeBars: () => void
   pageTitle: () => string
   /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; zoom?: boolean; dlg?: string[] }) => string
+  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; zoom?: boolean; scen?: boolean; dlg?: string[] }) => string
   palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
@@ -448,6 +450,7 @@ export interface Legacy {
   bundleModel: (d: Dialog) => { step: string; hide?: boolean; file?: string; details?: string }
   nxDlKeyModel: () => { draft: string }
   mlInstallModel: (d: Dialog) => { title: string; cur: string; kv: [string, string][]; opts: [string, string, string][] | null }
+  scenModel: () => { id: string; title: string; desc: string; on: boolean }[]
   mlRemoveModel: (d: Dialog) => { title: string; list: string }
   fomodModel: (d: Dialog) => FomodModel
   installModel: (d: Dialog) => {

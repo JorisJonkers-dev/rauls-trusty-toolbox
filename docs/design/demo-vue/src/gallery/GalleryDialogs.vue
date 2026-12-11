@@ -3,9 +3,9 @@
      persistent note (snack). -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import { UiBigPicture, UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPalette, UiPickList, UiText, UiToast, UiZoom } from '../ui'
+import { UiBigPicture, UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiFloat, UiNotice, UiPalette, UiPickList, UiText, UiToast, UiZoom } from '../ui'
 
-const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder' | 'palette' | 'zoom' | 'options'>('')
+const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder' | 'palette' | 'zoom' | 'options' | 'float'>('')
 const pal = ref('')
 const palItems = [
   { icon: 'home', label: 'Home', kind: 'Page' },
@@ -65,6 +65,7 @@ const patches = ref(['wmx'])
         <UiButton label="Catalog (xl)" @click="open = 'catalog'" />
         <UiButton label="Folder picker" @click="open = 'folder'" />
         <UiButton label="Search or go to" @click="open = 'palette'" />
+        <UiButton label="Floating panel" @click="open = 'float'" />
       </div>
       <div class="pg">
         <UiToast snack text="Not tested yet: run a stability test before you play a long session.">
@@ -76,6 +77,10 @@ const patches = ref(['wmx'])
       v-if="open === 'palette'" v-model="pal" label="Search or go to…" ph="Pages, actions, profiles, mods" :items="palItems"
       :cur="0" @go="open = ''" @close="open = ''"
     />
+    <UiFloat v-if="open === 'float'" title="Test situations" close-title="Close (Ctrl+Shift+D)" @close="open = ''">
+      <UiText text="A panel over the window, without a scrim: the page under it stays in use." />
+      <template #actions><UiButton kind="ghost" sm label="Add play history" /><UiButton kind="ghost" sm label="TTW update" /></template>
+    </UiFloat>
     <UiDialog v-if="open === 'name'" title="Rename the group" @close="open = ''">
       <UiField id="nameIn" v-model="name" label="Name" @enter="open = ''" />
       <UiText text="Starts with every mod disabled. Your installed mods are shared." />
