@@ -78,7 +78,7 @@ function seedAdd(L, m, pid) {
   p.plugins.sort((a, b) => pinfo(a.f).rank - pinfo(b.f).rank);
 }
 const MLS = () => { const g = S.g; if (!g.ml) g.ml = { mine: [], dl: null, run: null, cat: {}, nx: null }; if (!g.ml.dl) { g.ml.dl = {}; mlBeautiful().seedReady.forEach(id => { g.ml.dl['beautiful:' + id] = 'ready'; }); SEED.filter(sd => sd.id !== 'beaut').forEach(sd => seedList(sd).mods.filter(m => m.on).slice(0, sd.id === 'vplus' ? 3 : 2).forEach(m => { g.ml.dl[sd.id + ':' + m.id] = 'ready'; })); } return g.ml; };
-const UM = { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
+const UM = { open: null, q: '', filt: 'all', g: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null };
 const mlAll = () => [mlBeautiful(), ...MLS().mine];
 const mlGet = id => mlAll().find(l => l.id === id) || SEED.map(seedList).find(l => l.id === id);
 const mlSz = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
@@ -232,15 +232,14 @@ function mlPlanParts(p, L) {
   const need = mlNeedsTtw(L, p), ttwNo = !S.g.ttwInstalled;
   const filtered = !!q || filt !== 'all';
   const match = m => { const s = c.st.get(m.id); if (q && !m.name.toLowerCase().includes(q.toLowerCase())) return false; if (filt === 'ready') return s === 'ready' || s === 'failed' || s === 'asks'; if (filt === 'missing') return s === 'missing'; if (filt === 'present') return s === 'present'; if (filt === 'off') return !m.on && s !== 'present'; return true; };
-  let shown = 0; const CAP = 120;
   const groups = L.groups.length ? L.groups : [{ id: '', title: 'Mods' }];
   const secs = groups.map((g, gi) => {
     const gm = L.mods.filter(m => (m.g || '') === g.id), vis = gm.filter(match);
     if (filtered && !vis.length) return '';
-    const open = filtered || UM.g[g.id] === true || (UM.g[g.id] === undefined && gi === 0), cap = UM.more[g.id] ? vis.length : filtered ? Math.max(0, CAP - shown) : 40;
-    const part = open ? vis.slice(0, cap) : []; if (open) shown += Math.min(vis.length, filtered ? Math.max(0, CAP - shown) : 40);
+    const open = filtered || UM.g[g.id] === true || (UM.g[g.id] === undefined && gi === 0);
+    const part = open ? vis : [];
     const done = gm.filter(m => c.st.get(m.id) === 'present').length;
-    return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}${part.length < vis.length ? `<div class="r click" role="button" tabindex="0" data-act="mlMore" data-arg="${esc(g.id)}" data-k="mlmore:${esc(g.id)}"><span class="nm">Show ${vis.length - part.length} more</span></div>` : ''}</div>` : ''}</div>`;
+    return `<div class="sec grp"><div class="sech click" data-act="mlFold" data-arg="${esc(g.id)}"><button type="button" class="t" style="text-transform:uppercase" data-act="mlFold" data-arg="${esc(g.id)}" data-k="mlg:${esc(g.id)}" aria-expanded="${open}">${esc(g.title)}</button><span class="r8">${filtered ? `${vis.length} of ${gm.length}` : `${done} of ${gm.length} present`}</span>${fold(open, 'mlFold', g.id, (open ? 'Fold ' : 'Unfold ') + g.title)}</div>${open ? `<div class="rows">${part.map(m => mlRowHTML(L, m, c.st.get(m.id), p)).join('')}</div>` : ''}</div>`;
   }).join('');
   const none = filtered && !L.mods.some(match) ? `<div class="empty">No mods match${q ? ` “${esc(q)}”` : ''}. ${btn('Clear filters', { k: 'ghost', cls: 'sm', act: 'mlClear', arg: '' })}</div>` : '';
   const ready = c.ready - c.failed - c.asks, canGo = !need && !running && ready > 0;
@@ -298,7 +297,6 @@ function mlHooks(A, IN) {
     mlOpen: a => { if (UM.open && UM.open !== a) mlDropWaits(UM.open); UM.open = a; UM.q = ''; UM.filt = 'all'; U.focus = 'mlback'; U.scrollTop = true; if (U.page !== 'colls') nav('colls'); R(); },
     mlBack: () => { const id = UM.open; mlDropWaits(id); UM.open = null; U.focus = 'mll:' + id; U.scrollTop = true; R(); },
     mlFold: a => { const L = mlGet(UM.open), i = L.groups.findIndex(g => g.id === a); UM.g[a] = UM.g[a] === undefined ? i !== 0 : !UM.g[a]; R(); },
-    mlMore: a => { UM.more[a] = true; R(); },
     mlRow: a => { const k = UM.open + ':' + a; UM.row[k] = !UM.row[k]; R(); },
     mlModToggle: a => { if (mlRun() && mlRun().state === 'running') return; const p = P(), L = mlGet(UM.open), m = L.mods.find(x => x.id === a), pm = m && mlProfMod(p, m); if (pm) A.modToggle(pm.id); },
     mlAllOn: () => { const p = P(), L = mlGet(UM.open), ids = L.mods.map(m => mlProfMod(p, m)).filter(x => x && !x.on).map(x => x.id); if (!ids.length) return; change(`${L.name}: ${plural(ids.length, 'mod')} enabled`, pp => pp.mods.forEach(x => { if (ids.includes(x.id)) x.on = true; }), { event: `${plural(ids.length, 'mod')} of ${L.name} enabled` }); },
@@ -326,7 +324,7 @@ function mlHooks(A, IN) {
   });
   IN.mlq = v => { UM.q = v; R(); };
   /* wrappers: reset */
-  const rs = A.doReset; A.doReset = () => { mlStop(); Object.keys(UM.timers).forEach(mlDropTimers); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, more: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
+  const rs = A.doReset; A.doReset = () => { mlStop(); Object.keys(UM.timers).forEach(mlDropTimers); if (typeof nxStop === 'function') nxStop(); Object.assign(UM, { open: null, q: '', filt: 'all', g: {}, wait: {}, timers: {}, tried: {}, row: {}, afterWiz: null }); if (typeof nxReset === 'function') nxReset(); rs(); };
 }
 function mlAnswered(d, L, m, ok) {
   const r = mlRun(); const id = d.ids.shift();
