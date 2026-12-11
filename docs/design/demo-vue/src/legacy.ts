@@ -25,6 +25,7 @@ export interface GameSettings {
   tbPrev?: string | null
   mlNew?: boolean
   mlAt: number
+  sessions: Session[]
   /* the game window of a benchmark: head, min or full */
   benchWin?: string
   docRun?: number | null
@@ -42,8 +43,8 @@ export interface UiState {
   secs: Record<string, boolean | undefined>
   ptab?: Record<string, string | undefined>
   menu: { anchor: string } | null
-  run?: { start: number } | null
-  play?: { state: string; i?: number; list?: unknown[]; why?: string } | null
+  run?: { start: number; pid: string } | null
+  play?: { state: string; i?: number; list?: HomeCheck[]; why?: string; stopAt?: number } | null
   gsDraft?: unknown
   vbarGone?: string | null
   pactItems?: MenuItem[]
@@ -78,6 +79,11 @@ export interface UiState {
   picsFail?: { place: string; why: string; log: string } | null
   picsLogOpen?: boolean
 }
+/* one check of the Home page and of the check before play: st is ok, warn, fail, info, off, run or wait; fix is a button
+   (label, action, argument); go the page a failed check opens when it is not the usual one */
+export interface HomeCheck { id: string; n: string; st: string; t: string; why?: string; fix?: [label: string, act: string, arg: string]; chip?: string; go?: string }
+/* one session of the game: when it began, how long it lasted, and its profile */
+export interface Session { t: number; mins: number; pid: string }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
 /* a running legacy job: progress 0 to 1, its start, the estimate of its total length */
@@ -246,6 +252,13 @@ export interface Legacy {
   bsCfg: (p: unknown) => { custom: boolean }
   bsDesc: (set: unknown) => string
   bsChanges: (runs: unknown[]) => (string | null)[]
+  /* Home: the checks shown, one check made short, the page each check opens, a day's name, a profile by id */
+  homeChecks: (p: unknown) => HomeCheck[]
+  homeRows: (p: unknown) => HomeCheck[]
+  shortRow: (c: HomeCheck, p: unknown) => HomeCheck
+  ROWNAV: Record<string, string | undefined>
+  dayLabel: (t: number) => string
+  prof: (id: string) => { name: string }
   vName: (v: unknown) => string
   /* TTW */
   TTW_STEPS: string[]
