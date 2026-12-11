@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.12.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.11.0...v0.12.0) (2026-12-11)
+
+
+### Features
+
+* **cli:** give the stability test its own command word, raul stability ([#917](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/917)) ([f541be2](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f541be27f06597f7640f9450eb7bc14ef2da89af)), closes [#907](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/907)
+
+
+### Bug Fixes
+
+* **bench:** the Benchmarks card counts the places measured ([#927](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/927)) ([4a56ddb](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/4a56ddbba21a36821545976bbf55baf8305cfc3e))
+* **ci:** nv-rs on Rust 1.100.1, and accept main's zip and toml_parser lock drift ([#953](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/953)) ([36dfe09](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/36dfe0947b79e6f71dad76e98dca572e57d1c111))
+* **demo:** show the loading row while the game pickers scan the disks ([#920](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/920)) ([c946f43](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c946f43b76589ca9a4cc2a33a0af36f10dd852e9))
+* **deps:** update minor and patch dependencies ([#895](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/895)) ([82e3594](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/82e3594766442aa0ef5c0248aabc5603db1cb3f4))
+* **deps:** update minor and patch dependencies ([#901](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/901)) ([2a19281](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/2a192812c3029a905640a9e19a3074310c8d5d5b))
+* **deps:** update minor and patch dependencies ([#902](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/902)) ([0233e98](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0233e98f4b79803893bae210ee2dbeff826c28c7))
+* **deps:** update rust crate serde_json to v1.0.157 [security] ([#930](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/930)) ([378a4d2](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/378a4d23391110dcc0fa30e9bfdb00208b021878))
+* **deps:** update rust crate zip to v9.9.0 ([#916](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/916)) ([d4c43ea](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d4c43ea4b81bc7f1f76b5209c7b79b5cf70bb188))
+* **gui:** Home, Play and Collections repairs from the UI audit ([#912](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/912)) ([abe933b](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/abe933ba6fdbd8c6cf8ceeb4ee0e4b15f6120ccb))
+* **gui:** Load order says when it is sorted, and versions can be made from every page ([#897](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/897)) ([ce3bc32](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ce3bc32a1dc7648aec731fc171224538f80e89b3))
+* **gui:** LOD names the last build beside the settings' estimate, and TTW asks before it uses a found file ([#926](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/926)) ([8303673](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/830367396b577590c148b2d393b4c90a4dba71cb)), closes [#911](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/911)
+* **gui:** LOD, Settings and TTW repairs from the UI audit ([#904](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/904)) ([6ce40d5](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6ce40d554f73316074abd9b9fe54dc8306e30e36))
+* **gui:** progress bars stay determinate and the launcher's stability test starts ([#892](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/892)) ([b376c66](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b376c6630ef530309e57eeefad60b075b2ce2c5a))
+* **gui:** shell, Versions and Setup wizard repairs from the UI audit ([#905](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/905)) ([c5cc5c2](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c5cc5c29aafe9e8f3fdc0b50a567247ca149fd58))
+* **gui:** Side by side pictures stop rescanning, and Take pictures says why it cannot ([#929](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/929)) ([70da530](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/70da53078dfe0a1f815bf84ebc5cd49ca7c842dc))
+* **gui:** Stability and Benchmarks start only with a read setup, and say why not ([#924](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/924)) ([4245865](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/42458656b1297483eafc73056104f9d5ecb29175))
+* **gui:** the Collections page sees the Nexus key and says why downloads wait ([#898](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/898)) ([ec1786b](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ec1786b75d72e21864eb5cdfd98d41e639f270af))
+* **gui:** the setup wizard's Mods step lists the mods and shows a saved Nexus key ([#893](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/893)) ([90b0dbd](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/90b0dbd256bb0ca70fc4073e16c571acccaeb9a7))
+* **load-order:** masters get no group notes against non-masters and the engine's extenders count as met ([#1057](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1057)) ([b51c1a9](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b51c1a986fc3345a2cd95b25811e1b372a6e07bb))
+* **modlist:** Cancel stops a Mod list install between two Mods ([#925](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/925)) ([e97e4c8](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e97e4c80fd544ae5cd553a5b75808f800913b0fe)), closes [#906](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/906)
+* **nexus:** read the keyring once per run, so the key is asked for once ([#891](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/891)) ([7147b94](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7147b94daeed8f724a8295bb7a7c80da9303cfa9))
+* **setup:** say "Looking for copies on your drives…" while the pickers scan ([#921](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/921)) ([f6fac6a](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f6fac6a3ba6a47bbffc3af4731d5623d45002984))
+
 ## [0.11.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.10.1...v0.11.0) (2026-12-01)
 
 
