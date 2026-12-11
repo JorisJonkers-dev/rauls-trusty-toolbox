@@ -112,8 +112,90 @@ export interface Session { t: number; mins: number; pid: string }
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
 /* a running legacy job: progress 0 to 1, its start, the estimate of its total length */
 export interface Job { p: number; start: number; tot?: number | null }
-export interface ModList { id: string; name: string; ttw?: boolean; mods: unknown[] }
-export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
+/* a mod of a collection; src is nexus, url, manual, file, bundled, tool, generated or addon */
+export interface CollMod {
+  id: string
+  name: string
+  pos: number
+  g?: string
+  on: boolean
+  why?: string
+  src: string
+  url?: string
+  size?: number
+  file?: string
+  how?: string
+  ver?: string
+}
+export interface ModList {
+  id: string
+  name: string
+  desc?: string
+  ttw?: boolean
+  bundled?: boolean
+  groups: { id: string; title: string }[]
+  mods: CollMod[]
+  nexus?: { rev: number; latest: number }
+}
+/* where each mod of a collection stands: present, ready, failed, asks, missing, built or off */
+export interface CollCounts {
+  present: number
+  ready: number
+  missing: number
+  built: number
+  off: number
+  failed: number
+  asks: number
+  all: number
+  st: Map<string, string>
+}
+/* the install run of a collection */
+export interface InstallRun {
+  list: string
+  state: 'running' | 'stopped' | 'error' | 'done'
+  i: number
+  queue: string[]
+  stage: string
+  stopping?: boolean
+  reason?: string
+  err?: { kind: string; mod?: string; need?: string; free?: string } | null
+  done: Record<string, string | undefined>
+  fail?: Record<string, string | undefined>
+  sort?: string
+  t0?: number
+}
+/* the Nexus download run of a collection */
+export interface DownloadRun {
+  list: string
+  queue: string[]
+  i: number
+  p: number
+  stage: string
+  state: 'running' | 'paused' | 'limit' | 'stopped' | 'error' | 'done'
+  stopping?: boolean
+  cancelled?: boolean
+  reason?: string
+  until?: number
+  err?: { kind: string }
+  t0?: number
+}
+/* the manual download model of one collection */
+export interface ManualWizard {
+  ids: string[]
+  st: Record<string, string | undefined>
+  wrong: Record<string, string | undefined>
+  i: number
+  step: string
+  folder: number
+  inline?: boolean
+}
+/* an installer of the collection: its steps hold groups of options */
+export interface ChOption { id: string; n: string; on?: number; lock?: number; src?: string; why?: string; bad?: number }
+export interface ChGroup { t: string; kind: 'one' | 'many'; o: ChOption[] }
+export interface ChMod { id: string; n: string; ask?: number; steps: { t: string; g: ChGroup[] }[] }
+export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number }; run?: DownloadRun | null }
+/* the Install from Nexus run: download, install, sort the load order, build the LOD */
+export interface CollAdd { list: string; pid: string; stage: string; p: number; state: 'running' | 'hand' | 'paused' | 'done'; all: boolean; update: boolean }
 /* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
 export interface WizState {
   done: boolean
@@ -284,9 +366,9 @@ export interface Legacy {
   /* the Mods step: the list the profile installs, the profile it goes into, and where each mod stands */
   wizListOf: (w: WizState) => ModList | null
   wizTargetOf: (w: WizState) => unknown
-  mlCounts: (L: ModList, p: unknown) => { present: number; ready: number; missing: number; failed: number; asks: number; all: number; off: number }
+  mlCounts: (L: ModList, p: unknown) => CollCounts
   mlNeedsTtw: (L: ModList, p: unknown) => boolean
-  mlRun: () => { list: string; state: string; i: number; queue: string[] } | null
+  mlRun: () => InstallRun | null
   mdwAuto: (L: ModList) => unknown[]
   mdwIds: (L: ModList, kind: string) => unknown[]
   nxPremium: () => boolean
@@ -297,7 +379,37 @@ export interface Legacy {
   wizGetCard: (L: ModList) => string
   wizAutoList: (L: ModList) => RunItem[]
   wizGetModel: (L: ModList) => { folder: string; title: string; all: boolean; skipped: number; done: number; total: number; right: string; items: RunItem[] } | null
-  UM: { mw: Record<string, { inline?: boolean } | undefined> }
+  UM: {
+    mw: Record<string, ManualWizard | undefined>
+    open: string | null
+    q: string
+    filt: string
+    tab: string
+    showOff: boolean
+    g: Record<string, boolean | undefined>
+    gf: Record<string, boolean | undefined>
+    wait: Record<string, string | undefined>
+    row: Record<string, boolean | undefined>
+  }
+  /* Collections */
+  mlAll: () => ModList[]
+  mlGet: (id: string) => ModList | undefined
+  mlGk: (L: ModList, gid: string) => string
+  mlSz: (mb: number) => string
+  mlTotal: (L: ModList) => number
+  mlWhere: (m: CollMod) => [string, string] | undefined
+  mlProfMod: (p: unknown, m: CollMod) => { on: boolean } | undefined
+  mlCollOn: (L: ModList, p: unknown) => boolean | 'mixed' | null
+  mlStatus: (L: ModList, p: unknown) => [string, string]
+  mlDlIds: (L: ModList, scope: string) => string[]
+  mlRec: (m: CollMod) => { stale?: string }
+  MLS: () => { custom?: Record<string, unknown>; mine: ModList[]; add?: CollAdd | null; dl: Record<string, string | undefined> }
+  nxMissing: (L: ModList, c: CollCounts) => CollMod[]
+  nxRowState: (k: string) => { html: string } | null
+  mdwFile: (m: CollMod, i?: number) => { name: string; ver: string; old: string; size: string }
+  mdwCounts: (w: ManualWizard) => { total: number; done: number; skipped: number }
+  CH_MODS: ChMod[]
+  chState: (m: ChMod) => [kind: string, icon: string, cls: string, text: string]
   nxHas: () => boolean
   nxEnv: () => boolean
   nxKept: () => [string, string]
