@@ -14,7 +14,8 @@
     const p = P();
     const sum = f => S.profiles.reduce((n, x) => n + f(x), 0);
     const gs = S.g.gs || null, gsDefault = { res: "1920 × 1080", cap: "60", up: "Off", look: "Original", vsync: true };
-    const share = (() => { const v = U.vexp && p.versions.find(x => x.id === U.vexp); return !!v && vShare(p, v).startsWith("Shared"); })();
+    /* two things the demo does not keep in its state: a size tip about a shared LOD was pointed at, and the LOD row's regenerate button was pressed */
+    if (!window.__tourShare) { window.__tourShare = { seen: false, regen: false }; document.addEventListener("mouseover", (e) => { const t = e.target && e.target.closest && e.target.closest("[title^='Shared']"); if (t) window.__tourShare.seen = true; }, true); document.addEventListener("click", (e) => { const t = e.target && e.target.closest && e.target.closest(".g-managed [data-act='nav'][data-arg='far']"); if (t) window.__tourShare.regen = true; }, true); }
     const mine = (S.g.ml && S.g.ml.mine) || [];
     return {
       wiz: !!S.wiz.done, wizTtw: S.wiz.ttw || null, wizMods: S.wiz.step >= 6 && typeof wizHasMods === "function" && wizHasMods(S.wiz),
@@ -23,14 +24,14 @@
       groups: p.groups.map(g => g.id), on: p.mods.filter(m => m.on).map(m => m.id).join(","), pending: !!p.pending,
       sorted: sum(x => x.events.filter(e => e.label === "Load order sorted").length),
       builtAt: Math.max(0, ...S.profiles.map(x => (x.far.built && x.far.built.t) || 0)),
-      stab: sum(x => x.stab.length), bench: sum(x => x.bench.length), zoom: U.zoom || 1, preview: !!U.sortPrev,
-      builtin: !!U.secs.builtin, genOpen: !!U.open.gen, ttwp: S.profiles.map(x => JSON.stringify(x.ttwParts || {})).join("|"),
-      vexp: !!U.vexp, vshare: share, vers: sum(x => x.versions.length),
+      stab: sum(x => x.stab.length), bench: sum(x => x.bench.length), picPlace: U.picPlace || null, preview: !!U.sortPrev,
+      managed: !!U.secs.managed, lodRegen: window.__tourShare.regen, ttwp: S.profiles.map(x => JSON.stringify(x.ttwParts || {})).join("|"),
+      versSort: fbGet("vers", { s: "t", d: "desc" }).s, vshare: window.__tourShare.seen, vers: sum(x => x.versions.length),
       mine: mine.filter(l => !l.nexus).length, nxc: mine.filter(l => l.nexus).length,
       picAB: JSON.stringify([U.picA, U.picB]),
       gsChanged: !!gs && JSON.stringify(gs) !== JSON.stringify(gsDefault), gsWin: gs ? gs.win || null : null,
-      gsCapCustom: !!gs && gs.cap !== undefined && !["60", "90", "120", "144", "Off"].includes(String(gs.cap)),
-      gsIni: gs && gs.ini ? Object.keys(gs.ini).length : 0,
+      gsCapSet: !!gs && gs.cap !== undefined && String(gs.cap) !== gsDefault.cap,
+      gsIni: (gs && gs.ini ? Object.keys(gs.ini).length : 0) + (gs && gs.raw ? Object.keys(gs.raw).length : 0),
       lastCheck: S.g.lastCheck || 0, docRun: S.g.docRun || 0, tbVer: S.g.tbVer, engine: S.g.engine
     };
   })()`;
@@ -100,14 +101,14 @@
       },
       target: (s, b, m) => {
         if (m.phase === 1) return { sel: '[data-act="undo"]', label: "Undo" };
-        return onPage(s, "mods", "Open Installed") || { sel: 'button.cb[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Disable" };
+        return onPage(s, "mods", "Open Installed") || { sel: 'button.sw[data-act="modToggle"][aria-checked="true"], [data-act="grpFold"]', label: "Disable" };
       },
     },
     {
       group: "Installed", id: "builtin", title: "See what is built into the engine",
-      text: "On Installed, open the group Built into the engine. Script extenders and fixes are always enabled there; you have nothing to install.",
-      ...seen((s) => s.builtin && s.page === "mods"),
-      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="sec"][data-arg="builtin"]', label: "Built into the engine" },
+      text: "On Installed, open the group Managed by the Toolbox. Its Engine row says how many plugins are built in: script extenders and fixes that are always enabled, so you have nothing to install.",
+      ...seen((s) => s.managed && s.page === "mods"),
+      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="sec"][data-arg="managed"]', label: "Managed by the Toolbox" },
     },
     {
       group: "Installed", id: "ttwdlc", title: "Disable one Tale of Two Wastelands DLC",
@@ -116,16 +117,16 @@
       target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="ttwPart"]', label: "A DLC" },
     },
     {
-      group: "Installed", id: "genlod", title: "Open the generated LOD",
-      text: "Once LOD is built, Installed shows it as a mod called Generated LOD. Open its row to see when it was made and whether it is up to date.",
-      ...seen((s) => s.genOpen && s.page === "mods"),
-      target: (s) => onPage(s, "mods", "Open Installed") || { sel: '[data-act="rowOpen"][data-arg="gen"]', label: "Generated LOD" },
+      group: "Installed", id: "genlod", title: "Find the generated LOD on Installed",
+      text: "The group Managed by the Toolbox also holds the generated LOD, as a row called LOD with the profile's name: when it was made and its quality. Press the refresh icon on that row to go and regenerate it on the LOD page.",
+      ...seen((s) => s.lodRegen),
+      target: (s) => onPage(s, "mods", "Open Installed") || (s.managed ? { sel: '.g-managed [data-act="nav"][data-arg="far"]', label: "Generated LOD" } : { sel: '[data-act="sec"][data-arg="managed"]', label: "Managed by the Toolbox" }),
     },
     {
       group: "Changes and versions", id: "changes", title: "Review your changes",
       text: "Any change shows a bar: You have unsaved changes. Make a change (disable a mod or a DLC) and press View changes to see before and after.",
       ...seen((s) => s.dlg === "changes"),
-      target: (s) => (s.pending ? { sel: '[data-act="vChanges"]', label: "View changes" } : onPage(s, "mods", "Open Installed") || { sel: 'button.cb[data-act="modToggle"]', label: "Disable" }),
+      target: (s) => (s.pending ? { sel: '[data-act="vChanges"]', label: "View changes" } : onPage(s, "mods", "Open Installed") || { sel: 'button.sw[data-act="modToggle"]', label: "Disable" }),
     },
     {
       group: "Changes and versions", id: "saveversion", title: "Save a version",
@@ -136,22 +137,22 @@
     },
     {
       group: "Changes and versions", id: "vsizes", title: "See what a version takes on disk",
-      text: "Open Versions and open a version. It shows its size, and the saved test and benchmark results of that version.",
-      ...seen((s) => s.vexp && s.page === "vers"),
-      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[data-act="vexp"]', label: "A version" },
+      text: "Open Versions. Every version shows its size, its latest benchmark and whether it was tested. Press Size in the column header to put the versions that take the most room first.",
+      ...seen((s) => s.versSort === "size" && s.page === "vers"),
+      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[data-act="fbSort"][data-arg="vers|size"]', label: "Size" },
     },
     {
       group: "Changes and versions", id: "vshare", title: "See a version that shares its LOD",
-      text: "Versions with the same mods and settings reuse one LOD build. Switch to Hardcore and open its first version: it says its LOD is shared with another version, and it is counted once.",
+      text: "Versions with the same mods and settings reuse one LOD build. Switch to Hardcore and point at the size of a version that shares it: the tip says which other version uses the same LOD, and that it counts once in the total.",
       ...seen((s) => s.vshare && s.page === "vers"),
-      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[data-act="vexp"]', label: "A version" },
+      target: (s) => onPage(s, "vers", "Open Versions") || { sel: '[title^="Shared"]', label: "A shared size" },
     },
     {
       group: "Changes and versions", id: "vdel", title: "Delete an old version",
-      text: "Open an older version and press Delete version…. The dialog says what it frees and what stays because another version uses it.",
+      text: "On Versions open the More menu (the three dots) of an older version and pick Delete version…. The dialog says what it frees and what stays because another version uses it.",
       track: (s, b, m) => { if (m.last !== undefined && s.vers < m.last && s.wiz) m.d = true; m.last = s.vers; },
       done: (s, b, m) => m.d === true,
-      target: (s) => (s.dlg === "confirm" ? { sel: '[data-k="dlgok"]', label: "Delete" } : onPage(s, "vers", "Open Versions") || { sel: '[data-act="vDelete"], [data-act="vexp"]', label: "A version" }),
+      target: (s) => (s.dlg === "confirm" ? { sel: '[data-k="dlgok"]', label: "Delete" } : onPage(s, "vers", "Open Versions") || (s.menu ? { sel: '.menu [data-act="vDelete"]', label: "Delete version…" } : { sel: '[data-act="pmenu"][data-arg^="vm:"]', label: "More" })),
     },
     {
       group: "Collections", id: "collimp", title: "Import a collection from a file",
@@ -161,23 +162,23 @@
     },
     {
       group: "Collections", id: "collnx", title: "Add a collection from Nexus",
-      text: "Press Add from Nexus…, paste a collection link (there is a sample) and check it. Raul shows what it found and offers to add it as a new profile.",
+      text: "Open the More actions menu at the top right of Collections and pick Install from Nexus…, paste a collection link (there is a sample) and check it. Raul shows what it found and offers to install it as a new profile.",
       ...seen((s, b) => (s.dlgK === "nxc" && s.dlgStep === "preview") || s.nxc > b.nxc),
-      target: (s) => onPage(s, "colls", "Open Collections") || (s.dlgK === "nxc" ? { sel: '[data-act="nxcCheck"]', label: "Check" } : { sel: '[data-act="nxcOpen"]', label: "Add from Nexus…" }),
+      target: (s) => onPage(s, "colls", "Open Collections") || (s.dlgK === "nxc" ? { sel: '[data-act="nxcCheck"]', label: "Check" } : s.menu ? { sel: '.menu [data-act="nxcOpen"]', label: "Install from Nexus…" } : { sel: '[data-act="pmenu"][data-arg="x"]', label: "More actions" }),
     },
     {
       group: "Collections", id: "collone", title: "Enable one collection mod for this profile",
-      text: "Open the Beautiful collection. A mod you already have shows a tick box: tick it to enable that mod in the current profile.",
+      text: "Open the Beautiful collection and its Installed tab. A mod you already have shows a switch: turn it on to enable that mod in the current profile.",
       track: (s, b, m) => { if (m.pid !== s.pid) { m.pid = s.pid; m.last = cnt(s.on); return; } const n = cnt(s.on); if (s.wiz && s.page === "colls" && n === m.last + 1) m.d = true; m.last = n; },
       done: (s, b, m) => m.d === true,
-      target: (s) => onPage(s, "colls", "Open Collections") || { sel: ['[data-act="mlModToggle"]', '[data-act="mlFold"]', '[data-act="mlOpen"][data-arg="beautiful"]'], label: "Enable" },
+      target: (s) => onPage(s, "colls", "Open Collections") || { sel: ['[data-act="mlModToggle"]', '[data-act="mlFold"]', '[data-act="mlTab"][data-arg="in"]', '[data-act="mlOpen"][data-arg="beautiful"]'], label: "Enable" },
     },
     {
       group: "Collections", id: "collall", title: "Enable all of a collection for this profile",
-      text: "In the open collection press Enable all for <profile>. Every mod of the collection you have is enabled at once.",
+      text: "On the Installed tab of the open collection press Enable all (with the number of mods it will turn on). Every mod of the collection you have is enabled at once.",
       track: (s, b, m) => { if (m.pid !== s.pid) { m.pid = s.pid; m.last = cnt(s.on); return; } const n = cnt(s.on); if (s.wiz && s.page === "colls" && n > m.last + 1) m.d = true; m.last = n; },
       done: (s, b, m) => m.d === true,
-      target: (s) => onPage(s, "colls", "Open Collections") || { sel: '[data-act="mlAllOn"], [data-act="mlOpen"][data-arg="beautiful"]', label: "Enable all" },
+      target: (s) => onPage(s, "colls", "Open Collections") || { sel: '[data-act="mlAllOn"], [data-act="mlTab"][data-arg="in"], [data-act="mlOpen"][data-arg="beautiful"]', label: "Enable all" },
     },
     {
       group: "Load order and LOD", id: "sort", title: "Sort the load order",
@@ -193,9 +194,9 @@
     },
     {
       group: "Test your setup", id: "stability", title: "Run a stability test",
-      text: "Open Stability tests and press Run stability test. It loads 40 places in the real app; the demo fakes it in nine seconds.",
+      text: "Open Stability tests and press Run (the arrow beside it chooses the Rapid or the Extended test). It loads every place in the real app; the demo fakes it in nine seconds.",
       ...grew("stab"),
-      target: (s) => onPage(s, "stab", "Open Stability tests") || { sel: '[data-act="stabGo"]', label: "Run stability test" },
+      target: (s) => onPage(s, "stab", "Open Stability tests") || { sel: '[data-act="stabRun"]', label: "Run stability test" },
     },
     {
       group: "Test your setup", id: "bench", title: "Run a benchmark",
@@ -210,41 +211,41 @@
       target: (s) => onPage(s, "bench", "Open Benchmarks") || { sel: '.chart [data-act="ptMenu"]', label: "A result" },
     },
     {
-      group: "Test your setup", id: "pictures", title: "Compare location pictures, with zoom",
-      text: "Open Side by side. The location pictures show the same spot in two versions. Press a zoom button, or scroll the wheel over a picture.",
-      done: (s, b, m) => m.zoomed === true,
-      track: (s, b, m) => { if (s.wiz && s.page === "pics" && s.zoom > 1) m.zoomed = true; },
-      target: (s) => onPage(s, "pics", "Open Side by side") || { sel: '[data-act="zoom"][data-arg="4"]', label: "Zoom" },
+      group: "Test your setup", id: "pictures", title: "Compare location pictures",
+      text: "Open Side by side. The pictures show the same spot in two versions. Pick another location with the chips above the pictures, for example Primm.",
+      done: (s, b, m) => m.placed === true,
+      track: (s, b, m) => { if (s.wiz && s.page === "pics" && s.picPlace !== b.picPlace) m.placed = true; },
+      target: (s) => onPage(s, "pics", "Open Side by side") || { sel: '[data-act="picPlace"][aria-selected="false"]', label: "A location" },
     },
     {
       group: "Test your setup", id: "picsides", title: "Compare two profiles or versions",
-      text: "Each side of Side by side picks its own profile and version. Open the menu of the right side and pick another profile.",
+      text: "Each side of Side by side picks its own profile and version. Open the More actions menu, choose Profile of B… and pick another profile.",
       done: (s, b) => s.wiz && s.picAB !== b.picAB,
-      target: (s) => onPage(s, "pics", "Open Side by side") || (s.menuId === "pic" ? { sel: '.menu [data-act="picSet"]:not([aria-checked="true"])', label: "Pick one" } : { sel: '[data-act="picMenu"][data-arg="B:p"]', label: "Profile" }),
+      target: (s) => onPage(s, "pics", "Open Side by side") || (s.menuId === "pic" ? { sel: '.menu [data-act="picSet"]:not([aria-checked="true"])', label: "Pick one" } : s.menuId === "pact" ? { sel: '.menu [data-act="picMenu"][data-arg="B:p"]', label: "Profile of B…" } : { sel: '[data-act="pmenu"][data-arg="pc"]', label: "More actions" }),
     },
     {
       group: "Game settings", id: "gamesave", title: "Change a game setting and save it",
-      text: "Open Game settings, change an option (for example V-sync) and press Save changes. Game settings are the same for every profile and are not part of a version.",
+      text: "Open Game settings, change an option (for example V-sync) and press Apply in the bar that appears. Game settings are the same for every profile and are not part of a version.",
       done: (s) => s.wiz && s.gsChanged,
-      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxVsync"]', label: "Game settings" },
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: ['[data-act="gsSave"]:not(:disabled)', '[data-act="gfxVsync"]'], label: "Game settings" },
     },
     {
       group: "Game settings", id: "windowed", title: "Play in a window",
-      text: "In the Display card set Window mode to Windowed. Borderless is not offered yet. Press Save changes.",
+      text: "In Display set Window mode to Windowed: open the list, or step through it with the arrows. Fullscreen and Borderless are the other two. Press Apply.",
       done: (s) => s.wiz && s.gsWin === "Windowed",
-      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gfxSeg"][data-arg="win:Windowed"]', label: "Windowed" },
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: ['[data-act="gsSave"]:not(:disabled)', '.hlist [data-act="hselSet"][data-arg="gs:win|2"]', '[data-act="hselOpen"][data-arg="gs:win"]'], label: "Windowed" },
     },
     {
-      group: "Game settings", id: "cap", title: "Set your own frame rate limit",
-      text: "Open Frame rate limit, choose Custom… and type a number from 20 to 500. Press Save changes.",
-      done: (s) => s.wiz && s.gsCapCustom,
-      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-k="gfx:cap"], [data-act="gsOpen"][data-arg="cap"]', label: "Frame rate limit" },
+      group: "Game settings", id: "cap", title: "Set a frame rate limit",
+      text: "Open Frame rate limit and pick another value, for example 90, or Off for no limit. Press Apply.",
+      done: (s) => s.wiz && s.gsCapSet,
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: ['[data-act="gsSave"]:not(:disabled)', '.hlist [data-act="hselSet"][data-arg="gs:cap|1"]', '[data-act="hselOpen"][data-arg="gs:cap"]'], label: "Frame rate limit" },
     },
     {
-      group: "Game settings", id: "ini", title: "Edit an option in the INI file instead",
-      text: "Open an option, for example Shadow distance, and switch on Edit in the INI file instead. Its control becomes text and the INI files tab edits the line. An option is edited one way only. Press Save changes.",
+      group: "Game settings", id: "ini", title: "Edit a line in the INI file",
+      text: "Press Show advanced settings. The INI files are listed there; a line that an option controls is dimmed, with a link back to the option, and a line that no option controls can be edited. Change one, for example uGridsToLoad, and press Apply.",
       done: (s) => s.wiz && s.gsIni > 0,
-      target: (s) => onPage(s, "game", "Open Game settings") || { sel: '[data-act="gsSave"]:not(:disabled), [data-act="gsHand"], [data-act="gsOpen"][data-arg="shadow"]', label: "Edit in INI" },
+      target: (s) => onPage(s, "game", "Open Game settings") || { sel: ['[data-act="gsSave"]:not(:disabled)', '.gsini input[data-in="gsRaw"]', '[data-act="gsAdv"]'], label: "INI files" },
     },
     {
       group: "Updates and health", id: "updates", title: "Check for updates",
