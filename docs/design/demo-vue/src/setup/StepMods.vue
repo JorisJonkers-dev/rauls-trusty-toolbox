@@ -108,18 +108,27 @@ const items = computed(() => stage.value === 'auto'
   ? (v.value?.auto ?? [])
   : (v.value?.manual ?? []))
 /* the count of a download stage, beside its buttons: the list keeps the height */
-const tally = computed(() => {
-  if ((stage.value !== 'auto' && stage.value !== 'manual') || !items.value.length) return ''
-  const done = items.value.filter((x) => x.st === 'done' || x.st === 'skipped').length
-  const tip = stage.value === 'manual'
-    ? ' · Ctrl click opens a page behind'
-    : ''
-  return `${done} of ${items.value.length} downloaded${tip}`
+/* what the downloads of this stage do now: under their bar, on the right */
+const begun = computed(() => items.value.some((x) => x.st === 'done'))
+const doing = computed(() => {
+  const open = items.value.filter((x) => x.st === 'waiting').length
+  if (stage.value === 'manual') {
+    if (open) return `${open} in your browser`
+    return items.value.some((x) => x.st !== 'done' && x.st !== 'skipped')
+      ? 'Open a page to download its mod'
+      : 'All downloaded'
+  }
+  const now = items.value.find((x) => x.st === 'running')
+  if (now) return `Downloading ${now.name}`
+  if (items.value.some((x) => x.st === 'paused')) return 'Paused'
+  if (!v.value?.get) return 'All downloaded'
+  return begun.value
+    ? 'Paused'
+    : 'Not started'
 })
-/* Next of a stage: from Overview it starts the downloads, which opens their stage; otherwise the next stage */
 function onward(): void {
-  const x = v.value
-  if (stage.value === 'overview' && x?.get && !x.run) act('wizGetMods')
+  /* leaving the overview makes the lists of both download stages; the automated ones start with it */
+  if (stage.value === 'overview' && v.value?.get && !v.value.run) act('wizGetMods')
   else if (next.value) stage.value = next.value
 }
 /* TTW on for the profile Setup builds (not the app's active one) */
@@ -204,7 +213,7 @@ function toTtw(): void {
         state="ok" @commit="act('mdwFolder')" @browse="act('mdwFolder')" @open="act('mdwFolder')"
       />
       <UiDownloadRun
-        plain :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
+:note="doing" :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
         @choose="act('mdwChoose', $event)"
       />
     </template>
@@ -217,11 +226,13 @@ function toTtw(): void {
       <template #action><UiButton kind="sec" icon="dl" label="Download" @click="act('wizGetMods')" /></template>
     </UiNotice>
     <UiStageNav label="Stages of getting the mods">
-      <template #note>{{ tally }}</template>
       <template v-if="prev" #back><UiButton kind="ghost" icon="back" label="Back" @click="stage = prev" /></template>
       <template v-if="items.length && (stage === 'auto' || stage === 'manual')">
         <UiButton v-if="v.run" kind="ghost" label="Pause" @click="act('wizGetStop')" />
-        <UiButton v-else-if="v.get" kind="sec" icon="dl" label="Continue downloads" @click="act('wizGetMods')" />
+        <UiButton
+          v-else-if="v.get" :kind="begun ? 'sec' : 'primary'" icon="dl" :label="begun ? 'Continue downloads' : 'Start downloads'"
+          @click="act('wizGetMods')"
+        />
       </template>
       <template v-if="stage === 'install'">
         <UiStatus v-if="!v.left" kind="ok" label="All in" />

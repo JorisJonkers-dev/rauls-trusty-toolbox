@@ -51,11 +51,11 @@ defineProps<{ welcome?: boolean | undefined; pageKey?: string | undefined }>()
 
   /* the run card of a step: its list takes the height the card has left; the folder above it costs 74px */
   .ui-panel .ui-run-list {
-    max-height: 224px;
+    max-height: 200px;
   }
 
   .ui-panel .ui-folder ~ .ui-run .ui-run-list {
-    max-height: 148px;
+    max-height: 124px;
   }
 }
 

@@ -36,7 +36,7 @@ function opened(): void {
     <UiFolder
       id="wstore" label="Storage folder · Mods, LOD and backups, never the game folder" :path="store?.path ?? ''"
       :state="store ? 'ok' : blocked ? 'err' : 'off'" :why="store ? undefined : blocked ? 'Required' : 'Type a folder, or Browse for one.'"
-      :space="store ? { free: store.free, need: NEED } : undefined"
+      :space="store ? { free: store.free, need: NEED, total: G.driveSize(store.path) } : undefined"
       @commit="typed" @browse="act('pickFolder', 'wstore')" @open="opened"
     />
     <UiNotice v-if="low" kind="warn" inline text="Low on space. TTW and a High LOD may not fit." />

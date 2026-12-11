@@ -57,19 +57,16 @@ watch(() => v.value.p, (p) => {
 /* both are looked for by themselves when the step opens */
 useAutoStart(() => !v.value.fo3 && v.value.fo3P === null, () => act('findFolder', 'wfo3'))
 useAutoStart(() => !v.value.fileOk && v.value.fileP === null && !G.UT.watch, () => act('ttwFind'))
-/* goes on by itself once the install is done */
-watch(() => v.value.added, (added, was) => {
-  if (added && was === false) act('wizNext')
-})
 const ready = computed(() => v.value.fo3Ok && v.value.fileOk && v.value.room)
-const { blocked, press } = useRequired(() => ready.value || v.value.added)
+/* Next waits for TTW, or Skip goes on without it; pressed early it marks what is missing, or points at Install */
+const { blocked, press } = useRequired(() => v.value.added)
 const pct = computed(() => v.value.added
   ? 100
   : Math.round((v.value.p ?? last.value) * 100))
 const step = computed(() => Math.min(3, Math.floor((v.value.p ?? last.value) * 4)))
-function next(): void {
-  if (v.value.added) act('wizNext')
-  else act('wizTtw', 'add')
+function install(): void {
+  if (ready.value) act('wizTtw', 'add')
+  else press()
 }
 function skip(): void {
   act('wizTtw', 'skip')
@@ -117,7 +114,13 @@ function opened(path: string): void {
         <template #meta0>
           <UiStatus v-if="v.added" kind="ok" label="Installed" />
           <UiStatus v-else-if="v.p !== null" kind="run" label="Installing" />
-          <UiStatus v-else kind="wait" label="Installs on Next" />
+          <UiStatus v-else kind="wait" label="Not installed" />
+        </template>
+        <template #acts>
+          <UiButton
+            v-if="!v.added && v.p === null" kind="primary" sm verb="install" label="Install" :nudge="blocked && ready"
+            @click="install"
+          />
         </template>
       </UiRow>
     </UiRows>
@@ -125,7 +128,7 @@ function opened(path: string): void {
     <UiNotice v-if="!v.room" kind="warn" inline :text="`Not enough space for TTW: it needs ${GB} GB and the storage folder has ${v.free} GB free.`" />
   </UiPanel>
   <UiStepNav
-    :ready="ready || v.added" :busy="v.p !== null" :label="v.p !== null ? 'Installing' : 'Next'" :skip="!v.added && v.p === null"
-    @back="act('wizBack')" @skip="skip" @next="next" @blocked="press"
+    :ready="v.added" :hold="v.p !== null ? true : undefined" hold-title="TTW is installing" :skip="!v.added && v.p === null"
+    @back="act('wizBack')" @skip="skip" @next="act('wizNext')" @blocked="press"
   />
 </template>

@@ -1685,6 +1685,9 @@ const PARTS = [
 ];
 
 /* Settings › game folder picker (generic locations) */
+/* the size of each drive of the demo machine, in GB: a folder's space bar shows used, needed and free of this */
+const DRIVES = { C: 256, D: 500, E: 1000, F: 32 };
+const driveSize = p => DRIVES[String(p || '').charAt(0).toUpperCase()] || 500;
 const FOLDERS = {
   fnv: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas', true], ['GOG Games', 'C:\\GOG Games\\Fallout New Vegas', true], ['Downloads', 'C:\\Users\\Player\\Downloads', false]],
   fo3: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout 3 goty', true], ['GOG Games', 'C:\\GOG Games\\Fallout 3 GOTY', true], ['Documents', 'C:\\Users\\Player\\Documents', false]],

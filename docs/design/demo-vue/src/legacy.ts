@@ -61,6 +61,7 @@ export interface Legacy {
   NX: { phase?: string | null; replacing?: boolean }
   PAGES: Record<string, () => string>
   ABAR: string
+  driveSize: (path: string) => number
   FOLDERS: Record<string, [name: string, path: string, ok: boolean, free?: number][]>
   commit: () => void
   toast: (text: string) => void

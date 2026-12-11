@@ -5,8 +5,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { STEP_ROW, UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiStepProgress } from '../ui'
+import { STEP_ROW, UiButton, UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiStepProgress } from '../ui'
 import { jobP } from './job'
+import { useRequired } from './required'
 
 const STAGES = [
   'Reading your mods',
@@ -33,10 +34,6 @@ const v = computed(() => {
 watch(() => v.value.p, (p) => {
   if (p !== null) last.value = p
 })
-/* goes on by itself once LOD is built */
-watch(() => v.value.far, (far, was) => {
-  if (far === 'built' && was !== 'built') act('wizNext')
-})
 const q = computed({
   get: () => v.value.q,
   set: (x: string) => act('wizQ', x),
@@ -54,10 +51,9 @@ const stage = computed(() => STAGES[Math.min(4, Math.floor((v.value.p ?? last.va
 const hero = computed(() => v.value.far === 'built'
   ? 'ok'
   : run.value ? 'building' : 'never')
-function next(): void {
-  if (v.value.left >= 0 || v.value.far) act('wizNext')
-  else act('wizFar', 'build')
-}
+/* Next goes on once LOD is built or left for later, or when it cannot be built yet; pressed early it points at Build */
+const can = computed(() => v.value.left >= 0 || !!v.value.far)
+const { blocked, press } = useRequired(() => can.value)
 function skip(): void {
   act('wizFar', 'later')
   act('wizNext')
@@ -80,7 +76,7 @@ function skip(): void {
           <template #lead><UiStatus kind="info" /></template>
           <template #acts><UiSeg v-model="q" :opts="OPTS" label="LOD quality" /></template>
         </UiRow>
-        <UiRow :parts="STEP_ROW" name="LOD" :sub="run ? stage : v.far === 'later' ? 'Left for later: the LOD page builds it' : 'Builds on Next'">
+        <UiRow :parts="STEP_ROW" name="LOD" :sub="run ? stage : v.far === 'later' ? 'Left for later: the LOD page builds it' : `About ${info.min} min · ${info.gb} GB`">
           <template #lead><UiStatus :kind="v.far === 'built' ? 'ok' : run ? 'run' : 'off'" /></template>
           <template #meta0>
             <UiStatus v-if="v.far === 'built'" kind="ok" label="Built" />
@@ -88,13 +84,19 @@ function skip(): void {
             <UiStatus v-else-if="v.far === 'later'" kind="wait" label="Later" />
             <UiStatus v-else kind="off" label="Not built" />
           </template>
+          <template #acts>
+            <UiButton
+              v-if="v.far !== 'built' && !run" kind="primary" sm verb="run" label="Build" :nudge="blocked"
+              @click="act('wizFar', 'build')"
+            />
+          </template>
         </UiRow>
       </UiRows>
       <UiStepProgress :pct="pct" />
     </template>
   </UiPanel>
   <UiStepNav
-    ready :busy="run" :label="run ? 'Building' : 'Next'" :skip="v.left < 0 && !v.far && !run"
-    @back="act('wizBack')" @skip="skip" @next="next"
+    :ready="can" :hold="run ? true : undefined" hold-title="LOD is building" :skip="v.left < 0 && !v.far && !run"
+    @back="act('wizBack')" @skip="skip" @next="act('wizNext')" @blocked="press"
   />
 </template>

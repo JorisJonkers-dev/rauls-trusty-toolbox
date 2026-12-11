@@ -476,7 +476,7 @@ const batch = [
         <h3 class="jg-sub">System › Folders: the one folder component</h3>
         <UiGroup title="Folders" :foldable="false">
           <UiFolder id="gsys1" label="Fallout: New Vegas" path="C:\Games\Fallout New Vegas" state="ok" why="Found" find />
-          <UiFolder id="gsys2" label="Storage folder" path="D:\Toolbox\Mods" state="ok" :space="{ free: 142, need: 30 }" />
+          <UiFolder id="gsys2" label="Storage folder" path="D:\Toolbox\Mods" state="ok" :space="{ free: 142, need: 30, total: 500 }" />
           <UiFolder id="gsys3" label="Fallout 3" path="" state="err" why="Not set" find />
         </UiGroup>
 

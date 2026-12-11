@@ -25,7 +25,7 @@ interface Loc {
   state: 'ok' | 'warn' | 'err' | 'run' | 'off'
   title: string
   fixed?: boolean
-  space?: { free: number; need: number }
+  space?: { free: number; need: number; total: number }
   none: string
   pick: boolean
   find: boolean
@@ -98,7 +98,11 @@ function locations(): { games: Loc[]; store: Loc[] } {
         ? `${gp.storeFree} GB free, low on space`
         : `${gp.storeFree} GB free`, {
         pick: true,
-        space: { free: gp.storeFree ?? 0, need: 30 },
+        space: {
+          free: gp.storeFree ?? 0,
+          need: 30,
+          total: G.driveSize(gp.storePath ?? ''),
+        },
       }),
       loc('cache', 'Download cache', 'Downloaded archives wait here', gp.storePath
         ? `${gp.storePath}\\instance\\downloads`

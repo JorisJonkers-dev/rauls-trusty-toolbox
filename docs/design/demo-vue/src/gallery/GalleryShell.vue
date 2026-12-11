@@ -121,7 +121,7 @@ const tab = ref('a')
       <UiSetupLayout class="jg-wiz" page-key="gallery">
         <template #stepper><UiStepper :steps="['Game', 'Storage', 'Engine', 'Profile']" :cur="1" /></template>
         <UiPanel>
-          <UiFolder id="gl-store" label="Storage folder" path="D:\RaulStorage" state="ok" :space="{ free: 142, need: 60 }" />
+          <UiFolder id="gl-store" label="Storage folder" path="D:\RaulStorage" state="ok" :space="{ free: 142, need: 60, total: 500 }" />
         </UiPanel>
         <UiStepNav ready />
       </UiSetupLayout>

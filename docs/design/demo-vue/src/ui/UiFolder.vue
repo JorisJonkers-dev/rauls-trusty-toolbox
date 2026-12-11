@@ -2,7 +2,7 @@
 <!-- THE folder: shows, finds and edits one folder, the same everywhere (Setup, Settings, System).
      The path sits in the standard field and is typed in directly (Enter or leaving the field commits it). Inside the
      field: the state icon on the left; on the right Find (looks on the drives), the folder (opens the picker) and open
-     (shows it in the file manager). space: the free room on the folder's drive and what is
+     (shows it in the file manager). space: the folder's drive as one bar, used already (blue), needed here (orange), free (green), and what is
      needed, drawn as one block with the bar and "142 GB free on D:" under it. -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -21,7 +21,8 @@ const p = defineProps<{
   none?: string | undefined
   why?: string | undefined
   find?: boolean | undefined
-  space?: { free: number; need: number } | undefined
+  /* GB: free on the folder's drive, needed here, and the drive's size (without it the bar spans the free room) */
+  space?: { free: number; need: number; total?: number | undefined } | undefined
 }>()
 const emit = defineEmits<{ commit: [path: string]; browse: []; find: []; open: [] }>()
 const draft = ref(p.path)
@@ -32,8 +33,22 @@ function commit(): void {
   const v = draft.value.trim()
   if (v !== p.path) emit('commit', v)
 }
-const drive = computed(() => /^[a-z]:/i.exec(p.path)?.[0].toUpperCase() ?? (p.path.split(/[\\/]/).find(Boolean) ?? ''))
+const drive = computed(() => /^[a-z](?=:)/i.exec(p.path)?.[0].toUpperCase() ?? (p.path.split(/[\\/]/).find(Boolean) ?? ''))
 const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
+/* the drive as one bar: what is on it already, what this folder will take, what stays free */
+const parts = computed(() => {
+  const sp = p.space
+  if (!sp) return null
+  const total = Math.max(sp.total ?? sp.free, sp.free, 1)
+  const need = Math.min(sp.need, sp.free)
+  return {
+    total,
+    used: total - sp.free,
+    need,
+    free: sp.free - need,
+    known: sp.total !== undefined,
+  }
+})
 </script>
 
 <template>
@@ -51,14 +66,16 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
       </template>
     </UiField>
     <slot />
-    <div v-if="space && path && (state === 'ok' || state === 'warn')" class="ui-folder-space">
-      <UiBar :segs="[['hitch', Math.min(space.need, space.free), 'Reserved for mods']]" :total="Math.max(space.free, 1)" />
+    <div v-if="space && parts && path && (state === 'ok' || state === 'warn')" class="ui-folder-space">
+      <UiBar
+        :segs="[['ready', parts.used, 'Used already'], ['hitch', parts.need, 'Needed here'], ['ok', parts.free, 'Free']]"
+        :total="parts.total"
+      />
       <span class="ui-folder-info">
-        <UiStatus
-:kind="low ? 'warn' : 'ok'"
-          :label="`${space.free} GB free on ${drive}`"
-        />
-        <span class="warnc">· about {{ space.need }} GB needed</span>
+        <span v-if="parts.known" class="ui-folder-key used">{{ parts.used }} GB used</span>
+        <span class="ui-folder-key need">about {{ space.need }} GB needed</span>
+        <span class="ui-folder-key free" :class="{ low }">{{ space.free }} GB free</span>
+        <span class="muted">{{ parts.known ? `of ${parts.total} GB on ${drive}` : `on ${drive}` }}</span>
       </span>
     </div>
   </div>
@@ -88,8 +105,35 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 14px;
     font-size: 0.88rem;
+  }
+
+  /* the key of the bar: a dot in the part's colour, then its amount */
+  .ui-folder-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    &::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
+    &.used::before {
+      background: var(--accent);
+    }
+
+    &.need::before {
+      background: var(--warn);
+    }
+
+    &.low {
+      color: var(--warn);
+    }
   }
 }
 
