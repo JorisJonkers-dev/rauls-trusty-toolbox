@@ -36,7 +36,7 @@ const ORDER = [
    one, and any layered one beats an unlayered one. A Vue rule that has to beat a legacy `!important` therefore goes in
    `@layer force { ... !important }`, which is declared before `legacy`. The sheet has no @import, @charset or @font-face;
    its @keyframes work inside a layer. */
-const LAYERS = '@layer force, legacy;'
+const LAYERS = '@layer base, force, legacy;'
 
 function legacy(): Plugin {
   return {
