@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { G, tick } from './bridge'
 import { DIALOGS } from './dialogs'
 import PaletteDialog from './dialogs/PaletteDialog.vue'
+import ZoomLayer from './dialogs/ZoomLayer.vue'
 import { PAGES_VUE } from './pages'
 import MenuLayer from './parts/MenuLayer.vue'
 import ToastLayer from './parts/ToastLayer.vue'
@@ -54,6 +55,7 @@ const view = computed(() => {
       overlays: G.overlays({
         toasts: true,
         menu: true,
+        zoom: true,
         dlg: Object.keys(DIALOGS),
       }),
     }
@@ -94,6 +96,7 @@ const view = computed(() => {
     overlays: G.overlays({
       toasts: true,
       menu: true,
+      zoom: true,
       dlg: Object.keys(DIALOGS),
     }),
   }
@@ -145,6 +148,7 @@ function goStep(i: number): void {
     <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
+    <ZoomLayer />
     <MenuLayer />
     <ToastLayer />
   </template>
@@ -184,6 +188,7 @@ function goStep(i: number): void {
     <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
     <PaletteDialog />
+    <ZoomLayer />
     <MenuLayer />
     <ToastLayer />
   </template>

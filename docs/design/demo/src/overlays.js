@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
+/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, zoom: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
   /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs) */
   if (U.dlg && !(skip && skip.dlg && skip.dlg.includes(U.dlg.t))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
-  if (U.fzoom && U.dlg) h += zoomHTML();
+  if (U.fzoom && U.dlg && !(skip && skip.zoom)) h += zoomHTML();
   if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
   if (!(skip && skip.toasts)) h += toastsHTML();
@@ -137,6 +137,11 @@ const fomodSvg = (p, style) => scene(p.place, { ...p.o, label: p.label }).replac
 function fomodBlock(g, optsHtml, pic) {
   const kind = g.kind;
   return `<div class="fomod"><button type="button" class="fpic" data-act="picZoom" data-arg="" data-k="fpic" aria-label="${esc(pic.label)}. Open the picture full size">${fomodSvg(pic, 'width:100%;display:block')}<span class="fcap">${esc(pic.label)}<span class="fz">${ic('ext', 14)} Full size</span></span></button><div class="fopts" role="${kind === 'one' ? 'radiogroup' : 'group'}" aria-label="${esc(g.t)}">${optsHtml}</div></div>`;
+}
+/* the full-size picture as data (the scene to draw and its caption), or null when none is open; the Vue app draws it (demo-vue/src/dialogs/ZoomLayer.vue) */
+function zoomModel() {
+  const d = U.dlg; if (!U.fzoom || !d) return null; const p = fomodPicOf(d);
+  return { kind: p.place, q: p.o.q, trees: !!p.o.trees, look: !!p.o.look, seed: p.o.seed, label: p.label };
 }
 function zoomHTML() {
   const d = U.dlg; if (!d) return ''; const p = fomodPicOf(d);

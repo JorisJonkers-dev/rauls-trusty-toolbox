@@ -350,7 +350,7 @@ export interface Legacy {
   versionBar: () => string
   footHTML: () => string
   /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; dlg?: string[] }) => string
+  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; zoom?: boolean; dlg?: string[] }) => string
   palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
@@ -363,6 +363,7 @@ export interface Legacy {
     groups: { kind: string; open: boolean; lines: { name: string; from?: string; to: string; undo?: string }[] }[]
   }
   noticeModel: (d: Dialog) => { title: string; text: string; copy: string; acts: { label: string; k: 'primary' | 'sec' | 'ghost' | 'danger'; icon: string; act: string; arg: string; key: string }[] }
+  zoomModel: () => { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string } | null
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]
   SHORTCUTS: [keys: string, what: string][]
