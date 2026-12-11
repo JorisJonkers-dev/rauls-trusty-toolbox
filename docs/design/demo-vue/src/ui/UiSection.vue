@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A titled part of a page: the heading, then its body. card puts the body in a raised card. -->
+<!-- A titled part of a page: the heading, then its body. card puts the body in a raised card.
+     Use this for a part of an ordinary page or dialog; the rows of a settings page are UiSetSection. -->
 <script setup lang="ts">
 defineProps<{ title: string; card?: boolean | undefined }>()
 </script>

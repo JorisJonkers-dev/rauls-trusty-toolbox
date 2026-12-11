@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- One section of settings: its heading, then its rows (UiSetRow). UiSetGap splits it into groups without a second
+<!-- One section of settings: its heading, then its rows (UiSetRow). Use this on a settings page (a row-high heading that
+     can fold, an anchor, sections 28px apart); a titled part of any other page or dialog is UiSection. UiSetGap splits it into groups without a second
      heading. id: the anchor the search and the sidebar jump to. foldable: the heading is a button with a chevron that
      opens and closes the rows (v-model:open, closed by default). -->
 <script setup lang="ts">
