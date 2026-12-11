@@ -19,6 +19,7 @@ pub mod game_settings;
 pub mod history;
 pub mod instance_lock;
 pub mod journal;
+pub mod netfail;
 pub mod nexus;
 pub mod pinned;
 pub mod playtime;
