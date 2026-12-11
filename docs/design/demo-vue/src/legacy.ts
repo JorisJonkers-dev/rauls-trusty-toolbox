@@ -25,6 +25,8 @@ export interface GameSettings {
   tbPrev?: string | null
   mlNew?: boolean
   mlAt: number
+  /* the game window of a benchmark: head, min or full */
+  benchWin?: string
   docRun?: number | null
   ttwUpdate?: boolean
 }
@@ -238,6 +240,13 @@ export interface Legacy {
   testLog: (p: unknown) => StabLine[]
   STAB_SUITES: Record<string, { name: string; places: number; mins: number; note: string }>
   PLACES: [id: string, name: string, region: string, kind: string][]
+  fdate: (t: number) => string
+  /* Benchmarks: the routes walked, the settings of the benchmark, what a run ran with, and what changed between runs */
+  BENCH_ROUTES: [name: string, points: [number, number][] | null, why?: string][]
+  bsCfg: (p: unknown) => { custom: boolean }
+  bsDesc: (set: unknown) => string
+  bsChanges: (runs: unknown[]) => (string | null)[]
+  vName: (v: unknown) => string
   /* TTW */
   TTW_STEPS: string[]
   ttwFileOk: () => boolean
@@ -279,6 +288,8 @@ export interface Legacy {
   GS_GAMES: [id: string, name: string, deg: number][]
   GS_MODINIS: [id: string, file: string, lines: [section: string, key: string, value: string][]][]
   gsVal: (p: unknown, f: { id: string; def: string | number | boolean; type?: string }) => string | number | boolean
+  /* the saved game settings by option id */
+  gsSaved: () => Record<string, string | number | boolean | undefined>
   gsRaw: (p: unknown, f: GsField) => string[] | undefined
   gsPreset: (p: unknown) => string
   gsSizes: () => string[]

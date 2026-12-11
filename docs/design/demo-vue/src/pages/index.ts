@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /* the pages ported to Vue; every other page still renders through the legacy HTML */
 import type { Component } from 'vue'
+import BenchPage from './BenchPage.vue'
 import DoctorPage from './DoctorPage.vue'
 import FarPage from './FarPage.vue'
 import FarsetPage from './FarsetPage.vue'
@@ -14,6 +15,7 @@ import TtwPage from './TtwPage.vue'
 import VersionsPage from './VersionsPage.vue'
 
 export const PAGES_VUE: Record<string, Component> = {
+  bench: BenchPage,
   doctor: DoctorPage,
   far: FarPage,
   farset: FarsetPage,

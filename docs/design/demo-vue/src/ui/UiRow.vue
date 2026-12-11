@@ -15,6 +15,8 @@ const p = withDefaults(defineProps<{
   grip?: boolean | 'off' | 'fixed' | undefined
   num?: number | string | undefined
   lead?: boolean | undefined
+  /* leadText: the lead is a muted text (a date), written from the start of its column like its header */
+  leadText?: boolean | undefined
   lw?: string | undefined
   name?: string | undefined
   note?: string | undefined
@@ -113,7 +115,7 @@ v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidde
         <UiIcon name="grip" :size="16" />
       </span>
       <span v-if="grid.col.num" class="num" :style="at(grid.col.num)">{{ num }}</span>
-      <span v-if="grid.col.lead" class="li" :style="at(grid.col.lead)"><slot name="lead" /></span>
+      <span v-if="grid.col.lead" class="li" :class="{ 'ui-lt': leadText }" :style="at(grid.col.lead)"><slot name="lead" /></span>
       <div class="nmc" :style="at(grid.col.name)">
         <span
           class="nm" :class="{ dim, mono }" :tabindex="reorder ? 0 : undefined" :data-move="reorder?.kind"
@@ -147,6 +149,12 @@ v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidde
 .ui-row {
   .ui-note {
     font-weight: 400;
+  }
+
+  /* a text lead starts where its column header starts */
+  .li.ui-lt {
+    justify-content: flex-start;
+    color: var(--muted);
   }
 
   /* a row without a handle keeps its column */

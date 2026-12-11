@@ -11,6 +11,8 @@ export interface ChartRun {
   tip: string
   label: string
   cur?: boolean | undefined
+  /* menu: the legacy action that opens the menu of the run (act, its arg, and the focus key the menu anchors to) */
+  menu?: { act: string; arg: string; k: string } | undefined
 }
 export interface ChartMark { after: number; kind: 'ev' | 'ch'; tip: string }
 const p = defineProps<{
@@ -84,6 +86,7 @@ const legend = computed(() => [
       <polyline fill="none" stroke="var(--accent)" stroke-width="2.4" :points="g.avg" />
       <g
         v-for="(pt, i) in g.pts" :key="`p${i}`" class="pt" role="button" tabindex="0" :data-tip="pt.r.tip" :aria-label="pt.r.tip"
+        :data-act="pt.r.menu?.act" :data-arg="pt.r.menu?.arg" :data-k="pt.r.menu?.k" :aria-haspopup="pt.r.menu ? 'menu' : undefined"
         @click="emit('pick', i)" @keydown.enter="emit('pick', i)"
       >
         <circle :cx="pt.x" :cy="pt.y" r="12" fill="transparent" />

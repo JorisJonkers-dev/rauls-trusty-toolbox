@@ -3,10 +3,13 @@
      Gameplay), each option one row with its control. Edits wait in a draft until Apply (the unsaved-changes bar of the
      shell). Show advanced settings adds the INI files. Every control hands its value to the legacy actions. -->
 <script setup lang="ts">
-import type { GsField, GsLine } from '../legacy'
+import type { GsLine } from '../legacy'
+import type { GameOpt } from '../parts/GameRow.vue'
 import type { IniLine, IniSection } from '../ui'
 import { computed } from 'vue'
 import { act, G, inp, tick } from '../bridge'
+import { rowOf, setGame, toggleGame } from '../parts/game'
+import GameRow from '../parts/GameRow.vue'
 import {
   UiButton,
   UiField,
@@ -19,8 +22,6 @@ import {
   UiSetRow,
   UiSetSection,
   UiSettings,
-  UiSlider,
-  UiSwitch,
 } from '../ui'
 
 const CATS = [
@@ -30,26 +31,10 @@ const CATS = [
   'Controls',
   'Gameplay',
 ]
-const NOTE = 'Needs engine support'
 
-interface Row {
-  f: GsField
-  value: string | number | boolean
-  opts: string[]
-}
 /* what is shown in a section: a row of an option, or the gap between two groups */
-type Item = { gap: true } | { gap?: false; row: Row }
+type Item = { gap: true } | { gap?: false; row: GameOpt }
 
-function rowOf(f: GsField): Row {
-  const p = G.P()
-  return {
-    f,
-    value: G.gsVal(p, f),
-    opts: f.id === 'res'
-      ? G.gsSizes()
-      : f.opts ?? [],
-  }
-}
 /* the rows of one section; a section with groups puts a little space between them, never a second heading */
 function itemsOf(cat: string): Item[] {
   const fs = G.GS_FIELDS.filter((f) => f.card === cat)
@@ -214,17 +199,6 @@ const v = computed(() => {
   }
 })
 
-/* a value picked or dragged: the legacy handler stores it in the draft */
-function set(id: string, value: string | number): void {
-  inp('gfx', String(value), { id })
-}
-function toggle(id: string): void {
-  act(id === 'vsync'
-    ? 'gfxVsync'
-    : 'gfxTog', id === 'vsync'
-    ? ''
-    : id)
-}
 function matchGame(name: string): void {
   const g = G.GS_GAMES.find((x) => x[1] === name)
   if (g) act('gsSensGame', g[0])
@@ -254,27 +228,7 @@ function matchGame(name: string): void {
         </UiSetRow>
         <template v-for="(it, i) in s.items" :key="it.gap ? `gap${i}` : it.row.f.id">
           <UiSetGap v-if="it.gap" />
-          <UiSetRow
-            v-else :label="it.row.f.label" :title="it.row.f.help" :need="it.row.f.pending ? NOTE : undefined"
-            :state="it.row.f.type === 'sw' ? (it.row.value ? 'On' : 'Off') : undefined"
-          >
-            <template v-if="it.row.f.test" #before>
-              <UiButton kind="ghost" icon="play" title="Play a short tone" act="audTest" />
-            </template>
-            <UiSwitch
-              v-if="it.row.f.type === 'sw'" :model-value="!!it.row.value" :label="it.row.f.label"
-              @update:model-value="toggle(it.row.f.id)"
-            />
-            <UiSlider
-              v-else-if="it.row.f.type === 'range'" :model-value="Number(it.row.value)" :min="it.row.f.min ?? 0"
-              :max="it.row.f.max ?? 100" :step="it.row.f.step" :label="it.row.f.label" :unit="it.row.f.unit"
-              :names="it.row.f.names" @update:model-value="set(it.row.f.id, $event)"
-            />
-            <UiSelect
-              v-else :model-value="String(it.row.value)" :opts="it.row.opts" :label="it.row.f.label"
-              :dis="it.row.f.locked" @update:model-value="set(it.row.f.id, $event)"
-            />
-          </UiSetRow>
+          <GameRow v-else :row="it.row" @set="setGame" @toggle="toggleGame" />
         </template>
         <UiSetRow v-if="s.cat === 'Audio'" label="Radio stations to include">
           <UiLink label="Mod radio list →" @click="act('nav', 'mods')" />

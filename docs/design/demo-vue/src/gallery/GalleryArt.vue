@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
+import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   UiBanner,
@@ -21,6 +22,7 @@ import {
   UiLogBox,
   UiPair,
   UiPicture,
+  UiRouteMaps,
   UiSection,
   UiSpark,
   UiStateHero,
@@ -112,6 +114,32 @@ const places = [
   'vault',
   'dome',
   'monument',
+]
+/* the routes of a benchmark: a map per place, and one with no route */
+const routes: RouteMap[] = [
+  {
+    name: 'Goodsprings',
+    points: [
+      [-67857, 2332],
+      [-68120, 2560],
+      [-68470, 2900],
+      [-68833, 3145],
+      [-69380, 3260],
+      [-70390, 3462],
+    ],
+  },
+  {
+    name: 'Freeside',
+    points: [
+      [2845, 425],
+      [2410, 450],
+      [1980, 470],
+      [1592, 485],
+      [1020, 780],
+      [-461, 1553],
+    ],
+  },
+  { name: 'Big MT', points: null, why: 'No path, skipped' },
 ]
 </script>
 
@@ -212,6 +240,10 @@ const places = [
         <UiChart :runs="runs" :marks="marks" label="Benchmark history" />
         <UiChart :runs="[]" label="Benchmark history: empty" />
         <UiChart :runs="runs.slice(0, 1)" label="Benchmark history: one run" />
+        <UiRouteMaps
+          label="Routes walked"
+          :routes="routes"
+        />
         <UiSpark :vals="runs.map((r) => r.avg)" label="Average fps of the last 8 runs" :tips="runs.map((r) => r.tip)" />
         <UiWelcomeMark />
       </div>
