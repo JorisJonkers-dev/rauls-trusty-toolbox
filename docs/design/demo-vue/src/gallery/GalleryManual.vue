@@ -16,13 +16,11 @@ import {
   UiHowSteps,
   UiJobCard,
   UiModPick,
-  UiNextButton,
   UiPager,
   UiPanel,
   UiQuestion,
   UiRow,
   UiSeg,
-  UiStageNav,
   UiStatus,
   UiStepper,
   UiTimeBar,
@@ -204,19 +202,12 @@ function status(s: St): [string, string] {
       <div class="pg jg-col">
         <UiPanel>
           <UiStepper
-            :steps="['Overview', 'Automated downloads', 'Manual downloads', 'Install']" :cur="2" :reach="3"
-            label="Stages of getting the mods"
-          />
-          <UiStepper
             :steps="['Fallout 3', 'TTW file', 'Install', 'Done']" :cur="0" :bad="[0]" :notes="['Not found', 'Found', 'Waiting', 'Waiting']"
             label="Steps with a note under each"
           />
-          <UiDownloadRun :items="RUN" note="You open each page, the file is picked up" />
-          <UiStageNav label="Stages of getting the mods">
-            <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
-            <UiButton kind="ghost" label="Pause" />
-            <UiNextButton :ready="true" />
-          </UiStageNav>
+          <UiDownloadRun :items="RUN" title="Automated downloads" sub="From Nexus Mods, with your Premium account" note="Not started">
+            <template #acts><UiButton kind="primary" sm icon="dl" label="Download all 3" /></template>
+          </UiDownloadRun>
         </UiPanel>
       </div>
     </div>
