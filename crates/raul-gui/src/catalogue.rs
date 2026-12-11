@@ -68,6 +68,8 @@ texts!(SHELL {
     SEARCH = "Search or go to…";
     SEARCH_HINT = "Ctrl K";
     PLAY = "Play";
+    GO_TO = "Go to";
+    PLAY_HELD_HOVER = "The game is busy with this. Play is back when it ends.";
     GROUP_PLAY = "Play";
     GROUP_MODS = "Mods";
     GROUP_SYSTEM = "System";

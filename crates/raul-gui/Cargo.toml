@@ -39,6 +39,8 @@ image = { workspace = true }
 raul-engine = { workspace = true }
 raul-runner = { workspace = true }
 rfd = { workspace = true }
+# SIGTERM, SIGINT and SIGHUP as a quit (#989); raul-cli uses it already, so the lock has it.
+ctrlc = { version = "=3.5.3", features = ["termination"] }
 
 [features]
 default = []

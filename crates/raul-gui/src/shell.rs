@@ -13,6 +13,7 @@ use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
 use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
+use crate::play_state::PlayState;
 use crate::store::{AppState, DEFAULT_PROFILE, ProfileData, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -68,7 +69,44 @@ crate::texts!(TEXTS {
     CHANGES_FAILED = "The change did not go through: {why}";
     INSTANCE_UNREAD = "The Instance could not be read: {why}. Trying again in a moment.";
     JOB_MORE = "{n} more";
+    JOB_RUNNING = "Running";
+    JOB_GO_TO = "Go to";
+    QUIT_TITLE = "Quit Raul’s Toolbox?";
+    QUIT_ACTION = "Quit and stop";
+    QUIT_THE_GAME = "The game";
+    QUIT_STOPPING = "Stopping before it quits";
 });
+
+/// The id of the dialog that asks before a quit stops running jobs.
+const QUIT_ASK: &str = "quit-running";
+
+/// How long a quit waits for the jobs to end before it closes anyway: the runner's own grace plus a moment. What is
+/// still running then ends by itself, each program watching the window ([`raul_runner::exit_with_owner`]).
+const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Where a quit stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Quit {
+    /// No quit was asked.
+    #[default]
+    Idle,
+    /// The dialog asks whether to stop the running jobs and quit.
+    Asking,
+    /// The jobs were asked to stop since this instant; the window closes when they have ended.
+    Stopping(std::time::Instant),
+    /// The window may close now.
+    Closing,
+}
+
+/// What the quit dialog says: what runs and what the quit does to it.
+pub fn quit_body(running: &[String]) -> String {
+    let what = match running {
+        [one] => format!("{one} is running."),
+        many => format!("{} jobs are running.", many.len()),
+    };
+    let them = if running.len() == 1 { "it" } else { "them" };
+    format!("{what} Quit and stop {them}? A stopped run is kept as interrupted.")
+}
 
 /// The whole window.
 pub struct App {
@@ -82,6 +120,8 @@ pub struct App {
     jobs: Jobs,
     styled: bool,
     smoke: Option<u32>,
+    /// Where a quit stands: asked about, stopping the jobs, or closing.
+    quit: Quit,
     instance: InstanceLookup,
     /// The read of the Profile's versions that keeps the changes bar true on every page.
     versions: VersionsWatch,
@@ -211,6 +251,7 @@ impl App {
             jobs,
             styled: false,
             smoke: None,
+            quit: Quit::Idle,
             instance: InstanceLookup::default(),
             versions: VersionsWatch::default(),
             profiles: default_profiles(),
@@ -366,6 +407,11 @@ impl App {
             .start(command.action, command.args(rest), command.writes)
     }
 
+    /// The jobs of the window, so a test starts the one it needs (a benchmark that holds the game).
+    pub fn jobs_mut(&mut self) -> &mut Jobs {
+        &mut self.jobs
+    }
+
     /// Waits until every job started so far has ended, as tests do before they look.
     pub fn wait_for_jobs(&mut self, timeout: std::time::Duration) -> bool {
         self.jobs.wait_all(timeout)
@@ -422,6 +468,7 @@ impl App {
             return;
         }
         self.shell.now = ctx.input(|i| i.time);
+        self.quit_flow(&ctx);
         self.shell.picker.begin_frame();
         self.overlay_keys(&ctx);
         self.jobs.poll();
@@ -1048,46 +1095,89 @@ impl App {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let blocked = self.play_block();
-            if let Some(since) = self.shell.playing_since {
-                // The demo's Stop with the minutes played, from the time Home started the game.
-                let label = format!(
-                    "{} · {}",
-                    msg::STOP,
-                    raul_core::playtime::duration_text(since.elapsed().as_secs())
-                );
-                if widgets::button_icon(ui, widgets::ButtonKind::Ghost, Some(Icon::Stop), &label)
+            let facts = crate::play_state::PlayFacts {
+                playing: self.shell.playing_since.is_some(),
+                starting: self.shell.starting_game,
+                job: crate::play_state::game_job(self.jobs.table()),
+                blocked,
+            };
+            match crate::play_state::play_state(&facts) {
+                PlayState::Playing => {
+                    // The demo's Stop with the minutes played, from the time Home started the game.
+                    let since = self
+                        .shell
+                        .playing_since
+                        .map_or(0, |s| s.elapsed().as_secs());
+                    let label = format!(
+                        "{} · {}",
+                        msg::STOP,
+                        raul_core::playtime::duration_text(since)
+                    );
+                    if widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        &label,
+                    )
                     .clicked()
-                {
-                    self.shell.stop_requested = true;
+                    {
+                        self.shell.stop_requested = true;
+                    }
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_secs(1));
                 }
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs(1));
-            } else if self.shell.starting_game {
-                // `raul run` is on its way: Play would do nothing, so it says it is starting and cannot be pressed
-                // (UI-RULES G3: a press is never a silent no-op).
-                let playing = ui.add_enabled_ui(false, |ui| {
-                    widgets::button_icon(
+                PlayState::Held(job) => {
+                    // A job holds the game: Play would do nothing, so the bar shows the job and the way to it.
+                    let label = format!("{} ({})", job.label(), msg::GO_TO);
+                    let held = widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        &label,
+                    )
+                    .on_hover_text(msg::PLAY_HELD_HOVER);
+                    if held.clicked() {
+                        self.view = View::Page(job.page());
+                    }
+                }
+                PlayState::Starting => {
+                    // `raul run` is on its way: Play would do nothing, so it says it is starting and cannot be
+                    // pressed (UI-RULES G3: a press is never a silent no-op).
+                    let playing = ui.add_enabled_ui(false, |ui| {
+                        widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            Some(Icon::Play),
+                            crate::pages::home::PLAY_STARTING,
+                        )
+                    });
+                    playing
+                        .response
+                        .on_disabled_hover_text(crate::pages::home::LINE_STARTING);
+                }
+                PlayState::Blocked(why) => {
+                    // The game cannot start: Play is off and says why, so it never offers a press that does nothing.
+                    let off = ui.add_enabled_ui(false, |ui| {
+                        widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            Some(Icon::Play),
+                            msg::PLAY,
+                        )
+                    });
+                    off.response
+                        .on_disabled_hover_text(format!("{} {}", why.what, why.detail));
+                }
+                PlayState::Ready => {
+                    let play = widgets::button_icon(
                         ui,
                         widgets::ButtonKind::Primary,
                         Some(Icon::Play),
-                        crate::pages::home::PLAY_STARTING,
-                    )
-                });
-                playing
-                    .response
-                    .on_disabled_hover_text(crate::pages::home::LINE_STARTING);
-            } else {
-                let mut play = widgets::button_icon(
-                    ui,
-                    widgets::ButtonKind::Primary,
-                    Some(Icon::Play),
-                    msg::PLAY,
-                );
-                if let Some(why) = blocked {
-                    play = play.on_hover_text(why.what);
-                }
-                if play.clicked() {
-                    self.play(blocked);
+                        msg::PLAY,
+                    );
+                    if play.clicked() {
+                        self.play(None);
+                    }
                 }
             }
             if width >= 1000.0 && search_pill(ui, &t).clicked() {
@@ -1388,7 +1478,13 @@ impl App {
             .collect();
         let mut dismissed = None;
         let mut undone = None;
-        if !items.is_empty() {
+        // The job's own page has its progress and Cancel on it: the snackbar is for every other page.
+        let view = self.view;
+        let mut running = self.running();
+        running.retain(|r| r.view != view);
+        let mut cancel_job = None;
+        let mut go_to = None;
+        if !items.is_empty() || !running.is_empty() {
             egui::Area::new(egui::Id::unique("toasts"))
                 .order(egui::Order::Tooltip)
                 .anchor(
@@ -1398,60 +1494,57 @@ impl App {
                 .show(ctx, |ui| {
                     ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
                     ui.spacing_mut().item_spacing.y = 8.0;
+                    for job in &running {
+                        job_snackbar(ui, &t, job, &mut cancel_job, &mut go_to);
+                    }
                     for (id, text, undo) in &items {
-                        egui::Frame::new()
-                            .fill(t.sel.color())
-                            .corner_radius(14)
-                            .inner_margin(egui::Margin {
-                                left: 16,
-                                right: 8,
-                                top: 8,
-                                bottom: 8,
-                            })
-                            .shadow(egui::Shadow {
-                                offset: [0, 8],
-                                blur: 24,
-                                spread: 0,
-                                color: egui::Color32::from_black_alpha(120),
-                            })
-                            .show(ui, |ui| {
-                                ui.set_min_height(36.0);
-                                ui.set_width(ui.available_width());
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui
-                                            .add(
-                                                egui::Button::new("×")
-                                                    .frame(false)
-                                                    .min_size(egui::vec2(32.0, 32.0)),
-                                            )
-                                            .on_hover_text("Dismiss")
-                                            .clicked()
-                                        {
-                                            dismissed = Some(*id);
-                                        }
-                                        if undo.is_some()
-                                            && widgets::small_button(
-                                                ui,
-                                                widgets::ButtonKind::Ghost,
-                                                "Undo",
-                                            )
-                                            .clicked()
-                                        {
-                                            undone = Some(*id);
-                                        }
-                                        ui.with_layout(
-                                            egui::Layout::left_to_right(egui::Align::Center),
-                                            |ui| {
-                                                ui.add(egui::Label::new(text).wrap());
-                                            },
-                                        );
-                                    },
-                                );
-                            });
+                        toast_frame(&t).show(ui, |ui| {
+                            ui.set_min_height(36.0);
+                            ui.set_width(ui.available_width());
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new("×")
+                                                .frame(false)
+                                                .min_size(egui::vec2(32.0, 32.0)),
+                                        )
+                                        .on_hover_text("Dismiss")
+                                        .clicked()
+                                    {
+                                        dismissed = Some(*id);
+                                    }
+                                    if undo.is_some()
+                                        && widgets::small_button(
+                                            ui,
+                                            widgets::ButtonKind::Ghost,
+                                            "Undo",
+                                        )
+                                        .clicked()
+                                    {
+                                        undone = Some(*id);
+                                    }
+                                    ui.with_layout(
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            ui.add(egui::Label::new(text).wrap());
+                                        },
+                                    );
+                                },
+                            );
+                        });
                     }
                 });
+        }
+        if let Some(id) = cancel_job {
+            self.cancel_running(ctx, id);
+        }
+        if let Some(view) = go_to {
+            self.shell.go_to = Some(view);
+        }
+        if !running.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
         if let Some(id) = dismissed {
             self.shell.toasts.dismiss(id);
@@ -1466,6 +1559,181 @@ impl App {
         }
         if dismissed.is_some() || undone.is_some() {
             ctx.request_repaint();
+        }
+    }
+
+    /// The long jobs that run now, whichever page runs them: the one source of the sidebar's spinners and of the
+    /// snackbars. A job whose Cancel was pressed, or that has ended, is not listed.
+    fn running(&self) -> Vec<Running> {
+        let mut all = Vec::new();
+        for page in &self.pages {
+            for job in page.running_jobs() {
+                let seen = self.jobs.table().get(job.id);
+                if self.jobs.is_over(job.id)
+                    || seen.is_some_and(|j| matches!(j.state, JobState::Cancelling))
+                {
+                    continue;
+                }
+                all.push(Running {
+                    id: job.id,
+                    label: job.label,
+                    view: page.view(),
+                    fraction: seen.and_then(|j| {
+                        j.total.filter(|total| *total > 1).map(|total| {
+                            #[allow(clippy::cast_precision_loss)]
+                            let share = j.done.min(total) as f32 / total as f32;
+                            share
+                        })
+                    }),
+                    phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
+                });
+            }
+        }
+        all
+    }
+
+    /// What the window would stop if it quit now: the names of the long jobs and of the game.
+    fn quit_running(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .pages
+            .iter()
+            .flat_map(|p| p.running_jobs())
+            .filter(|j| !self.jobs.is_over(j.id))
+            .map(|j| j.label.to_owned())
+            .collect();
+        if self.shell.playing_since.is_some() || self.shell.starting_game {
+            names.push(QUIT_THE_GAME.to_owned());
+        }
+        names
+    }
+
+    /// Stops everything that runs: every long job a page lists, the game, and any other job of the table. The jobs end
+    /// on their own threads (a program is asked to end, then forced after the runner's grace); the window waits for
+    /// them in [`App::quit_flow`].
+    fn stop_everything(&mut self, ctx: &egui::Context) {
+        let tokens = self.tokens;
+        for page in &mut self.pages {
+            page.quitting();
+            let ids: Vec<JobId> = page.running_jobs().iter().map(|j| j.id).collect();
+            for id in ids {
+                let mut cx = PageCx {
+                    tokens: &tokens,
+                    shell: &mut self.shell,
+                    dialogs: &mut self.dialogs,
+                    jobs: &mut self.jobs,
+                    repaint: Some(ctx.clone()),
+                };
+                page.cancel_running(id, &mut cx);
+            }
+        }
+        // Whatever a page did not list (an install, a check): the table's own Cancel.
+        let rest: Vec<JobId> = self
+            .jobs
+            .table()
+            .jobs()
+            .iter()
+            .filter(|j| matches!(j.state, JobState::Running) && j.cancellable)
+            .map(|j| j.id)
+            .collect();
+        for id in rest {
+            let _ = self.jobs.cancel(id);
+        }
+        if self.shell.playing_since.is_some() {
+            // Home sends `raul run stop`, which lets the game flush its saves.
+            self.shell.stop_requested = true;
+        }
+        self.shell.status = Some(QUIT_STOPPING.to_owned());
+        ctx.request_repaint();
+    }
+
+    /// Whether nothing the quit stops runs any more.
+    fn quiet(&self) -> bool {
+        self.jobs.in_flight() == 0
+            && self.shell.playing_since.is_none()
+            && self.quit_running().is_empty()
+    }
+
+    /// Quitting in any way stops every running job first. The close of the window (the button, Alt+F4) asks when
+    /// something would be stopped; a signal (SIGTERM, SIGINT, a logout) stops without asking. The window closes once
+    /// the jobs have ended, or [`QUIT_WAIT`] has passed.
+    fn quit_flow(&mut self, ctx: &egui::Context) {
+        let asked = ctx.input(|i| i.viewport().close_requested());
+        if crate::signalled() && !matches!(self.quit, Quit::Stopping(_) | Quit::Closing) {
+            if self.quit == Quit::Asking {
+                self.dialogs.answer(Answer::Closed);
+                let _ = self.dialogs.take_answer(QUIT_ASK);
+            }
+            self.start_stopping(ctx);
+            return;
+        }
+        match self.quit {
+            Quit::Idle if asked => {
+                let running = self.quit_running();
+                if running.is_empty() {
+                    self.quit = Quit::Closing;
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    self.dialogs.open(
+                        Dialog::confirm(QUIT_ASK, QUIT_TITLE, quit_body(&running), QUIT_ACTION)
+                            .danger(),
+                    );
+                    self.quit = Quit::Asking;
+                }
+            }
+            Quit::Asking => match self.dialogs.take_answer(QUIT_ASK) {
+                Some(Answer::Confirmed) => self.start_stopping(ctx),
+                Some(Answer::Closed) => self.quit = Quit::Idle,
+                None => {
+                    if asked {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    }
+                }
+            },
+            Quit::Stopping(since) => {
+                if asked {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+                if self.quiet() || since.elapsed() >= QUIT_WAIT {
+                    self.quit = Quit::Closing;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                }
+            }
+            Quit::Idle | Quit::Closing => {}
+        }
+    }
+
+    /// Starts the stop that a quit begins with.
+    fn start_stopping(&mut self, ctx: &egui::Context) {
+        self.quit = Quit::Stopping(std::time::Instant::now());
+        self.stop_everything(ctx);
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        ctx.request_repaint();
+    }
+
+    /// Whether a quit is under way (a test reads it).
+    #[must_use]
+    pub fn quitting(&self) -> bool {
+        matches!(self.quit, Quit::Stopping(_) | Quit::Closing)
+    }
+
+    /// Cancel on a snackbar: the page that runs the job stops it as its own Cancel does.
+    fn cancel_running(&mut self, ctx: &egui::Context, id: JobId) {
+        let tokens = self.tokens;
+        for page in &mut self.pages {
+            if page.running_jobs().iter().any(|j| j.id == id) {
+                let mut cx = PageCx {
+                    tokens: &tokens,
+                    shell: &mut self.shell,
+                    dialogs: &mut self.dialogs,
+                    jobs: &mut self.jobs,
+                    repaint: Some(ctx.clone()),
+                };
+                page.cancel_running(id, &mut cx);
+                ctx.request_repaint();
+                return;
+            }
         }
     }
 
@@ -1515,6 +1783,7 @@ impl App {
     fn nav(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let t = self.tokens;
         let facts = self.facts();
+        let busy: Vec<PageId> = self.running().iter().map(|r| header_icon(r.view)).collect();
         let draw = |ui: &mut egui::Ui, app: &mut App| {
             for group in [Group::Play, Group::Mods, Group::System] {
                 if !narrow {
@@ -1529,7 +1798,18 @@ impl App {
                         .and_then(|p| p.attention());
                     let badge = nav_badge(page, attention.as_ref(), &facts);
                     let title = page_title(page);
-                    if nav_entry(ui, &t, title, page, app.view == view, badge, !narrow).clicked() {
+                    let working = busy.contains(&page);
+                    if nav_entry(
+                        ui,
+                        &t,
+                        title,
+                        page,
+                        app.view == view,
+                        (badge, working),
+                        !narrow,
+                    )
+                    .clicked()
+                    {
                         app.view = view;
                     }
                 }
@@ -1827,6 +2107,12 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // However the window ends (a quit that skipped the dialog, the system closing it), what still runs is asked
+        // to end and given a moment; whatever is left ends with the window (raul_runner::exit_with_owner).
+        if !self.quiet() {
+            self.stop_everything(&egui::Context::default());
+            let _ = self.jobs.wait_all(std::time::Duration::from_secs(3));
+        }
         // Every frame saved its changes; this tries again what a failed write left.
         if let (Some(store), Some(state)) = (&mut self.store, &self.latest) {
             store.save(state);
@@ -1884,6 +2170,68 @@ fn footer_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
         return Some(with_more(line, running.len() - 1));
     }
     Some(line)
+}
+
+/// A long job as the sidebar and the snackbar show it.
+struct Running {
+    id: JobId,
+    label: &'static str,
+    /// The page that runs it, which Go to opens.
+    view: View,
+    /// How far it is, when it has said.
+    fraction: Option<f32>,
+    /// What it is doing now, when it says.
+    phase: String,
+}
+
+/// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
+fn toast_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.sel.color())
+        .corner_radius(14)
+        .inner_margin(egui::Margin {
+            left: 16,
+            right: 8,
+            top: 8,
+            bottom: 8,
+        })
+        .shadow(egui::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: egui::Color32::from_black_alpha(120),
+        })
+}
+
+/// A snackbar for a running job: what it does, how far it is, Cancel and Go to its page.
+fn job_snackbar(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    job: &Running,
+    cancel: &mut Option<JobId>,
+    go_to: &mut Option<View>,
+) {
+    toast_frame(t).show(ui, |ui| {
+        ui.set_min_height(36.0);
+        ui.set_width(ui.available_width());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
+                *go_to = Some(job.view);
+            }
+            if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
+                *cancel = Some(job.id);
+            }
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                let words = if job.phase.is_empty() {
+                    job.label.to_owned()
+                } else {
+                    format!("{} · {}", job.label, job.phase)
+                };
+                ui.add(egui::Label::new(words).wrap());
+                widgets::progress(ui, job.fraction);
+            });
+        });
+    });
 }
 
 /// The jobs that have not ended.
@@ -2245,7 +2593,7 @@ fn nav_entry(
     title: &str,
     page: PageId,
     current: bool,
-    badge: Option<NavBadge>,
+    (badge, working): (Option<NavBadge>, bool),
     full_width: bool,
 ) -> egui::Response {
     let base = theme::base(ui.ctx());
@@ -2261,7 +2609,7 @@ fn nav_entry(
     let size = if full_width {
         egui::vec2(ui.available_width(), NAV_HEIGHT)
     } else {
-        let badge = if badge.is_some() { 34.0 } else { 0.0 };
+        let badge = if badge.is_some() { 34.0 } else { 0.0 } + if working { 24.0 } else { 0.0 };
         egui::vec2(galley.size().x + 24.0 + badge, 34.0)
     };
     // An id of its own: the automatic one counts what is drawn before it, so a badge that appears above would change
@@ -2302,6 +2650,18 @@ fn nav_entry(
         galley,
         colour.color(),
     );
+    if working {
+        // The spinner of a long job that this page runs (the demo's `.jspin`), left of the badge.
+        let shift = if badge.is_some() { 34.0 } else { 0.0 };
+        let spot = egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 10.0 - shift - 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        );
+        ui.put(
+            spot,
+            egui::Spinner::new().size(16.0).color(t.accent.color()),
+        );
+    }
     if let Some(badge) = badge {
         let mut at = ui.new_child(
             egui::UiBuilder::new()
@@ -2317,6 +2677,9 @@ fn nav_entry(
         if badge == NavBadge::Update {
             return response.on_hover_text(msg::UPDATE_AVAILABLE);
         }
+    }
+    if working {
+        return response.on_hover_text(msg::JOB_RUNNING);
     }
     response
 }
@@ -2639,6 +3002,16 @@ pub fn raul_line(ui: &mut egui::Ui, t: &Tokens, line: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_quit_dialog_names_what_it_stops() {
+        let one = super::quit_body(&["Stability test".to_owned()]);
+        assert!(one.starts_with("Stability test is running."), "{one}");
+        assert!(one.contains("stop it?"));
+        let two = super::quit_body(&["Benchmark".to_owned(), "The game".to_owned()]);
+        assert!(two.starts_with("2 jobs are running."), "{two}");
+        assert!(two.contains("stop them?"));
+    }
+
     use super::*;
     use egui_kittest::kittest::Queryable;
     use widgets::Tone;

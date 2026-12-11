@@ -273,6 +273,9 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
 .toast>span:first-child{flex:1;min-width:0}
 .toast .btn{height:32px;flex:none}
+.toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
+.nav .jspin+.bdg{margin-left:8px}
 .toast .btn.icon{width:32px;height:32px}
 .pal{width:600px;padding:12px}
 .pal .srch{width:100%;margin-bottom:8px}
@@ -892,6 +895,13 @@ function tick() {
 }
 const jp = k => J[k] ? J[k].p : 0;
 
+/* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
+   Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
+const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+function runningJobs() {
+  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
+}
+
 /* ===== toasts ===== */
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
@@ -1147,13 +1157,23 @@ function versionBar() {
 }
 const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections', vers: 'Versions', bench: 'Benchmarks', stab: 'Stability tests', game: 'Game settings', pics: 'Side by side', load: 'Load order', far: 'LOD', farset: 'LOD settings', ttw: 'Install Tale of Two Wastelands', system: 'System', doctor: 'Doctor', settings: 'Settings' })[U.page] || 'Home';
 
+/* one rule for Play: a job that holds the game (benchmark, stability test, pictures) is shown in Play's place with a way to it */
+function gameJob() {
+  const p = P(); if (!p) return null;
+  if (J['bench:' + p.id]) return { label: 'Benchmark running', page: 'bench' };
+  if (J['stab:' + p.id]) return { label: 'Stability test running', page: 'stab' };
+  if (J['pics:' + p.id]) return { label: 'Taking pictures', page: 'pics' };
+  return null;
+}
 function topHTML() {
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
   let play;
   if (run) play = `<button type="button" class="btn sec" data-act="stopGame" data-k="stopGame:">${ic('stop', 16)}<span>Stop · ${hm(Math.floor((Date.now() - run.start) / 1000))}</span></button>`;
+  else if (gameJob()) { const g = gameJob(); play = btn(`${g.label} (Go to)`, { k: 'sec', icon: 'stop', act: 'nav', arg: g.page, title: `${g.label}. Play waits until it ends.` }); }
   else if (U.play && U.play.state === 'starting') play = btn('Starting…', { k: 'primary', icon: 'play', busy: true, dis: true });
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { k: 'primary', busy: true, icon: 'play', dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { k: 'primary', icon: 'play', act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
+  else if (S.g.scen.game || !S.g.gameOk) play = btn('Play', { k: 'primary', icon: 'play', dis: true, title: 'No New Vegas folder is found. Set it in Settings.' });
   else play = btn('Play', { k: 'primary', icon: 'play', act: 'play', arg: '', title: 'Checks this profile, then starts the game' });
   return `<header class="top"><div class="brand">${ic('app', 22)}Raul's Toolbox</div>
   <button type="button" class="tchip" data-act="nav" data-arg="settings" data-k="top:game" title="Game folder">${ic('folder', 16)}New Vegas${S.g.scen.game || !S.g.gameOk ? ' ' + tag('Not found', 'err') : ''}</button>
@@ -1167,7 +1187,8 @@ function sideHTML() {
   const p = P(), mm = missingMasters(p).length, ooo = outOfOrder(p), unt = stableNow(p) ? 0 : 1, fs = farState(p), att = p.mods.filter(m => modAttention(m, p)).length + (p.ttwOn && !S.g.ttwInstalled ? 1 : 0);
   const b = (n, k, t) => n ? `<span class="bdg ${k}" title="${t}" aria-label="${t}">${n}</span>` : '';
   const bdg = { load: b(mm + ooo + unt, mm ? 'err' : 'warn', [mm && plural(mm, 'missing master'), ooo && `${ooo} out of order`, unt && 'untested change'].filter(Boolean).join(', ')), far: fs === 'never' || fs.startsWith('stale') ? b(1, 'warn', fs === 'never' ? 'LOD not built' : 'LOD out of date') : '', mods: b(att, mm ? 'err' : 'warn', plural(att, 'mod') + (att === 1 ? ' needs' : ' need') + ' attention'), system: updAvail() ? `<span class="bdg" title="Update available">${ic('up', 13)}</span>` : '', doctor: doc ? `<span class="bdg ${doc[0]}" title="${doc[1]}">${doc[2]}</span>` : '' };
-  return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
+  const busyNav = new Set(runningJobs().map(j => j.nav));
+  return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
 }
 function docSummary() { if (!S.g.docRun) return null; const L = checks(); const f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
@@ -1329,14 +1350,16 @@ function testParts(p) {
     </div>`;
   /* stability */
   const lastS = p.stab[p.stab.length - 1], stn = stableNow(p);
-  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * 40)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">${Math.round(js.p * 20)} of 20 min · crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${pbar(js.p)}</div>` : '';
+  const sStep = js ? (js.p < .55 ? `Loading cells · ${Math.min(40, Math.floor(js.p / .55 * 40) + 1)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading') : '';
+  const sRun = js ? `<div class="stabrun" role="status"><div class="stabstep"><b>${sStep}</b></div><div class="muted" style="margin:2px 0 8px">${Math.round(js.p * 100)} % · about ${Math.max(1, Math.round((1 - js.p) * 20))} min left · crashes 0 · hitches ${Math.floor(js.p * 3)}</div><div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0">${pbar(js.p)}</div>${btn('Cancel', { k: 'ghost', cls: 'sm', act: 'cancelJob', arg: 'stab:' + p.id })}</div></div>` : '';
   const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
   const so = U.secs.stablelist;
-  const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
-    ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>`}
+  const stab = js ? `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
+    ${sRun}</div>` : `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
+    <div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>
     <div class="sech click" data-act="sec" data-arg="stablelist" style="min-height:40px;padding-top:12px"><span class="muted">Known stable versions · ${p.stable.length}</span><span class="r8"></span>${fold(so, 'sec', 'stablelist', 'Known stable versions')}</div>
     ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
-    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
+    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];
@@ -1671,7 +1694,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><div class="jt"><span>${esc(j.label)} · ${Math.round(j.p * 100)} %</span>${pbar(j.p)}</div>${btn('Cancel', { k: 'ghost', act: j.cancel, arg: j.cancel === 'jobCancel' ? j.key : '', key: 'jobcancel:' + j.key })}${btn('Go to', { k: 'sec', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {
@@ -3135,6 +3158,7 @@ A.farBuild = a => {
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
+A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
 A.stabGo = a => {
@@ -3154,7 +3178,7 @@ A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); commit(); };
 /* play */
 let playT = null;
 A.play = () => {
-  if (U.run || (U.play && U.play.state === 'checking')) return;
+  if (U.run || gameJob() || (U.play && U.play.state === 'checking')) return;
   const list = checks(P()); U.play = { state: 'checking', i: 0, list }; nav('home');
   clearInterval(playT);
   playT = setInterval(() => {
@@ -3448,8 +3472,14 @@ A.ptMenu = a => { const anchor = 'pt:' + a; U.menu = U.menu && U.menu.anchor ===
 mlHooks(A, IN); nxHooks(A, IN); nxcHooks(A, IN); gameHooks(A, IN); importHooks(A, IN); extraHooks(A, IN);
 
 /* start */
-A.quitAsk = () => confirmDlg('Quit Raul’s Toolbox?', 'Running jobs stop. Your profiles are saved.', 'Quit', 'quitDo', '');
-A.quitDo = () => { U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
+/* Quitting asks only while something runs ("A stability test is running. Quit and stop it?"); with nothing running the window just closes. SIGTERM and logging out skip the question: the app stops the jobs and closes. */
+A.quitAsk = () => {
+  const run = runningJobs();
+  if (!run.length) return A.quitDo();
+  const what = run.length === 1 ? `${run[0].label.replace(/\.\.\.$|…$/, '')} is running` : `${run.length} jobs are running`;
+  confirmDlg('Quit Raul’s Toolbox?', `${what}. Quit and stop ${run.length === 1 ? 'it' : 'them'}? A stopped run is kept as interrupted.`, 'Quit and stop', 'quitDo', '', true);
+};
+A.quitDo = () => { Object.keys(J).forEach(k => { if (runningJobs().some(j => j.key === k)) delete J[k]; }); U.dlg = null; U.pal = null; U.menu = null; U.quit = true; render(); };
 A.reopen = () => location.reload();
 document.getElementById('tbi').innerHTML = ic('app', 16);
 fitWin();

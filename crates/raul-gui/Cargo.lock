@@ -5276,6 +5276,7 @@ dependencies = [
 name = "raul-gui"
 version = "0.0.0"
 dependencies = [
+ "ctrlc",
  "cucumber",
  "eframe",
  "egui_kittest",
