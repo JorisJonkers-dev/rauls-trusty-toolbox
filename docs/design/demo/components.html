@@ -595,8 +595,8 @@ body{line-height:1.35}
 .jpr{grid-template-columns:1fr auto 1fr}.jpr .jpp{text-align:center;color:var(--text)}
 .jpn{display:flex;justify-content:center;gap:16px;font-size:.85rem;color:var(--muted)}.jpn span{display:inline-flex;align-items:center;gap:4px}.jpn .ok{color:var(--ok)}.jpn .warn{color:var(--warn)}.jpn .err{color:var(--err)}
 /* charts: hover or focus shows a tooltip */
-.bchart{display:flex;align-items:flex-end;gap:3px;height:72px;padding-top:6px}
-.bb{flex:1;min-width:3px;background:var(--accent);opacity:.85;border-radius:2px 2px 0 0;position:relative;padding:0}.bb.w{background:var(--warn)}
+.bchart{display:flex;align-items:flex-end;gap:3px;height:72px;padding-top:10px}
+.bb{flex:1;min-width:3px;background:var(--accent);opacity:.85;border-radius:2px 2px 0 0;position:relative;padding:0}.bb.w{background:var(--warn)}.bb.w::after{content:'';position:absolute;top:-7px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--warn)}.bb.sel{opacity:1;outline:2px solid var(--text);outline-offset:1px}
 .bb:hover,.bb:focus-visible{opacity:1;outline:2px solid var(--text);outline-offset:1px}
 .spw{position:relative;flex:1 1 220px;min-width:160px;height:56px}.spw .spark{position:absolute;inset:0;width:100%;height:100%;flex:none}
 .sdots{position:absolute;inset:0}.sd{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:transparent;padding:0}
@@ -2609,8 +2609,9 @@ const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections'
 
 /* browser-style history: every place the player has been (a page, or one collection inside Collections); back and forward sit in the top bar */
 const HIST = { back: [], fwd: [], cur: null, moving: false };
-const histLoc = () => ({ page: U.page, open: U.page === 'colls' ? UM.open : null });
-const histKey = l => l.page + (l.open ? ':' + l.open : '');
+/* a place in the history: the page, the collection open on it, and the page's tab */
+const histLoc = () => ({ page: U.page, open: U.page === 'colls' ? UM.open : null, tab: (U.ptab && U.ptab[U.page]) || '' });
+const histKey = l => l.page + (l.open ? ':' + l.open : '') + (l.tab ? '#' + l.tab : '');
 function histTrack() {
   const l = histLoc();
   if (!HIST.cur) HIST.cur = l;
@@ -2625,7 +2626,7 @@ function histTrack() {
   }
   HIST.moving = false;
 }
-const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
+const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; if (U.ptab) { if (l.tab) U.ptab[l.page] = l.tab; else delete U.ptab[l.page]; } U.scrollTop = true; render(); };
 function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -5711,19 +5712,22 @@ function stabPlaces(p) {
   for (let r = 0; left > 0 && order.length; r++) for (const x of order) { if (left <= 0) break; x.h++; left--; }
   return pl;
 }
+A.stabPick = a => { U.stabPick = U.stabPick === a ? null : a; render(); };
 stabV2 = (function (o) { return function () {
   const h = o(), p = P(), log = testLog(p), warns = log.filter(l => l.k === 'warn').length, pl = stabPlaces(p), last = p.stab[p.stab.length - 1];
   const tile = (ico, cls, v, l) => `<div class="stile"><div class="sl" style="display:flex;gap:6px;align-items:center"><span class="${cls}" style="display:inline-flex">${ic(ico, 14)}</span>${l}</div><div class="sv">${v}</div></div>`;
   const hitches = pl.reduce((a, x) => a + x.h, 0), avg = (pl.reduce((a, x) => a + x.s, 0) / pl.length).toFixed(1), probs = pl.filter(x => x.issue || x.h > 1), crashes = last ? last.crashes || (last.ok ? 0 : 1) : 0;
   const tiles = `<div class="stiles">${tile('ok', 'okc', `${pl.length} / ${pl.length}`, 'Locations loaded')}${tile('warn', hitches ? 'warnc' : 'okc', hitches, 'Hitches')}${tile('err', crashes ? 'errc' : 'okc', crashes, 'Crashes')}${tile('clock', 'muted', avg + ' s', 'Average load')}</div>`;
-  const mx = Math.max(...pl.map(x => x.s)), bars = `<div class="bchart" role="list" aria-label="Load time per location">${pl.map(x => `<button type="button" role="listitem" class="bb ${x.issue ? 'w' : ''}" style="height:${Math.round(x.s / mx * 100)}%" data-act="ptab" data-arg="stab:p" data-tip="Load: ${esc(x.n)} · ${x.s} s · ${x.h} hitch${x.h === 1 ? '' : 'es'}${x.issue ? ' · slow or warned' : ''}" aria-label="${esc(x.n)}, ${x.s} seconds, ${x.h} hitches"></button>`).join('')}</div>`;
+  const mx = Math.max(...pl.map(x => x.s)), bars = `<div class="bchart" role="list" aria-label="Load time per location">${pl.map(x => `<button type="button" role="listitem" class="bb ${x.issue || x.h > 1 ? 'w' : ''} ${U.stabPick === x.n ? 'sel' : ''}" style="height:${Math.round(x.s / mx * 100)}%" data-act="stabPick" data-arg="${esc(x.n)}" data-k="sp:${esc(x.n)}" aria-pressed="${U.stabPick === x.n}" data-tip="${esc(x.n)} · ${x.s} s · ${x.h} hitch${x.h === 1 ? '' : 'es'}${x.issue ? ' · slow or warned' : ''} · click for its log" aria-label="${esc(x.n)}, ${x.s} seconds, ${x.h} hitches"></button>`).join('')}</div>`;
+  /* the log of the location picked in the chart, under the chart: its own lines of the run, or what the run measured there */
+  const pk = pl.find(x => x.n === U.stabPick), pkLines = pk ? log.filter(l => (l.t + ' ' + l.d).includes(pk.n)) : [];
+  const pkLog = !pk ? '' : `<div class="gh2" style="padding:10px 0 4px;display:flex;gap:8px;align-items:center"><span style="flex:1">${esc(pk.n)} · ${pk.s} s · ${pk.h} hitch${pk.h === 1 ? '' : 'es'}</span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'stabPick', arg: pk.n, title: 'Close the log of this location' })}</div><div class="logbox" role="log" style="min-height:0;height:auto;max-height:150px" aria-label="Log of ${esc(pk.n)}">${(pkLines.length ? pkLines : [{ k: 'info', tm: '', t: `Loaded ${pk.n} in ${pk.s} s`, d: '' }, { k: pk.h > 1 ? 'warn' : 'info', tm: '', t: `${pk.h} hitch${pk.h === 1 ? '' : 'es'} over 100 ms at ${pk.n}`, d: '' }]).map(l => logText(l)).join('')}</div>`;
   const probRows = probs.length ? `<div class="rows">${probs.map(x => row({ lead: `<span class="warnc" style="display:inline-flex">${ic('warn', 16)}</span>`, name: esc(x.n), meta: [`<span class="muted">${x.issue ? 'Slow location load or a warning in the log' : x.h + ' hitches'}</span>`], mw: ['320px'] })).join('')}</div>` : `<div class="okc" style="display:flex;gap:8px;align-items:center;min-height:32px">${ic('ok', 16)}No problems in ${pl.length} locations</div>`;
-  const runs = p.stab.slice(-5).reverse().map(r => row({ lead: `<span class="${r.ok ? 'okc' : 'errc'}" style="display:inline-flex">${ic(r.ok ? 'ok' : 'err', 16)}</span>`, name: (STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name, meta: [`<span class="muted">${fdate(r.t)}</span>`, `<span class="muted">${r.mins ? r.mins + ' min' : ''}</span>`], mw: ['110px', '80px'] })).join('');
   const sec = (t, b) => `<div class="gh2" style="padding:0 0 4px">${t}</div>${b}`;
-  const overview = STAB_HERO + tiles + `<div class="card">${sec('Load time per location', bars)}</div><div>${sec('Locations with problems', probRows)}</div><div>${sec('Last runs', p.stab.length >= 2 ? `<div class="rows">${runs}</div>` : p.stab.length ? `<div class="muted" style="padding:6px 0">One run so far: ${(() => { const r = p.stab[0]; return `${fdate(r.t)} · ${(STAB_SUITES[r.suite || 'ext'] || { name: 'Test' }).name}${r.mins ? ' · ' + r.mins + ' min' : ''}`; })()}.</div>` : '<div class="muted" style="padding:6px 0">No runs yet.</div>')}</div>`;
+  const overview = STAB_HERO + tiles + `<div class="card">${sec('Load time per location', bars + pkLog)}</div><div>${sec('Locations with problems', probRows)}</div>`;
   const sorted = sortBy(pl, 'places', { name: x => x.n, time: x => x.s, hitch: x => x.h });
   const PRC = { lead: '', meta: ['', ''], mw: ['100px', '90px'] };
-  const places = `${shead('places', [{ label: '' }, { id: 'name', label: 'Location', sort: true }, { id: 'time', label: 'Load', sort: true }, { id: 'hitch', label: 'Hitches', sort: true }], { rc: PRC })}<div class="rows">${sorted.map(x => row({ ...PRC, lead: `<span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span>`, name: `${esc(x.n)} <span class="muted">${esc(x.reg)}</span>`, meta: [`<span style="display:block;text-align:right">${x.s} s</span>`, `<span class="muted" style="display:block;text-align:right">${x.h}</span>`] })).join('')}</div>`;
+  const places = `${shead('places', [{ label: '' }, { id: 'name', label: 'Location', sort: true }, { id: 'time', label: 'Load', sort: true }, { id: 'hitch', label: 'Hitches', sort: true }], { rc: PRC })}<div class="rows">${sorted.map(x => row({ ...PRC, lead: `<span class="${x.issue ? 'warnc' : 'okc'}" style="display:inline-flex">${ic(x.issue ? 'warn' : 'ok', 16)}</span>`, name: `${esc(x.n)} <span class="muted">${esc(x.reg)}</span>`, meta: [`${x.s} s`, `<span class="muted">${x.h}</span>`] })).join('')}</div>`;
   const q = (U.logQ || '').toLowerCase(), shown = log.filter(l => (!U.logWarnOnly || l.k !== 'info') && (!q || (l.t + l.d).toLowerCase().includes(q)));
   const lg = `<div class="bar">${fbar('log', { ph: 'Search the log', label: 'Search the log' })}<label class="tgl"><span>Warnings only</span>${sw(!!U.logWarnOnly, 'logWarnOnly', '', 'Warnings only')}</label></div><div class="logbox" role="log">${shown.map(l => logText(l)).join('')}</div>`;
   const hist = stabHist(p);

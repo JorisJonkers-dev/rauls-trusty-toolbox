@@ -34,6 +34,8 @@ const p = defineProps<{
   title?: string | undefined
   sub?: string | undefined
   icon?: string | undefined
+  /* how tall the list may grow before it scrolls: the room its place has (default: in a dialog or job card) */
+  fit?: 'tall' | 'mid' | undefined
 }>()
 const emit = defineEmits<{ open: [id: string, behind: boolean]; choose: [id: string]; get: [id: string] }>()
 function open(id: string, e: MouseEvent): void {
@@ -64,7 +66,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
       v-else :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
       :centre="`${Math.round(100 * done / Math.max(1, items.length))} %`" :right="note"
     />
-    <div ref="box" class="ui-run-list" tabindex="0" aria-label="Mods of this run">
+    <div ref="box" class="ui-run-list" :class="fit && `ui-fit-${fit}`" tabindex="0" aria-label="Mods of this run">
       <UiRows>
         <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :note="x.meta">
           <template #acts>
@@ -118,6 +120,15 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
   .ui-run-list {
     max-height: 190px;
     overflow: auto;
+
+    /* alone in a Setup card, and under a folder field there */
+    &.ui-fit-tall {
+      max-height: 268px;
+    }
+
+    &.ui-fit-mid {
+      max-height: 192px;
+    }
 
     .rows {
       display: grid;

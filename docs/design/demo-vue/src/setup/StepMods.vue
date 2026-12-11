@@ -196,7 +196,7 @@ function toTtw(): void {
       <UiDownloadRun
         :title="stage === 'auto' ? 'Automated downloads' : 'Manual downloads'" :icon="stage === 'auto' ? 'dl' : 'hand'"
         :sub="stage === 'auto' ? 'From Nexus Mods, with your Premium account' : 'Open a page, download the mod, the Toolbox picks it up'"
-        :note="doing" :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
+        :note="doing" :items="items" :fit="stage === 'auto' ? 'tall' : 'mid'" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
         @choose="act('mdwChoose', $event)" @get="act('wizDlOne', $event)"
       >
         <UiFolder

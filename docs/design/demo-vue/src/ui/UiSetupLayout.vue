@@ -48,15 +48,6 @@ defineProps<{ welcome?: boolean | undefined; pageKey?: string | undefined }>()
       margin-top: 28px;
     }
   }
-
-  /* the run card of a step: its list takes the height the card has left; the folder above it costs 74px */
-  .ui-panel .ui-run-list {
-    max-height: 268px;
-  }
-
-  .ui-panel .ui-run:has(.ui-folder) .ui-run-list {
-    max-height: 192px;
-  }
 }
 
 /* the rows of a step sit apart by a gap; a list that sets its own gap (the zero specificity here) keeps it */

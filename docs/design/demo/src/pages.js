@@ -103,8 +103,9 @@ const pageTitle = () => ({ home: 'Home', mods: 'Installed', colls: 'Collections'
 
 /* browser-style history: every place the player has been (a page, or one collection inside Collections); back and forward sit in the top bar */
 const HIST = { back: [], fwd: [], cur: null, moving: false };
-const histLoc = () => ({ page: U.page, open: U.page === 'colls' ? UM.open : null });
-const histKey = l => l.page + (l.open ? ':' + l.open : '');
+/* a place in the history: the page, the collection open on it, and the page's tab */
+const histLoc = () => ({ page: U.page, open: U.page === 'colls' ? UM.open : null, tab: (U.ptab && U.ptab[U.page]) || '' });
+const histKey = l => l.page + (l.open ? ':' + l.open : '') + (l.tab ? '#' + l.tab : '');
 function histTrack() {
   const l = histLoc();
   if (!HIST.cur) HIST.cur = l;
@@ -119,7 +120,7 @@ function histTrack() {
   }
   HIST.moving = false;
 }
-const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; U.scrollTop = true; render(); };
+const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; if (U.ptab) { if (l.tab) U.ptab[l.page] = l.tab; else delete U.ptab[l.page]; } U.scrollTop = true; render(); };
 function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';

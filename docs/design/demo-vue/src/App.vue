@@ -10,7 +10,7 @@ import FolderPicker from './dialogs/FolderPicker.vue'
 import { PAGES_VUE } from './pages'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiKbd, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
 const folderDlg = computed(() => {
@@ -162,12 +162,7 @@ function goStep(i: number): void {
       </UiActionBar>
       <UiActionBar v-if="view.abar" label="Page actions"><LegacyHtml :html="view.abar" /></UiActionBar>
     </main>
-    <UiFooter>
-      <UiButton
-        kind="ghost" sm label="Design notes" act="changed" title="What this proposal changes compared with the current app"
-      />
-      <UiButton kind="ghost" sm act="shortcuts"><UiKbd class="flat">?</UiKbd><span>Shortcuts</span></UiButton>
-    </UiFooter>
+    <UiFooter />
     <LegacyHtml :html="view.overlays" />
     <FolderPicker v-if="folderDlg" />
   </template>

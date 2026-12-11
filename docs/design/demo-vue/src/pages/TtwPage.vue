@@ -44,22 +44,6 @@ const v = computed(() => {
   const k = j
     ? Math.min(4, Math.floor(j.p * 5))
     : 0
-  const notes = [
-    fo3
-      ? 'Found'
-      : 'Not found',
-    'Found',
-    j
-      ? `${Math.round(j.p * 100)} %`
-      : s > 2
-        ? 'Done'
-        : 'Waiting',
-    s === 3
-      ? (g.ttwUpdate
-          ? 'Update available'
-          : 'Up to date')
-      : 'Waiting',
-  ]
   const next: ActBtn | null = s === 0
     ? {
         label: 'Next: TTW file',
@@ -122,7 +106,6 @@ const v = computed(() => {
     s,
     j,
     buttons,
-    notes,
     bad: s === 0 && !fo3
       ? [0]
       : [],
@@ -179,7 +162,7 @@ function go(i: number): void {
       </UiPageBar>
     </template>
 
-    <UiStepper :steps="G.TTW_STEPS" :cur="v.s" :notes="v.notes" :bad="v.bad" label="Steps" @go="go" />
+    <UiStepper :steps="G.TTW_STEPS" :cur="v.s" :bad="v.bad" label="Steps" @go="go" />
 
     <template v-if="v.s === 0">
       <UiFolder
