@@ -21,10 +21,11 @@ import {
   UiRows,
   UiStageNav,
   UiStatus,
+  UiStepNav,
   UiStepper,
   UiTimeBar,
-  UiWizNav,
 } from '../ui'
+import { useRequired } from './required'
 
 type StageId = 'overview' | 'auto' | 'manual' | 'install'
 const IDS: StageId[] = [
@@ -43,7 +44,6 @@ const PARTS: RowParts = {
   lead: '24px',
   meta: ['56px', '130px'],
 }
-const tried = ref(false)
 const stage = ref<StageId>('overview')
 const v = computed(() => {
   tick()
@@ -79,6 +79,8 @@ const v = computed(() => {
     manual: items.filter((x) => !x.auto),
   }
 })
+/* Next pressed on Overview while TTW is needed and not on: the TTW row says Required */
+const { blocked, press, reset } = useRequired(() => !v.value?.need)
 const at = computed(() => IDS.indexOf(stage.value))
 /* Automatic has nothing to do without Premium: Back and Next pass it, the stepper still opens it */
 const noAuto = computed(() => !!v.value && !v.value.auto.length && !(v.value.prem && v.value.nexus))
@@ -124,7 +126,7 @@ function onward(): void {
 function enableTtw(): void {
   const p = G.wizTargetOf(G.S.wiz)
   if (p && typeof p === 'object') Object.assign(p, { ttwOn: true })
-  tried.value = false
+  reset()
   G.commit()
 }
 /* TTW is not installed: back to the TTW step of Setup */
@@ -145,9 +147,9 @@ function toTtw(): void {
         <NexusRow />
         <UiRow
           v-if="v.need" :parts="{ lead: '24px', acts: 'max-content' }" name="Tale of Two Wastelands"
-          :sub="tried ? `Required: ${v.L.name} needs it` : `${v.L.name} requires it`"
+          :sub="blocked ? `Required: ${v.L.name} needs it` : `${v.L.name} requires it`"
         >
-          <template #lead><UiStatus :kind="tried ? 'err' : 'warn'" /></template>
+          <template #lead><UiStatus :kind="blocked ? 'err' : 'warn'" /></template>
           <template #acts>
             <UiButton v-if="v.ttwIn" kind="sec" sm label="Enable TTW" @click="enableTtw" />
             <UiButton v-else kind="sec" sm icon="back" label="Install TTW" @click="toTtw" />
@@ -227,19 +229,15 @@ function toTtw(): void {
         <UiButton v-else-if="v.ready" kind="primary" icon="dl" :label="`Install ${v.ready} mods`" @click="act('mlInstall')" />
         <UiStatus v-else kind="wait" label="Nothing to install yet" />
       </template>
-      <UiNextButton v-else :ready="stage !== 'overview' || !v.need" @next="onward" @blocked="tried = true" />
+      <UiNextButton v-else :ready="stage !== 'overview' || !v.need" @next="onward" @blocked="press" />
     </UiStageNav>
   </UiPanel>
   <UiPanel v-else>
     <UiNotice kind="info" inline icon="archive" text="No collection yet. Import one, or skip and add mods later." />
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton v-if="!v || v.left" kind="ghost" label="Skip" @click="act('wizModsLater')" />
-    <UiButton v-if="!v" kind="sec" icon="plus" label="Import a collection…" @click="act('wizImport')" />
-    <UiButton
-      v-else kind="primary" label="Next" trail="chev" :dis="!!v.left"
-      :title="v.left ? 'Install the mods first, or press Skip' : undefined" @click="act('wizNext')"
-    />
-  </UiWizNav>
+  <UiStepNav
+    :ready="!!v && !v.left" :skip="!v || !!v.left" :hold="v ? !!v.left : undefined" hold-title="Install the mods first, or press Skip"
+    :alt="v ? undefined : 'Import a collection…'" @back="act('wizBack')" @skip="act('wizModsLater')" @next="act('wizNext')"
+    @alt="act('wizImport')"
+  />
 </template>

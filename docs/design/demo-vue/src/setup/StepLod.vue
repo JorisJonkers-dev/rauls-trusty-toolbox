@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { STEP_ROW, UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiStepProgress } from '../ui'
 import { jobP } from './job'
 
 const STAGES = [
@@ -90,7 +90,7 @@ function skip(): void {
           </template>
         </UiRow>
       </UiRows>
-      <UiTimeBar :segs="[['ok', pct]]" :total="100" :centre="`${pct} %`" />
+      <UiStepProgress :pct="pct" />
     </template>
   </UiPanel>
   <UiStepNav

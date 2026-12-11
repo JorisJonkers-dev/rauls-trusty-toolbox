@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Gallery: the app shell. The window, the top bar in each state of Play, the sidebar with its dots and spinner,
-     the page bars, the floating bars, Setup's Back and Next (UiWizNav, then UiStepNav with Skip), and the footer. -->
+     the page bars, the floating bars, Setup's layout, step progress and Back and Next (UiWizNav, then UiStepNav with Skip, held, or with its own action), and the footer. -->
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
@@ -17,6 +17,7 @@ import {
   UiStatus,
   UiStepNav,
   UiStepper,
+  UiStepProgress,
   UiTopBar,
   UiWindow,
   UiWizNav,
@@ -124,6 +125,19 @@ const tab = ref('a')
         </UiPanel>
         <UiStepNav ready />
       </UiSetupLayout>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Step progress: running with its stage, done, failed; Back and Next held, or the step's own action</h2>
+    <div class="jg-stage">
+      <UiPanel>
+        <UiStepProgress :pct="42" :stages="['Downloading', 'Checking the download', 'Unpacking']" :stage="1" />
+        <UiStepProgress :pct="100" :stages="['Downloading', 'Checking the download', 'Unpacking']" :stage="2" done />
+        <UiStepProgress :pct="42" err />
+      </UiPanel>
+      <UiStepNav ready hold hold-title="Install the mods first, or press Skip" skip />
+      <UiStepNav :ready="false" alt="Import a collection…" skip />
     </div>
   </section>
 

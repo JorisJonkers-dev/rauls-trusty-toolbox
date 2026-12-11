@@ -5,8 +5,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { STEP_ROW, UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiStepProgress } from '../ui'
 import { jobP, useAutoStart } from './job'
+import { useRequired } from './required'
 
 const GB = 25
 const FO3 = [
@@ -27,7 +28,6 @@ const STEPS = [
   'Building archives',
   'Patching plugins',
 ]
-const tried = ref(false)
 const last = ref(0)
 const v = computed(() => {
   tick()
@@ -62,7 +62,7 @@ watch(() => v.value.added, (added, was) => {
   if (added && was === false) act('wizNext')
 })
 const ready = computed(() => v.value.fo3Ok && v.value.fileOk && v.value.room)
-const blocked = computed(() => tried.value && !ready.value && !v.value.added)
+const { blocked, press } = useRequired(() => ready.value || v.value.added)
 const pct = computed(() => v.value.added
   ? 100
   : Math.round((v.value.p ?? last.value) * 100))
@@ -121,14 +121,11 @@ function opened(path: string): void {
         </template>
       </UiRow>
     </UiRows>
-    <UiTimeBar
-      v-if="v.p !== null || v.added"
-      :segs="[['ok', pct]]" :total="100" :centre="`${pct} %`" :left="v.added ? undefined : `Step ${step + 1} of 4 · ${STEPS[step]}`"
-    />
+    <UiStepProgress v-if="v.p !== null || v.added" :pct="pct" :stages="STEPS" :stage="step" :done="v.added" />
     <UiNotice v-if="!v.room" kind="warn" inline :text="`Not enough space for TTW: it needs ${GB} GB and the storage folder has ${v.free} GB free.`" />
   </UiPanel>
   <UiStepNav
     :ready="ready || v.added" :busy="v.p !== null" :label="v.p !== null ? 'Installing' : 'Next'" :skip="!v.added && v.p === null"
-    @back="act('wizBack')" @skip="skip" @next="next" @blocked="tried = true"
+    @back="act('wizBack')" @skip="skip" @next="next" @blocked="press"
   />
 </template>

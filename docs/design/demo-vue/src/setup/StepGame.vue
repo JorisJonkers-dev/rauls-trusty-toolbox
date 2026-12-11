@@ -3,12 +3,12 @@
      game by itself when the step opens and names each place it looks, then says where it found the game (green) or that
      it did not (red, with Browse). A typed or browsed folder is checked the same way. -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
 import { UiFindBar, UiFolder, UiPanel, UiStepNav } from '../ui'
 import { jobP, useAutoStart } from './job'
+import { useRequired } from './required'
 
-const tried = ref(false)
 /* the places the search goes through, in order */
 const PLACES = [
   'Steam library · C:\\Program Files (x86)\\Steam',
@@ -43,7 +43,7 @@ const v = computed(() => {
 /* looks by itself when the step opens with no game picked and no search running */
 useAutoStart(() => !v.value.game && v.value.p === null, () => act('findFolder', 'wfnv'))
 /* Next pressed with no game in: the folder says Required */
-const blocked = computed(() => tried.value && !v.value.ok)
+const { blocked, press } = useRequired(() => v.value.ok)
 function typed(path: string): void {
   const known = (G.FOLDERS.fnv ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
   G.S.wiz.game = path
@@ -70,5 +70,5 @@ function opened(): void {
     />
   </UiFolder>
   </UiPanel>
-  <UiStepNav :ready="v.ok" @back="act('wizBack')" @next="act('wizNext')" @blocked="tried = true" />
+  <UiStepNav :ready="v.ok" @back="act('wizBack')" @next="act('wizNext')" @blocked="press" />
 </template>

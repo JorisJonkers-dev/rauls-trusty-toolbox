@@ -5,11 +5,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { STEP_ROW, UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
+import { STEP_ROW, UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiStepProgress } from '../ui'
 import { jobP, useAutoStart } from './job'
+import { useRequired } from './required'
 
 const STEPS = ['Downloading', 'Checking the download', 'Unpacking']
-const tried = ref(false)
 /* where the bar stood last, so a failed download keeps its place */
 const last = ref(0)
 const v = computed(() => {
@@ -32,9 +32,9 @@ useAutoStart(() => !v.value.done && v.value.p === null && !v.value.err, () => ac
 const pct = computed(() => v.value.done
   ? 100
   : Math.round((v.value.p ?? last.value) * 100))
-const blocked = computed(() => tried.value && !v.value.done)
+const { blocked, press, reset } = useRequired(() => v.value.done)
 function install(): void {
-  tried.value = false
+  reset()
   act('wizEngine')
 }
 </script>
@@ -56,13 +56,10 @@ function install(): void {
       </template>
     </UiRow>
   </UiRows>
-  <UiTimeBar
-    :segs="[[v.err ? 'err' : 'ok', pct]]" :total="100" :centre="`${pct} %`"
-    :left="v.done ? undefined : `Step ${v.step + 1} of 3 · ${STEPS[v.step]}`"
-  />
+  <UiStepProgress :pct="pct" :err="v.err" :stages="STEPS" :stage="v.step" :done="v.done" />
   <UiNotice v-if="v.err" kind="err" inline text="The download stopped. Check your connection, then try again." />
   </UiPanel>
-  <UiStepNav :ready="v.done" @back="act('wizBack')" @next="act('wizNext')" @blocked="tried = true" />
+  <UiStepNav :ready="v.done" @back="act('wizBack')" @next="act('wizNext')" @blocked="press" />
 </template>
 
 <style>

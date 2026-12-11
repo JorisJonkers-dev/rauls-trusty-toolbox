@@ -92,7 +92,10 @@ function key(ev: KeyboardEvent): void {
       :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="click && emit('open')"
       @keydown="key"
     >
-      <span v-if="grid.col.grip" class="grip" :class="{ fixed: grip === 'fixed' }" :title="grip === 'fixed' ? 'Fixed position' : undefined" :style="[at(grid.col.grip), grip === true || grip === 'fixed' ? {} : { visibility: 'hidden' }]">
+      <span
+v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidden': grip !== true && grip !== 'fixed' }"
+        :title="grip === 'fixed' ? 'Fixed position' : undefined" :style="at(grid.col.grip)"
+      >
         <UiIcon name="grip" :size="16" />
       </span>
       <span v-if="grid.col.num" class="num" :style="at(grid.col.num)">{{ num }}</span>
@@ -127,6 +130,11 @@ function key(ev: KeyboardEvent): void {
 .ui-row {
   .ui-note {
     font-weight: 400;
+  }
+
+  /* a row without a handle keeps its column */
+  .grip.ui-hidden {
+    visibility: hidden;
   }
 
   .nm.dim {
