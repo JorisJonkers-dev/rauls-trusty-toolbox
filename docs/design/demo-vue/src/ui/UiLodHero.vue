@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The LOD picture: near objects at full detail on the left, the far view on the right, coloured by the LOD state
      (ok: matches your mods, never: not built, building, stale). Denser with a higher quality. The card holds the picture
-     on the left; on the right head and sub (the state in words) and #default (its action). -->
+     on the left. On the right, from top to bottom: head with #chip (the state as a chip) beside it, sub (a line of
+     explanation, only when the chip does not say it all), facts (label and value pairs, in two columns), #default (a
+     running job's bar) and #actions (the buttons, in one row under a line). -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
@@ -11,6 +13,8 @@ const p = defineProps<{
   /* the two lines beside the picture; #default adds the action under them */
   head?: string | undefined
   sub?: string | undefined
+  /* what is known of the build: [label, value] pairs, drawn in two columns */
+  facts?: [string, string][] | undefined
 }>()
 const farCol = computed(() => p.st === 'ok'
   ? 'var(--accent)'
@@ -72,11 +76,21 @@ const title = computed(() => `LOD${p.st === 'ok'
     <path d="M14 120H546" stroke="var(--line)" stroke-width="2" />
   </svg>
   </div>
-  <div>
-<b v-if="head">{{ head }}</b>
-<div v-if="sub" class="ui-lod-s">{{ sub }}</div>
-<slot />
-</div>
+  <div class="ui-lod-side">
+    <div v-if="head || $slots.chip" class="ui-lod-top">
+      <b v-if="head" class="ui-lod-h">{{ head }}</b>
+      <slot name="chip" />
+    </div>
+    <div v-if="sub" class="ui-lod-s">{{ sub }}</div>
+    <dl v-if="facts?.length" class="ui-lod-facts">
+      <div v-for="f in facts" :key="f[0]" class="ui-lod-fact">
+        <dt class="ui-lod-k">{{ f[0] }}</dt>
+        <dd class="ui-lod-v">{{ f[1] }}</dd>
+      </div>
+    </dl>
+    <slot />
+    <div v-if="$slots.actions" class="ui-lod-acts"><slot name="actions" /></div>
+  </div>
   </div>
 </template>
 
@@ -102,7 +116,59 @@ const title = computed(() => `LOD${p.st === 'ok'
   height: auto;
 }
 
+.ui-lod-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-m);
+  min-width: 0;
+}
+
+.ui-lod-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-gap-m);
+}
+
+.ui-lod-h {
+  font-size: 15px;
+}
+
 .ui-lod-s {
   color: var(--muted);
+}
+
+.ui-lod-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-gap-m) 16px;
+  margin: 0;
+}
+
+.ui-lod-fact {
+  min-width: 0;
+}
+
+.ui-lod-k {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ui-lod-v {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the buttons: one row under a line, the main one first */
+.ui-lod-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-gap-m);
+  padding-top: var(--ui-gap-m);
+  border-top: 1px solid var(--line);
 }
 </style>

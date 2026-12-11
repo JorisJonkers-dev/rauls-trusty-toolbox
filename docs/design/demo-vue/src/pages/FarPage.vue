@@ -121,12 +121,11 @@ const v = computed(() => {
   const tx = TEXT[st] ?? ['ok', '', '']
   const mods = p.mods.filter((m) => m.on).length
   const src = G.lodSrc(p)
+  /* up to date: the chip says it, a line only when the LOD comes from elsewhere */
   const detail = st === 'ok'
     ? (src
         ? `Reused from ${src}. No rebuild needed.`
-        : (mods
-            ? `Matches your ${mods} enabled mods.`
-            : 'Built for the base game.'))
+        : undefined)
     : tx[2]
   const types = G.lodTypes(p, j)
   const tot = types.reduce((a, t) => a + t.tot, 0)
@@ -170,6 +169,20 @@ const v = computed(() => {
       ? 'Building distant land'
       : tx[1],
     detail,
+    facts: b
+      ? [
+        [
+          'Built',
+          G.ago(b.t),
+        ],
+        ['Quality', bq],
+        ['Size', `${b.size} GB`],
+        [
+          'Mods',
+          String(mods),
+        ],
+      ] satisfies [string, string][]
+      : undefined,
     job: j
       ? clockBar(j, `Step ${Math.min(5, Math.floor(j.p * 5) + 1)} of 5 · ${STAGES[Math.min(4, Math.floor(j.p * 5))]}`)
       : null,
@@ -247,22 +260,18 @@ function setPreset(label: string): void {
     </template>
 
     <template v-if="v.tab === 'b'">
-      <UiLodHero :st="v.hero" :q="v.q" :head="v.head" :sub="v.job ? undefined : v.detail">
+      <UiLodHero :st="v.hero" :q="v.q" :head="v.job ? v.head : 'Distant land'" :sub="v.job ? undefined : v.detail" :facts="v.job ? undefined : v.facts">
+        <template v-if="!v.job" #chip><UiStatus :kind="v.kind" :label="v.label" /></template>
         <UiTimeBar v-if="v.job" v-bind="v.job" />
-        <template v-else>
-          <template v-if="v.built">
-            <UiTag :label="`Built ${v.built.ago}`" icon="clock" />
-            <UiTag :label="v.built.size" icon="box" />
-            <UiTag :label="v.built.q" />
-          </template>
-          <UiButton v-if="v.built" kind="ghost" sm icon="mods" label="Manage in Installed" act="lodManage" />
+        <template #actions>
+          <UiButton v-if="v.built && !v.job" kind="ghost" sm icon="mods" label="Manage in Installed" act="lodManage" />
+          <UiButton v-if="v.job" label="Cancel…" act="farCancel" />
+          <UiRunSplit
+            v-else :label="v.run[0]" :icon="v.run[1]" menu-title="LOD settings"
+            :items="[{ head: 'Build' }, { label: 'LOD settings…', icon: 'sliders', run: () => act('nav', 'farset') }]"
+            @run="act('farBuild')"
+          />
         </template>
-        <UiButton v-if="v.job" label="Cancel…" act="farCancel" />
-        <UiRunSplit
-          v-else :label="v.run[0]" :icon="v.run[1]" menu-title="LOD settings"
-          :items="[{ head: 'Build' }, { label: 'LOD settings…', icon: 'sliders', run: () => act('nav', 'farset') }]"
-          @run="act('farBuild')"
-        />
       </UiLodHero>
       <UiGroup title="Distant land by type" :parts="TYPES" :foldable="false">
         <template #chip><UiChip :label="v.overall" /></template>
