@@ -20,9 +20,9 @@ import LegacyHtml from './ui/LegacyHtml.vue'
 /* the open dialog, when Vue draws it; the legacy overlay draws the others */
 const dialog = computed(() => {
   tick()
-  const t = G.U.dlg?.t
-  return t
-    ? DIALOGS[t] ?? null
+  const d = G.U.dlg
+  return d
+    ? DIALOGS[`${d.t}:${d.k}`] ?? DIALOGS[d.t] ?? null
     : null
 })
 const view = computed(() => {

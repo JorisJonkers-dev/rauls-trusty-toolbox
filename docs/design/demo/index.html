@@ -3341,8 +3341,8 @@ function wizGetCard(L) {
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
-  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs) */
-  if (U.dlg && !(skip && skip.dlg && skip.dlg.includes(U.dlg.t))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs), 'ml:remove' for one kind of a type */
+  if (U.dlg && !(skip && skip.dlg && (skip.dlg.includes(U.dlg.t) || skip.dlg.includes(U.dlg.t + ':' + U.dlg.k)))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg && !(skip && skip.zoom)) h += zoomHTML();
   if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
@@ -3916,16 +3916,23 @@ function mlPrompt(d, m, wrap) {
   return wrap(`${esc(m.name)} · install options`, `<p>The collection recommends these options${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}</p><div class="card sunk" style="margin-bottom:10px"><b>From the collection</b><div>${esc(rec.msg)}</div></div><div class="rows" style="margin-bottom:10px">${lines.join('')}</div>${rec.stale ? `<div class="banner warn" role="alert" style="margin-bottom:10px"><span class="bi">${ic('warn', 20)}</span><div><div class="bt">“${esc(rec.stale)}” is not in this version of the installer</div><div class="bs">You choose that one yourself. The other options stay as recommended.</div></div></div>` : ''}<div role="radiogroup" aria-label="Install options">${pick('rec', 'Use recommended', 'Installs with the options above.')}${pick('mine', 'Choose myself', 'Opens the install options with the recommended ones ticked.')}</div>`,
     btn('Skip this mod', { k: 'ghost', act: 'mlAskSkip', arg: '' }) + btn('Continue', { k: 'primary', act: 'mlPromptGo', arg: '', key: 'dlgok' }), 'xl');
 }
+/* the catalog dialog as data: the bundled collections (with whether each is in), and the two other ways in; the Vue app draws it (demo-vue/src/dialogs/CatalogDialog.vue) */
+function mlCatalogModel() {
+  const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
+  return { intro: 'Bundled collections come with the Toolbox. Installing one sets it up fully.',
+    bundled: ML_CATALOG.filter(c => !c.proposed).map(c => ({ id: c.id, icon: 'box', title: c.name, desc: c.desc, meta: `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, done: have.has(c.id) })),
+    other: [{ id: 'nxc', icon: 'link', title: 'From Nexus', desc: 'Paste the link of a collection from Nexus Mods.', meta: 'Link or slug', label: 'Install…', verb: 'install', btnIcon: '', act: 'nxcOpen', done: false },
+      { id: 'file', icon: 'archive', title: 'From a file', desc: 'A collection file you were given. Can be reviewed before applying.', meta: 'TOML file', label: 'Choose file…', verb: '', btnIcon: 'folder', act: 'mlImport', done: false }] };
+}
 function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
-    const have = new Set([...mlAll().map(x => x.id), ...(S.g.catInst || [])]);
-    const pc = (icon, title, desc, meta, act, cls = '') => catCard({ icon, title, desc, meta, action: act, done: cls === 'done' });
-    const cards = ML_CATALOG.filter(c => !c.proposed).map(c => pc('box', esc(c.name), esc(c.desc), `${plural(c.mods, 'mod')} · ${c.gb} GB${c.ttw ? ' · TTW' : ''}`, have.has(c.id) ? status('ok', 'Installed') : btn(null, { verb: 'install', k: 'sec', act: 'mlCatAdd', arg: c.id }), have.has(c.id) ? 'done' : '')).join('');
+    const m = mlCatalogModel(), pc = (c, act) => catCard({ icon: c.icon, title: esc(c.title), desc: esc(c.desc), meta: esc(c.meta), action: act, done: c.done });
+    const cards = m.bundled.map(c => pc(c, c.done ? status('ok', 'Installed') : btn(null, { verb: 'install', k: 'sec', act: 'mlCatAdd', arg: c.id }))).join('');
     return `<div class="dlg catalog" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><div class="chead"><h2 id="dlgT">Install a collection</h2>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close', aria: 'Close' })}</div>
-      <p class="muted cintro">Bundled collections come with the Toolbox. Installing one sets it up fully.</p>
+      <p class="muted cintro">${m.intro}</p>
       <div class="gh2">Bundled with the Toolbox</div><div class="pcards">${cards}</div>
-      <div class="gh2">From Nexus or a file</div><div class="pcards">${pc('link', 'From Nexus', 'Paste the link of a collection from Nexus Mods.', 'Link or slug', btn('Install…', { verb: 'install', k: 'sec', act: 'nxcOpen', arg: '' }))}${pc('archive', 'From a file', 'A collection file you were given. Can be reviewed before applying.', 'TOML file', btn('Choose file…', { k: 'sec', icon: 'folder', act: 'mlImport', arg: '' }))}</div></div>`;
+      <div class="gh2">From Nexus or a file</div><div class="pcards">${m.other.map(c => pc(c, btn(c.label, { verb: c.verb, k: 'sec', icon: c.verb ? undefined : c.btnIcon, act: c.act, arg: '' }))).join('')}</div></div>`;
   }
   if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
     return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Install options</dt><dd>${asks} mods have options the collection recommends.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>${asks ? `<div role="radiogroup" aria-label="Install options">${[['rec', 'Use recommended for all', 'Every mod gets the options the collection recommends. One that no longer matches waits for you.'], ['ask', 'Ask me for each', 'Each mod waits for you, with the recommended options ticked.']].map(([v, t, s]) => `<button type="button" class="opt" role="radio" aria-checked="${(UM.fm || 'rec') === v}" data-act="mlFm" data-arg="${v}" data-k="fm:${v}"><span class="rd"></span><span><b>${t}</b><div class="od">${s}</div></span></button>`).join('')}</div>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }

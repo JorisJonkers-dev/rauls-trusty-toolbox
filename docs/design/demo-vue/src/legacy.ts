@@ -49,6 +49,7 @@ export interface Dialog {
   id?: string
   mode?: string
   list?: string
+  k?: string
 }
 /* a confirm dialog as data; more: a sentence ({ p, muted }) or a list ({ rows, scroll, label }) under the text */
 export type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
@@ -373,6 +374,11 @@ export interface Legacy {
     back: boolean
     next: { label: string; k: 'primary' | 'sec'; icon: string; act: string; dis: boolean }
   } | null
+  mlCatalogModel: () => {
+    intro: string
+    bundled: { id: string; icon: string; title: string; desc: string; meta: string; done: boolean }[]
+    other: { id: string; icon: string; title: string; desc: string; meta: string; label: string; verb: string; btnIcon: string; act: string }[]
+  }
   zoomModel: () => { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string } | null
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]

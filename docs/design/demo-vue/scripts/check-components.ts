@@ -18,7 +18,6 @@ const NOT_SHOWN = new Set(['LegacyHtml'])
 const NOT_SHOWN_YET = new Set(['UiPage', 'UiPath'])
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
-  'UiCatGrid',
   'UiHowSteps',
   'UiLegend',
   'UiModPick',

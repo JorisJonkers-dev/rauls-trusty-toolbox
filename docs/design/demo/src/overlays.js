@@ -4,8 +4,8 @@
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
-  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs) */
-  if (U.dlg && !(skip && skip.dlg && skip.dlg.includes(U.dlg.t))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs), 'ml:remove' for one kind of a type */
+  if (U.dlg && !(skip && skip.dlg && (skip.dlg.includes(U.dlg.t) || skip.dlg.includes(U.dlg.t + ':' + U.dlg.k)))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg && !(skip && skip.zoom)) h += zoomHTML();
   if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
