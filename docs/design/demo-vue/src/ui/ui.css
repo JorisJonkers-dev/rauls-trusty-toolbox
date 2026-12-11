@@ -107,6 +107,8 @@
 .btn.primary.danger{background:var(--err);border-color:var(--err);color:#fff}
 @media (prefers-reduced-motion:reduce){.ui-shake,.btn.ui-nudge{animation:none}}
 .ui-panel{display:grid;gap:12px;padding:14px;border-radius:10px;background:var(--raise)}
+/* one gap between the parts of a card: a notice brings no margin of its own */
+.ui-panel>.notice{margin:0}
 /* a row in a panel is a box like the folder field: the same height, background, line and corners */
 .ui-panel .rows{background:none;display:grid;gap:8px}
 /* the legacy list rules square every row with !important; a panel row keeps the field's 6px corners */
@@ -143,20 +145,17 @@
 .wstp button.ui-stp-go:hover .n{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(61,214,198,.25)}
 .wstp button.ui-stp-go:hover .lb{color:var(--text)}
 .wstp button.ui-stp-go:focus-visible{outline:none}.wstp button.ui-stp-go:focus-visible .n{outline:2px solid var(--accent);outline-offset:2px}
-.wstp .s.busy .n{background:var(--raise);border:2px solid var(--accent);color:var(--accent)}
 .wstp .s.skipped .n{background:var(--raise2);color:var(--muted)}
-.wstp .lb{display:block}
-.wstp .lb .ui-stp-note{font-weight:400;font-size:inherit;color:var(--muted)}
 /* the Back and Next of the stages inside a card */
-.ui-stagenav{display:flex;align-items:center;gap:8px;min-height:32px;padding-top:8px;border-top:1px solid var(--line)}
+.ui-stagenav{display:flex;align-items:center;gap:8px;min-height:32px;padding-top:12px;border-top:1px solid var(--line)}
 .ui-stagenav-note{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem}
 .ui-stagenav-note:first-child{padding-left:2px}
 /* the stepper of a step's own stages, at the top of its card */
-.ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:0 0 12px;border-bottom:1px solid var(--line)}
 /* the stages' stepper is the same stepper, one size smaller than Setup's */
 .ui-panel>.stp.wstp .n{width:24px;height:24px;font-size:.8rem}
 .ui-panel>.stp.wstp .s::after{top:10px}
-.ui-panel>.stp.wstp .ui-stp-go{gap:4px}
+.ui-panel>.stp.wstp .ui-stp-go{gap:6px}
 /* every row of a run ends in the same three columns: bar, state, buttons */
 .ui-run-cols{display:grid;grid-template-columns:56px 132px 184px;column-gap:8px;align-items:center;width:100%}
 .ui-run-b .pb{width:100%}
@@ -170,7 +169,6 @@
 .mrow.ui-tall .nm{display:flex;align-items:center;gap:8px}
 .ui-run{display:grid;gap:8px}
 /* in a card the run has no box of its own: card, then rows */
-.ui-panel>.jcard{background:none;padding:0;border:0;box-shadow:none;border-radius:0}
 /* small looks that were inline styles */
 .tchip.still{cursor:default}
 .xlg .sw-warn{background:var(--warn)}

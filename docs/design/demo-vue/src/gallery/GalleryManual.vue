@@ -16,6 +16,7 @@ import {
   UiHowSteps,
   UiJobCard,
   UiModPick,
+  UiNextButton,
   UiPager,
   UiPanel,
   UiQuestion,
@@ -203,14 +204,14 @@ function status(s: St): [string, string] {
       <div class="pg jg-col">
         <UiPanel>
           <UiStepper
-            :steps="['Overview', 'Automatic', 'Manual', 'Install']" :cur="2" :notes="[undefined, '1 of 2', '0 of 4', '11 of 330']"
-            :busy="[1]" :reach="3" label="Stages of getting the mods"
+            :steps="['Overview', 'Automatic downloads', 'Manual downloads', 'Install']" :cur="2" :reach="3"
+            label="Stages of getting the mods"
           />
           <UiDownloadRun :items="RUN" note="You open each page, the file is picked up" />
           <UiStageNav label="Stages of getting the mods">
-            <template #back><UiButton kind="ghost" icon="back" label="Automatic" /></template>
+            <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
             <UiButton kind="ghost" label="Pause" />
-            <UiButton kind="sec" trail="chev" label="Install" />
+            <UiNextButton :ready="true" />
           </UiStageNav>
         </UiPanel>
       </div>
