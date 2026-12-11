@@ -64,7 +64,7 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
   margin-bottom: 14px;
   padding: 14px 18px;
   box-sizing: border-box;
-  border-radius: var(--ui-r-banner);
+  border-radius: var(--ui-r-block);
   background: var(--raise);
 
   /* at the top of a Setup screen */

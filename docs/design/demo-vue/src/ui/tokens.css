@@ -67,6 +67,8 @@
   --ui-r-tile: 12px;
   --ui-r-pbi: 9px;
   --ui-r-card: 10px;
+  /* a larger block: the stepper of Setup, a catalog card */
+  --ui-r-block: 16px;
   --ui-r-hero: 20px;
   --ui-r-empty: 12px;
   --ui-underline: rgb(255 255 255 / 22%);

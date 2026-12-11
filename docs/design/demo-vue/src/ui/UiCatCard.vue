@@ -28,7 +28,7 @@ providePlace('catcard')
   align-items: stretch;
   min-height: 150px;
   padding: var(--ui-pad-card) 16px;
-  border-radius: var(--ui-r-banner);
+  border-radius: var(--ui-r-block);
   background: var(--raise);
   text-align: left;
 
