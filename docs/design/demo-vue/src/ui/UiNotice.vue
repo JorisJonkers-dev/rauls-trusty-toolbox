@@ -1,27 +1,54 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's notice: icon, one short sentence, a Details link when there is more, at most one action on the line.
-     The Details dialog belongs to the shared dialog system, so the notice is drawn by its one builder. -->
+<!-- The gallery's notice: icon, one short sentence, a Details link when there is more, at most one action on the line
+     (#action). Details opens the shared dialog with the text (#details, or details) and any more buttons (#more).
+     inline: inside a dialog, the text sits under the sentence and there is no Details link. -->
 <script setup lang="ts">
-import { computed } from 'vue'
-import { G } from '../bridge'
+import { computed, ref, useSlots } from 'vue'
+import UiButton from './UiButton.vue'
+import UiDialog from './UiDialog.vue'
+import UiIcon from './UiIcon.vue'
 
-const p = defineProps<{ kind: 'info' | 'ok' | 'warn' | 'err'; text: string; details?: string | undefined; act?: string | undefined; icon?: string | undefined; inline?: boolean | undefined }>()
-const html = computed(() => G.notice(p.kind, p.text, {
-  ...(p.details
-    ? { details: p.details }
-    : {}),
-  ...(p.act
-    ? { act: p.act }
-    : {}),
-  ...(p.icon
-    ? { icon: p.icon }
-    : {}),
-  ...(p.inline
-    ? { inline: true }
-    : {}),
-}))
+const p = defineProps<{
+  kind: 'info' | 'ok' | 'warn' | 'err'
+  text: string
+  details?: string | undefined
+  title?: string | undefined
+  icon?: string | undefined
+  inline?: boolean | undefined
+}>()
+const ICON = {
+  info: 'info',
+  ok: 'ok',
+  warn: 'warn',
+  err: 'err',
+}
+const slots = useSlots()
+const more = computed(() => !!(p.details || slots.details || slots.more))
+const role = computed(() => p.kind === 'err' || p.kind === 'warn'
+  ? 'alert'
+  : 'status')
+const open = ref(false)
 </script>
 
 <template>
-<div class="ui-html" v-html="html" />
+  <div v-if="inline" class="notice inl" :class="kind" :role="role">
+    <UiIcon :name="icon ?? ICON[kind]" />
+    <span class="nb"><span class="nt">{{ text }}</span><span v-if="details || $slots.details" class="nd"><slot name="details">{{ details }}</slot></span></span>
+    <span v-if="$slots.action" class="na"><slot name="action" /></span>
+  </div>
+  <div v-else class="notice" :class="kind" :role="role">
+    <UiIcon :name="icon ?? ICON[kind]" />
+    <span class="nt" :title="text">{{ text }}</span>
+    <button v-if="more" type="button" class="lnk" @click="open = true">Details</button>
+    <span v-if="$slots.action" class="na"><slot name="action" /></span>
+    <Teleport v-if="open" to="body">
+      <UiDialog :title="title ?? text.split(':')[0] ?? text" @close="open = false">
+        <div class="ndet"><slot name="details">{{ details }}</slot></div>
+        <template #actions>
+          <slot name="more" />
+          <UiButton :kind="$slots.more ? 'ghost' : 'primary'" label="Close" @click="open = false" />
+        </template>
+      </UiDialog>
+    </Teleport>
+  </div>
 </template>

@@ -5,7 +5,7 @@ defineProps<{ title: string; lead: string; note?: string | undefined }>()
 </script>
 
 <template>
-  <div class="hero">
+  <div class="hero welcome">
     <slot name="mark" />
     <div><h1>{{ title }}</h1><p class="lead">{{ lead }}</p><p v-if="note" class="muted" style="margin:0">{{ note }}</p></div>
     <div v-if="$slots.action" class="hero-act"><slot name="action" /></div>

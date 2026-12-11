@@ -36,6 +36,7 @@ export interface Legacy {
   NX: { phase?: string | null; replacing?: boolean }
   PAGES: Record<string, () => string>
   ABAR: string
+  A: Record<string, ((arg: string) => void) | undefined>
   NAV: [string, [string, string, string][]][]
   NOTES: () => { nav: string; sev: 'warn' | 'err'; text: string }[]
   runningJobs: () => { nav: string }[]

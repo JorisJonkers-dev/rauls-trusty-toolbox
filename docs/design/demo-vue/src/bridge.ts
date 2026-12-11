@@ -58,3 +58,8 @@ export function install(): void {
     nextTick(afterRender)
   })
 }
+
+/* run a legacy action by name, until the store holds it */
+export function act(name: string, arg = ''): void {
+  G.A[name]?.(arg)
+}

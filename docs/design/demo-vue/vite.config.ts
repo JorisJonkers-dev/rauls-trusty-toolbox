@@ -82,7 +82,8 @@ function singleFile(): Plugin {
   }
 }
 
-/* `vite build` makes the demo (dist/index.html); `vite build --mode judge` makes the judge page (dist/judge/judge.html) */
+/* `vite build` makes the demo (dist/index.html); `vite build --mode judge` the judge page (dist/judge/judge.html) and
+   `vite build --mode gallery` the component gallery (dist/gallery/gallery.html) */
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
@@ -91,14 +92,14 @@ export default defineConfig(({ mode }) => ({
     singleFile(),
   ],
   build: {
-    outDir: mode === 'judge'
-      ? 'dist/judge'
-      : 'dist',
-    emptyOutDir: mode !== 'judge',
+    outDir: mode === 'production'
+      ? 'dist'
+      : `dist/${mode}`,
+    emptyOutDir: mode === 'production',
     rollupOptions: {
-      input: mode === 'judge'
-        ? 'judge.html'
-        : 'index.html',
+      input: mode === 'production'
+        ? 'index.html'
+        : `${mode}.html`,
     },
     cssCodeSplit: false,
     assetsInlineLimit: 100000000,

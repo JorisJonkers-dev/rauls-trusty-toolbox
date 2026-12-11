@@ -1,17 +1,38 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's dialog: the scrim, then the box with its title, its body (#default) and its buttons (#actions), right-aligned.
-     size: '' (small: confirm, name, key), 'wide' (a list), 'xl' (the catalog). A click on the scrim closes it (legacy scrim action). -->
+<!-- The gallery's dialog: the scrim, then the box with its title, its body (#default) and its buttons (#actions),
+     right-aligned. size: '' (small: confirm, name, key), 'wide' (a list), 'xl' (the catalog). A click on the scrim and
+     Escape emit close; focus moves into the dialog when it opens and back when it closes. -->
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+
 withDefaults(defineProps<{ title: string; size?: '' | 'wide' | 'xl' | undefined }>(), { size: '' })
+const emit = defineEmits<{ close: [] }>()
+const id = useId()
+const box = ref<HTMLElement | null>(null)
+const back = document.activeElement
+function key(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape') {
+    ev.stopPropagation()
+    emit('close')
+  }
+}
+onMounted(() => {
+  document.addEventListener('keydown', key, true)
+  nextTick(() => (box.value?.querySelector<HTMLElement>('input,.btn.primary,button') ?? box.value)?.focus())
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', key, true)
+  if (back instanceof HTMLElement) back.focus()
+})
 </script>
 
 <template>
-  <div class="scrim" data-act="scrim" data-arg="">
+  <div class="scrim" @click.self="emit('close')">
     <div
-      class="dlg" :class="{ wide: size === 'wide' || size === 'xl', xl: size === 'xl' }" role="dialog" aria-modal="true"
-      aria-labelledby="dlgT" data-act="noop" data-arg=""
+      ref="box" class="dlg" :class="{ wide: size === 'wide' || size === 'xl', xl: size === 'xl' }" role="dialog"
+      aria-modal="true" :aria-labelledby="id" tabindex="-1"
     >
-      <h2 id="dlgT">{{ title }}</h2>
+      <h2 :id="id">{{ title }}</h2>
       <slot />
       <div v-if="$slots.actions" class="cca"><slot name="actions" /></div>
     </div>

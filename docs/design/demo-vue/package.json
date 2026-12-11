@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build && vite build --mode judge",
+    "build": "vue-tsc --noEmit && vite build && vite build --mode judge && vite build --mode gallery",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "typecheck": "vue-tsc --noEmit",

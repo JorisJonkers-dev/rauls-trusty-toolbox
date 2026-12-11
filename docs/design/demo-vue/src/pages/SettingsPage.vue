@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { MenuItem } from '../legacy'
 import { computed } from 'vue'
-import { G, tick } from '../bridge'
+import { act, G, tick } from '../bridge'
 import {
   UiButton,
   UiField,
@@ -309,7 +309,10 @@ function chanHelp(c?: string): string {
         </UiRow>
         <UiRow name="Engine channel" :sub="chanHelp(v.gp.engChan)" acts>
           <template #acts>
-            <UiSeg :opts="[['stable', 'Stable'], ['rolling', 'Rolling']]" :value="v.gp.engChan || 'stable'" act="engChan" label="Engine channel" />
+            <UiSeg
+:opts="[['stable', 'Stable'], ['rolling', 'Rolling']]" :model-value="v.gp.engChan || 'stable'" label="Engine channel"
+              @update:model-value="act('engChan', $event)"
+            />
           </template>
         </UiRow>
       </UiGroup>

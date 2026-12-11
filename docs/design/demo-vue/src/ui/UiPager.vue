@@ -1,17 +1,47 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The gallery's paginator: 10 per page by default; nothing when one page holds everything. The page slices its rows with
-     pageOf(id, total) from the bridge. -->
+<!-- The gallery's paginator: shown count, Prev, the page numbers with an ellipsis, Next, rows per page. Nothing when one
+     page of the smallest size holds everything. v-model:page (from 0) and v-model:size; the list slices with pageSlice(). -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { G, tick } from '../bridge'
+import { PAGE_SIZES } from './list'
+import UiButton from './UiButton.vue'
+import UiSelect from './UiSelect.vue'
 
-const p = defineProps<{ id: string; total: number }>()
-const html = computed(() => {
-  tick()
-  return G.pager(p.id, p.total).html
+const p = defineProps<{ total: number }>()
+const page = defineModel<number>('page', { default: 0 })
+const size = defineModel<number>('size', { default: 10 })
+const pages = computed(() => Math.max(1, Math.ceil(p.total / size.value)))
+const cur = computed(() => Math.min(page.value, pages.value - 1))
+const a = computed(() => cur.value * size.value)
+const b = computed(() => Math.min(p.total, a.value + size.value))
+const nums = computed(() => {
+  const out: number[] = []
+  for (let i = 0; i < pages.value; i++) {
+    if (i === 0 || i === pages.value - 1 || Math.abs(i - cur.value) <= 1) out.push(i)
+    else if (out[out.length - 1] !== -1) out.push(-1)
+  }
+  return out
 })
+function setSize(v: string): void {
+  size.value = Number.parseInt(v, 10)
+  page.value = 0
+}
 </script>
 
 <template>
-<div v-if="html" class="ui-html" v-html="html" />
+  <nav v-if="total > PAGE_SIZES[0]" class="pager" aria-label="Pages">
+    <span class="pgc muted">{{ `${a + 1}-${b} of ${total}` }}</span>
+    <span class="pgn">
+      <UiButton kind="ghost" sm icon="back" label="Prev" :dis="cur === 0" @click="page = cur - 1" />
+      <template v-for="(i, n) in nums" :key="n">
+        <span v-if="i < 0" class="pge muted">…</span>
+        <button v-else type="button" class="pgb" :aria-current="i === cur ? 'page' : 'false'" @click="page = i">{{ i + 1 }}</button>
+      </template>
+      <UiButton kind="ghost" sm icon="chev" label="Next" :dis="cur >= pages - 1" @click="page = cur + 1" />
+    </span>
+    <UiSelect
+      :model-value="`${size} per page`" :opts="PAGE_SIZES.map((x) => `${x} per page`)" label="Rows per page"
+      @update:model-value="setSize"
+    />
+  </nav>
 </template>

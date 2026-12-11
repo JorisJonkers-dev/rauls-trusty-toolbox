@@ -1,5 +1,6 @@
+export { hit, newList, PAGE_SIZES, pageSlice, sortRows } from './list'
 export { clockT, etaText, fmtT } from './time'
-export type { BarSeg, JobItem, MenuItem, NavGroup, NavItem, TimeBar } from './types'
+export type { BarSeg, JobItem, ListState, MenuItem, NavGroup, NavItem, SelectOpt, TimeBar } from './types'
 // SPDX-License-Identifier: GPL-3.0-only
 /* The component set: every component of the gallery artifact, built in Vue. Pages import from here only. */
 export { default as UiActionBar } from './UiActionBar.vue'

@@ -21,3 +21,7 @@ body.judge .desk{display:none}
 .jg-df{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .jg-sp{flex:1}
 .jg-stage .rbar:has(.btn){display:flex;gap:8px;justify-content:flex-end}
+.jg-flex{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.jg-col{display:flex;flex-direction:column;gap:14px}
+.jg-stage .pg.jg-flex{flex-direction:row;align-items:center;flex-wrap:wrap}
+.jg-stage .pg.jg-col{align-items:stretch}

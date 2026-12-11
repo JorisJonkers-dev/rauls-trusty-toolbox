@@ -21,3 +21,6 @@
 .ui-loading{display:flex;gap:8px;align-items:center;justify-content:center}
 .hero .hero-act{margin-top:6px}
 .btn.lg{height:44px;padding:0 34px;font-size:1rem;min-width:180px;justify-content:center}
+/* the Setup welcome card, the same wherever it is drawn */
+.hero.welcome{display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;flex-wrap:nowrap;text-align:center;background:var(--raise);border-radius:20px;padding:28px 28px 44px}
+.hero.welcome .lead{margin-left:auto;margin-right:auto}
