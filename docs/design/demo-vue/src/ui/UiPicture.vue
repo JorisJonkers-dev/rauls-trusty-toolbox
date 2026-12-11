@@ -32,7 +32,7 @@ const move = computed(() => p.zoom && p.zoom !== 1
       <div v-if="!blank" class="ui-pic-scene" :style="move" v-html="svg" />
       <div v-else class="ui-pic-empty"><PlaceScope place="empty"><slot /></PlaceScope></div>
     </div>
-    <figcaption v-if="caption" class="muted">{{ caption }}</figcaption>
+    <figcaption v-if="caption" class="ui-pic-cap">{{ caption }}</figcaption>
   </figure>
 </template>
 
@@ -63,6 +63,10 @@ const move = computed(() => p.zoom && p.zoom !== 1
         display: block;
       }
     }
+  }
+
+  .ui-pic-cap {
+    color: var(--muted);
   }
 
   /* the line above the picture: which one it is and what it shows */

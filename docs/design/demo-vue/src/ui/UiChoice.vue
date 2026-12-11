@@ -37,64 +37,120 @@ function pick(v: string): void {
 
 <template>
   <div
-    class="copts" :class="{ 'ui-copts-cols': cols }" :role="multi ? 'group' : 'radiogroup'" :aria-label="label"
+    class="ui-copts" :class="{ 'ui-copts-cols': cols }" :role="multi ? 'group' : 'radiogroup'" :aria-label="label"
     :style="cols ? { gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` } : undefined"
   >
     <button
-      v-for="[v, t, x] in opts" :key="v" type="button" class="copt" :class="{ 'ui-lock': marks?.[v]?.lock }"
+      v-for="[v, t, x] in opts" :key="v" type="button" class="ui-copt" :class="{ 'ui-lock': marks?.[v]?.lock }"
       :role="multi ? 'checkbox' : 'radio'" :aria-checked="on(v)" :aria-disabled="marks?.[v]?.lock || undefined"
       :data-k="`opt:${v}`" @click="pick(v)"
     >
       <span v-if="multi" class="ui-copt-cb" aria-hidden="true"><UiIcon v-if="on(v)" name="check" :size="14" /></span>
-      <span v-else class="rd" aria-hidden="true" />
+      <span v-else class="ui-copt-rd" aria-hidden="true" />
       <span>
         <span class="ui-copt-t"><b>{{ t }}</b><UiTag v-if="marks?.[v]?.tag" tone="acc" :label="marks[v]?.tag ?? ''" /></span>
-        <span class="muted">{{ x }}</span>
-        <span v-if="marks?.[v]?.note" class="muted ui-copt-n"><UiIcon v-if="marks[v]?.lock" name="lock" :size="14" />{{ marks[v]?.note }}</span>
+        <span class="ui-copt-x">{{ x }}</span>
+        <span v-if="marks?.[v]?.note" class="ui-copt-x ui-copt-n"><UiIcon v-if="marks[v]?.lock" name="lock" :size="14" />{{ marks[v]?.note }}</span>
       </span>
     </button>
   </div>
 </template>
 
 <style>
-/* the checkbox of a many-of choice, the tag and the note of an option, the locked option, cards side by side */
-.copts.ui-copts-cols {
-  display: grid;
+/* the options of a choice, one under the other (cols: cards side by side) */
+.ui-copts {
+  display: flex;
+  flex-direction: column;
   gap: var(--ui-gap-m);
+  margin: var(--ui-gap-s) 0 var(--ui-gap-m);
+
+  &.ui-copts-cols {
+    display: grid;
+  }
 }
 
-.copt .ui-copt-cb {
+.ui-copt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-gap-l);
+  padding: var(--ui-gap-l) var(--ui-pad-card);
+  border: 1px solid var(--line);
+  border-radius: var(--ui-r-card);
+  background: var(--raise2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &[aria-checked="true"] {
+    border-color: var(--accent);
+    background: var(--ui-tint-choice);
+  }
+
+  > span:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &.ui-lock {
+    cursor: default;
+    opacity: 0.7;
+  }
+}
+
+.ui-copt-x {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* the round mark of a one-of option */
+.ui-copt-rd {
+  flex: none;
   width: 16px;
   height: 16px;
-  flex: none;
   margin-top: 2px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+
+  .ui-copt[aria-checked="true"] > & {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: inset 0 0 0 3px var(--raise2);
+  }
+}
+
+/* the checkbox of a many-of choice */
+.ui-copt-cb {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: var(--ui-r-row);
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
   border: 2px solid var(--muted);
+  border-radius: var(--ui-r-row);
+
+  .ui-copt[aria-checked="true"] > & {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--raise2);
+  }
 }
 
-.copt[aria-checked="true"] .ui-copt-cb {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--raise2);
-}
-
-.copt .ui-copt-t {
+.ui-copt-t {
   display: flex;
   align-items: center;
   gap: var(--ui-gap-m);
 }
 
-.copt .ui-copt-n {
+.ui-copt-n {
   display: flex;
   align-items: center;
   gap: var(--ui-gap-s);
-}
-
-.copt.ui-lock {
-  opacity: 0.7;
-  cursor: default;
 }
 </style>

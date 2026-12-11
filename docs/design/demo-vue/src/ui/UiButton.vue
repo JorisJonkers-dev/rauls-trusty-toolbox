@@ -298,6 +298,13 @@ const text = computed(() => p.verb
     min-width: 84px;
   }
 
+  /* the action of a catalog card fills its slot */
+  &.ui-btn-in-catcard {
+    box-sizing: border-box;
+    justify-content: center;
+    width: 100%;
+  }
+
   /* Next, the last button of the Setup actions, is a little larger */
   &.ui-btn-in-wiznav.ui-btn-primary:last-child {
     height: 42px;

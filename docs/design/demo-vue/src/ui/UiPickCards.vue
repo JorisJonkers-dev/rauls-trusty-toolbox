@@ -23,14 +23,14 @@ function choose(id: string): void {
 </script>
 
 <template>
-  <div class="pcards ui-pcards" role="radiogroup" :aria-label="label" :style="cols ? { gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` } : undefined">
+  <div class="ui-pcards" role="radiogroup" :aria-label="label" :style="cols ? { gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` } : undefined">
     <button
-      v-for="c in cards" :key="c.id" type="button" class="pcard" role="radio" :aria-checked="sel === c.id"
+      v-for="c in cards" :key="c.id" type="button" class="ui-pcard" role="radio" :aria-checked="sel === c.id"
       :data-k="`wizProf:${c.id}`" @click="choose(c.id)"
     >
-      <span class="pt"><UiIcon :name="c.icon" :size="18" />{{ c.title }}<UiTag v-if="c.tag" :label="c.tag" tone="ok" icon="shield" :icon-size="12" class="ui-pcard-tag" /></span>
-      <span class="pd">{{ c.text }}</span>
-      <span v-if="c.meta?.length" class="muted ui-pcard-meta">
+      <span class="ui-pcard-t"><UiIcon :name="c.icon" :size="18" />{{ c.title }}<UiTag v-if="c.tag" :label="c.tag" tone="ok" icon="shield" :icon-size="12" class="ui-pcard-tag" /></span>
+      <span class="ui-pcard-d">{{ c.text }}</span>
+      <span v-if="c.meta?.length" class="ui-pcard-meta">
         <template v-for="(m, i) in c.meta" :key="i"><template v-if="i"> · </template><span v-if="Array.isArray(m)" :class="`ui-pcard-m-${m[1]}`">{{ m[0] }}</span><template v-else>{{ m }}</template></template>
       </span>
     </button>
@@ -39,47 +39,69 @@ function choose(id: string): void {
 
 <style>
 .ui-pcards {
-  .pcard {
-    border-radius: var(--ui-r-card);
-    border: 1px solid transparent;
-    padding: var(--ui-gap-l) var(--ui-pad-card);
-    gap: var(--ui-gap-s);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 10px;
+}
 
-    &[aria-checked="true"] {
-      background: var(--ui-tint);
-      border-color: var(--ui-tint-line);
+.ui-pcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-s);
+  align-items: stretch;
+  padding: var(--ui-gap-l) var(--ui-pad-card);
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-card);
+  background: var(--raise2);
+  text-align: left;
 
-      .pt svg:first-child {
-        color: var(--accent);
-      }
+  &:hover {
+    background: var(--hover);
+  }
+
+  &[aria-checked="true"] {
+    border-color: var(--ui-tint-line);
+    background: var(--ui-tint);
+    box-shadow: inset 0 0 0 2px var(--accent);
+
+    .ui-pcard-t svg:first-child {
+      color: var(--accent);
     }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }
   }
 
-  .pt {
-    display: flex;
-    align-items: center;
-    gap: var(--ui-gap-m);
-    font-weight: 700;
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
+}
 
-  .ui-pcard-meta {
-    margin-top: auto;
-    font-size: 0.85rem;
-  }
+.ui-pcard-t {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-m);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
 
-  .ui-pcard-tag {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ui-gap-s);
-    white-space: nowrap;
-    font-size: 0.75rem;
-  }
+.ui-pcard-d {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.ui-pcard-meta {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ui-pcard-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-gap-s);
+  margin-left: auto;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .ui-pcard-m-ok {

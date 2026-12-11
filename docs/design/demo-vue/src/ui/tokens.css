@@ -47,6 +47,8 @@
   --ui-tint-ok: rgb(76 195 138 / 14%);
   --ui-tint-warn: rgb(255 154 77 / 14%);
   --ui-tint-err: rgb(255 122 122 / 14%);
+  --ui-tint-spark: rgb(61 214 198 / 12%);
+  --ui-tint-choice: color-mix(in srgb, var(--accent) 8%, var(--raise2));
   --ui-tint-acc: rgb(61 214 198 / 14%);
   --ui-tint-acc-strong: rgb(61 214 198 / 30%);
   --ui-accent-hover: #5DE3D5;
@@ -56,7 +58,8 @@
 
   --ui-r-row: 6px;
   --ui-r-top: 14px;
-  --ui-r-actbar: 12px;
+  --ui-r-thumb: 5px;
+  --ui-r-tile: 12px;
   --ui-r-pbi: 9px;
   --ui-r-card: 10px;
   --ui-r-hero: 20px;
@@ -71,6 +74,7 @@
   --ui-shadow-dlg: 0 20px 60px rgb(0 0 0 / 60%);
   --ui-shadow-toast: 0 10px 30px rgb(0 0 0 / 50%);
   --ui-shadow-bar: 0 10px 30px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 5%);
+  --ui-shadow-drag: 0 12px 30px rgb(0 0 0 / 60%);
   --ui-shadow-tip: 0 4px 14px rgb(0 0 0 / 35%);
   --ui-pad-card: 14px;
   --ui-gap-l: 12px;

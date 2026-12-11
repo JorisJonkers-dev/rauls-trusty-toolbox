@@ -6,5 +6,27 @@ defineProps<{ name: string; mark?: boolean | undefined; title?: string | undefin
 </script>
 
 <template>
-  <span class="muted" :title="title ?? name"><span v-if="mark && name" class="smark" aria-hidden="true">{{ name.trim().charAt(0).toUpperCase() }}</span>{{ name }}</span>
+  <span class="ui-site" :title="title ?? name"><span v-if="mark && name" class="ui-site-mark" aria-hidden="true">{{ name.trim().charAt(0).toUpperCase() }}</span>{{ name }}</span>
 </template>
+
+<style>
+.ui-site {
+  color: var(--muted);
+}
+
+/* the first letter of the site in a little square */
+.ui-site-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--btn-ig);
+  border-radius: var(--ui-r-bar);
+  background: var(--raise2);
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+</style>

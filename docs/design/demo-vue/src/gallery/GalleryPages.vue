@@ -3,23 +3,7 @@
 <script setup lang="ts">
 import type { ListState, MenuItem, RowParts } from '../ui'
 import { reactive, ref } from 'vue'
-import {
-  newList,
-  UiBar,
-  UiButton,
-  UiChip,
-  UiColumns,
-  UiDetail,
-  UiFolder,
-  UiGroup,
-  UiIcon,
-  UiMore,
-  UiRow,
-  UiRows,
-  UiStatus,
-  UiSwitch,
-  UiTag,
-} from '../ui'
+import { newList, UiBar, UiButton, UiChip, UiColumns, UiDetail, UiFolder, UiGroup, UiIcon, UiMore, UiMuted, UiRow, UiRows, UiStatus, UiSwitch, UiTag } from '../ui'
 import PageStage from './PageStage.vue'
 
 const INST: RowParts = {
@@ -356,11 +340,11 @@ const batch = [
         <h3 class="jg-sub">Installed › Managed by the Toolbox: drag disabled, locked, no menu</h3>
         <UiGroup title="Managed by the Toolbox" grip="fixed" :parts="INST">
           <UiRow grip="fixed" name="Engine" chev="off">
-            <template #tags><span class="muted">9 plugins built in</span></template>
+            <template #tags><UiMuted>9 plugins built in</UiMuted></template>
             <template #sw><UiStatus kind="lock" title="Built in" /></template>
           </UiRow>
           <UiRow grip="fixed" name="LOD · Beautiful" chev="off">
-            <template #tags><span class="muted">11 Dec 11:23 · High</span></template>
+            <template #tags><UiMuted>11 Dec 11:23 · High</UiMuted></template>
             <template #sw><UiStatus kind="lock" title="Built by the Toolbox" /></template>
             <template #menu><UiButton kind="ghost" verb="rebuild" label="" title="Rebuild" sm /></template>
           </UiRow>
@@ -378,7 +362,7 @@ const batch = [
         <h3 class="jg-sub">Load order: draggable, no switch, masters line, lock button</h3>
         <UiGroup title="Load order" :foldable="false" :parts="LOAD">
           <UiRow v-for="([f, n, m], i) in plugins" :key="f" grip :num="i + 11" :name="f" :sub="`Masters: ${m}`">
-            <template #tags><span class="muted">{{ n }}</span></template>
+            <template #tags><UiMuted>{{ n }}</UiMuted></template>
             <template #acts><UiStatus kind="ok" label="Active" /><UiButton kind="ghost" sm icon="lock" title="Keep this place" /></template>
           </UiRow>
         </UiGroup>
@@ -402,8 +386,8 @@ const batch = [
           <UiRow v-for="([n, site, note, size, st], i) in cmods" :key="n" :num="i + 1" :name="n" :meta="[size ?? '']" chev>
             <template #lead><UiStatus :kind="st" /></template>
             <template #acts>
-              <span v-if="note" class="muted">{{ note }}</span>
-              <template v-else><span class="muted">{{ site }}</span><UiButton :verb="st === 'hand' ? 'open' : 'download'" sm /></template>
+              <UiMuted v-if="note">{{ note }}</UiMuted>
+              <template v-else><UiMuted>{{ site }}</UiMuted><UiButton :verb="st === 'hand' ? 'open' : 'download'" sm /></template>
             </template>
             <template v-if="!note" #sw><UiSwitch :model-value="sw(`c${i}`)" :label="n ?? ''" @update:model-value="on[`c${i}`] = !!$event" /></template>
           </UiRow>
@@ -437,7 +421,7 @@ const batch = [
         <UiGroup title="History" :foldable="false" :parts="BENCH">
           <UiColumns v-model="bs" :cols="{ lead: { label: 'Date', sort: 'd' }, name: { label: 'Profile · Version' }, meta0: { label: 'Average', sort: 'a' }, meta1: { label: '1 % low' } }" />
           <UiRow v-for="[d, n, avg, low, latest] in bench" :key="d" lead :name="n" :meta="[`${avg}`, `${low} low`]">
-            <template #lead><span class="muted">{{ d }}</span></template>
+            <template #lead><UiMuted>{{ d }}</UiMuted></template>
             <template #tags><UiTag v-if="latest" label="Latest" tone="acc" /></template>
             <template #meta0><b>{{ avg }}</b></template>
             <template #acts><UiMore title="More" :items="[{ label: 'Compare with latest', icon: 'versions' }, { label: 'Delete run', icon: 'trash', danger: true }]" /></template>

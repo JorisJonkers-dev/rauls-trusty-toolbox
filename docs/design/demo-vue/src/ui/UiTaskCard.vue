@@ -11,10 +11,10 @@ providePlace('task')
 </script>
 
 <template>
-  <div class="card ui-task">
-    <span class="muted ui-task-i"><UiIcon :name="icon" :size="18" /></span>
+  <div class="ui-task">
+    <span class="ui-task-i"><UiIcon :name="icon" :size="18" /></span>
     <div class="ui-task-t">
-      <b>{{ title }}</b><span class="muted">{{ sub }}</span>
+      <b>{{ title }}</b><span class="ui-task-s">{{ sub }}</span>
     </div>
     <slot />
   </div>
@@ -25,11 +25,23 @@ providePlace('task')
   display: flex;
   gap: var(--ui-gap-l);
   align-items: center;
+  margin: 0;
   padding: var(--ui-gap-l) var(--ui-pad-card);
+  border-radius: var(--ui-r-row);
+  background: var(--raise);
+
+  [data-hc="1"] & {
+    border: 1px solid var(--line);
+  }
 }
 
 .ui-task-i {
   display: inline-flex;
+  color: var(--muted);
+}
+
+.ui-task-s {
+  color: var(--muted);
 }
 
 .ui-task-t {

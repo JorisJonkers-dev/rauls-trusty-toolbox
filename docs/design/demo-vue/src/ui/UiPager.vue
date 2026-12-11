@@ -30,13 +30,13 @@ function setSize(v: string): void {
 </script>
 
 <template>
-  <nav v-if="total > PAGE_SIZES[0]" class="pager" aria-label="Pages">
-    <span class="pgc muted">{{ `${a + 1}-${b} of ${total}` }}</span>
-    <span class="pgn">
+  <nav v-if="total > PAGE_SIZES[0]" class="ui-pager" aria-label="Pages">
+    <span class="ui-pager-c">{{ `${a + 1}-${b} of ${total}` }}</span>
+    <span class="ui-pager-n">
       <UiButton kind="ghost" sm icon="back" label="Prev" :dis="cur === 0" @click="page = cur - 1" />
       <template v-for="(i, n) in nums" :key="n">
-        <span v-if="i < 0" class="pge muted">…</span>
-        <button v-else type="button" class="pgb" :aria-current="i === cur ? 'page' : 'false'" @click="page = i">{{ i + 1 }}</button>
+        <span v-if="i < 0" class="ui-pager-e">…</span>
+        <button v-else type="button" class="ui-pager-b" :aria-current="i === cur ? 'page' : 'false'" @click="page = i">{{ i + 1 }}</button>
       </template>
       <UiButton kind="ghost" sm trail="chev" label="Next" :dis="cur >= pages - 1" @click="page = cur + 1" />
     </span>
@@ -46,3 +46,50 @@ function setSize(v: string): void {
     />
   </nav>
 </template>
+
+<style>
+.ui-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-gap-l);
+  padding: 10px var(--ui-gap-s) 2px;
+}
+
+/* which rows these are, in a fixed width so the buttons do not move */
+.ui-pager-c {
+  min-width: 90px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-pager-n {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-s);
+  margin: 0 auto;
+}
+
+.ui-pager-e {
+  padding: 0 var(--ui-gap-s);
+  color: var(--muted);
+}
+
+.ui-pager-b {
+  min-width: 32px;
+  height: var(--btn-hs);
+  border-radius: var(--btn-r);
+  background: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &[aria-current="page"] {
+    background: var(--sel);
+    color: var(--text);
+  }
+}
+</style>

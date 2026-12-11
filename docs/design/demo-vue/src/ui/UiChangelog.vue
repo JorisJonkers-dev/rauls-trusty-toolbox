@@ -15,11 +15,11 @@ defineProps<{ releases: Release[]; title?: string | undefined }>()
 </script>
 
 <template>
-  <div class="mdet ui-changes">
-    <div v-if="title" class="muted ui-changes-t">{{ title }}</div>
+  <div class="ui-changes">
+    <div v-if="title" class="ui-changes-t">{{ title }}</div>
     <template v-for="r in releases" :key="r.version">
       <div class="ui-changes-h">
-        <b class="mono">{{ r.version }}</b><span class="muted">{{ r.date }}</span>
+        <b class="ui-changes-v">{{ r.version }}</b><span class="ui-changes-d">{{ r.date }}</span>
         <UiStatus v-if="r.tag" :kind="r.tag.kind" :label="r.tag.label" />
       </div>
       <div v-for="(l, i) in r.lines" :key="i" class="ui-changes-l">
@@ -32,10 +32,12 @@ defineProps<{ releases: Release[]; title?: string | undefined }>()
 <style>
 .ui-changes {
   display: block;
-  padding-left: 48px;
+  padding: 2px 16px var(--ui-gap-m) 48px;
+  animation: ui-changes-in 0.18s ease-out;
 
   .ui-changes-t {
     margin: 4px 0;
+    color: var(--muted);
   }
 
   .ui-changes-h {
@@ -50,6 +52,29 @@ defineProps<{ releases: Release[]; title?: string | undefined }>()
     gap: 8px;
     align-items: center;
     padding: 3px 0;
+  }
+}
+
+.ui-changes-v {
+  cursor: text;
+  font-family: var(--mono);
+  font-size: 0.9em;
+  user-select: text;
+}
+
+.ui-changes-d {
+  color: var(--muted);
+}
+
+@keyframes ui-changes-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 </style>

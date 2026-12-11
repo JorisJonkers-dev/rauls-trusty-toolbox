@@ -2,7 +2,8 @@
 <!-- The gallery's status (approved B): one icon per meaning plus a label. No label: the icon alone (leading status icon),
      and the title says it. kind: ok | warn | err | fail | info | off | run | wait | lock | hand | dl | dling (downloading: the arrow moves) | ready. -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import { PLACE, toValue } from './context'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{ kind?: string | undefined; label?: string | undefined; title?: string | undefined; size?: number | undefined; inline?: boolean | undefined; fixed?: boolean | undefined }>(), { kind: 'off', label: '', size: 16 })
@@ -21,12 +22,14 @@ const ST: Record<string, [string, string]> = {
   dling: ['dl', 'acc'],
   ready: ['box', 'acc'],
 }
+/* in the action slot of a catalog card the status fills the slot, as high as a button */
+const where = toValue(inject(PLACE, undefined))
 const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'off'])
 </script>
 
 <template>
   <span
-    class="ui-stt" :class="[`ui-stt-${look[1]}`, { 'iconly': !label, 'ui-stt-inline': inline, 'ui-stt-fixed': fixed }]" :role="label ? undefined : 'img'"
+    class="ui-stt" :class="[`ui-stt-${look[1]}`, { 'iconly': !label, 'ui-stt-inline': inline, 'ui-stt-fixed': fixed, 'ui-stt-in-catcard': where === 'catcard' }]" :role="label ? undefined : 'img'"
     :aria-label="label ? undefined : (title || kind)" :title="title"
   >
     <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : kind === 'dling' ? 'ui-dlmove' : ''" /><span v-if="label">{{ label }}</span>
@@ -61,6 +64,14 @@ const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'off'])
   /* in a header line it keeps its size */
   &.ui-stt-fixed {
     flex: none;
+  }
+
+  &.ui-stt-in-catcard {
+    box-sizing: border-box;
+    justify-content: center;
+    width: 100%;
+    height: var(--h);
+    padding: 0 var(--ui-gap-s);
   }
 
   &.ui-stt-ok {

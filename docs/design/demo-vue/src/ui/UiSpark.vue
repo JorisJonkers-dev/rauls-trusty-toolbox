@@ -21,14 +21,69 @@ const geo = computed(() => {
 </script>
 
 <template>
-  <div v-if="vals.length > 1" class="spw">
-    <svg class="spark" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" :aria-label="label">
-      <polygon class="area" :points="geo.area" /><polyline class="ln" :points="geo.pts" vector-effect="non-scaling-stroke" />
+  <div v-if="vals.length > 1" class="ui-spark">
+    <svg class="ui-spark-svg" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" :aria-label="label">
+      <polygon class="ui-spark-area" :points="geo.area" /><polyline class="ui-spark-line" :points="geo.pts" vector-effect="non-scaling-stroke" />
     </svg>
-    <div v-if="tips" class="sdots">
+    <div v-if="tips" class="ui-spark-dots">
       <button
-        v-for="(d, i) in geo.dots" :key="i" type="button" class="sd" :style="d" :data-tip="tips[i]" :aria-label="tips[i]"
+        v-for="(d, i) in geo.dots" :key="i" type="button" class="ui-spark-dot" :style="d" :data-tip="tips[i]" :aria-label="tips[i]"
       />
     </div>
   </div>
 </template>
+
+<style>
+.ui-spark {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 160px;
+  height: 56px;
+}
+
+.ui-spark-svg {
+  position: absolute;
+  inset: 0;
+  min-width: 160px;
+  flex: none;
+  width: 100%;
+  height: 100%;
+}
+
+.ui-spark-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.ui-spark-area {
+  fill: var(--ui-tint-spark);
+  stroke: none;
+}
+
+/* a point of the line: a round target that shows when it is looked at, for its tip */
+.ui-spark-dots {
+  position: absolute;
+  inset: 0;
+}
+
+.ui-spark-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--ui-mark);
+    outline: none;
+  }
+}
+</style>

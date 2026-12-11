@@ -26,11 +26,11 @@ const list = legacyList('rl', { s: '', d: 'asc' })
 const paging = legacyPaging('rl')
 const RUNS = ['This run', 'Yesterday 21:40', '2 Dec 19:12']
 /* what each kind of line looks like: its icon and the colour of it */
-const LEG: Record<string, [string, string]> = {
-  ok: ['ok', 'okc'],
-  there: ['ok', 'infoc'],
-  fail: ['err', 'errc'],
-  hand: ['hand', 'warnc'],
+const LEG: Record<string, [string, 'ok' | 'warn' | 'err' | 'info']> = {
+  ok: ['ok', 'ok'],
+  there: ['ok', 'info'],
+  fail: ['err', 'err'],
+  hand: ['hand', 'warn'],
 }
 const v = computed(() => {
   tick()
@@ -72,7 +72,7 @@ const v = computed(() => {
       key: `${kind}${id}`,
       kind,
       icon: LEG[kind]?.[0] ?? 'ok',
-      cls: LEG[kind]?.[1] ?? '',
+      tone: LEG[kind]?.[1],
       name: name(id),
       why,
       time: `${two(Math.floor((t0 + i) / 60))}:${two((t0 + i) % 60)}`,
@@ -103,7 +103,7 @@ const run = computed({
         v-for="r in v.rows" :key="r.key" :parts="{ lead: '24px', meta: ['56px'], acts: '120px' }" :name="r.name" :sub="r.why"
         :meta="[r.time]"
       >
-        <template #lead><UiIcon :name="r.icon" :size="16" :cls="r.cls" /></template>
+        <template #lead><UiIcon :name="r.icon" :size="16" :tone="r.tone" /></template>
         <template #acts><UiButton v-if="r.retry" kind="sec" sm label="Retry" act="mlRetry" :arg="r.retry" /></template>
       </UiRow>
     </UiRows>

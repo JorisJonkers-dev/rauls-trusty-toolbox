@@ -22,7 +22,7 @@ defineProps<{
       <div v-if="sub" class="ui-shs">{{ sub }}</div>
     </div>
     <div v-if="aside || $slots.action" class="ui-sha">
-      <span v-if="aside" class="muted">{{ aside }}</span><slot name="action" />
+      <span v-if="aside" class="ui-sha-t">{{ aside }}</span><slot name="action" />
     </div>
   </div>
 </template>
@@ -54,6 +54,10 @@ defineProps<{
     &.tone-off {
       color: var(--muted);
     }
+  }
+
+  .ui-sha-t {
+    color: var(--muted);
   }
 
   .ui-shs {

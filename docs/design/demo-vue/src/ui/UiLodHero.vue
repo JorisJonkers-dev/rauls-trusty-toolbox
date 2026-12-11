@@ -43,8 +43,8 @@ const title = computed(() => `LOD${p.st === 'ok'
 </script>
 
 <template>
-  <div class="card farhero">
-  <div>
+  <div class="ui-lod">
+  <div class="ui-lod-art">
   <svg
     viewBox="0 0 560 140" role="img" aria-label="Near objects at full detail on the left, the LOD on the right" fill="none"
     stroke-linecap="round" stroke-linejoin="round"
@@ -74,8 +74,35 @@ const title = computed(() => `LOD${p.st === 'ok'
   </div>
   <div>
 <b v-if="head">{{ head }}</b>
-<div v-if="sub" class="muted">{{ sub }}</div>
+<div v-if="sub" class="ui-lod-s">{{ sub }}</div>
 <slot />
 </div>
   </div>
 </template>
+
+<style>
+.ui-lod {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 16px;
+  align-items: center;
+  margin: 0;
+  padding: var(--ui-pad-card);
+  border-radius: var(--ui-r-row);
+  background: var(--raise);
+
+  [data-hc="1"] & {
+    border: 1px solid var(--line);
+  }
+}
+
+.ui-lod-art > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ui-lod-s {
+  color: var(--muted);
+}
+</style>

@@ -43,32 +43,32 @@ const q = defineModel<string>('q', { default: '' })
 </script>
 
 <template>
-  <div class="gsini ui-ini">
-    <div class="inil" role="group" aria-label="INI files">
-      <div class="gsub">INI files</div>
+  <div class="ui-ini">
+    <div class="ui-ini-files" role="group" aria-label="INI files">
+      <div class="ui-ini-sub">INI files</div>
       <button
-        v-for="n in files" :key="n" type="button" :class="{ on: n === file }" :aria-current="n === file"
+        v-for="n in files" :key="n" type="button" class="ui-ini-f" :class="{ on: n === file }" :aria-current="n === file"
         @click="file = n"
       >
-        <span class="mono">{{ n }}</span>
+        <span class="ui-ini-fn">{{ n }}</span>
       </button>
-      <div class="gsub">From mods</div>
+      <div class="ui-ini-sub">From mods</div>
       <button
-        v-for="n in mods" :key="n" type="button" :class="{ on: n === file }" :aria-current="n === file"
+        v-for="n in mods" :key="n" type="button" class="ui-ini-f" :class="{ on: n === file }" :aria-current="n === file"
         @click="file = n"
       >
-        <span class="mono">{{ n }}</span>
+        <span class="ui-ini-fn">{{ n }}</span>
       </button>
-      <div v-if="!mods.length" class="muted inie">{{ none }}</div>
+      <div v-if="!mods.length" class="ui-ini-none">{{ none }}</div>
     </div>
-    <div class="inip">
-      <div class="inih">
+    <div class="ui-ini-main">
+      <div class="ui-ini-head">
         <UiSearch v-model="q" label="Search lines" :ph="ph" grow />
-        <span v-if="ro" class="muted">{{ ro }}</span>
+        <span v-if="ro" class="ui-ini-ro">{{ ro }}</span>
       </div>
-      <div v-if="!sections.length" class="muted inie">{{ empty }}</div>
+      <div v-if="!sections.length" class="ui-ini-none">{{ empty }}</div>
       <template v-for="s in sections" :key="s.name">
-        <div class="gh2 ini mono">[{{ s.name }}]</div>
+        <div class="ui-ini-sec">[{{ s.name }}]</div>
         <UiSetRow v-for="l in s.lines" :key="l.id" :label="l.key" :for-id="`ini-${l.id}`" mono :dim="!l.edit" :hl="l.hl">
           <UiField
             v-if="l.edit" :id="`ini-${l.id}`" :model-value="l.value" :label="l.key" :k="l.k" mono compact
@@ -86,6 +86,89 @@ const q = defineModel<string>('q', { default: '' })
 </template>
 
 <style>
+.ui-ini {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--ui-gap-l);
+  align-items: start;
+}
+
+.ui-ini-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-ini-sub {
+  padding: var(--ui-gap-l) 10px var(--ui-gap-s);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ui-ini-f {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--h);
+  padding: 0 var(--ui-gap-m);
+  overflow: hidden;
+  border-radius: var(--btn-r);
+  color: var(--muted);
+  font-size: 0.86rem;
+  text-align: left;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.on {
+    background: var(--raise2);
+    color: var(--text);
+  }
+}
+
+.ui-ini-fn {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 0.9em;
+  text-overflow: ellipsis;
+  user-select: text;
+  white-space: nowrap;
+}
+
+.ui-ini-none {
+  padding: var(--ui-gap-m) 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.ui-ini-main {
+  min-width: 0;
+}
+
+.ui-ini-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-l);
+  padding-bottom: var(--ui-gap-s);
+}
+
+.ui-ini-ro {
+  color: var(--muted);
+}
+
+/* the [Section] line */
+.ui-ini-sec {
+  padding: var(--ui-gap-l) 6px var(--ui-gap-s);
+  color: var(--muted);
+  cursor: text;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  user-select: text;
+}
+
 .ui-ini-v {
   color: var(--muted);
   font-family: var(--mono);

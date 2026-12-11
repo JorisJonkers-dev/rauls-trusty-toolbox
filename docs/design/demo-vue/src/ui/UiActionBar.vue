@@ -44,7 +44,7 @@ providePlace('bar')
   min-height: 48px;
   margin: 0;
   padding: var(--ui-gap-m) var(--ui-gap-l);
-  border-radius: var(--ui-r-actbar);
+  border-radius: var(--ui-r-tile);
   background: var(--raise2);
   box-shadow: var(--ui-shadow-bar);
 

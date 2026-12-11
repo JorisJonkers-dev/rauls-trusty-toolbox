@@ -4,33 +4,7 @@
 <script setup lang="ts">
 import type { MenuItem, PickCard, Verb } from '../ui'
 import { ref } from 'vue'
-import {
-  ACTIONS,
-  UiAvatar,
-  UiButton,
-  UiCheckbox,
-  UiChip,
-  UiChipStrip,
-  UiChoice,
-  UiDot,
-  UiField,
-  UiFindBar,
-  UiFolder,
-  UiKbd,
-  UiKv,
-  UiLink,
-  UiMenu,
-  UiMore,
-  UiPanel,
-  UiRunSplit,
-  UiSelect,
-  UiSlider,
-  UiStatus,
-  UiSwitch,
-  UiTabs,
-  UiTag,
-  UiTip,
-} from '../ui'
+import { ACTIONS, UiAvatar, UiButton, UiCheckbox, UiChip, UiChipStrip, UiChoice, UiDot, UiField, UiFindBar, UiFolder, UiKbd, UiKv, UiLink, UiMenu, UiMore, UiMuted, UiPanel, UiRunSplit, UiSelect, UiSlider, UiStatus, UiSwitch, UiTabs, UiTag, UiTip } from '../ui'
 import PageStage from './PageStage.vue'
 
 const verbs = Object.keys(ACTIONS).filter((v): v is Verb => v in ACTIONS)
@@ -195,7 +169,7 @@ const list: MenuItem[] = [
       </div>
       <div class="pg jg-flex">
         <UiDot sev="warn" why="1 warning: A warning" /><UiDot sev="err" why="1 problem: A problem" />
-        <span class="muted">(none renders nothing)</span>
+        <UiMuted>(none renders nothing)</UiMuted>
         <UiKbd>Ctrl K</UiKbd><UiKbd>Alt ←</UiKbd>
         <UiTip tip="A tooltip, kept inside the window at the edges"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>
         <UiTip tip="A tooltip at the left edge" edge="l"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>

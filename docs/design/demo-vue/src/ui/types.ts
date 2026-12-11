@@ -45,3 +45,6 @@ export interface SelectOpt { t: string; chip?: string | undefined; d?: string | 
 export interface ListState { q: string; f: string; x: Record<string, string>; s: string; d: 'asc' | 'desc' }
 /* a row of the search-or-go-to box: its icon, its text and what it is */
 export interface PaletteItem { icon: string; label: string; kind: string }
+
+/* a stat tile: label, value, the tone of the value (or of its icon) and the icon */
+export type StatTile = [label: string, value: string | number, tone?: 'ok' | 'warn' | 'err' | 'muted' | '', icon?: string]

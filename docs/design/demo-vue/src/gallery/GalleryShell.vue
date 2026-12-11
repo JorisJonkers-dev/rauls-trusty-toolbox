@@ -4,24 +4,7 @@
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import {
-  UiActionBar,
-  UiButton,
-  UiFolder,
-  UiFooter,
-  UiNextButton,
-  UiPageBar,
-  UiPanel,
-  UiSetupLayout,
-  UiSidebar,
-  UiStatus,
-  UiStepNav,
-  UiStepper,
-  UiStepProgress,
-  UiTopBar,
-  UiWindow,
-  UiWizNav,
-} from '../ui'
+import { UiActionBar, UiButton, UiFolder, UiFooter, UiMuted, UiNextButton, UiPageBar, UiPanel, UiSetupLayout, UiSidebar, UiStatus, UiStepNav, UiStepper, UiStepProgress, UiTopBar, UiWindow, UiWizNav } from '../ui'
 import PageStage from './PageStage.vue'
 
 const nav: NavGroup[] = [
@@ -165,7 +148,7 @@ const tab = ref('a')
           <UiStepNav ready skip />
         </div>
       </div>
-      <UiFooter><span class="muted">Engine 0.20.0 · Toolbox 1.4.0</span></UiFooter>
+      <UiFooter><UiMuted>Engine 0.20.0 · Toolbox 1.4.0</UiMuted></UiFooter>
     </div>
   </section>
 </template>

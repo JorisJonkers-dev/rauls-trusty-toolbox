@@ -19,7 +19,6 @@ const m = computed(() => {
       <UiCatGrid>
         <UiCatCard
           v-for="c in m.bundled" :key="c.id" :icon="c.icon" :title="c.title" :desc="c.desc" :meta="c.meta"
-          :done="c.done"
         >
           <UiStatus v-if="c.done" kind="ok" label="Installed" />
           <UiButton v-else verb="install" kind="sec" sm act="mlCatAdd" :arg="c.id" />

@@ -4,7 +4,7 @@
      game settings or its own. Routes: the routes the benchmark walks. -->
 <script setup lang="ts">
 import type { HistRow } from '../parts/RunHistory.vue'
-import type { ChartMark, ChartRun, MenuItem, RouteMap, RowParts } from '../ui'
+import type { ChartMark, ChartRun, MenuItem, RouteMap, RowParts, StatTile } from '../ui'
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
 import { rowOf, setGame, toggleGame } from '../parts/game'
@@ -147,7 +147,7 @@ const v = computed(() => {
         ]
       : []),
   ]
-  const tiles: [string, string | number, string, string][] = last
+  const tiles: StatTile[] = last
     ? [
         [
           '1 % low',
@@ -168,8 +168,8 @@ const v = computed(() => {
                 ? '+'
                 : ''}${delta} %`,
               delta >= 0
-                ? 'okc'
-                : 'warnc',
+                ? 'ok'
+                : 'warn',
               delta >= 0
                 ? 'up'
                 : 'down',

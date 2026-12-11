@@ -6,31 +6,7 @@ import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
 import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import {
-  UiBanner,
-  UiBar,
-  UiBarChart,
-  UiButton,
-  UiCatCard,
-  UiCatGrid,
-  UiChart,
-  UiJobCard,
-  UiJobList,
-  UiLegend,
-  UiLodHero,
-  UiLog,
-  UiLogBox,
-  UiPair,
-  UiPicture,
-  UiRouteMaps,
-  UiSection,
-  UiSpark,
-  UiStateHero,
-  UiStatTiles,
-  UiTag,
-  UiTimeBar,
-  UiWelcomeMark,
-} from '../ui'
+import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLegend, UiLodHero, UiLog, UiLogBox, UiMuted, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiTimeBar, UiWelcomeMark } from '../ui'
 import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
@@ -155,13 +131,13 @@ const routes: RouteMap[] = [
         <UiTimeBar :segs="[['ok', 30]]" :total="100" left="Downloading NMC Texture Pack" centre="30 of 100" right="3.8 of 9.6 GB · 2 min left" />
         <UiTimeBar label="Installing mods" :segs="[['ok', live]]" :total="60" :left="`Mod ${live + 1} of 60`" :right="live ? `${Math.ceil((60 - live) / 4)}s left` : 'estimating'" />
         <UiButton verb="run" sm label="Start demo" @click="demo" />
-        <UiTimeBar :segs="[['ok', 54], ['hitch', 6]]" :total="100" :counts="[['ok', 54, 'installed'], ['warn', 6, 'skipped', 'warnc']]" />
+        <UiTimeBar :segs="[['ok', 54], ['hitch', 6]]" :total="100" :counts="[['ok', 54, 'installed'], ['warn', 6, 'skipped', 'warn']]" />
         <UiTimeBar :segs="[['ok', 100]]" :total="100" left="Done" right="12 min" />
         <UiTimeBar :segs="[['ok', 80], ['fail', 3]]" :total="100" incomplete left="Stopped" right="83 of 100" />
         <UiBar :p="0.6" /><UiBar :segs="[['ok', 12, 'Installed'], ['ready', 5, 'Ready'], ['hitch', 2, 'Manual'], ['fail', 1, 'Failed']]" :total="30" />
         <UiLegend :items="[['ok', 12, 'Installed'], ['ready', 5, 'Not installed'], ['dl', 8, 'To download'], ['hand', 2, 'Manual'], ['fail', 1, 'Failed']]" />
-        <UiStatTiles :tiles="[['Average', '74 fps', 'okc'], ['1 % low', '47 fps'], ['To download', 287, 'warnc'], ['Failed', 2, 'errc']]" />
-        <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'okc', 'ok'], ['Hitches', 2, 'warnc', 'warn'], ['Crashes', 0, 'okc', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
+        <UiStatTiles :tiles="[['Average', '74 fps', 'ok'], ['1 % low', '47 fps'], ['To download', 287, 'warn'], ['Failed', 2, 'err']]" />
+        <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'ok', 'ok'], ['Hitches', 2, 'warn', 'warn'], ['Crashes', 0, 'ok', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
         <UiBanner kind="info" icon="info" title="LOD is out of date" text="3 mods changed since the last build."><UiButton verb="rebuild" sm /></UiBanner>
       </div>
     </PageStage>
@@ -203,7 +179,7 @@ const routes: RouteMap[] = [
     <PageStage>
       <div class="pg">
         <UiCatGrid>
-          <UiCatCard icon="mods" title="Beautiful" desc="Tale of Two Wastelands with textures, light and weather turned up." meta="328 mods · 96 GB" done>
+          <UiCatCard icon="mods" title="Beautiful" desc="Tale of Two Wastelands with textures, light and weather turned up." meta="328 mods · 96 GB">
             <UiButton kind="ghost" sm label="Added" dis />
           </UiCatCard>
           <UiCatCard icon="bolt" title="Lean" desc="Fixes and performance only." meta="42 mods · 4 GB"><UiButton verb="add" sm /></UiCatCard>
@@ -235,9 +211,9 @@ const routes: RouteMap[] = [
         <UiPair one><UiPicture kind="dam" q="high" look label="Hoover Dam, zoomed" :zoom="2" :pan="{ x: -0.5, y: -0.3 }" caption="Zoomed 2x" /></UiPair>
         <UiLogBox text="error: scene: location novac was not reached within 120 s&#10;scene: goodsprings ready; picture kept" label="Log of the failed pictures" />
         <UiLodHero st="ok" q="high" head="LOD matches your mods" sub="Built 2 days ago, high quality." />
-        <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><p class="muted">3 mods changed.</p><UiButton verb="rebuild" /></UiLodHero>
+        <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><UiMuted tag="p">3 mods changed.</UiMuted><UiButton verb="rebuild" /></UiLodHero>
         <UiLodHero st="building" q="performance" head="Building distant land" />
-        <UiLodHero st="never" q="balanced"><b>No LOD yet</b><p class="muted">Far views show the plain game.</p><UiButton verb="run" label="Build LOD" kind="primary" /></UiLodHero>
+        <UiLodHero st="never" q="balanced"><b>No LOD yet</b><UiMuted tag="p">Far views show the plain game.</UiMuted><UiButton verb="run" label="Build LOD" kind="primary" /></UiLodHero>
         <UiChart :runs="runs" :marks="marks" label="Benchmark history" />
         <UiChart :runs="[]" label="Benchmark history: empty" />
         <UiChart :runs="runs.slice(0, 1)" label="Benchmark history: one run" />

@@ -8,8 +8,6 @@ import UiBar from './UiBar.vue'
 import UiIcon from './UiIcon.vue'
 
 const p = defineProps<TimeBar & { done?: 'err' | 'muted' | undefined }>()
-/* the counts name their tone as the page utilities do (okc, warnc, errc) or by its own word */
-const TONE: Record<string, string> = { okc: 'ok', warnc: 'warn', errc: 'err' }
 const T = computed(() => Math.max(1, p.total ?? 100))
 const segs = computed(() => p.segs ?? [])
 const got = computed(() => segs.value.filter((s) => s[0] !== 'miss').reduce((a, s) => a + s[1], 0))
@@ -30,7 +28,7 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
       <span v-if="failed"><i class="ui-sw-err" />failed {{ failed }}</span>
     </div>
     <div v-if="counts" class="ui-tbar-n">
-      <span v-for="([i, c, l, k], n) in counts" :key="n" :class="k && `ui-n-${TONE[k] ?? k}`">
+      <span v-for="([i, c, l, k], n) in counts" :key="n" :class="k && `ui-n-${k}`">
         <UiIcon :name="i" :size="14" /> <b>{{ c }}</b> {{ l }}
       </span>
     </div>

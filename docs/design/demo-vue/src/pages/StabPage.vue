@@ -4,7 +4,7 @@
      problems. Locations: every location in a sortable table. Log: the whole log. History: the runs of this profile. -->
 <script setup lang="ts">
 import type { HistRow } from '../parts/RunHistory.vue'
-import type { BarItem, ListState, LogLine, MenuItem, RowParts, TimeBar } from '../ui'
+import type { BarItem, ListState, LogLine, MenuItem, RowParts, StatTile, TimeBar } from '../ui'
 import { computed, ref } from 'vue'
 import { act, G, inp, tick } from '../bridge'
 import { clockBar, jobOf } from '../parts/jobs'
@@ -180,23 +180,23 @@ const v = computed(() => {
     ],
     sort: { t: r.t },
   }))
-  const tiles: [string, string | number, string, string][] = [
+  const tiles: StatTile[] = [
     [
       'Locations loaded',
       `${pl.length} / ${pl.length}`,
-      'okc',
+      'ok',
       'ok',
     ],
     [
       'Hitches',
       hitches,
-      hitches ? 'warnc' : 'okc',
+      hitches ? 'warn' : 'ok',
       'warn',
     ],
     [
       'Crashes',
       crashes,
-      crashes ? 'errc' : 'okc',
+      crashes ? 'err' : 'ok',
       'err',
     ],
     [

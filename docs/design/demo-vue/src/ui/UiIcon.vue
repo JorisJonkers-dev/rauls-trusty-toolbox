@@ -4,7 +4,13 @@
 import { computed } from 'vue'
 import { ICONS } from './icons'
 
-const p = withDefaults(defineProps<{ name: string; size?: number | undefined; cls?: string | undefined }>(), { size: 18, cls: '' })
+const p = withDefaults(defineProps<{
+  name: string
+  size?: number | undefined
+  cls?: string | undefined
+  /* tone: the icon in a colour of its own (the meaning of a line: done, a warning, a failure, quiet) */
+  tone?: 'ok' | 'warn' | 'err' | 'info' | 'acc' | 'muted' | undefined
+}>(), { size: 18, cls: '' })
 const inner = computed(() => ICONS[p.name] ?? '')
 /* spin is the turning icon of work that goes on; every other name is the caller's own class */
 const classes = computed(() => p.cls.split(' ').filter(Boolean).map((c) => c === 'spin'
@@ -14,7 +20,7 @@ const classes = computed(() => p.cls.split(' ').filter(Boolean).map((c) => c ===
 
 <template>
   <svg
-    class="ui-icon" :class="classes" :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    class="ui-icon" :class="[classes, tone && `ui-icon-tone-${tone}`]" :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="inner"
   />
 </template>
@@ -24,6 +30,27 @@ const classes = computed(() => p.cls.split(' ').filter(Boolean).map((c) => c ===
   flex: none;
   display: inline-block;
   vertical-align: -3px;
+}
+
+.ui-icon-tone-ok {
+  color: var(--ok);
+}
+
+.ui-icon-tone-warn {
+  color: var(--warn);
+}
+
+.ui-icon-tone-err {
+  color: var(--err);
+}
+
+.ui-icon-tone-acc {
+  color: var(--accent);
+}
+
+.ui-icon-tone-info,
+.ui-icon-tone-muted {
+  color: var(--muted);
 }
 
 .ui-icon-spin {
