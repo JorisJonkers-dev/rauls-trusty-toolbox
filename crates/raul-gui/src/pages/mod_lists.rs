@@ -1793,11 +1793,7 @@ impl ModLists {
                 None => {
                     ui.add_space(8.0);
                     ui.label(RichText::new(ML_LINK).strong());
-                    let link = ui.add(
-                        egui::TextEdit::singleline(&mut add.link)
-                            .hint_text(ML_LINK_HINT)
-                            .desired_width(f32::INFINITY),
-                    );
+                    let link = crate::widgets::TextField::new(&mut add.link, ML_LINK_HINT).show(ui);
                     link.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_LINK)
                     });
@@ -1837,10 +1833,8 @@ impl ModLists {
                     ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
                     if add.new_profile {
                         ui.label(ML_PROFILE_NAME);
-                        let name = ui.add(
-                            egui::TextEdit::singleline(&mut add.profile_name)
-                                .desired_width(f32::INFINITY),
-                        );
+                        let name =
+                            crate::widgets::TextField::new(&mut add.profile_name, "").show(ui);
                         name.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_PROFILE_NAME)
                         });
@@ -1954,8 +1948,7 @@ impl ModLists {
                 export_row(ui, t, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES], true);
                 ui.add_space(12.0);
                 ui.label(RichText::new(ML_EXPORT_NAME).strong());
-                let name =
-                    ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
+                let name = crate::widgets::TextField::new(&mut form.name, "").show(ui);
                 name.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_EXPORT_NAME)
                 });

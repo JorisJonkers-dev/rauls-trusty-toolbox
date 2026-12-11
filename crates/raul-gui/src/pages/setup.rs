@@ -2713,11 +2713,11 @@ impl Setup {
                     press.replace = Some(false);
                 }
                 press.save = nexus_buttons(ui, busy, self.nexus.draft.is_empty());
-                let edit = egui::TextEdit::singleline(&mut self.nexus.draft.0)
-                    .password(true)
-                    .hint_text(NEXUS_PASTE)
-                    .desired_width(ui.available_width());
-                let response = ui.add_enabled(!busy, edit).accessible_name(NEXUS_LABEL);
+                let response = widgets::TextField::new(&mut self.nexus.draft.0, NEXUS_PASTE)
+                    .password()
+                    .enabled(!busy)
+                    .show(ui)
+                    .accessible_name(NEXUS_LABEL);
                 press.enter =
                     response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             } else {
@@ -4434,14 +4434,21 @@ mod tests {
             .rect();
         let save = h.get_by_label("Save").rect();
         let get = h.get_by_label("Get your key").rect();
+        // The accessible rect is the text area inside the field's padding, so it stops that padding short of the
+        // buttons.
         assert!(
-            field.width() >= 300.0,
+            field.width() >= 250.0,
             "the field is {} points wide, not the old fixed width",
             field.width()
         );
         assert!(
             get.left() >= field.right(),
             "the buttons are at the right of the field"
+        );
+        assert!(
+            get.left() - field.right() <= widgets::FIELD_PADDING_X + 12.0,
+            "the field reaches the buttons: a gap of {}",
+            get.left() - field.right()
         );
         assert!(save.right() >= get.right(), "Save is the last button");
     }

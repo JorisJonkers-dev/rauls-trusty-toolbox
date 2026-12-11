@@ -201,6 +201,16 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     })
 }
 
+/// Plain body text in a card: wrapped, and inset by [`sizes::ROW_PADDING_X`] so it starts where the text of the card's
+/// header and rows starts (they pad their content inside their own box), not at the card's edge.
+pub fn card_text(ui: &mut egui::Ui, text: egui::RichText) -> egui::Response {
+    ui.horizontal_top(|ui| {
+        ui.add_space(sizes::ROW_PADDING_X);
+        ui.add(egui::Label::new(text).wrap())
+    })
+    .inner
+}
+
 /// A section header (`.sech`): the accent tick and the uppercase title on the card itself, with no fill of its own
 /// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). It is clickable along its
 /// full width so the caller can fold the section on the response, and draws the round [`fold_button`] at its
@@ -1940,27 +1950,25 @@ impl<'a> TextField<'a> {
         } else {
             egui::Align2::LEFT_CENTER
         };
+        // The padding is the frame's: a frameless `TextEdit` drops its own margin, which left the text on the box's
+        // edge.
         let edit = centred_edit(edit, FIELD_HEIGHT)
             .align(align)
-            .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
-            .desired_width(width);
-        let shown = egui::Frame::new()
+            .margin(egui::Margin::ZERO)
+            .desired_width((width - 2.0 * FIELD_PADDING_X).max(0.0));
+        let framed = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
+            .inner_margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .show(ui, |ui| {
                 ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
-            })
-            .inner;
+            });
+        let field = framed.response.rect;
+        let shown = framed.inner;
         let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
-            d.insert_temp(
-                response.id,
-                FieldGeometry {
-                    field: response.rect,
-                    text,
-                },
-            );
+            d.insert_temp(response.id, FieldGeometry { field, text });
         });
         response
     }
@@ -2154,6 +2162,31 @@ mod tests {
             "the first child starts at {}, the card's left edge at {}",
             first.left(),
             card_rect.left()
+        );
+    }
+
+    #[test]
+    fn plain_card_text_starts_where_a_rows_content_starts() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let shown = card(ui, |ui| {
+                        card_text(ui, egui::RichText::new("Nothing yet")).rect
+                    });
+                    *seen.lock().unwrap() = Some((shown.response.rect, shown.inner));
+                })
+        };
+        h.run();
+        let (card_rect, text) = drawn(&seen);
+        let want = card_rect.left() + sizes::CARD_INSET + sizes::ROW_PADDING_X;
+        assert!(
+            (text.left() - want).abs() < 0.5,
+            "the text starts at {}, a row's content at {want}",
+            text.left()
         );
     }
 

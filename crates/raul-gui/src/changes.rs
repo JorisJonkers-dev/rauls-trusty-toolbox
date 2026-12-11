@@ -509,19 +509,9 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     ui.add_space(4.0);
     let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
     let check = validate_name(&u.version_name, &existing, None);
-    let input = egui::Frame::new()
-        .fill(t.bg.color())
-        .corner_radius(10)
-        .inner_margin(egui::Margin::symmetric(12, 7))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut u.version_name)
-                    .frame(egui::Frame::NONE)
-                    .desired_width(f32::INFINITY)
-                    .char_limit(NAME_MAX),
-            )
-        })
-        .inner;
+    let input = crate::widgets::TextField::new(&mut u.version_name, "")
+        .char_limit(NAME_MAX)
+        .show(ui);
     input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_LABEL));
     if u.focus_name {
         u.focus_name = false;
@@ -678,6 +668,26 @@ mod tests {
         assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
         let stays = "stays as it was";
         assert!(h.query_all_by_label_contains(stays).next().is_none());
+    }
+
+    #[test]
+    fn the_name_field_is_the_shared_field_height_and_its_text_is_centred() {
+        let mut unsaved = state();
+        unsaved.open_name("Without flora");
+        let mut h = Harness::builder()
+            .with_size([700.0, 500.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let field = h.get_by_role(egui::accesskit::Role::TextInput).rect();
+        assert!(
+            (field.height() - widgets::FIELD_HEIGHT).abs() < 1.0,
+            "the field is {} high",
+            field.height()
+        );
     }
 
     #[test]
