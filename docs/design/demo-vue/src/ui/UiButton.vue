@@ -73,7 +73,9 @@ const text = computed(() => p.verb
   height: var(--btn-h);
   padding: 0 var(--btn-px);
   border-radius: var(--ui-r-row);
-  background: var(--raise2);
+  /* a surface that lights up under the pointer (a row) lifts its buttons with it through these two, so a button never
+     melts into the surface */
+  background: var(--ui-btn-bg, var(--raise2));
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -82,7 +84,7 @@ const text = computed(() => p.verb
   transition: background 0.15s, transform 0.1s;
 
   &:hover:not(:disabled) {
-    background: var(--hover);
+    background: var(--ui-btn-bg-hover, var(--hover));
   }
 
   &:active:not(:disabled) {
@@ -225,7 +227,7 @@ const text = computed(() => p.verb
 
   /* in a list row, a tonal button sits one step above the row; in an open row it sits on the open row's fill */
   &.ui-btn-in-row:not(.ui-btn-primary, .ui-btn-ghost) {
-    background: var(--sel);
+    background: var(--ui-btn-bg, var(--sel));
 
     &:hover {
       background: var(--hover);

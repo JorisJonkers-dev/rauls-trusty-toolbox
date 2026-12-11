@@ -166,7 +166,11 @@ function key(ev: KeyboardEvent): void {
   border-radius: 0;
   transition: background-color 0.15s;
 
+  /* its buttons stay a step above the lit row */
   &:hover {
+    --ui-btn-bg: color-mix(in srgb, var(--text) 9%, var(--hover));
+    --ui-btn-bg-hover: color-mix(in srgb, var(--text) 16%, var(--hover));
+
     background: var(--hover);
   }
 
