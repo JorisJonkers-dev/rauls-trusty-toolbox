@@ -28,7 +28,7 @@ use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, KNOWN_NONE, KNOWN_STABLE, LOG_CLEAN, LOG_NONE, MATCHES_NOW,
     NO_MOD_HOVER, NOT_STABLE, NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG,
-    STABLE_NOW,
+    STABLE_NOW, STARTED,
 };
 use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
@@ -1095,6 +1095,66 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
+}
+
+#[test]
+fn one_start_puts_one_started_line_in_the_log() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
+    press_last(&mut h, RUN_STABILITY);
+    h.run_steps(12);
+    h.get_by_label_contains("Full log · ").click();
+    h.run_steps(4);
+    h.get_by_label("All").click();
+    h.run_steps(3);
+    assert_eq!(
+        h.query_all_by_label_contains(STARTED).count(),
+        1,
+        "one run, one start line"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+}
+
+#[test]
+fn a_running_test_is_one_progress_section_with_cancel_beside_the_bar() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
+    press_last(&mut h, RUN_STABILITY);
+    h.run_steps(12);
+    assert!(
+        h.query_by_label_contains("Loading cells · 1 of 80")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains(" % · crashes 0").is_some(),
+        "the percentage and the crashes so far show"
+    );
+    assert!(
+        h.query_by_label_contains(KNOWN_STABLE).is_none(),
+        "the known stable versions are not part of the running card"
+    );
+    assert!(
+        h.query_by_label_contains("Loads 80 places").is_none(),
+        "nor is the plan note"
+    );
+    let cancel = h.get_by_label(CANCEL_RUN).rect();
+    let beside = h
+        .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+        .any(|bar| {
+            let bar = bar.rect();
+            (bar.center().y - cancel.center().y).abs() < 4.0
+                && bar.right() <= cancel.left() + 1.0
+                && bar.width() > cancel.width()
+        });
+    assert!(
+        beside,
+        "Cancel sits at the right end of the bar, on its row"
+    );
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
 }
 
 #[test]
