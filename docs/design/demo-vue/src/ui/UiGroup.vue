@@ -222,11 +222,6 @@ function head(ev: MouseEvent): void {
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-
-    > .ui-bar {
-      flex: 1;
-      min-width: 0;
-    }
   }
 
   .ui-gchip {

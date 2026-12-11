@@ -85,7 +85,7 @@ function pick(id: string): void {
 <template>
   <UiPanel>
     <UiPickCards :model-value="v.prof" :cards="v.cards" :cols="3" label="Ready-made profiles" @pick="pick" />
-    <UiPickCards :model-value="v.prof" :cards="v.from" :cols="4" label="Or start from" @pick="pick" />
+    <UiPickCards :model-value="v.prof" divided :cards="v.from" :cols="4" label="Or start from" @pick="pick" />
   </UiPanel>
   <UiStepNav :ready="!!v.prof" @back="act('wizBack')" @next="act('wizNext')" />
 </template>

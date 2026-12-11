@@ -3,7 +3,8 @@
      in a total, for a group header or a job). -->
 <script setup lang="ts">
 import type { BarSeg } from './types'
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import { PLACE, toValue } from './context'
 
 const p = withDefaults(defineProps<{
   p?: number | undefined
@@ -13,7 +14,11 @@ const p = withDefaults(defineProps<{
   incomplete?: boolean | undefined
   /* done: the colour of the done part when it is not the ok green (a job that failed or is paused) */
   done?: 'err' | 'muted' | undefined
+  /* thick: 10px high in place of 8px (the bar of a time bar) */
+  thick?: boolean | undefined
 }>(), { p: 0, tone: '' })
+/* in a group header the bar takes the room that is left in the middle */
+const where = inject(PLACE, undefined)
 const KIND: Record<string, string> = { skip: 'hitch', done: 'ok' }
 const model = computed(() => {
   if (p.segs) {
@@ -49,7 +54,9 @@ const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v
 
 <template>
   <div
-    class="ui-bar" :class="[{ 'ui-incomplete': incomplete, 'ui-ind': tone === 'ind' }, done && `ui-done-${done}`]" role="progressbar" aria-valuemin="0"
+    class="ui-bar"
+    :class="[{ 'ui-incomplete': incomplete, 'ui-ind': tone === 'ind', 'ui-bar-thick': thick, 'ui-bar-in-group': toValue(where) === 'group' }, done && `ui-done-${done}`]"
+    role="progressbar" aria-valuemin="0"
     :aria-valuemax="model.T" :aria-valuenow="model.n"
   >
     <i v-if="tone === 'ind'" />
@@ -103,6 +110,15 @@ const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v
   /* what is here but not in yet: between the accent (in) and the striped rest */
   > .ui-s-got {
     background: var(--muted);
+  }
+
+  &.ui-bar-thick {
+    height: 10px;
+  }
+
+  &.ui-bar-in-group {
+    flex: 1;
+    min-width: 0;
   }
 
   &.ui-done-err > .ui-s-ok {

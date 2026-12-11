@@ -7,7 +7,8 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import { providePlace } from './context'
 import UiRow from './UiRow.vue'
 
-export interface JobItem { name: string; meta?: string | undefined }
+/* buttons: the item's end column holds buttons, at its end */
+export interface JobItem { name: string; meta?: string | undefined; buttons?: boolean | undefined }
 const p = withDefaults(defineProps<{
   items: T[]
   cur: number
@@ -30,7 +31,7 @@ watch(() => p.cur, () => nextTick(follow))
 <template>
   <div ref="box" class="rows ui-joblist" tabindex="0" :aria-label="label">
     <UiRow
-      v-for="(it, i) in items" :key="i" :name="it.name" :meta="[it.meta ?? '']" :mw="['220px']" bar :bw="endWidth"
+      v-for="(it, i) in items" :key="i" :name="it.name" :meta="[it.meta ?? '']" :mw="['220px']" bar :bw="endWidth" :bar-end="it.buttons"
       :cls="i === cur ? 'ui-jnow' : ''"
     >
       <template #bar><slot name="end" :item="it" :index="i" /></template>

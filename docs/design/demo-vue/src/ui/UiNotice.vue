@@ -3,8 +3,8 @@
      (#action). Details opens the shared dialog with the text (#details, or details) and any more buttons (#more).
      inline: inside a dialog, the text sits under the sentence and there is no Details link. -->
 <script setup lang="ts">
-import { computed, ref, useSlots } from 'vue'
-import { providePlace } from './context'
+import { computed, inject, ref, useSlots } from 'vue'
+import { PLACE, providePlace, toValue } from './context'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 import UiIcon from './UiIcon.vue'
@@ -21,6 +21,8 @@ const p = defineProps<{
   spin?: boolean | undefined
 }>()
 
+/* in a panel the notice brings no margin of its own: the panel's gap is its room */
+const where = toValue(inject(PLACE, undefined))
 providePlace('notice')
 
 const ICON = {
@@ -39,12 +41,12 @@ const open = ref(false)
 </script>
 
 <template>
-  <div v-if="inline" class="ui-notice ui-inl" :class="`ui-n-${kind}`" :role="role">
+  <div v-if="inline" class="ui-notice ui-inl" :class="[`ui-n-${kind}`, where === 'panel' && 'ui-notice-in-panel']" :role="role">
     <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
     <span class="ui-nb"><span class="ui-nt">{{ text }}</span><span v-if="details || $slots.details" class="ui-nd"><slot name="details">{{ details }}</slot></span></span>
     <span v-if="$slots.action" class="ui-na"><slot name="action" /></span>
   </div>
-  <div v-else class="ui-notice" :class="`ui-n-${kind}`" :role="role">
+  <div v-else class="ui-notice" :class="[`ui-n-${kind}`, where === 'panel' && 'ui-notice-in-panel']" :role="role">
     <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
     <span class="ui-nt" :title="text">{{ text }}</span>
     <UiLink v-if="more" label="Details" in-notice @click="open = true" />
@@ -74,6 +76,10 @@ const open = ref(false)
   border-left: 3px solid var(--line);
   border-radius: var(--ui-r-card);
   background: var(--raise);
+
+  &.ui-notice-in-panel {
+    margin: 0;
+  }
 
   > svg {
     flex: none;

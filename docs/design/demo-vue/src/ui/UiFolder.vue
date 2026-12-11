@@ -20,6 +20,8 @@ const p = defineProps<{
   state: 'ok' | 'warn' | 'err' | 'run' | 'off'
   /* fixed: the Toolbox decides this folder; it shows and opens, it is not typed in or picked */
   fixed?: boolean | undefined
+  /* divided: a line and room above, for a section after another in a card */
+  divided?: boolean | undefined
   none?: string | undefined
   why?: string | undefined
   find?: boolean | undefined
@@ -56,7 +58,7 @@ const parts = computed(() => {
 </script>
 
 <template>
-  <div class="ui-folder" :class="[{ 'ui-folder-low': low }, toValue(where) === 'panel' && 'ui-folder-bare', toValue(where) === 'grouped' && 'ui-folder-in-group']">
+  <div class="ui-folder" :class="[{ 'ui-folder-low': low, 'ui-folder-divided': divided }, toValue(where) === 'panel' && 'ui-folder-bare', toValue(where) === 'grouped' && 'ui-folder-in-group']">
     <UiField
       :id="id" v-model="draft" :label="label" mono :ro="fixed" :error="state === 'err' ? why : undefined"
       :hint="state === 'err' ? undefined : !path && none ? none : why" @enter="commit" @blur="commit"
@@ -93,11 +95,6 @@ const parts = computed(() => {
   padding: var(--ui-pad-card);
   border-radius: var(--ui-r-card);
   background: var(--raise);
-
-  .ui-fld-t {
-    display: flex;
-    gap: 2px;
-  }
 
   /* the space block is also drawn by UiFindBar */
   .ui-folder-space {
@@ -153,5 +150,11 @@ const parts = computed(() => {
   background: none;
   border-radius: 0;
   padding: 0;
+
+  &.ui-folder-divided {
+    margin-top: var(--ui-gap-s);
+    padding-top: var(--ui-pad-card);
+    border-top: 1px solid var(--line);
+  }
 }
 </style>

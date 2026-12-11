@@ -33,6 +33,8 @@ const p = withDefaults(defineProps<{
   sw?: boolean | undefined
   menu?: boolean | undefined
   chev?: boolean | 'off' | undefined
+  /* barEnd: the bar column holds buttons: they sit at its end */
+  barEnd?: boolean | undefined
   click?: boolean | undefined
   open?: boolean | undefined
   dim?: boolean | undefined
@@ -137,7 +139,7 @@ function key(ev: KeyboardEvent): void {
       </div>
       <span v-if="grid.col.tags" class="ui-tg" :style="at(grid.col.tags)"><slot name="tags" /></span>
       <span v-for="(c, i) in grid.meta" :key="c" class="ui-ver" :style="at(c)"><slot :name="`meta${i}`">{{ meta[i] }}</slot></span>
-      <span v-if="grid.col.bar" class="ui-rbar" :style="at(grid.col.bar)"><slot name="bar" /></span>
+      <span v-if="grid.col.bar" class="ui-rbar" :class="{ 'ui-rbar-end': barEnd }" :style="at(grid.col.bar)"><slot name="bar" /></span>
       <span v-if="grid.col.acts" class="ui-act" :style="at(grid.col.acts)"><slot name="acts" /></span>
       <span v-if="grid.col.sw" class="ui-swc" :style="at(grid.col.sw)"><slot name="sw" /></span>
       <span v-if="grid.col.menu" class="ui-menuc" :style="at(grid.col.menu)"><slot name="menu" /></span>
@@ -345,7 +347,7 @@ function key(ev: KeyboardEvent): void {
     min-width: 0;
 
     /* buttons in the bar column sit at the end of it */
-    &:has(.ui-btn) {
+    &.ui-rbar-end {
       display: flex;
       gap: var(--ui-gap-m);
       justify-content: flex-end;
@@ -459,10 +461,6 @@ function key(ev: KeyboardEvent): void {
   .ui-rbar {
     display: flex;
     align-items: center;
-
-    > .ui-stt + .ui-btn {
-      margin-left: auto;
-    }
   }
 }
 </style>

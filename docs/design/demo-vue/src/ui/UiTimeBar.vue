@@ -19,7 +19,7 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
 <template>
   <div class="ui-tbar">
     <div v-if="label" class="ui-tbar-lbl">{{ label }}</div>
-    <UiBar :segs="segs" :total="T" :incomplete="incomplete" :tone="ind ? 'ind' : ''" :done="done" />
+    <UiBar :segs="segs" :total="T" :incomplete="incomplete" :tone="ind ? 'ind' : ''" :done="done" thick />
     <div v-if="left || centre || right" class="ui-tbar-row">
       <span class="ui-tbar-t ui-tbar-l">{{ left }}</span><b class="ui-tbar-p">{{ centre }}</b><span class="ui-tbar-t ui-tbar-r">{{ right }}</span>
     </div>
@@ -43,10 +43,6 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
   gap: 4px;
   width: 100%;
   min-width: 0;
-
-  .ui-bar {
-    height: 10px;
-  }
 }
 
 .ui-tbar-lbl {

@@ -76,7 +76,7 @@ const status = computed(() => ({
       />
     </UiFolder>
     <UiFolder
-      :id="`${id}-file`" label="TTW installer · from the TTW site, free" :path="file.path" :state="file.state" find fixed
+      :id="`${id}-file`" divided label="TTW installer · from the TTW site, free" :path="file.path" :state="file.state" find fixed
       @find="emit('findFile')" @open="opened(file.path)"
     >
       <template #extra>
@@ -88,7 +88,7 @@ const status = computed(() => ({
         :fail="watching ? 'Watching Downloads for the file…' : blocked ? 'Required for TTW. Download it from the TTW site.' : 'Not found. Download it from the TTW site.'"
       />
     </UiFolder>
-    <UiRows>
+    <UiRows divided>
       <UiRow
         :parts="ROW" :name="`Tale of Two Wastelands ${ttw.ver}`"
         :sub="`Fallout 3 inside New Vegas · about ${TTW_GB} GB · about 22 min`"

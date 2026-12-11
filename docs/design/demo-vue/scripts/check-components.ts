@@ -8,7 +8,7 @@
    4. a component's classes are its own: in src/ui every class a template sets starts with `ui-`, except the bare hooks
       the legacy JS still selects (HOOKS) and the debts on PENDING_BARE (the list only shrinks);
    5. a component's <style> selects only its own `ui-` classes: a class another component's template sets is that
-      component's, to be changed through a prop or a place (context.ts), not by a selector (PENDING_CROSS only shrinks). */
+      component's, to be changed through a prop or a place (context.ts), not by a selector. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
@@ -51,22 +51,6 @@ const HOOKS = new Set([
 ])
 /* component: bare classes it still sets for its own style (rename each to `ui-...`, then take it off) */
 const PENDING_BARE: Record<string, string[]> = {}
-/* component: `ui-` classes of other components its style still selects (use a prop or a place, then take it off) */
-const PENDING_CROSS: Record<string, string[]> = {
-  UiDownloadRun: ['ui-bar'], // the thin bar of a run: a size prop on UiBar
-  UiFolder: ['ui-fld-t'], // the field's title: a prop on UiField
-  UiGroup: ['ui-bar'], // the bar in a group header: a size prop on UiBar
-  UiJobCard: ['ui-stt'], // the state beside the title: a place for UiStatus
-  UiPanel: [
-    'ui-notice',
-    'ui-folder',
-    'ui-rows',
-    'ui-pcards',
-  ], // spacing of what a panel holds: places for each
-  UiRow: ['ui-btn', 'ui-stt'], // buttons and states inside a row: places for UiButton and UiStatus (row, row-open)
-  UiTimeBar: ['ui-bar'], // the bar of a time bar: a size prop on UiBar
-}
-
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n)
@@ -176,12 +160,8 @@ for (const p of uiFiles) {
     ].some(([n, set]) => n !== name && (set.has(c) || (prefixes.get(n) ?? []).some((q) => c.startsWith(q))))
     if (other) foreign.add(c)
   }
-  const pendCross = PENDING_CROSS[name] ?? []
   for (const c of foreign) {
-    if (!pendCross.includes(c)) errors.push(`${name}: its style selects .${c}, which another component sets; use a prop or a place`)
-  }
-  for (const c of pendCross) {
-    if (!foreign.has(c)) errors.push(`${name}: .${c} is not selected any more, take it off PENDING_CROSS`)
+    errors.push(`${name}: its style selects .${c}, which another component sets; use a prop or a place`)
   }
 }
 const lines = read(join(ROOT, '../demo/src/style.css')).split('\n').length - 1

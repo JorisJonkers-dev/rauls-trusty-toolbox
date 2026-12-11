@@ -20,19 +20,5 @@ providePlace('panel')
   padding: var(--ui-pad-card);
   border-radius: var(--ui-r-card);
   background: var(--raise);
-
-  /* a notice brings no margin of its own */
-  > .ui-notice {
-    margin: 0;
-  }
-
-  /* sections of a card: a line and room between one folder block, row list or pick list and the next */
-  > .ui-folder + .ui-folder,
-  > .ui-folder + .ui-rows,
-  > .ui-pcards + .ui-pcards {
-    margin-top: var(--ui-gap-s);
-    padding-top: var(--ui-pad-card);
-    border-top: 1px solid var(--line);
-  }
 }
 </style>

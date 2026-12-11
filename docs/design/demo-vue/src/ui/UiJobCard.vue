@@ -66,11 +66,6 @@ const st = computed(() => ST[p.state])
   gap: 10px;
   min-width: 0;
   min-height: var(--hsm);
-
-  > .ui-stt {
-    flex: none;
-    white-space: nowrap;
-  }
 }
 
 .ui-jk {

@@ -11,6 +11,8 @@ defineProps<{
   scroll?: boolean | undefined
   tall?: boolean | undefined
   spaced?: boolean | undefined
+  /* divided: a line and room above, for a list after another section in a card */
+  divided?: boolean | undefined
   label?: string | undefined
 }>()
 const where = inject(PLACE, undefined)
@@ -20,7 +22,7 @@ const area = useArea()
 
 <template>
   <div
-    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced }, toValue(where) && `ui-rows-in-${toValue(where)}`, area && `ui-rows-on-${area}`]"
+    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced, 'ui-rows-divided': divided }, toValue(where) && `ui-rows-in-${toValue(where)}`, area && `ui-rows-on-${area}`]"
     :role="label ? 'list' : undefined" :aria-label="label"
   >
     <slot />
@@ -44,6 +46,12 @@ const area = useArea()
 
   &.ui-spaced {
     margin: 10px 0;
+  }
+
+  &.ui-rows-divided {
+    margin-top: var(--ui-gap-s);
+    padding-top: var(--ui-pad-card);
+    border-top: 1px solid var(--line);
   }
 
   /* the rows of a Setup step sit apart by a gap; a list with a place of its own keeps its own gap */

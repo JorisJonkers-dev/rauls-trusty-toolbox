@@ -31,10 +31,15 @@ const getRun = {
   left: '7 of 24 downloaded',
   right: 'Automatic 5 of 6 · Manual 2 of 18',
 }
-const getRows: { name: string; meta: string; st: 'ok' | 'nx' | 'now' | 'hand' }[] = [
+const getRows: { name: string; meta: string; st: 'ok' | 'nx' | 'now' | 'hand'; buttons?: boolean }[] = [
   { name: 'Rusty Night Lights', meta: 'ModDB · 72 MB', st: 'ok' },
   { name: 'Wasteland Flora Overhaul', meta: 'Nexus · 173 MB', st: 'nx' },
-  { name: 'Copper Rocks IV', meta: 'GitHub · copper-rocks-iv-3.2.7z · 38 MB', st: 'now' },
+  {
+    name: 'Copper Rocks IV',
+    meta: 'GitHub · copper-rocks-iv-3.2.7z · 38 MB',
+    st: 'now',
+    buttons: true,
+  },
   { name: 'Mesa Night Lights', meta: 'GitHub · 118 MB', st: 'hand' },
   { name: 'Prospector Fog', meta: 'GitHub · 87 MB', st: 'hand' },
 ]

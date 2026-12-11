@@ -13,7 +13,8 @@ export interface PickCard {
   meta?: (string | [text: string, tone: 'ok' | 'warn' | 'err'])[] | undefined
   tag?: string | undefined
 }
-defineProps<{ cards: PickCard[]; label: string; cols?: number | undefined }>()
+/* divided: a line and room above, for a list after another in a card */
+defineProps<{ cards: PickCard[]; label: string; cols?: number | undefined; divided?: boolean | undefined }>()
 const emit = defineEmits<{ pick: [id: string] }>()
 const sel = defineModel<string | null>({ required: true })
 function choose(id: string): void {
@@ -23,7 +24,7 @@ function choose(id: string): void {
 </script>
 
 <template>
-  <div class="ui-pcards" role="radiogroup" :aria-label="label" :style="cols ? { gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` } : undefined">
+  <div class="ui-pcards" :class="{ 'ui-pcards-divided': divided }" role="radiogroup" :aria-label="label" :style="cols ? { gridTemplateColumns: `repeat(${cols},minmax(0,1fr))` } : undefined">
     <button
       v-for="c in cards" :key="c.id" type="button" class="ui-pcard" role="radio" :aria-checked="sel === c.id"
       :data-k="`wizProf:${c.id}`" @click="choose(c.id)"
@@ -43,6 +44,12 @@ function choose(id: string): void {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
   gap: 10px;
+
+  &.ui-pcards-divided {
+    margin-top: var(--ui-gap-s);
+    padding-top: var(--ui-pad-card);
+    border-top: 1px solid var(--line);
+  }
 }
 
 .ui-pcard {

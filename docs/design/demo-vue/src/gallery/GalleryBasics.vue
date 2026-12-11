@@ -218,10 +218,10 @@ const list: MenuItem[] = [
           <UiFolder id="gfb1" label="Fallout: New Vegas" path="" state="run" find>
             <UiFindBar :p="0.4" :places="['Steam library', 'GOG Galaxy', 'other folders on C:, D: and E:']" fail="Not found." />
           </UiFolder>
-          <UiFolder id="gfb2" label="Fallout: New Vegas" path="D:\SteamLibrary\steamapps\common\Fallout New Vegas" state="ok" find>
+          <UiFolder id="gfb2" divided label="Fallout: New Vegas" path="D:\SteamLibrary\steamapps\common\Fallout New Vegas" state="ok" find>
             <UiFindBar :p="null" :places="[]" ok="Found Fallout: New Vegas in your Steam library" fail="Not found." />
           </UiFolder>
-          <UiFolder id="gfb3" label="Fallout: New Vegas" path="" state="err" why="Required" find>
+          <UiFolder id="gfb3" divided label="Fallout: New Vegas" path="" state="err" why="Required" find>
             <UiFindBar :p="null" :places="[]" fail="Not found in Steam, GOG, Epic or on your drives. Browse for the folder." />
           </UiFolder>
         </UiPanel>
