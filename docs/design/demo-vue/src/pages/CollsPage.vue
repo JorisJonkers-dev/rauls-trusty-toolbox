@@ -7,6 +7,11 @@ import type { ActBtn } from '../parts/PageActs.vue'
 import type { RowParts } from '../ui'
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
+import CollChoices from '../parts/CollChoices.vue'
+import { TABS, useCollection } from '../parts/collection'
+import CollLog from '../parts/CollLog.vue'
+import CollMods from '../parts/CollMods.vue'
+import CollOverview from '../parts/CollOverview.vue'
 import PageActs from '../parts/PageActs.vue'
 import {
   UiAddRow,
@@ -20,6 +25,7 @@ import {
   UiRows,
   UiStatus,
   UiSwitch,
+  UiTag,
 } from '../ui'
 
 const LIST: RowParts = {
@@ -48,6 +54,51 @@ const BUTTONS: ActBtn[] = [
     menuIcon: 'up',
   },
 ]
+const coll = useCollection()
+const tab = computed({
+  get: () => coll.value?.tab ?? 'ov',
+  set: (t) => act('mlTab', t),
+})
+/* an open collection: Install from Nexus and Export are in the ⋮ menu, Cancel run is the one button while it installs */
+const open = computed((): ActBtn[] => {
+  const c = coll.value
+  return [
+    ...(c?.running
+      ? [
+          {
+            label: 'Cancel run',
+            kind: 'sec' as const,
+            act: 'mlCancel',
+            dis: !!c.mine?.stopping,
+          },
+        ]
+      : []),
+    {
+      label: 'Install from Nexus…',
+      kind: 'ghost',
+      act: 'nxcOpen',
+      menuIcon: 'link',
+    },
+    {
+      label: 'Export profile…',
+      kind: 'ghost',
+      act: 'mlExport',
+      menuIcon: 'up',
+    },
+    ...(c && !c.L.bundled
+      ? [
+          {
+            label: 'Remove collection…',
+            kind: 'ghost' as const,
+            act: 'mlRemove',
+            arg: c.L.id,
+            menuIcon: 'trash',
+            sep: true,
+          },
+        ]
+      : []),
+  ]
+})
 const v = computed(() => {
   tick()
   const p = G.P()
@@ -112,7 +163,20 @@ const v = computed(() => {
 </script>
 
 <template>
-  <UiPage v-if="v" id="mods-lists">
+  <UiPage v-if="coll" id="mods-lists-plan">
+    <template #bar>
+      <UiPageBar v-model:tab="tab" :title="coll.L.name" :tabs="TABS">
+        <template v-if="coll.L.ttw" #chips><UiTag label="TTW" icon="ttw" :tone="coll.need ? 'warn' : ''" /></template>
+        <template #actions><PageActs :buttons="open" /></template>
+      </UiPageBar>
+    </template>
+
+    <CollOverview v-if="coll.tab === 'ov'" :coll="coll" />
+    <CollChoices v-else-if="coll.tab === 'ch'" />
+    <CollLog v-else-if="coll.tab === 'log'" :coll="coll" :run="coll.mine?.state === 'done' ? coll.mine : null" />
+    <CollMods v-else :coll="coll" />
+  </UiPage>
+  <UiPage v-else-if="v" id="mods-lists">
     <template #bar>
       <UiPageBar icon="box" title="Collections" :status="v.count">
         <template #actions><PageActs :buttons="BUTTONS" /></template>

@@ -17,7 +17,7 @@ export interface GameSettings {
   ttwInstalled?: boolean
   autoCheck?: boolean
   engChan?: string
-  scen: { game?: boolean; fo3?: boolean; disk?: boolean; ttwFile?: boolean; dev?: boolean; docSample?: boolean }
+  scen: { game?: boolean; fo3?: boolean; disk?: boolean; ttwFile?: boolean; dev?: boolean; docSample?: boolean; runSample?: boolean }
   ttwFile?: string
   ttwVer?: string
   lastCheck?: number
@@ -59,6 +59,12 @@ export interface UiState {
   quit?: boolean
   focus: string | null
   scrollTop?: boolean
+  /* Installer choices: the installer shown, its step, what the person changed, whether they were checked */
+  chSel: number
+  chStep: number
+  chEdit: Record<string, Record<string, boolean | undefined> | undefined>
+  chChecked: boolean
+  rlRun: string
   /* Installed: the search, the filter and the open rows */
   q: string
   filt: string
@@ -163,6 +169,10 @@ export interface InstallRun {
   fail?: Record<string, string | undefined>
   sort?: string
   t0?: number
+  /* a finished run: when, how many minutes, and whether it is the sample of the scenario */
+  t?: number
+  mins?: number
+  sample?: number
 }
 /* the Nexus download run of a collection */
 export interface DownloadRun {
@@ -409,6 +419,8 @@ export interface Legacy {
   mdwFile: (m: CollMod, i?: number) => { name: string; ver: string; old: string; size: string }
   mdwCounts: (w: ManualWizard) => { total: number; done: number; skipped: number }
   CH_MODS: ChMod[]
+  hash: (s: string) => number
+  sampleRun: (L: ModList, c: CollCounts) => InstallRun
   chState: (m: ChMod) => [kind: string, icon: string, cls: string, text: string]
   nxHas: () => boolean
   nxEnv: () => boolean

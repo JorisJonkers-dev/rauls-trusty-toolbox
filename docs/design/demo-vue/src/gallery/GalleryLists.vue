@@ -19,14 +19,23 @@ import {
   UiIcon,
   UiMore,
   UiNote,
+  UiOption,
   UiRow,
   UiRows,
+  UiSite,
+  UiSplit,
   UiStatus,
   UiSwitch,
   UiTag,
+  UiTaskCard,
+  UiTaskCards,
+  UiToggle,
+  UiToolbar,
 } from '../ui'
 
 const sub = 'Fixes the reticle on the stock sights'
+const showOff = ref(false)
+const pick = ref('cl')
 const open = ref<string>('x2')
 const on = reactive<Record<string, boolean>>({
   a: true,
@@ -396,6 +405,64 @@ const lockedParts: RowParts = {
         <div class="jg-frame">
           <UiDragGhost :x="10" :y="30" label="WFO.esp" tag="Moving" mono />
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Tools over a list: search side, buttons side, a switch with words, where a mod comes from</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-col">
+        <UiToolbar>
+          <UiToggle v-model="showOff" label="Show disabled" />
+          <template #end>
+            <UiButton kind="sec" sm icon="dl" label="Download all (287)" />
+          </template>
+        </UiToolbar>
+        <UiRows>
+          <UiRow name="Frontier Signs" :parts="{ meta: ['160px', '160px'] }">
+            <template #meta0><UiSite name="Nexus Mods" /></template>
+            <template #meta1><UiSite name="example.org" mark /></template>
+          </UiRow>
+        </UiRows>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Task cards: what to do next, the last run, a place to go</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-col">
+        <UiTaskCards>
+          <UiTaskCard icon="play" title="Next step" sub="Download 287 mods">
+            <UiButton kind="sec" sm icon="dl" label="Open" />
+          </UiTaskCard>
+          <UiTaskCard icon="term" title="Last run" sub="No run yet">
+            <UiButton kind="ghost" sm label="Run log" />
+          </UiTaskCard>
+          <UiTaskCard icon="sliders" title="Installer choices" sub="1 not configured">
+            <UiButton kind="ghost" sm label="Open" />
+          </UiTaskCard>
+        </UiTaskCards>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>A list to choose from and the chosen one: installer options, radio and locked</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-col">
+        <UiSplit>
+          <template #list>
+            <UiRows>
+              <UiRow name="Iron Sights Aligned" :parts="{ meta: ['104px'] }" :meta="['Configured']" click open />
+              <UiRow name="PSRO" :parts="{ meta: ['104px'] }" :meta="['Configured']" click />
+            </UiRows>
+          </template>
+          <UiOption kind="one" :on="pick === 'cl'" name="Classic" :hue="40" why="Matches the stock sights" tag="WSG" @pick="pick = 'cl'" />
+          <UiOption kind="one" :on="pick === 'mo'" name="Modern" :hue="200" @pick="pick = 'mo'" />
+          <UiOption kind="many" :on="true" name="Core files" :hue="120" why="The mod does not work without it" tag="Required" lock />
+        </UiSplit>
       </div>
     </div>
   </section>
