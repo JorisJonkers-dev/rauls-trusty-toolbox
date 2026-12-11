@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Gallery: the small parts. Action buttons per verb, status and tags, chips and dots, inputs in every state,
-     the tab bar, choice cards, slider, key caps and label/value lists. -->
+     the card of a Setup step and the find bar under a folder, the tab bar, choice cards, slider, key caps and label/value lists. -->
 <script setup lang="ts">
 import type { PickCard, Verb } from '../ui'
 import { ref } from 'vue'
@@ -13,11 +13,13 @@ import {
   UiChoice,
   UiDot,
   UiField,
+  UiFindBar,
   UiFolder,
   UiKbd,
   UiKv,
   UiLink,
   UiMore,
+  UiPanel,
   UiRunSplit,
   UiSelect,
   UiSlider,
@@ -174,6 +176,25 @@ const cards: PickCard[] = [
         <UiFolder id="gfo4" label="Fallout 3" path="C:\Users\Player\Documents" state="err" why="That folder has no Fallout3.exe." find />
         <UiFolder id="gfo5" label="Fallout 3" path="" state="run" why="Looking for copies on your drives…" find />
         <UiFolder id="gfo6" label="Storage folder" path="" state="off" why="Type a folder, or Browse for one." />
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Step card (UiPanel) and find bar (UiFindBar): looking, found, not found</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg">
+        <UiPanel>
+          <UiFolder id="gfb1" label="Fallout: New Vegas" path="" state="run" find>
+            <UiFindBar :p="0.4" :places="['Steam library', 'GOG Galaxy', 'other folders on C:, D: and E:']" fail="Not found." />
+          </UiFolder>
+          <UiFolder id="gfb2" label="Fallout: New Vegas" path="D:\SteamLibrary\steamapps\common\Fallout New Vegas" state="ok" find>
+            <UiFindBar :p="null" :places="[]" ok="Found Fallout: New Vegas in your Steam library" fail="Not found." />
+          </UiFolder>
+          <UiFolder id="gfb3" label="Fallout: New Vegas" path="" state="err" why="Required" find>
+            <UiFindBar :p="null" :places="[]" fail="Not found in Steam, GOG, Epic or on your drives. Browse for the folder." />
+          </UiFolder>
+        </UiPanel>
       </div>
     </div>
   </section>
