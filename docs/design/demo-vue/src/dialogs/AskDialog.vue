@@ -5,7 +5,7 @@
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
 import FomodPage from '../parts/FomodPage.vue'
-import { UiBanner, UiButton, UiChoice, UiDialog, UiNotice, UiRow, UiRows, UiStatus, UiTag, UiText } from '../ui'
+import { UiButton, UiChoice, UiDialog, UiNotice, UiRow, UiRows, UiStatus, UiTag, UiText } from '../ui'
 
 const m = computed(() => {
   tick()
@@ -31,9 +31,9 @@ const m = computed(() => {
         </template>
       </UiRow>
     </UiRows>
-    <UiBanner
-      v-if="m.stale" kind="warn" icon="warn" :title="`“${m.stale}” is not in this version of the installer`"
-      text="You choose that one yourself. The other options stay as recommended."
+    <UiNotice
+      v-if="m.stale" inline kind="warn" :text="`“${m.stale}” is not in this version of the installer`"
+      details="You choose that one yourself. The other options stay as recommended."
     />
     <UiChoice
       label="Install options" :model-value="m.use ?? ''"

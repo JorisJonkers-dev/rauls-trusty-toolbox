@@ -14,7 +14,7 @@ export type Place = 'bar' | 'tabs' | 'notice' | 'nav' | 'row' | 'row-open' | 'gr
 export const PLACE: InjectionKey<MaybeRefOrGetter<Place | undefined>> = Symbol('place')
 
 /* Two places stay in force below a nested place, because everything inside them is drawn for them: the page (the scrolling
-   area of the app: bars stick to the top, rows sit on the page, banners are flat lines) and a Setup step (rows apart by
+   area of the app: bars stick to the top, rows sit on the page) and a Setup step (rows apart by
    space, not lines). A panel on a page is still on the page: useArea() */
 export type Area = 'page' | 'setup'
 export const AREA: InjectionKey<Area> = Symbol('area')

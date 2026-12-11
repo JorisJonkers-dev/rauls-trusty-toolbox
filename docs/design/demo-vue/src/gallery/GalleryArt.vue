@@ -6,7 +6,7 @@ import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
 import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiPair, UiPicture, UiRouteMaps, UiSection, UiStateHero, UiStatTiles, UiTag, UiText, UiTimeBar, UiWelcomeMark } from '../ui'
+import { UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiNotice, UiPair, UiPicture, UiRouteMaps, UiSection, UiStateHero, UiStatTiles, UiTag, UiText, UiTimeBar, UiWelcomeMark } from '../ui'
 import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
@@ -137,7 +137,7 @@ const routes: RouteMap[] = [
         <UiBar :p="0.6" /><UiBar :segs="[['ok', 12, 'Installed'], ['ready', 5, 'Ready'], ['hitch', 2, 'Manual'], ['fail', 1, 'Failed']]" :total="30" />
         <UiStatTiles :tiles="[['Average', '74 fps', 'ok'], ['1 % low', '47 fps'], ['To download', 287, 'warn'], ['Failed', 2, 'err']]" />
         <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'ok', 'ok'], ['Hitches', 2, 'warn', 'warn'], ['Crashes', 0, 'ok', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
-        <UiBanner kind="info" icon="info" title="LOD is out of date" text="3 mods changed since the last build."><UiButton verb="rebuild" sm /></UiBanner>
+        <UiNotice inline kind="info" text="LOD is out of date" details="3 mods changed since the last build."><template #action><UiButton verb="rebuild" sm /></template></UiNotice>
       </div>
     </PageStage>
   </section>

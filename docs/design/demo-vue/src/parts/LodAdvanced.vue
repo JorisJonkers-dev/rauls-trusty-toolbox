@@ -6,7 +6,7 @@
 import type { AdvSetting } from '../legacy'
 import { computed } from 'vue'
 import { act, G, inp, tick } from '../bridge'
-import { UiBanner, UiCheckbox, UiField, UiSetRow, UiSetSection, UiSwitch, UiTag } from '../ui'
+import { UiCheckbox, UiField, UiNotice, UiSetRow, UiSetSection, UiSwitch, UiTag } from '../ui'
 
 const UNDERSTAND = 'I understand that wrong values can leave distant land missing, slow or broken.'
 const WARNING = 'These settings change how distant land is built. The defaults match the game’s own LOD. '
@@ -70,7 +70,7 @@ const v = computed(() => {
   <UiSetSection
     v-if="v" id="lod-adv" title="Advanced settings" foldable :open="v.open" @update:open="act('sec', 'lodAdv')"
   >
-    <UiBanner kind="warn" icon="warn" title="Warning" :text="WARNING" />
+    <UiNotice inline kind="warn" text="Warning" :details="WARNING" />
     <UiSetRow :label="UNDERSTAND" :help="v.un ? undefined : 'Tick the box above to change these settings.'">
       <UiCheckbox :model-value="v.un" :label="UNDERSTAND" @update:model-value="act('advUnderstand')" />
     </UiSetRow>

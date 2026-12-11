@@ -9,7 +9,6 @@ import { computed } from 'vue'
 import { G, tick } from '../bridge'
 import {
   etaText,
-  UiBanner,
   UiBar,
   UiButton,
   UiJobCard,
@@ -160,7 +159,7 @@ const v = computed(() => {
       </template>
     </UiNotice>
     <UiPanel v-else-if="v.summary">
-      <UiBanner :kind="v.summary.warn ? 'warn' : 'ok'" :icon="v.summary.warn ? 'warn' : 'ok'" :title="v.summary.title" />
+      <UiNotice inline :kind="v.summary.warn ? 'warn' : 'ok'" :text="v.summary.title" />
       <UiRows>
         <UiRow :parts="ROW" name="Still to download" :meta="[String(v.summary.missing)]">
           <template #meta0><UiStatus :kind="v.summary.missing ? 'warn' : 'ok'" :label="String(v.summary.missing)" /></template>

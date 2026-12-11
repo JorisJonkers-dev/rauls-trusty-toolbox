@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The gallery's notice: icon, one short sentence, a Details link when there is more, at most one action on the line
      (#action). Details opens the shared dialog with the text (#details, or details) and any more buttons (#more).
-     inline: inside a dialog, the text sits under the sentence and there is no Details link. -->
+     inline: the text sits under the sentence (in a dialog, or where a title and a line belong together) and there is no
+     Details link; #action may hold several buttons, kept at the end. -->
 <script setup lang="ts">
 import { computed, inject, ref, useSlots } from 'vue'
 import { PLACE, providePlace, toValue } from './context'
@@ -138,9 +139,10 @@ const open = ref(false)
 .ui-na {
   display: flex;
   flex: none;
+  gap: var(--ui-gap-m);
 }
 
-/* inside a dialog: the text sits under the sentence, which keeps its own height; with no text the line is centred */
+/* inline: the text sits under the sentence, which keeps its own height; with no text the line is centred */
 .ui-notice.ui-inl {
   align-items: flex-start;
   padding-top: 10px;
@@ -158,6 +160,10 @@ const open = ref(false)
     > svg {
       margin-top: 0;
     }
+  }
+
+  .ui-na {
+    align-self: center;
   }
 
   .ui-nb {

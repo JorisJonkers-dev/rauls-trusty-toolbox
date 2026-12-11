@@ -9,9 +9,9 @@ import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
 import { runProf } from '../parts/runs'
 import {
-  UiBanner,
   UiButton,
   UiJobCard,
+  UiNotice,
   UiPage,
   UiPageBar,
   UiRow,
@@ -229,18 +229,20 @@ const first = computed(() => v.value?.stop?.rows[0]?.fix ?? null)
     </UiJobCard>
 
     <template v-if="v.stop">
-      <UiBanner :kind="v.stop.warn ? 'warn' : 'err'" :icon="v.stop.warn ? 'warn' : 'err'" :title="v.stop.head">
-        <template v-if="v.stop.warn">
-          <UiButton kind="ghost" label="Cancel" act="playCancel" />
+      <UiNotice inline :kind="v.stop.warn ? 'warn' : 'err'" :text="v.stop.head">
+        <template #action>
+          <template v-if="v.stop.warn">
+            <UiButton kind="ghost" label="Cancel" act="playCancel" />
+          </template>
+          <template v-else>
+            <UiButton kind="ghost" icon="copy" label="Copy details" act="copyDetails" arg="play" />
+            <UiButton kind="ghost" icon="term" label="Open log" act="openLog" />
+            <UiButton
+              v-if="first" kind="primary" :label="first[0]" :act="first[1]" :arg="first[2]"
+            />
+          </template>
         </template>
-        <template v-else>
-          <UiButton kind="ghost" icon="copy" label="Copy details" act="copyDetails" arg="play" />
-          <UiButton kind="ghost" icon="term" label="Open log" act="openLog" />
-          <UiButton
-            v-if="first" kind="primary" :label="first[0]" :act="first[1]" :arg="first[2]"
-          />
-        </template>
-      </UiBanner>
+      </UiNotice>
       <UiRows>
         <UiRow
           v-for="c in v.stop.rows" :key="c.id" :parts="STOPS" :name="c.n" :meta="[c.why]" click

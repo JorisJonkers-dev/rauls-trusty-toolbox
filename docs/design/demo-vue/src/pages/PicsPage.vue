@@ -10,11 +10,11 @@ import { act, G, tick } from '../bridge'
 import { clockBar, jobOf } from '../parts/jobs'
 import PageActs from '../parts/PageActs.vue'
 import {
-  UiBanner,
   UiButton,
   UiChipStrip,
   UiJobCard,
   UiLogBox,
+  UiNotice,
   UiPage,
   UiPageBar,
   UiPair,
@@ -176,13 +176,15 @@ const v = computed(() => {
     <UiSeg v-if="v.ttw" :model-value="v.world" :opts="[['nv', 'New Vegas'], ['cw', 'Capital Wasteland']]" label="World" @update:model-value="act('picWorld', $event)" />
     <UiChipStrip :model-value="v.place" :items="v.places" label="Locations" @update:model-value="act('picPlace', $event)" />
 
-    <UiBanner v-if="v.why" kind="err" icon="err" title="The pictures could not be taken" :text="v.why">
-      <UiButton kind="ghost" sm icon="copy" label="Copy" act="picsCopy" />
-      <template v-if="v.fail">
-        <UiButton kind="ghost" sm :label="v.logOpen ? 'Hide log' : 'View log'" act="picsLog" />
-        <UiButton kind="ghost" sm icon="dl" label="Export log" act="picsExport" />
+    <UiNotice v-if="v.why" inline kind="err" text="The pictures could not be taken" :details="v.why">
+      <template #action>
+        <UiButton kind="ghost" sm icon="copy" label="Copy" act="picsCopy" />
+        <template v-if="v.fail">
+          <UiButton kind="ghost" sm :label="v.logOpen ? 'Hide log' : 'View log'" act="picsLog" />
+          <UiButton kind="ghost" sm icon="dl" label="Export log" act="picsExport" />
+        </template>
       </template>
-    </UiBanner>
+    </UiNotice>
     <UiText v-if="v.why && v.fail" spacing="note" :text="`${v.fail.place}: ${v.fail.why}`" />
     <UiLogBox v-if="v.why && v.fail && v.logOpen" :text="v.fail.log" label="Log of the failed pictures" />
     <UiJobCard v-if="v.job" kind="camera" :title="v.job.title" :bar="v.job.bar" note="The game starts and takes pictures of each location" />
