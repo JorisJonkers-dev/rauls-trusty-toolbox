@@ -29,13 +29,18 @@ export interface UiState {
   pactItems?: MenuItem[]
 }
 export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
+/* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
+export interface WizState { done: boolean; step: number; store?: { path: string; free: number } | null }
 export interface Legacy {
-  S: { g: GameSettings; wiz: { done: boolean; step: number } }
+  S: { g: GameSettings; wiz: WizState }
   U: UiState
   J: Record<string, unknown>
   NX: { phase?: string | null; replacing?: boolean }
   PAGES: Record<string, () => string>
   ABAR: string
+  FOLDERS: Record<string, [name: string, path: string, ok: boolean, free?: number][]>
+  commit: () => void
+  toast: (text: string) => void
   A: Record<string, ((arg: string) => void) | undefined>
   IN: Record<string, ((value: string, el: HTMLElement) => void) | undefined>
   NAV: [string, [string, string, string][]][]

@@ -7,6 +7,7 @@ import type { Component } from 'vue'
 import { computed } from 'vue'
 import { G, tick } from './bridge'
 import { PAGES_VUE } from './pages'
+import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
 import { UiActionBar, UiButton, UiFooter, UiHero, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
@@ -20,7 +21,10 @@ const view = computed(() => {
   if (!S.wiz.done) {
     G.ABAR = ''
     const s = S.wiz.step
-    const body = (G.WIZ[s] ?? (() => ''))()
+    const vue: Component | null = STEPS_VUE[s] ?? null
+    const body = vue
+      ? ''
+      : (G.WIZ[s] ?? (() => ''))()
     const steps = G.wizSteps().filter(([, i]) => i > 0)
     return {
       mode: 'setup' as const,
@@ -32,7 +36,8 @@ const view = computed(() => {
       key: `wiz${s}`,
       steps: steps.map(([t]) => t),
       cur: steps.findIndex(([, i]) => i === s),
-      abar: s === 0
+      vue,
+      abar: s === 0 || vue
         ? ''
         : G.ABAR,
       overlays: G.overlays(),
@@ -95,6 +100,7 @@ const view = computed(() => {
               <template #mark><LegacyHtml :html="view.mark" /></template>
               <template #action><UiButton kind="primary" lg label="Start" act="wizNext" /></template>
             </UiHero>
+            <component :is="view.vue" v-else-if="view.vue" />
             <LegacyHtml v-else :html="view.body" />
           </div>
           <UiWizNav v-if="view.abar"><LegacyHtml :html="view.abar" /></UiWizNav>

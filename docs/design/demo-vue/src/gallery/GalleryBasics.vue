@@ -12,6 +12,7 @@ import {
   UiChoice,
   UiDot,
   UiField,
+  UiFolder,
   UiKbd,
   UiKv,
   UiLink,
@@ -134,6 +135,14 @@ const tabs3 = [
         <UiCheckbox v-model="cb" label="Some" />
         <UiSlider v-model="dist" :min="0" :max="10" label="View distance" />
         <UiSlider v-model="fps" :min="30" :max="144" label="Frame rate" unit=" fps" />
+      </div>
+      <div class="pg jg-col">
+        <UiFolder id="gfo1" label="Storage folder" path="D:\RaulsToolbox" state="ok" :space="{ free: 142, need: 30 }" />
+        <UiFolder id="gfo2" label="Storage folder" path="F:\RaulsToolbox" state="ok" :space="{ free: 11, need: 30 }" />
+        <UiFolder id="gfo3" label="Fallout: New Vegas" path="D:\SteamLibrary\steamapps\common\Fallout New Vegas" state="ok" why="1.4.0.525 · all DLC found" find />
+        <UiFolder id="gfo4" label="Fallout 3" path="C:\Users\Player\Documents" state="err" why="That folder has no Fallout3.exe." find />
+        <UiFolder id="gfo5" label="Fallout 3" path="" state="run" why="Looking for copies on your drives…" find />
+        <UiFolder id="gfo6" label="Storage folder" path="" state="off" why="Type a folder, or Browse for one." />
       </div>
       <div class="pg">
       <UiRows>

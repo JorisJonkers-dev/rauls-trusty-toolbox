@@ -18,21 +18,22 @@ withDefaults(defineProps<{
   mono?: boolean | undefined
   reveal?: boolean | undefined
 }>(), { type: 'text' })
-const emit = defineEmits<{ enter: [] }>()
+const emit = defineEmits<{ enter: []; blur: [] }>()
 const value = defineModel<string | undefined>({ default: '' })
 const shown = ref(false)
 </script>
 
 <template>
   <div class="fldw">
-    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon, hast: !!$slots.trail || reveal }">
-      <span v-if="icon" class="fi"><UiIcon :name="icon" /></span>
+    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon || !!$slots.lead, hast: !!$slots.trail || reveal }">
+      <span v-if="icon || $slots.lead" class="fi"><slot name="lead"><UiIcon v-if="icon" :name="icon" /></slot></span>
       <div class="fb">
         <input
           :id="id" v-model="value" class="fin" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type"
           placeholder=" " autocomplete="off"
           spellcheck="false" :disabled="dis" :readonly="ro" :aria-invalid="error ? true : undefined"
           :aria-describedby="hint || error ? `${id}-h` : undefined" @keydown.enter="emit('enter')"
+          @blur="emit('blur')"
         >
         <label :for="id">{{ label }}</label>
       </div>
