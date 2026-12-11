@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The app shell, built from the shared components: top bar, sidebar, the page, the bars along the bottom, the footer.
      Setup uses the same top bar, footer and action bar, with the stepper. A page in PAGES_VUE renders as a Vue component;
-     the others still come from the legacy builders. Dialogs, menus and toasts still come from the legacy overlays. -->
+     the others still come from the legacy builders. Dialogs and menus still come from the legacy overlays; the toasts are ToastLayer. -->
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { computed } from 'vue'
 import { G, tick } from './bridge'
 import FolderPicker from './dialogs/FolderPicker.vue'
 import { PAGES_VUE } from './pages'
+import ToastLayer from './parts/ToastLayer.vue'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
 import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
@@ -44,7 +45,7 @@ const view = computed(() => {
       abar: s === 0 || vue
         ? ''
         : G.ABAR,
-      overlays: G.overlays(),
+      overlays: G.overlays({ toasts: true }),
     }
   }
   const page: Component | null = PAGES_VUE[U.page] ?? null
@@ -80,7 +81,7 @@ const view = computed(() => {
     side: G.SIDE,
     abar: G.ABAR,
     changes: changesBar(),
-    overlays: G.overlays(),
+    overlays: G.overlays({ toasts: true }),
   }
 })
 /* a finished Setup step from the stepper: back to it */
@@ -129,6 +130,7 @@ function goStep(i: number): void {
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
     <FolderPicker v-if="folderDlg" />
+    <ToastLayer />
   </template>
   <template v-else>
     <UiTopBar
@@ -165,6 +167,7 @@ function goStep(i: number): void {
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
     <FolderPicker v-if="folderDlg" />
+    <ToastLayer />
   </template>
 </template>
 
