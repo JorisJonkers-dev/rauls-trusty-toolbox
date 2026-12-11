@@ -92,8 +92,16 @@ fn mod_problems(m: &ModEntry, groups: &BTreeSet<&str>, out: &mut Vec<String>) {
             "Mod `{id}` is switched off and does not say why (`why_off`)"
         ));
     }
+    if let Some(choices) = &m.fomod {
+        choices.problems(id, out);
+    }
     if m.plugins.iter().any(|p| p.trim().is_empty()) {
         out.push(format!("Mod `{id}` lists a blank Plugin name"));
+    }
+    if let Some(pattern) = m.source.file_pattern()
+        && let Some(why) = crate::pattern::problem(pattern)
+    {
+        out.push(format!("Mod `{id}`: the file pattern {why}"));
     }
     match &m.source {
         Source::Nexus {

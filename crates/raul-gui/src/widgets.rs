@@ -248,7 +248,7 @@ pub fn section_header_icon(
     let (_, rect) = ui.allocate_space(egui::vec2(width, sizes::SECTION_MIN_HEIGHT));
     let response = ui.interact(
         rect,
-        egui::Id::new((ui.id(), "section-header", title)),
+        ui.make_persistent_id(("section-header", title)),
         if foldable {
             egui::Sense::click()
         } else {
@@ -1427,6 +1427,39 @@ pub fn job_progress(ui: &mut egui::Ui, p: &raul_ui_model::progress::JobProgress)
     .inner
 }
 
+/// [`job_progress`] for a job whose time the service reckons: the time spent and the time left come from the one
+/// estimate (`started_ms` and `finish_ms`, Unix milliseconds) every part of the window shows, so the widget keeps no
+/// clock and no smoother of its own and two widgets of one job say the same figures. A repaint is asked each quarter
+/// second so the times tick.
+pub fn job_progress_at(
+    ui: &mut egui::Ui,
+    fraction: Option<f32>,
+    step: &str,
+    estimate: Option<raul_ui_service::stability::Estimate>,
+) -> egui::Response {
+    use raul_ui_model::progress::{JobProgress, Left};
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(250));
+    let (elapsed, left) = match estimate.map(|e| e.at(now_ms)) {
+        Some((spent, Some(left))) => (Some(spent), Left::Seconds(left)),
+        Some((spent, None)) => (Some(spent), Left::Over),
+        None => (None, Left::Estimating),
+    };
+    job_progress(
+        ui,
+        &JobProgress {
+            fraction,
+            elapsed,
+            left,
+            step: step.to_owned(),
+            counts: None,
+        },
+    )
+}
+
 /// What a job's widget remembers between frames: when it was first drawn, when it was last drawn and its smoothed
 /// estimate.
 #[derive(Clone, Copy)]
@@ -2463,8 +2496,10 @@ mod tests {
     /// Draws the clock of run 7 for one frame at `time`, with `above` widgets before it so the auto ids shift, and
     /// returns the start of the clock.
     fn clock_frame(ctx: &egui::Context, time: f64, above: usize) -> f64 {
-        let mut input = egui::RawInput::default();
-        input.time = Some(time);
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
         let mut output = ctx.run_ui(input, |ui| {
             for n in 0..above {
                 ui.label(format!("above {n}"));
@@ -2487,6 +2522,7 @@ mod tests {
         let start = clock_frame(&ctx, 10.0, 0);
         // A widget above it appears and disappears, which shifts the ids of what follows.
         for (frame, above) in [1, 2, 0, 3, 0, 1].into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
             let now = 10.0 + 0.25 * (frame as f64 + 1.0);
             assert!(
                 (clock_frame(&ctx, now, above) - start).abs() < 1e-9,
@@ -2802,6 +2838,56 @@ mod tests {
         assert_eq!(values[1], short, "a short path stays whole");
     }
 
+    /// The page and the snackbar of a run draw the one estimate: two widgets given it show the same figures, and
+    /// neither has a clock of its own that could make them differ.
+    #[test]
+    fn two_widgets_of_one_estimate_show_the_same_times() {
+        use raul_ui_service::stability::Estimate;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            * 1000;
+        // Started a minute ago, ends in a quarter of an hour.
+        let e = Estimate {
+            started_ms: now - 60_000,
+            finish_ms: now + 900_000,
+        };
+        let mut h = Harness::builder()
+            .with_size([900.0, 300.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                job_progress_at(
+                    ui,
+                    Some(0.1),
+                    "Loading cells · 8 of 80 · crashes 0",
+                    Some(e),
+                );
+                job_progress_at(
+                    ui,
+                    Some(0.1),
+                    "Loading cells · 8 of 80 · crashes 0",
+                    Some(e),
+                );
+            });
+        h.run();
+        for label in ["1:0", "-15:0", "-14:5"] {
+            let n = h.query_all_by_label_contains(label).count();
+            assert!(n == 0 || n == 2, "{label}: {n} of the two widgets");
+        }
+        assert_eq!(
+            h.query_all_by_label_contains("1:0").count(),
+            2,
+            "the time spent"
+        );
+        assert_eq!(
+            h.query_all_by_label_contains("-15:0").count()
+                + h.query_all_by_label_contains("-14:5").count(),
+            2,
+            "the time left"
+        );
+    }
+
     #[test]
     fn tags_badges_and_progress_bars_measure_to_spec() {
         let seen = Arc::new(Mutex::new(
@@ -2952,7 +3038,10 @@ mod tests {
             1,
             "no failed or skipped, no such segments"
         );
-        assert!(segment_rects(track, &raul_ui_model::progress::Counts::default()).is_empty());
+        assert_eq!(
+            segment_rects(track, &raul_ui_model::progress::Counts::default()).len(),
+            0
+        );
     }
 
     #[test]
@@ -3038,6 +3127,58 @@ mod tests {
                 .is_some()
         );
         assert!(h.query_by_label_contains("-").is_none());
+    }
+
+    #[test]
+    fn the_time_left_is_never_negative_when_the_estimate_runs_out() {
+        use raul_ui_model::progress::Left;
+        let shown = Arc::new(Mutex::new(job(0.86, 3, Left::Seconds(1))));
+        let bar = Arc::new(Mutex::new(None));
+        let mut h = job_harness(&shown, &bar);
+        h.run();
+        assert!(h.query_by_label("almost done").is_some());
+        assert!(h.query_by_label_contains("-0:0").is_none());
+        // Longer than the estimate: the words, no sign.
+        *shown.lock().unwrap() = job(0.86, 900, Left::Over);
+        h.run();
+        assert!(h.query_by_label_contains("-").is_none());
+    }
+
+    #[test]
+    fn the_time_left_ends_where_the_bar_ends_also_with_the_percentage_and_in_a_narrow_card() {
+        use raul_ui_model::progress::Left;
+        for (width, left) in [
+            (600.0, Left::Seconds(1)),
+            (320.0, Left::Seconds(75)),
+            (320.0, Left::Over),
+        ] {
+            let words = if left == Left::Over {
+                "over".to_owned()
+            } else {
+                left.words()
+            };
+            let seen = Arc::new(Mutex::new(None::<egui::Rect>));
+            let shown = seen.clone();
+            let mut h = Harness::builder()
+                .with_size([width + 40.0, 200.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    ui.set_width(width);
+                    let p = job(0.86, 3, left);
+                    *shown.lock().unwrap() = Some(job_progress(ui, &p).rect);
+                });
+            h.run();
+            let bar = drawn(&seen);
+            let at = h.get_by_label(&words).rect();
+            assert!(
+                h.query_by_label_contains("86 %").is_some(),
+                "the percentage is shown"
+            );
+            assert!(
+                (at.right() - bar.right()).abs() <= 1.0 && at.top() >= bar.bottom(),
+                "{words}: the time left {at:?} ends where the bar {bar:?} does (width {width})"
+            );
+        }
     }
 
     #[test]
@@ -3138,8 +3279,7 @@ mod tests {
                 });
             });
         h.run();
-        let found = *seen.lock().unwrap();
-        found
+        *seen.lock().unwrap()
     }
 
     #[test]
@@ -3918,7 +4058,7 @@ mod tests {
             .expect("the plan of a collection");
         collection.shell.active_profile = "Hardcore survival with every addon".to_owned();
         let h = narrow_window(collection);
-        assert_bar_buttons_inside(&h, &["Enable", "Open next"]);
+        assert_bar_buttons_inside(&h, &["Enable all", "Open next"]);
 
         let ttw = crate::pages::ttw::fixtures()
             .into_iter()

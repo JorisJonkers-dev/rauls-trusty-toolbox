@@ -8,8 +8,8 @@
 //! log or the theme changed.
 
 use super::{
-    ERROR, EXPAND_LOG, EXPORT_LOG, LOG, LOG_CLEAN, LOG_NONE, LOG_RUN, LOG_SCROLL, NOTHING_MATCHES,
-    SEARCH_LOG, SHRINK_LOG, WARNING, card_header, count,
+    ERROR, EXPAND_LOG, EXPORT_LOG, LOG, LOG_CLEAN, LOG_NONE, LOG_RESIZE, LOG_RUN, LOG_SCROLL,
+    NOTHING_MATCHES, SEARCH_LOG, SHRINK_LOG, WARNING, card_header, count,
 };
 use crate::icons::Icon;
 use crate::theme::Tokens;
@@ -17,9 +17,14 @@ use crate::widgets::{self, ButtonKind, Tone, segmented, tag};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::mods_test::{Level, LogFilter, State};
 
-/// The height of the box the log scrolls in, and of its large view.
-const BOX_H: f32 = 360.0;
-const BOX_H_LARGE: f32 = 760.0;
+/// The height the box of the log starts with: about sixteen lines of the text.
+pub const BOX_H: f32 = 320.0;
+/// The least the box can be dragged to.
+pub const BOX_MIN: f32 = 120.0;
+/// The most, as a part of the window's height.
+const BOX_MAX_PART: f32 = 0.8;
+/// The side of the grip at the bottom-right corner that drags the height.
+const GRIP: f32 = 18.0;
 
 /// What the full log worked out and keeps until the log, the filter, the search or the theme changes.
 #[derive(Debug, Default)]
@@ -29,8 +34,8 @@ pub struct Shown {
     pub lines: Vec<usize>,
     /// The text of those lines, as it is laid out and as it is copied, and how each part of it looks.
     text: Option<(egui::Color32, egui::text::LayoutJob)>,
-    /// The log shows in its large view.
-    pub large: bool,
+    /// The height the person dragged the box to; `None`: [`BOX_H`]. The page keeps it with the other saved state.
+    pub height: Option<f32>,
 }
 
 impl Shown {
@@ -190,13 +195,16 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
     run_picker(ui, state);
     let clicked = super::search::bar(ui, t, &mut state.query, SEARCH_LOG, 200.0, |ui| {
         let picked = segmented(ui, &labels, at);
-        let (icon, label) = if shown.large {
+        // Expand log jumps to the tallest the box can be; at that height the same button puts it back.
+        let most = box_max(ui);
+        let at_most = shown.height.is_some_and(|h| h >= most - 1.0);
+        let (icon, label) = if at_most {
             (Icon::Down, SHRINK_LOG)
         } else {
             (Icon::Up, EXPAND_LOG)
         };
         if widgets::button_icon(ui, ButtonKind::Secondary, Some(icon), label).clicked() {
-            shown.large = !shown.large;
+            shown.height = if at_most { None } else { Some(most) };
         }
         asked.export =
             widgets::button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), EXPORT_LOG).clicked();
@@ -216,15 +224,18 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         ui.painter().layout_job(job)
     };
     let mut read_only: &str = &job.text;
-    egui::Frame::new()
+    let height = shown.height.unwrap_or(BOX_H).clamp(BOX_MIN, box_max(ui));
+    let boxed = egui::Frame::new()
         .fill(t.sunk.color())
         .corner_radius(widgets::sizes::ROW_RADIUS)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
+            ui.set_width(ui.available_width());
             egui::ScrollArea::vertical()
                 .id_salt("test-full-log")
-                .max_height(if shown.large { BOX_H_LARGE } else { BOX_H })
-                .auto_shrink([false, true])
+                .min_scrolled_height(height - 12.0)
+                .max_height(height - 12.0)
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let out = egui::TextEdit::multiline(&mut read_only)
                         .id_salt("test-full-log-text")
@@ -241,7 +252,40 @@ fn full_log(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
                     });
                 });
         });
+    // The grip at the bottom-right corner: the box is resized in height only.
+    let rect = boxed.response.rect;
+    let grip = egui::Rect::from_min_size(
+        rect.right_bottom() - egui::vec2(GRIP, GRIP),
+        egui::vec2(GRIP, GRIP),
+    );
+    let handle = ui.interact(
+        grip,
+        ui.scope_id().with("test-log-grip"),
+        egui::Sense::drag(),
+    );
+    handle.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, LOG_RESIZE));
+    if handle.hovered() || handle.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+    }
+    if handle.dragged() {
+        shown.height = Some((height + handle.drag_delta().y).clamp(BOX_MIN, box_max(ui)));
+    }
+    let mark = t.muted.color();
+    for k in [4.0, 9.0, 14.0] {
+        ui.painter().line_segment(
+            [
+                egui::pos2(rect.right() - 3.0, rect.bottom() - k),
+                egui::pos2(rect.right() - k, rect.bottom() - 3.0),
+            ],
+            egui::Stroke::new(1.5, mark),
+        );
+    }
     asked
+}
+
+/// The tallest the box can be: most of the window's height.
+fn box_max(ui: &egui::Ui) -> f32 {
+    (ui.ctx().content_rect().height() * BOX_MAX_PART).max(BOX_MIN)
 }
 
 fn level_word(level: Level) -> &'static str {
@@ -411,24 +455,82 @@ mod tests {
     }
 
     #[test]
-    fn the_log_is_always_shown_and_expands_to_a_large_view_and_back() {
-        let mut h = harness(lines(60));
+    fn the_log_is_always_shown_with_a_box_of_about_sixteen_lines() {
+        let h = harness(lines(60));
         assert!(
             h.query_by_label(LOG_SCROLL).is_some(),
             "no fold to open first"
         );
+        assert!(box_height(&h) >= 300.0, "{}", box_height(&h));
+        assert!((box_height(&h) - BOX_H).abs() < 2.0);
+    }
+
+    #[test]
+    fn expand_log_jumps_to_the_tallest_box_and_back() {
+        let mut h = harness(lines(60));
         let small = box_height(&h);
-        assert!((small - BOX_H - 12.0).abs() < 2.0, "{small}");
         h.get_by_label(EXPAND_LOG).click();
         h.run_steps(4);
+        let most = box_height(&h);
+        assert!(most > small + 100.0, "{small} then {most}");
         assert!(
-            box_height(&h) > small + 100.0,
-            "{small} then {}",
-            box_height(&h)
+            most <= 900.0 * 0.8 + 1.0,
+            "no more than 80 % of the window: {most}"
         );
         h.get_by_label(SHRINK_LOG).click();
         h.run_steps(4);
         assert!((box_height(&h) - small).abs() < 1.0);
+    }
+
+    #[test]
+    fn dragging_the_corner_changes_the_height_and_not_the_width_within_its_limits() {
+        let mut h = harness(lines(60));
+        let width =
+            |h: &Harness<'static, (State, Shown)>| h.get_by_label(LOG_SCROLL).rect().width();
+        let (w0, h0) = (width(&h), box_height(&h));
+        let grip = h.get_by_label(LOG_RESIZE).rect().center();
+        let drag = |h: &mut Harness<'static, (State, Shown)>, from: egui::Pos2, to: egui::Pos2| {
+            h.event(egui::Event::PointerMoved(from));
+            h.event(egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(2);
+            h.event(egui::Event::PointerMoved(to));
+            h.run_steps(2);
+            h.event(egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(3);
+        };
+        drag(&mut h, grip, grip + egui::vec2(-60.0, 100.0));
+        let h1 = box_height(&h);
+        assert!((h1 - (h0 + 100.0)).abs() < 3.0, "{h0} then {h1}");
+        assert!((width(&h) - w0).abs() < 1.0, "the width stays");
+        assert_eq!(
+            h.state().1.height.map(f32::round),
+            Some(h1.round()),
+            "kept for the page to save"
+        );
+        let grip = h.get_by_label(LOG_RESIZE).rect().center();
+        drag(&mut h, grip, grip + egui::vec2(0.0, -2000.0));
+        assert!(
+            (box_height(&h) - BOX_MIN).abs() < 2.0,
+            "not below the least: {}",
+            box_height(&h)
+        );
+        let grip = h.get_by_label(LOG_RESIZE).rect().center();
+        drag(&mut h, grip, grip + egui::vec2(0.0, 5000.0));
+        assert!(
+            box_height(&h) <= 900.0 * 0.8 + 1.0,
+            "not above 80 %: {}",
+            box_height(&h)
+        );
     }
 
     #[test]

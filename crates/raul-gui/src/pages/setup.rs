@@ -111,7 +111,7 @@ crate::texts!(TEXTS {
     LOD_WAITS_BODY = "LOD is built from your mods. {n} mods still to install. You can build it from the LOD page.";
     LOD_WAITS_UNREAD = "LOD is built from your mods. The list of Mods could not be read. You can build it from the LOD page.";
     NEXUS_LABEL = "Nexus key";
-    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download by hand.";
+    NEXUS_HINT_NEW = "Checks your account. Premium downloads automatically. Without it you download manually.";
     NEXUS_HINT_SAVED = "A key is saved. It is never shown.";
     NEXUS_PASTE = "Paste your key";
     NEXUS_SAVE = "Save";
@@ -2218,7 +2218,7 @@ impl Setup {
                 crate::blocks::sunk_card(ui, &t, |ui| {
                     ui.label(name_text(ui, what));
                     ui.add_space(8.0);
-                    widgets::progress(ui, None);
+                    widgets::job_progress_timed(ui, "instance", None, "", None);
                 });
             }
             InstanceStep::Failed(why) => error_block(ui, &t, &SET_UP_FAILED, Some(why)),
@@ -2351,7 +2351,13 @@ impl Setup {
                         }
                     });
                     ui.add_space(8.0);
-                    widgets::progress(ui, percent.map(|p| f32::from(p) / 100.0));
+                    widgets::job_progress_timed(
+                        ui,
+                        "ttw",
+                        percent.map(|p| f32::from(p) / 100.0),
+                        "",
+                        None,
+                    );
                 });
             }
             TtwRun::Failed(why) => {
@@ -2557,7 +2563,7 @@ impl Setup {
                 let fraction = job
                     .total
                     .map(|of| (job.done as f32 / of.max(1) as f32).min(1.0));
-                widgets::progress(ui, fraction);
+                widgets::job_progress_timed(ui, "list-install", fraction, "", None);
             }
         }
         let Some(p) = self.mods_plan().cloned() else {
@@ -2857,7 +2863,13 @@ impl Setup {
                     }
                 });
                 ui.add_space(8.0);
-                widgets::progress(ui, self.state.far_percent.map(|p| f32::from(p) / 100.0));
+                widgets::job_progress_timed(
+                    ui,
+                    "far",
+                    self.state.far_percent.map(|p| f32::from(p) / 100.0),
+                    "",
+                    None,
+                );
             }
             Far::Built => mark(ui, &t, Mark::Ok, ST_BUILT),
             Far::Later => mark(ui, &t, Mark::Unset, LOD_LATER),
@@ -6680,6 +6692,28 @@ mod tests {
         assert!(
             h.query_by_label(ST_SAVING).is_some(),
             "the row says Saving while the save runs"
+        );
+    }
+
+    /// A job of the wizard shows the shared bar and no other: one progress indicator, the time left at its right end.
+    #[test]
+    fn the_distant_land_build_shows_the_shared_bar_and_no_other() {
+        let mut state = made(Step::Lod);
+        state.far = Far::Building;
+        state.far_percent = Some(40);
+        state.far_phase = "terrain".into();
+        let exec = Arc::new(Script::default());
+        let mut h = harness(state, &exec);
+        h.run_steps(4);
+        assert_eq!(
+            h.query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+                .count(),
+            1
+        );
+        // The time spent at the left end and the time left at the right end of the bar.
+        assert!(
+            h.query_all_by_label_contains("0:0").count() >= 2,
+            "the times of the shared bar"
         );
     }
 }

@@ -53,6 +53,8 @@ pub struct AppState {
 pub struct Shared {
     /// The Appearance switches of Settings.
     pub appearance: Display,
+    /// The height in points the person dragged the log of the Stability tests page to; `None`: its default.
+    pub stability_log_height: Option<f32>,
     /// Whether each foldable Settings section is open, by section id; a section not named is open.
     pub folds: BTreeMap<String, bool>,
     /// The profiles, once a store of them exists.

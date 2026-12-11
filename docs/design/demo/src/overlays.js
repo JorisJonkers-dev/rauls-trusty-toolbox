@@ -96,7 +96,7 @@ function installHTML(d, wrap) {
       ${mm.length ? `${notice('warn', `${esc(mm[0][0])} requires ${esc(mm[0][1])}`, { details: 'It won’t load until that mod is enabled.', style: 'background:var(--raise2)', inline: true })}` : ''}<p>Plugins go to the end of the load order. Sort puts them in location.</p>`,
       (a.fomod ? btn('Back', { k: 'ghost', act: 'instBack', arg: '' }) : btn('Back', { k: 'ghost', act: 'instBack', arg: '' })) + btn('Install', { k: 'primary', icon: 'dl', act: 'instGo', arg: '' }), true);
   }
-  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, ['Unpacking', 'Checking files', 'Adding plugins'][Math.min(2, Math.floor(j.p * 3))] + ' · step ' + (Math.min(2, Math.floor(j.p * 3)) + 1) + ' of 3') : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
+  if (d.step === 'busy') { const j = J.install; return wrap(`Installing ${esc(c ? c.name : a.file)}`, `${j ? jbar(j, 'Adding the files and the plugins. A big archive takes a while.') : '<p>Finishing</p>' + pbar(1)}`, btn('Cancel', { k: 'ghost', act: 'instCancel', arg: '' }), true); }
   if (d.step === 'error') return wrap('This archive is damaged', `${notice('err', `${esc(a.file)} can’t be opened`, { icon: 'err', details: `It looks like part of a split download. Download the whole file again, then install it.`, style: 'background:var(--raise2)', inline: true })}`, cdBtn('archive') + btn('Pick another', { k: 'ghost', act: 'instBack', arg: 'pick' }) + btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }), true);
   return '';
 }

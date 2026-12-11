@@ -49,7 +49,7 @@ use std::sync::mpsc::{Receiver, channel};
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_LOADING = "Reading the mod list";
-    STATE_EMPTY = "No Mods";
+    STATE_EMPTY = "No mods of your own";
     STATE_CHANGING = "Changing the mod list";
     NO_INSTANCE = "Mods belong to the Instance, which lives in the storage folder. Set the storage folder in Settings first.";
     OPEN_SETTINGS = "Settings";
@@ -108,7 +108,7 @@ crate::texts!(TEXTS {
     DETAIL_SIZE = "Size";
     DETAIL_INSTALLED = "Installed";
     DETAIL_OFF = "Disabled";
-    EMPTY_TITLE = "No mods in {profile} yet";
+    EMPTY_TITLE = "No mods in {profile} yet. Install the first one from the top of the page.";
     EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
@@ -326,6 +326,9 @@ pub struct Mods {
     pub(super) stability: raul_core::stability::Stability,
     /// The change events this list follows (ADR-0032): mods and plugins changed by another page, a job or outside.
     live: crate::live::Live,
+    /// How many reads in a row came back empty while the profile's `modlist.txt` has entries (see
+    /// [`Mods::empty_but_listed`]).
+    empty_reads: u8,
 }
 
 /// What the Mods page shows: the Mods, the Plugins their needs come from, and the generated LOD.
@@ -676,6 +679,34 @@ impl Mods {
         }
     }
 
+    /// Whether an empty read is to be read again: the profile's `modlist.txt` has entries, so the read most likely
+    /// met the file while another program replaced it (nvmod reads a file it cannot open as an empty list). A few
+    /// reads in a row at most, so a list that is empty for good still shows as empty.
+    fn empty_but_listed(&mut self, profile: &str, mods: &[ModEntry]) -> bool {
+        const AT_MOST: u8 = 3;
+        if !mods.is_empty() {
+            self.empty_reads = 0;
+            return false;
+        }
+        let Some(instance) = self.state.instance.as_deref() else {
+            return false;
+        };
+        let path = std::path::Path::new(instance)
+            .join("profiles")
+            .join(profile)
+            .join("modlist.txt");
+        let listed = std::fs::read_to_string(path).is_ok_and(|text| {
+            text.lines()
+                .any(|l| matches!(l.trim_start().chars().next(), Some('+' | '-' | '*')))
+        });
+        if listed && self.empty_reads < AT_MOST {
+            self.empty_reads += 1;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Reads what each Mod's folder says, and the engine's built-in extenders, off the window's thread.
     fn read_facts(&mut self) {
         let (Some(instance), Some(profile)) =
@@ -777,7 +808,11 @@ impl Mods {
             match job {
                 Job::List => match answer(&result).and_then(|out| parse_list(&out.stdout)) {
                     Ok((profile, mods)) => {
+                        let again = self.empty_but_listed(&profile, &mods);
                         self.state.listed(profile, mods);
+                        if again {
+                            self.run(cx, Job::Refresh);
+                        }
                         self.reveal();
                         self.read_facts();
                         if let Some(name) = self.focus_after_read.take() {
@@ -836,7 +871,11 @@ impl Mods {
                             m.iter().map(|m| m.name.clone()).collect::<HashSet<_>>()
                         };
                         let new = names(&mods) != names(&self.state.mods);
+                        let again = self.empty_but_listed(&profile, &mods);
                         self.state.listed(profile, mods);
+                        if again {
+                            self.run(cx, Job::Refresh);
+                        }
                         if new {
                             self.read_facts();
                         }
@@ -1956,22 +1995,11 @@ impl Mods {
     }
 
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
-    fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, instance: &str) {
+    fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, _instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).strong());
-            if self.install.can_open()
-                && widgets::button_icon(
-                    ui,
-                    ButtonKind::Primary,
-                    Some(Icon::Plus),
-                    install_panel::INSTALL,
-                )
-                .clicked()
-            {
-                self.install.open(instance, cx.shell.home.as_deref());
-            }
-        });
+        // One line of text, above the groups: the page's one Install action is the header's.
+        ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()));
+        ui.add_space(8.0);
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t);
@@ -3759,6 +3787,54 @@ fn stability_banner(ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_read_of_a_listed_profile_is_read_again_a_few_times_only() {
+        let dir = std::env::temp_dir().join(format!("raul-empty-read-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("profiles/Default")).unwrap();
+        std::fs::write(
+            dir.join("profiles/Default/modlist.txt"),
+            "# header\r\n+Alpha\r\n",
+        )
+        .unwrap();
+        let mut page = Mods::default();
+        page.state.instance = Some(dir.to_string_lossy().into_owned());
+        let alpha = ModEntry {
+            name: "Alpha".to_owned(),
+            enabled: true,
+            foreign: false,
+            separator: false,
+            installed: true,
+            position: 1,
+            generated: None,
+            addon: false,
+            group: None,
+        };
+        assert!(!page.empty_but_listed("Default", std::slice::from_ref(&alpha)));
+        for _ in 0..3 {
+            assert!(
+                page.empty_but_listed("Default", &[]),
+                "the file has an entry"
+            );
+        }
+        assert!(
+            !page.empty_but_listed("Default", &[]),
+            "at most three in a row"
+        );
+        assert!(!page.empty_but_listed("Default", std::slice::from_ref(&alpha)));
+        assert!(
+            page.empty_but_listed("Default", &[]),
+            "a full read starts the count again"
+        );
+        std::fs::write(dir.join("profiles/Default/modlist.txt"), "# header\r\n").unwrap();
+        let mut fresh = Mods::default();
+        fresh.state.instance = page.state.instance.clone();
+        assert!(
+            !fresh.empty_but_listed("Default", &[]),
+            "an empty file is an empty list"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     struct Silent;
 

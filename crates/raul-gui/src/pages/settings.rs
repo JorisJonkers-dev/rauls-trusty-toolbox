@@ -100,7 +100,7 @@ crate::texts!(TEXTS {
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
     LABEL_NEXUS_KEY = "Nexus key";
-    HINT_NEXUS_KEY = "Checks your account. Premium downloads automatically. Without it you download by hand.";
+    HINT_NEXUS_KEY = "Checks your account. Premium downloads automatically. Without it you download manually.";
     NEXUS_KEY_HINT_TEXT = "Paste your key";
     NEXUS_GET_KEY = "Get your key";
     NEXUS_REPLACE = "Replace";
@@ -121,7 +121,7 @@ crate::texts!(TEXTS {
     NEXUS_NO_KEYRING_HINT = "This computer has no keyring";
     NEXUS_DOWNLOADS_PREMIUM = "The Toolbox downloads the files of a collection for you.";
     NEXUS_AUTOMATIC = "Automatic";
-    NEXUS_DOWNLOADS_HAND = "Free accounts download by hand. The Toolbox picks the file up.";
+    NEXUS_DOWNLOADS_HAND = "Free accounts download manually. The Toolbox picks the file up.";
     NEXUS_REMOVE_TITLE = "Remove the Nexus key?";
     NEXUS_REMOVE_BODY = "The Toolbox forgets the key. Files you downloaded stay.";
     NEXUS_REMOVE_ACTION = "Remove key";
@@ -154,7 +154,7 @@ crate::texts!(TEXTS {
     NEXUS_NOT_CHECKED = "Not checked yet";
     NEXUS_YES = "Yes";
     NEXUS_NO = "No";
-    NEXUS_NO_PREMIUM_NOTE = "Without premium, Nexus Mods files are downloaded by hand.";
+    NEXUS_NO_PREMIUM_NOTE = "Without premium, Nexus Mods files are downloaded manually.";
     NEXUS_SAVED = "Nexus Mods API key saved.";
     NEXUS_CLEARED = "Nexus Mods API key removed.";
     NEXUS_CHECKED_FOR = "Nexus Mods API key checked for {name}.";
@@ -2382,7 +2382,11 @@ mod tests {
 
     #[test]
     fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
-        let stderr: String = (1..=30).map(|n| format!("  line {n}  \n\n")).collect();
+        let stderr: String = (1..=30).fold(String::new(), |mut all, n| {
+            use std::fmt::Write as _;
+            let _ = write!(all, "  line {n}  \n\n");
+            all
+        });
         let why = failure_of(&Output {
             code: Some(1),
             stdout: String::new(),

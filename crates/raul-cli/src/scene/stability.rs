@@ -5,6 +5,7 @@
 //! The engine's sweep library tells an observer which place it is loading (`fork_scene::tool::sweep_observed`), so the
 //! place is exact, and asks it between places whether to stop. The stop also ends the running game start at once.
 
+use super::stream::{StreamLevel, StreamLine, Tailer};
 use super::{Flags, Halt, SWEEP_PLACES, SceneLauncher, profile_start, setup, sweep_soak};
 use fork_scene::tool;
 use raul_core::context::Context;
@@ -12,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// The game stopping the same way in this many places in a row ends the sweep: the setup is at fault, not the places.
+const SAME_STOP: usize = 3;
 
 /// How often the report is read and a stop is looked for.
 const TICK: Duration = Duration::from_millis(200);
@@ -117,6 +121,8 @@ pub struct SweepEnd {
     pub out: PathBuf,
     /// The sweep was stopped before it ended.
     pub stopped: bool,
+    /// The game stopped the same way in this many places in a row, and the sweep was ended for it: the reason they share.
+    pub repeated: Option<String>,
     /// The warnings and errors the engine logged, oldest first (at most [`ENGINE_LINES_MAX`]).
     pub engine_log: Vec<EngineLine>,
     /// Each place the engine went to, in order, with its load time, hitches and result.
@@ -125,10 +131,12 @@ pub struct SweepEnd {
 
 /// Runs the sweep `list` over the Profile of the Instance (the game's own data without one), handing the place it is at to
 /// `on_place` whenever it moves on. `stop` is asked about every fifth of a second; when it says yes the game start is ended
-/// and the sweep ends with [`SweepEnd::stopped`].
+/// and the sweep ends with [`SweepEnd::stopped`]. `on_line` hears the engine's log as it is written, curated (see
+/// [`Tailer`]).
 ///
 /// # Errors
 /// Why the sweep could not be started or could not go on: no game folder, no engine in this build, the Instance is in use.
+#[allow(clippy::too_many_lines)] // one pass: start, watch, read the logs, end
 pub fn sweep_built_in(
     ctx: &Context,
     instance: Option<&Path>,
@@ -136,6 +144,7 @@ pub fn sweep_built_in(
     list: SweepList,
     stop: &(dyn Fn() -> bool + Sync),
     on_place: &mut dyn FnMut(&SweepWhere),
+    on_line: &mut dyn FnMut(&StreamLine),
 ) -> Result<SweepEnd, String> {
     let flags = Flags {
         instance: instance.map(Path::to_path_buf),
@@ -157,9 +166,12 @@ pub fn sweep_built_in(
     let say = |_: &str| {};
     let watcher = Watcher::new(&names, stop);
     let mut shown: Option<SweepWhere> = None;
+    let mut tail = Tailer::new(names.len());
     let ended = std::thread::scope(|scope| {
         let worker = scope.spawn(|| tool::sweep_observed(&request, &launcher, &say, &watcher));
         let mut asked = false;
+        let mut repeated: Option<String> = None;
+        let mut crashed_seen: Vec<(String, String)> = Vec::new();
         loop {
             let finished = worker.is_finished();
             if !asked && stop() {
@@ -173,14 +185,40 @@ pub fn sweep_built_in(
                 on_place(&at);
                 shown = Some(at);
             }
+            // The engine's log, read as it is written; one more read after the end takes what came last.
+            for line in tail.poll(&out) {
+                on_line(&line);
+            }
+            // The same stop in a row of places is the setup's, not the places': end the sweep instead of failing every place.
+            if repeated.is_none()
+                && !asked
+                && let Some(reason) = tail.repeated_stop(SAME_STOP)
+            {
+                repeated = Some(reason.to_owned());
+                asked = true;
+                halt.stopped.store(true, Ordering::SeqCst);
+                end_start(halt.pid.load(Ordering::SeqCst));
+            }
+            // A place that failed is said when the sweep finds it, not when the run ends.
+            for (name, log) in watcher.take_crashed() {
+                crashed_seen.push((name.clone(), format!("log {}", log.display())));
+                on_line(&StreamLine {
+                    at_secs: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
+                    level: StreamLevel::Error,
+                    text: format!("Game stopped in {name} (engine log: {})", log.display()),
+                });
+            }
             if finished {
                 break;
             }
             std::thread::sleep(TICK);
         }
-        worker.join()
+        (worker.join(), repeated, crashed_seen)
     });
-    let stopped = halt.stopped.load(Ordering::SeqCst);
+    let (ended, repeated, crashed_seen) = ended;
+    let stopped = halt.stopped.load(Ordering::SeqCst) && repeated.is_none();
     let Ok(result) = ended else {
         return Err("the sweep stopped unexpectedly".to_owned());
     };
@@ -192,27 +230,37 @@ pub fn sweep_built_in(
                 if name.starts_with('(') {
                     continue;
                 }
-                match places_log.iter_mut().rev().find(|p| &p.name == name) {
-                    Some(p) => p.passed = false,
-                    None => places_log.push(PlaceLine {
-                        name: name.clone(),
-                        last_action: "loading".to_owned(),
-                        ..PlaceLine::default()
-                    }),
+                // A place the engine never reported has no line of its own (it would have no time): the failure is told once,
+                // in the result, when the sweep finds it.
+                if let Some(p) = places_log.iter_mut().rev().find(|p| &p.name == name) {
+                    p.passed = false;
                 }
             }
             Ok(SweepEnd {
                 places: r.places,
                 passed: r.passed.len(),
-                failed: r.failed,
+                failed: if r.failed.is_empty() && repeated.is_some() {
+                    crashed_seen.clone()
+                } else {
+                    r.failed
+                },
                 hitches: hitches_under(&out),
                 engine_log: logs.engine,
                 places_log,
                 report: r.report,
                 out,
-                stopped: stopped || r.cancelled,
+                stopped: stopped || (r.cancelled && repeated.is_none()),
+                repeated,
             })
         }
+        Err(_) if repeated.is_some() => Ok(SweepEnd {
+            places: names.len(),
+            failed: crashed_seen,
+            report,
+            out,
+            repeated,
+            ..SweepEnd::default()
+        }),
         Err(_) if stopped => Ok(SweepEnd {
             places: names.len(),
             report,
@@ -227,6 +275,8 @@ pub fn sweep_built_in(
 /// Hears the engine's sweep: keeps the place it is at, and answers its stop question from the caller's.
 struct Watcher<'a> {
     at: Mutex<Option<usize>>,
+    /// Places that stopped the game, hung it or were put back, not yet told to the live log.
+    crashed: Mutex<Vec<(String, PathBuf)>>,
     names: &'a [String],
     stop: &'a (dyn Fn() -> bool + Sync),
 }
@@ -235,9 +285,17 @@ impl<'a> Watcher<'a> {
     fn new(names: &'a [String], stop: &'a (dyn Fn() -> bool + Sync)) -> Self {
         Self {
             at: Mutex::new(None),
+            crashed: Mutex::new(Vec::new()),
             names,
             stop,
         }
+    }
+
+    /// The places that failed since the last call, told as the sweep finds them.
+    fn take_crashed(&self) -> Vec<(String, PathBuf)> {
+        self.crashed
+            .lock()
+            .map_or_else(|_| Vec::new(), |mut c| std::mem::take(&mut *c))
     }
 
     /// The place the engine last said it is loading.
@@ -249,10 +307,18 @@ impl<'a> Watcher<'a> {
 
 impl tool::SweepObserver for Watcher<'_> {
     fn event(&self, event: tool::SweepEvent) {
-        if let tool::SweepEvent::PlaceStarted { index, .. } = event
-            && let Ok(mut at) = self.at.lock()
-        {
-            *at = Some(index);
+        match event {
+            tool::SweepEvent::PlaceStarted { index, .. } => {
+                if let Ok(mut at) = self.at.lock() {
+                    *at = Some(index);
+                }
+            }
+            tool::SweepEvent::Crashed { name, log, .. } => {
+                if let Ok(mut crashed) = self.crashed.lock() {
+                    crashed.push((name, log));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -319,7 +385,7 @@ pub(super) fn engine_log_under(out: &Path) -> Vec<EngineLine> {
 }
 
 /// The `log.jsonl` of every start under `out`, in the order the starts ran (`run2` before `run10`).
-fn log_files(out: &Path) -> Vec<PathBuf> {
+pub(super) fn log_files(out: &Path) -> Vec<PathBuf> {
     let mut files: Vec<(u64, PathBuf)> = Vec::new();
     let Ok(runs) = std::fs::read_dir(out) else {
         return Vec::new();
@@ -389,7 +455,7 @@ fn read_logs(out: &Path) -> Logs {
                 Some("warn") => false,
                 _ => continue,
             };
-            if !text.is_empty() {
+            if !text.is_empty() && !text.starts_with("Ignored (the removed viewer's arguments)") {
                 let place = here.map_or(String::new(), |i| places[i].1.name.clone());
                 found.push((at, error, text.to_owned(), place));
             }
@@ -456,7 +522,7 @@ fn note_place(p: &mut PlaceLine, text: &str) {
 }
 
 /// Unix seconds of an engine time stamp, `2026-11-16T09:40:19.586Z`; `None` for any other text.
-fn epoch_of(ts: &str) -> Option<u64> {
+pub(super) fn epoch_of(ts: &str) -> Option<u64> {
     let (date, time) = ts.split_once('T')?;
     let mut parts = date.split('-').map(|n| n.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
@@ -554,6 +620,7 @@ mod tests {
             SweepList::CapitalWasteland,
             &stop,
             &mut |_| seen += 1,
+            &mut |_| {},
         );
         assert!(r2.is_err());
         drop(dir);
@@ -759,5 +826,24 @@ mod tests {
         let log = std::fs::File::create(dir.path().join("log")).unwrap();
         let err = tool::Launcher::launch(&launcher, &spec, log).err().unwrap();
         assert_eq!(err, super::super::STOPPED);
+    }
+
+    #[test]
+    fn a_place_that_failed_is_handed_on_when_the_sweep_finds_it() {
+        use tool::SweepObserver as _;
+        let names = vec!["a".to_owned(), "b".to_owned()];
+        let stop = || false;
+        let w = Watcher::new(&names, &stop);
+        assert!(w.take_crashed().is_empty());
+        w.event(tool::SweepEvent::Crashed {
+            index: 1,
+            name: "b".to_owned(),
+            log: PathBuf::from("/out/run.log"),
+        });
+        assert_eq!(
+            w.take_crashed(),
+            [("b".to_owned(), PathBuf::from("/out/run.log"))]
+        );
+        assert!(w.take_crashed().is_empty(), "told once");
     }
 }

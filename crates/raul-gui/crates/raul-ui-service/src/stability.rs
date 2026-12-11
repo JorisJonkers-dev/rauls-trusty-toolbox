@@ -12,10 +12,12 @@
 //! The sweep is behind [`SweepRunner`], so a test runs the job with a script and no game.
 
 use crate::direct::DirectJob;
-use raul_cli::scene::{SweepEnd, SweepList, SweepWhere};
+use raul_cli::scene::{StreamLevel, StreamLine, SweepEnd, SweepList, SweepWhere};
 use raul_core::context::Context;
+use raul_ui_model::pages::mods_test;
 use raul_ui_model::pages::mods_test::Suite;
 use serde::{Deserialize, Serialize};
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -29,6 +31,8 @@ pub struct StabilityRequest {
     pub profile: Option<String>,
     /// Tale of Two Wastelands is in: the Capital Wasteland places are swept too (in the Extended test).
     pub ttw: bool,
+    /// Milliseconds a load cell took in this profile's past runs; 0: none were measured, so the default pace.
+    pub ms_per_cell: u32,
     /// Which test: Rapid loads the ten places most likely to crash, Extended all of them.
     pub suite: Suite,
 }
@@ -107,6 +111,9 @@ pub struct StabilityResult {
     /// A line for each place the engine went to, in order.
     #[serde(default)]
     pub places_log: Vec<PlaceEntry>,
+    /// The game stopped the same way in every place and the run was ended for it: what they share.
+    #[serde(default)]
+    pub repeated: Option<String>,
     /// The folder of each sweep of the run, with the engine's logs of every start, for Export log.
     #[serde(default)]
     pub out_dirs: Vec<String>,
@@ -121,10 +128,87 @@ pub fn parse_result(stdout: &str) -> Option<StabilityResult> {
     })
 }
 
+/// The start of a progress message that carries a line of the live log (the job table keeps the last few messages).
+const STREAM_MARK: &str = "log\t";
+
+/// A line of the live log as the progress message that carries it: the mark, its number in the run, its time, its
+/// level and its text, tab separated.
+fn encode_stream(n: u64, line: &StreamLine) -> String {
+    let level = match line.level {
+        StreamLevel::Info => "info",
+        StreamLevel::Warn => "warn",
+        StreamLevel::Error => "error",
+    };
+    format!(
+        "{STREAM_MARK}{n}\t{}\t{level}\t{}",
+        line.at_secs,
+        line.text.replace(['\t', '\n'], " ")
+    )
+}
+
+/// A line of the live log taken from a progress message: its number in the run, its time (Unix seconds), its level
+/// and its text; `None` for any other message.
+pub fn parse_stream(message: &str) -> Option<(u64, u64, StreamLevel, String)> {
+    let mut parts = message.strip_prefix(STREAM_MARK)?.splitn(4, '\t');
+    let n = parts.next()?.parse().ok()?;
+    let at = parts.next()?.parse().ok()?;
+    let level = match parts.next()? {
+        "warn" => StreamLevel::Warn,
+        "error" => StreamLevel::Error,
+        _ => StreamLevel::Info,
+    };
+    Some((n, at, level, parts.next()?.to_owned()))
+}
+
+/// The start of a progress message that carries the run's estimate.
+const ESTIMATE_MARK: &str = "est\t";
+
+/// When the run began and when it is expected to end, as the service reckons them: the one estimate every part of the
+/// window shows (the page's bar and the snackbar), so no part keeps a clock or a smoother of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Estimate {
+    /// Unix milliseconds the run began.
+    pub started_ms: u64,
+    /// Unix milliseconds it is expected to end.
+    pub finish_ms: u64,
+}
+
+impl Estimate {
+    /// Seconds spent at `now_ms` and seconds left (`None` once the estimate has passed).
+    pub fn at(self, now_ms: u64) -> (u64, Option<u64>) {
+        let spent = now_ms.saturating_sub(self.started_ms) / 1000;
+        let left = (self.finish_ms > now_ms).then(|| (self.finish_ms - now_ms).div_ceil(1000));
+        (spent, left)
+    }
+}
+
+/// The estimate of a run as the progress message that carries it.
+fn encode_estimate(e: Estimate) -> String {
+    format!("{ESTIMATE_MARK}{}\t{}", e.started_ms, e.finish_ms)
+}
+
+/// The latest estimate among the messages a job kept (its log tail); `None` when it has sent none.
+pub fn parse_estimate(tail: &[String]) -> Option<Estimate> {
+    tail.iter().rev().find_map(|m| {
+        let mut parts = m.strip_prefix(ESTIMATE_MARK)?.split('\t');
+        Some(Estimate {
+            started_ms: parts.next()?.parse().ok()?,
+            finish_ms: parts.next()?.parse().ok()?,
+        })
+    })
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// What runs one sweep.
 pub trait SweepRunner: Send + Sync {
-    /// Runs the sweep `list`, calling `on_place` whenever it moves to another place, and ending it early when `stop`
-    /// says so (then the end is [`SweepEnd::stopped`]).
+    /// Runs the sweep `list`, calling `on_place` whenever it moves to another place and `on_line` with each line of the
+    /// engine's log worth showing as it is written, and ending it early when `stop` says so (then the end is
+    /// [`SweepEnd::stopped`]).
     ///
     /// # Errors
     /// Why the sweep could not run at all (no game, no engine, the Instance in use).
@@ -133,6 +217,7 @@ pub trait SweepRunner: Send + Sync {
         list: SweepList,
         stop: &(dyn Fn() -> bool + Sync),
         on_place: &mut dyn FnMut(&SweepWhere),
+        on_line: &mut dyn FnMut(&StreamLine),
     ) -> Result<SweepEnd, String>;
 }
 
@@ -161,6 +246,7 @@ impl SweepRunner for EngineSweep {
         list: SweepList,
         stop: &(dyn Fn() -> bool + Sync),
         on_place: &mut dyn FnMut(&SweepWhere),
+        on_line: &mut dyn FnMut(&StreamLine),
     ) -> Result<SweepEnd, String> {
         raul_cli::scene::sweep_built_in(
             &self.context,
@@ -169,6 +255,7 @@ impl SweepRunner for EngineSweep {
             list,
             stop,
             on_place,
+            on_line,
         )
     }
 }
@@ -181,6 +268,7 @@ pub fn job(request: StabilityRequest, runner: Arc<dyn SweepRunner>) -> DirectJob
     })
 }
 
+#[allow(clippy::too_many_lines)] // one pass over the sweeps, each step told as it happens
 /// The `raul-events` lines of the run, and its exit code and the reason when it did not end well.
 fn run(
     request: &StabilityRequest,
@@ -189,34 +277,87 @@ fn run(
     sink: &mut dyn FnMut(&str),
 ) -> (u8, Option<String>) {
     let started = Instant::now();
+    let started_ms = now_ms();
     let total = request.places();
-    let mut events = Events { seq: 0 };
+    let prior = if request.ms_per_cell == 0 {
+        mods_test::DEFAULT_SECS_PER_CELL
+    } else {
+        f64::from(request.ms_per_cell) / 1000.0
+    };
+    // Cells done and left, reckoned each time the run moves on: the cells left at the pace the run's past and its own
+    // cells so far give.
+    let estimate = |done: usize| {
+        let done = u32::try_from(done).unwrap_or(u32::MAX);
+        let of = u32::try_from(total).unwrap_or(u32::MAX);
+        let left = mods_test::left_secs(prior, done, of, started.elapsed().as_secs_f64());
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let finish_ms = now_ms() + (left * 1000.0) as u64;
+        encode_estimate(Estimate {
+            started_ms,
+            finish_ms,
+        })
+    };
+    let events = RefCell::new(Events { seq: 0 });
+    let sink = RefCell::new(sink);
+    let streamed = Cell::new(0u64);
     let mut done = 0usize;
     let mut failed: Vec<(String, String)> = Vec::new();
     let mut hitches = 0u32;
     let mut engine_log: Vec<EngineEntry> = Vec::new();
     let mut places_log: Vec<PlaceEntry> = Vec::new();
     let mut out_dirs: Vec<String> = Vec::new();
+    let mut repeated: Option<String> = None;
+    events.borrow_mut().say(
+        &mut **sink.borrow_mut(),
+        &serde_json::json!({
+            "event": "progress", "phase": "places", "done": 0, "of": total, "message": estimate(0),
+        }),
+    );
     for list in request.lists() {
         let size = list.places().len();
         let before = done;
-        let ended = runner.sweep(list, stop, &mut |at: &SweepWhere| {
-            events.say(
-                sink,
-                &serde_json::json!({
-                    "event": "progress", "phase": "places",
-                    "done": before + at.place.saturating_sub(1), "of": total, "message": at.name,
-                }),
-            );
-        });
+        let at_place = Cell::new(before);
+        let ended = runner.sweep(
+            list,
+            stop,
+            &mut |at: &SweepWhere| {
+                at_place.set(before + at.place.saturating_sub(1));
+                let say = |message: String| {
+                    events.borrow_mut().say(
+                        &mut **sink.borrow_mut(),
+                        &serde_json::json!({
+                            "event": "progress", "phase": "places",
+                            "done": at_place.get(), "of": total, "message": message,
+                        }),
+                    );
+                };
+                say(estimate(at_place.get()));
+                say(at.name.clone());
+            },
+            &mut |line: &StreamLine| {
+                streamed.set(streamed.get() + 1);
+                events.borrow_mut().say(
+                    &mut **sink.borrow_mut(),
+                    &serde_json::json!({
+                        "event": "progress", "phase": "places",
+                        "done": at_place.get(), "of": total,
+                        "message": encode_stream(streamed.get(), line),
+                    }),
+                );
+            },
+        );
         match ended {
             Err(why) => {
-                events.finish(sink, "failed", 4, Some(&why));
+                events
+                    .borrow_mut()
+                    .finish(&mut **sink.borrow_mut(), "failed", 4, Some(&why));
                 return (4, Some(why));
             }
             Ok(end) if end.stopped => {
                 let why = "the stability test was stopped";
-                events.finish(sink, "cancelled", 4, Some(why));
+                events
+                    .borrow_mut()
+                    .finish(&mut **sink.borrow_mut(), "cancelled", 4, Some(why));
                 return (4, Some(why.to_owned()));
             }
             Ok(end) => {
@@ -225,6 +366,9 @@ fn run(
                     out_dirs.push(end.out.to_string_lossy().into_owned());
                 }
                 failed.extend(end.failed);
+                if end.repeated.is_some() {
+                    repeated = end.repeated;
+                }
                 engine_log.extend(end.engine_log.into_iter().map(|l| EngineEntry {
                     at_secs: l.at_secs,
                     error: l.error,
@@ -242,7 +386,7 @@ fn run(
             }
         }
         done += size;
-        if !failed.is_empty() {
+        if !failed.is_empty() || repeated.is_some() {
             break;
         }
     }
@@ -252,17 +396,8 @@ fn run(
         passed: failed.is_empty(),
         places: u32::try_from(total).unwrap_or(u32::MAX),
         crashed_at: failed.first().map(|(place, _)| place.clone()),
-        lines: failed
-            .iter()
-            .flat_map(|(place, why)| {
-                let action = places_log
-                    .iter()
-                    .rev()
-                    .find(|p| &p.name == place)
-                    .map(|p| p.last_action.as_str());
-                lines_of(place, why, action)
-            })
-            .collect(),
+        lines: grouped_lines(&failed, &places_log, repeated.as_deref()),
+        repeated,
         hitches,
         minutes: u32::try_from((secs + 30) / 60).unwrap_or(u32::MAX),
         engine_log,
@@ -270,6 +405,8 @@ fn run(
         out_dirs,
     };
     let code = u8::from(!result.passed);
+    let mut events = events.borrow_mut();
+    let sink = &mut **sink.borrow_mut();
     events.say(
         sink,
         &serde_json::json!({ "event": "result", "result": result }),
@@ -323,6 +460,73 @@ impl Events {
     }
 }
 
+/// What a failure says apart from where it happened: the reason, without the path of the place's own crash log.
+fn failure_reason(why: &str) -> String {
+    why.split("; ")
+        .filter(|part| !part.starts_with("log "))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The path of the engine's log a failure names.
+fn crash_log_of(why: &str) -> Option<&str> {
+    why.split("; ").find_map(|p| p.strip_prefix("log "))
+}
+
+/// The log lines of the failures: a place of its own for each way of stopping, and places that stopped the same way told
+/// once, with how many there were and the first of them. When the run was ended because every place stops the same way, that
+/// comes first.
+fn grouped_lines(
+    failed: &[(String, String)],
+    places_log: &[PlaceEntry],
+    repeated: Option<&str>,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(reason) = repeated {
+        lines.push(format!(
+            "Every place stops the same way: {reason}. The run was ended after {} places",
+            failed.len()
+        ));
+    }
+    let mut groups: Vec<(String, Vec<&(String, String)>)> = Vec::new();
+    for f in failed {
+        let key = failure_reason(&f.1);
+        match groups.iter_mut().find(|g| g.0 == key) {
+            Some(g) => g.1.push(f),
+            None => groups.push((key, vec![f])),
+        }
+    }
+    for (_, group) in groups {
+        let (place, why) = group[0];
+        if group.len() == 1 {
+            let action = places_log
+                .iter()
+                .rev()
+                .find(|p| &p.name == place)
+                .map(|p| p.last_action.as_str());
+            lines.extend(lines_of(place, why, action));
+            continue;
+        }
+        let (head, tail) = why.split_once("; last lines: ").unwrap_or((why, ""));
+        let mut reason = failure_reason(head);
+        if let Some(last) = tail
+            .split(" | ")
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .last()
+        {
+            reason = format!("{reason}; {last}");
+        }
+        let log = crash_log_of(why).map_or_else(String::new, |p| format!(", crash log {p}"));
+        lines.push(format!(
+            "{} places stopped the same way: {reason} (first: {place}{log})",
+            group.len()
+        ));
+    }
+    lines.retain(|l| !l.contains("Ignored (the removed viewer's arguments)"));
+    lines
+}
+
 /// The place the engine's sweep names when every place loaded, but the engine logged an error or did not leave cleanly.
 const AFTER_THE_LAST_PLACE: &str = "(after the last place)";
 
@@ -345,7 +549,9 @@ fn lines_of(place: &str, why: &str, action: Option<&str>) -> Vec<String> {
             .map_or_else(|| part.to_owned(), |path| format!("Crash log: {path}"))
     }));
     lines.extend(tail.split(" | ").map(str::to_owned));
-    lines.retain(|l| !l.trim().is_empty());
+    lines.retain(|l| {
+        !l.trim().is_empty() && !l.contains("Ignored (the removed viewer's arguments)")
+    });
     lines
 }
 
@@ -405,6 +611,7 @@ mod tests {
             list: SweepList,
             stop: &(dyn Fn() -> bool + Sync),
             on_place: &mut dyn FnMut(&SweepWhere),
+            _on_line: &mut dyn FnMut(&StreamLine),
         ) -> Result<SweepEnd, String> {
             self.asked.lock().unwrap().push(list);
             let names = list.places();
@@ -738,5 +945,84 @@ mod tests {
             table.get(JobId(1)).unwrap().state,
             JobState::Finished(o) if o != Outcome::Completed
         ));
+    }
+
+    #[test]
+    fn the_run_sends_one_estimate_from_its_past_pace_that_every_reader_takes_alike() {
+        let fake = Fake::new(Script::Pass);
+        let request = StabilityRequest {
+            ms_per_cell: 8_000,
+            ..StabilityRequest::default()
+        };
+        let (table, _) = run_job(request, &fake, &CancelHandle::default());
+        let tail = &table.get(JobId(1)).unwrap().log_tail;
+        let e = parse_estimate(tail).expect("the run says when it expects to end");
+        assert!(e.finish_ms >= e.started_ms);
+        // At the start of the run the time left is the cells at the pace of the runs before it: 80 cells, 8 s each.
+        let first = tail
+            .iter()
+            .find_map(|m| parse_estimate(std::slice::from_ref(m)))
+            .unwrap();
+        let (spent, left) = first.at(first.started_ms);
+        assert_eq!(spent, 0);
+        assert!(
+            matches!(left, Some(l) if (630..=645).contains(&l)),
+            "{left:?}"
+        );
+        // Past its end the estimate says so; before the start it counts no time.
+        assert_eq!(first.at(first.finish_ms + 5_000).1, None);
+        assert_eq!(first.at(first.started_ms.saturating_sub(10)).0, 0);
+    }
+
+    #[test]
+    fn an_estimate_and_a_log_line_are_told_apart_in_the_messages_of_the_job() {
+        let line = StreamLine {
+            at_secs: 5,
+            level: StreamLevel::Warn,
+            text: "a\tb".to_owned(),
+        };
+        let m = encode_stream(3, &line);
+        assert_eq!(
+            parse_stream(&m),
+            Some((3, 5, StreamLevel::Warn, "a b".to_owned()))
+        );
+        assert_eq!(parse_estimate(&[m]), None);
+        assert_eq!(parse_stream("est\t1\t2"), None);
+    }
+
+    #[test]
+    fn places_that_stop_the_same_way_are_told_once_with_the_first_of_them() {
+        let why = |n: u32| {
+            format!(
+                "exit status 3, 1 stops; log /out/run{n}/soak/run.log; last lines: warn: Ignored (the removed viewer's arguments): --play-mode | Game's main stopped in frame 0: read of unmapped memory at 00000034"
+            )
+        };
+        let failed: Vec<(String, String)> =
+            (1..=80).map(|n| (format!("place{n}"), why(n))).collect();
+        let lines = grouped_lines(&failed, &[], None);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].starts_with("80 places stopped the same way: exit status 3, 1 stops; Game's main stopped in frame 0"), "{}", lines[0]);
+        assert!(
+            lines[0].ends_with("(first: place1, crash log /out/run1/soak/run.log)"),
+            "{}",
+            lines[0]
+        );
+        let mut mixed = failed[..2].to_vec();
+        mixed.push((
+            "other".to_owned(),
+            "exit status 139; log /o/run.log; last lines: access violation".to_owned(),
+        ));
+        let lines = grouped_lines(&mixed, &[], Some("read of unmapped memory"));
+        assert_eq!(
+            lines[0],
+            "Every place stops the same way: read of unmapped memory. The run was ended after 3 places"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("2 places stopped the same way"))
+        );
+        assert!(lines.iter().any(|l| l == "Stopped in other"));
+        assert!(!lines.iter().any(|l| l.contains("play-mode")));
     }
 }

@@ -1270,7 +1270,7 @@ impl Versions {
                             return;
                         }
                         if changing.as_ref() == Some(build) {
-                            widgets::progress_sized(ui, 80.0, None, Tone::Accent);
+                            job_bar_cell(ui, ("engine-change", build), None);
                         }
                         if !idle {
                             ui.disable();
@@ -1308,7 +1308,7 @@ impl Versions {
             }
             .show(ui, |ui| match loot {
                 Pace::Running(f) => {
-                    widgets::progress_sized(ui, 140.0, f, Tone::Accent);
+                    job_bar_cell(ui, "loot", f);
                 }
                 Pace::Idle => {
                     if !idle {
@@ -1681,7 +1681,7 @@ fn banner(
                 }
                 if let Some(fraction) = progress {
                     ui.add_space(6.0);
-                    widgets::progress(ui, fraction);
+                    widgets::job_progress_timed(ui, title, fraction, "", None);
                 }
             });
         });
@@ -1955,6 +1955,18 @@ fn dev_report() -> PartsReport {
     report.engine.dev_build = true;
     report.channel = raul_ui_service::parts::Channel::Rolling;
     report
+}
+
+/// The shared job bar in a cell of a row: a fixed width, so the row's buttons keep their place.
+fn job_bar_cell(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+) {
+    ui.allocate_ui(egui::vec2(280.0, 0.0), |ui| {
+        ui.set_width(280.0);
+        widgets::job_progress_timed(ui, key, fraction, "", None);
+    });
 }
 
 #[cfg(test)]

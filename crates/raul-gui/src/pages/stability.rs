@@ -29,7 +29,9 @@ use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, Suite, place_count};
 use raul_ui_model::pages::{PageId, View};
-use raul_ui_service::stability::{PlaceEntry, StabilityRequest, StabilityResult, parse_result};
+use raul_ui_service::stability::{
+    PlaceEntry, StabilityRequest, StabilityResult, parse_result, parse_stream,
+};
 use std::time::{Duration, Instant};
 
 /// The Stability tests page: the run, the known stable setups and the log.
@@ -58,12 +60,35 @@ pub struct StabilityPage {
     pub autostart: bool,
     /// The lines of the full log that show.
     shown: super::mods_test::log::Shown,
+    /// The number of the last line of the engine's live log the page has taken, so each line is taken once.
+    streamed: u64,
+    /// The run's own estimate of its time, read from the job: the page shows what the service reckoned.
+    estimate: Option<raul_ui_service::stability::Estimate>,
     /// Whether the setup the page last drew is known stable (`None`: no mod is on); the header pill follows it.
     shown_stable: Option<bool>,
     /// Why the last start did not run, shown above the card until a run starts or the test ends.
     refused: Option<&'static str>,
 }
 
+/// Milliseconds a load cell took in the profile's past runs, for the run's own estimate; 0 when none was measured.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn pace_ms(state: &State) -> u32 {
+    if state
+        .runs
+        .iter()
+        .map(|r| &r.meta)
+        .chain(state.run.iter())
+        .any(|m| {
+            m.places > 0
+                && m.secs > 0
+                && m.result == Some(raul_ui_model::pages::mods_test::RunResult::Passed)
+        })
+    {
+        (state.secs_per_cell() * 1000.0).round() as u32
+    } else {
+        0
+    }
+}
 /// What the log says of a passed Rapid test.
 const RAPID_NOT_TESTED: &str =
     "it looks at ten places only, so the setup still needs an Extended test to count as tested";
@@ -174,6 +199,7 @@ impl StabilityPage {
             return;
         }
         self.state.begin_run(now_secs());
+        self.state.set_run_places(place_count(request.ttw));
         let profile = request.profile.clone();
         let (suite, places) = (request.suite, request.suite.places(request.ttw));
         match cx.jobs.start_stability(request) {
@@ -185,6 +211,8 @@ impl StabilityPage {
                 self.run_setup = Some(setup.clone());
                 self.run_profile = profile;
                 self.stopping = false;
+                self.streamed = 0;
+                self.estimate = None;
                 // The start says which test it is, so the log of every run shows the suite it used.
                 self.state.push_log(LogLine::new(
                     Level::Info,
@@ -233,6 +261,22 @@ impl StabilityPage {
             // The job reports the place and the time, never the hitches: what the run counted stays, and a run that
             // counted none does not have "hitches 0" put in its mouth.
             self.state.advance_place(place, minutes);
+            self.estimate = raul_ui_service::stability::parse_estimate(&job.log_tail);
+            // The engine's log as it is written: the curated lines the job carries, each taken once.
+            for message in &job.log_tail {
+                if let Some((n, at, level, text)) = parse_stream(message)
+                    && n > self.streamed
+                {
+                    self.streamed = n;
+                    let level = match level {
+                        raul_cli::scene::StreamLevel::Info => Level::Info,
+                        raul_cli::scene::StreamLevel::Warn => Level::Warning,
+                        raul_cli::scene::StreamLevel::Error => Level::Error,
+                    };
+                    self.state
+                        .push_log(LogLine::new(level, &clock(at), &text, ""));
+                }
+            }
             if let Some(p) = self.state.running {
                 self.eta.sample(elapsed_f, p.fraction());
             }
@@ -305,8 +349,13 @@ impl StabilityPage {
         if let Some(run) = &mut self.state.run {
             run.out_dirs.clone_from(&r.out_dirs);
         }
+        // A run whose log was streamed has these lines already; the result only has them for a run that was not.
+        if self.streamed > 0 {
+            return;
+        }
         let mut lines: Vec<(u64, LogLine)> = Vec::new();
-        for place in &r.places_log {
+        for place in r.places_log.iter().filter(|p| p.at_secs > 0) {
+            // A place the engine never reached has no time, and no line: its failure is told with the others'.
             lines.push((place.at_secs, place_line(place)));
         }
         for entry in &r.engine_log {
@@ -386,11 +435,9 @@ impl StabilityPage {
             }
             Some(crate::picker::Reply::Cancelled) | None => return,
         };
-        let dirs: Vec<std::path::PathBuf> = self
-            .state
-            .shown_run()
-            .map(|r| r.out_dirs.iter().map(std::path::PathBuf::from).collect())
-            .unwrap_or_default();
+        let dirs: Vec<std::path::PathBuf> = self.state.shown_run().map_or_else(Vec::new, |r| {
+            r.out_dirs.iter().map(std::path::PathBuf::from).collect()
+        });
         let text = raul_ui_service::log_export::export_text(self.state.lines(), &dirs);
         let said = match std::fs::write(&path, text) {
             Ok(()) => format!("{EXPORT_DONE}: {}", path.display()),
@@ -427,8 +474,7 @@ impl StabilityPage {
             // The page header above carries the title and the "Not tested yet" chip: the card repeats neither.
             if let Some(p) = self.state.running {
                 // The run is one progress section with Cancel at the bar; the plan note and Run come back with the result.
-                let left = self.eta.minutes_left();
-                if running_section(ui, t, &p.stage_line(), &p.facts_line(left), p.fraction()) {
+                if running_section(ui, &p.step_line(), p.fraction(), self.estimate) {
                     click = Click::Cancel;
                 }
                 return;
@@ -557,6 +603,7 @@ impl Page for StabilityPage {
             instance: Some(i.into()),
             profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
             ttw: shown.ttw,
+            ms_per_cell: pace_ms(&self.state),
             suite,
         });
         self.shown_stable = match self.chip(&shown) {
@@ -600,6 +647,7 @@ impl Page for StabilityPage {
         (self.state.runs, self.state.run) = saved.test_runs();
         self.state.viewing = None;
         self.state.close_unfinished_run();
+        self.shown.height = saved.shared.stability_log_height;
         self.state.revision += 1;
         self.state.opened = None;
     }
@@ -607,6 +655,7 @@ impl Page for StabilityPage {
     fn capture(&self, saved: &mut crate::store::AppState) {
         saved.set_test_log(self.state.log.clone());
         saved.set_test_runs(self.state.runs.clone(), self.state.run.clone());
+        saved.shared.stability_log_height = self.shown.height;
     }
 
     fn holds_profile(&self) -> bool {
@@ -785,6 +834,24 @@ pub fn fixtures() -> Vec<super::Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The height the log box was dragged to is kept with the other saved state, and the next page takes it.
+    #[test]
+    fn the_dragged_log_height_survives_closing_and_reopening() {
+        let mut page = StabilityPage::default();
+        page.shown.height = Some(412.0);
+        let mut saved = crate::store::AppState::default();
+        page.capture(&mut saved);
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: crate::store::AppState = serde_json::from_str(&json).unwrap();
+        let mut reopened = StabilityPage::default();
+        assert_eq!(
+            reopened.shown.height, None,
+            "the default until a height is saved"
+        );
+        reopened.restore(&back);
+        assert_eq!(reopened.shown.height, Some(412.0));
+    }
 
     fn line(text: &str) -> LogLine {
         LogLine::new(Level::Info, "00:00", text, "")

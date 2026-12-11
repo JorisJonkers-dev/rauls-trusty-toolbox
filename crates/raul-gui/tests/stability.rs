@@ -16,8 +16,8 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
-    BANNER_TESTING, CANCEL_RUN, CANNOT_START, CRASHED, INTERRUPTED, NO_INSTANCE_HOVER,
-    NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
+    BANNER_TESTING, CANCEL_RUN, CANNOT_START, COULD_NOT_RUN, CRASHED, INTERRUPTED,
+    NO_INSTANCE_HOVER, NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_model::pages::mods_test::{Chip, Suite};
@@ -41,6 +41,12 @@ enum Script {
     WaitForStop,
     /// Every place passes, once this is let go.
     Hold(Arc<AtomicBool>),
+    /// The engine's live log says a few things in the first place, then every place passes once this is let go.
+    Streams(Arc<AtomicBool>),
+    /// A plugin's master is not installed: the sweep does not start.
+    MissingMaster,
+    /// Every place stops the same way, so the sweep ends after three.
+    SameStop,
 }
 
 struct Sweep {
@@ -54,8 +60,12 @@ impl SweepRunner for Sweep {
         list: SweepList,
         stop: &(dyn Fn() -> bool + Sync),
         on_place: &mut dyn FnMut(&SweepWhere),
+        on_line: &mut dyn FnMut(&raul_cli::scene::StreamLine),
     ) -> Result<SweepEnd, String> {
         self.lists.lock().unwrap().push(list);
+        if matches!(self.script, Script::MissingMaster) {
+            return Err("Alpha.esp needs Missing.esm, which is not installed".to_owned());
+        }
         let names = list.places();
         let mut end = SweepEnd {
             places: names.len(),
@@ -68,6 +78,19 @@ impl SweepRunner for Sweep {
                 name: name.clone(),
             });
             match &self.script {
+                Script::SameStop => {
+                    end.failed.push((
+                        name.clone(),
+                        format!(
+                            "exit status 3, 1 stops, 1 error lines; log /out/{name}/run.log; last lines: Game's main stopped in frame 0: read of unmapped memory at 00000034"
+                        ),
+                    ));
+                    if i == 2 {
+                        end.repeated = Some("read of unmapped memory at 00000034".to_owned());
+                        return Ok(end);
+                    }
+                    continue;
+                }
                 Script::WaitForStop => {
                     while !stop() {
                         std::thread::sleep(Duration::from_millis(5));
@@ -76,6 +99,42 @@ impl SweepRunner for Sweep {
                     return Ok(end);
                 }
                 Script::Hold(go) => {
+                    while !go.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                Script::Streams(go) => {
+                    use raul_cli::scene::{StreamLevel, StreamLine};
+                    if i == 0 {
+                        for (at, level, text) in [
+                            (
+                                1_794_822_001,
+                                StreamLevel::Info,
+                                "Going to Goodsprings (1 of 80)",
+                            ),
+                            (
+                                1_794_822_004,
+                                StreamLevel::Info,
+                                "Loaded Goodsprings in 3.2 s (1 of 80)",
+                            ),
+                            (
+                                1_794_822_005,
+                                StreamLevel::Warn,
+                                "Goodsprings: Missing texture a.dds",
+                            ),
+                            (
+                                1_794_822_006,
+                                StreamLevel::Error,
+                                "Goodsprings: Script error in Foo.esp",
+                            ),
+                        ] {
+                            on_line(&StreamLine {
+                                at_secs: at,
+                                level,
+                                text: text.to_owned(),
+                            });
+                        }
+                    }
                     while !go.load(Ordering::SeqCst) {
                         std::thread::sleep(Duration::from_millis(5));
                     }
@@ -510,6 +569,44 @@ fn the_run_button_says_why_it_is_off_when_no_mod_is_on() {
 }
 
 #[test]
+fn the_engines_log_shows_while_the_test_runs_and_is_not_said_again_when_it_ends() {
+    let f = Fixture::new();
+    let go = Arc::new(AtomicBool::new(false));
+    let (mut h, _) = f.app(Script::Streams(go.clone()));
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    let log = |h: &Harness<'static, App>| {
+        h.query_by_label("Full log")
+            .and_then(|n| n.accesskit_node().value())
+            .unwrap_or_default()
+    };
+    until(&mut h, "the live lines to show", |h| {
+        log(h).contains("Loaded Goodsprings in 3.2 s (1 of 80)")
+    });
+    let while_running = log(&h);
+    assert!(while_running.contains("Going to Goodsprings (1 of 80)"));
+    assert!(while_running.contains("Goodsprings: Missing texture a.dds"));
+    assert!(while_running.contains("Warning"), "a warning is marked");
+    assert!(while_running.contains("Error"), "an error is marked");
+    assert!(
+        h.query_by_label(TESTING_NOW).is_some(),
+        "and the run still goes on"
+    );
+    go.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    let ended = log(&h);
+    for once in [
+        "Going to Goodsprings (1 of 80)",
+        "Goodsprings: Missing texture a.dds",
+    ] {
+        assert_eq!(
+            ended.matches(once).count(),
+            1,
+            "{once} is in the log once: {ended}"
+        );
+    }
+}
+
+#[test]
 fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
     let f = Fixture::new();
     let hold = Arc::new(AtomicBool::new(false));
@@ -610,8 +707,7 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
         .get_by_label("Full log")
         .accesskit_node()
         .value()
-        .unwrap_or_default()
-        .to_owned();
+        .unwrap_or_default();
     assert!(log.contains(&place), "the log names {place}: {log}");
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
@@ -979,8 +1075,13 @@ fn a_running_benchmark_has_the_same_compact_snackbar_with_show_benchmark() {
         (error.left() - words.left()).abs() < 0.5,
         "{error:?} {words:?}"
     );
-    let close = h.get_by_label("\u{d7}").rect();
     let show = h.get_by_label("Show benchmark").rect();
+    // The error toast has a close button of its own, further right: the job's is the left one.
+    let close = h
+        .query_all_by_label("\u{d7}")
+        .map(|n| n.rect())
+        .min_by(|a, b| a.right().total_cmp(&b.right()))
+        .expect("the job's close button");
     assert!(
         (close.right() - show.right()).abs() < 0.5,
         "{close:?} {show:?}"
@@ -1094,4 +1195,51 @@ fn a_quit_stops_a_running_stability_test_and_records_it_as_interrupted() {
     );
     assert!(!texts.contains(&raul_gui::pages::mods_test::CANCELLED) && !texts.contains(&PASSED));
     assert!(!texts.contains(&CRASHED));
+}
+
+fn full_log(h: &Harness<'static, App>) -> String {
+    h.get_by_label("Full log")
+        .accesskit_node()
+        .value()
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_run_whose_plugin_misses_its_master_says_which_and_which_master() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::MissingMaster);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    let log = full_log(&h);
+    assert!(
+        log.contains("Alpha.esp needs Missing.esm, which is not installed"),
+        "the log says what is missing: {log}"
+    );
+    assert!(h.query_by_label(COULD_NOT_RUN).is_some() || log.contains(COULD_NOT_RUN));
+}
+
+#[test]
+fn places_that_stop_the_same_way_are_told_once_and_none_has_an_empty_time() {
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::SameStop);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    let log = full_log(&h);
+    assert!(
+        log.contains("Every place stops the same way: read of unmapped memory at 00000034"),
+        "the run says why it ended: {log}"
+    );
+    assert_eq!(
+        log.matches("places stopped the same way").count(),
+        1,
+        "the three places are one line: {log}"
+    );
+    assert!(
+        log.contains("3 places stopped the same way"),
+        "with how many: {log}"
+    );
+    assert!(
+        !log.contains("--:--:--"),
+        "no line is told before its time is known: {log}"
+    );
 }

@@ -69,7 +69,14 @@ pub fn result_view(
     tiles(ui, t, last, record);
     if !last.routes.is_empty() {
         ui.add_space(crate::layout::CARD_GAP);
-        super::route_map::maps(ui, t, &last.routes);
+        // The routes are a detail, not a result: closed until the player opens them.
+        egui::CollapsingHeader::new(egui::RichText::new(super::DETAILS).color(t.muted.color()))
+            .id_salt("benchmark-details")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.add_space(crate::layout::SECTION_HEADER_GAP);
+                super::route_map::maps(ui, t, &last.routes);
+            });
     }
     ui.add_space(crate::layout::CARD_GAP);
     history(ui, t, record, state, profile);

@@ -118,6 +118,11 @@ pub struct ProfileVersions {
     /// The Instance and the Profile the list was read for; another one is read again, so a Profile switch never shows
     /// the versions of the one before it.
     read_for: Option<(Option<String>, String)>,
+    /// The change events the page follows (ADR-0032): a version saved, deleted or made current by the changes bar,
+    /// another page or a job is read in as soon as it ends.
+    live: crate::live::Live,
+    /// The ids of the versions of the last list read, with its Profile: a version not among them is one just saved.
+    known: Option<(String, Vec<String>)>,
 }
 
 impl ProfileVersions {
@@ -133,6 +138,7 @@ impl ProfileVersions {
     /// The Profile the page reads, from the shell: its Instance and its active Profile.
     fn read(&mut self, cx: &mut PageCx<'_>) {
         self.asked = true;
+        self.live.catch_up(cx.jobs.bus());
         self.read_for = Some((cx.shell.instance.clone(), cx.shell.active_profile.clone()));
         let Some(instance) = cx.shell.instance.clone() else {
             self.load = Load::NoInstance;
@@ -170,6 +176,18 @@ impl ProfileVersions {
                 (Job::List, Ok(out)) => match parse_list(&out.stdout) {
                     Ok(listed) => {
                         set_bar(cx, &listed);
+                        // A version that was not there before was just saved: it is the one opened.
+                        if let Some((profile, ids)) = &self.known
+                            && *profile == listed.profile
+                            && let Some(new) =
+                                listed.versions.iter().rev().find(|v| !ids.contains(&v.id))
+                        {
+                            self.expanded = Some(new.id.clone());
+                        }
+                        self.known = Some((
+                            listed.profile.clone(),
+                            listed.versions.iter().map(|v| v.id.clone()).collect(),
+                        ));
                         self.load = Load::Read(Box::new(listed));
                     }
                     Err(why) => self.load = Load::Failed(why),
@@ -503,8 +521,16 @@ impl Page for ProfileVersions {
         // again when it starts, when the person comes back to it, when a change asked for it, and when the Profile or
         // the Instance is not the one the list was read for.
         let came_back = back && self.read_for.is_some();
+        let heard = self
+            .live
+            .poll(
+                cx,
+                &[raul_ui_service::Topic::Versions],
+                self.pending.is_empty(),
+            )
+            .is_some();
         if self.pending.is_empty()
-            && (!self.asked || came_back || cx.shell.versions_due || self.out_of_date(cx))
+            && (!self.asked || came_back || heard || cx.shell.versions_due || self.out_of_date(cx))
         {
             cx.shell.versions_due = false;
             self.read(cx);

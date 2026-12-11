@@ -82,6 +82,7 @@ crate::texts!(TEXTS {
     CHART_LEGEND_LOW = "1 % low, dashed";
     CHART_LEGEND_CHANGES = "Changes to the setup";
     CHART_LEGEND_SETTINGS = "Different settings";
+    DETAILS = "Details";
     ROUTES_WALKED = "Routes walked";
     ROUTE_LABEL = "{place} · {units} units";
     ROUTE_NAME = "{place}: route of {n} points";

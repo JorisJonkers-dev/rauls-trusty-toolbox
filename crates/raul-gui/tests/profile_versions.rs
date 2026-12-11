@@ -198,7 +198,10 @@ fn create_saves_a_version_under_the_typed_name() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
-    h.get_by_label("View changes").click();
+    h.get_all_by_label("View changes")
+        .next()
+        .expect("a View changes button")
+        .click();
     h.run_steps(4);
     h.get_by_label("Create new version…").click();
     h.run_steps(4);
@@ -222,7 +225,10 @@ fn the_changes_are_listed_mod_by_mod_and_saved_to_the_current_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
-    h.get_by_label("View changes").click();
+    h.get_all_by_label("View changes")
+        .next()
+        .expect("a View changes button")
+        .click();
     h.run_steps(4);
     h.get_by_label("Wasteland Flora Overhaul");
     h.get_by_label("Tougher Traders");
@@ -240,7 +246,10 @@ fn discard_all_drops_the_changes_since_the_current_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
-    h.get_by_label("View changes").click();
+    h.get_all_by_label("View changes")
+        .next()
+        .expect("a View changes button")
+        .click();
     h.run_steps(4);
     h.get_by_label("Discard all").click();
     settle(&mut h);
@@ -585,4 +594,87 @@ fn a_read_never_replaces_the_dialog_under_the_person() {
     let bar = shell.unsaved.clone().expect("the dialog stays");
     assert_eq!(bar.version, "Second", "the dialog is not replaced");
     assert!(bar.dialog_open(), "the list step is still open");
+}
+
+/// Answers like [`Recorder`], but a save takes a while and the list holds the version it saved once it has.
+#[derive(Default)]
+struct SlowSave {
+    saved: Mutex<Option<String>>,
+}
+
+impl Exec for SlowSave {
+    fn run(&self, args: &[String]) -> Result<Output, String> {
+        let verb = (
+            args.first().map(String::as_str),
+            args.get(1).map(String::as_str),
+        );
+        let stdout = match verb {
+            (Some("versions"), Some("save")) => {
+                std::thread::sleep(Duration::from_millis(400));
+                *self.saved.lock().expect("not poisoned") = args.get(2).cloned();
+                r#"{"ok":true,"summary":"Saved."}"#.to_owned()
+            }
+            (Some("versions"), Some("list")) => match self.saved.lock().expect("not poisoned").clone() {
+                Some(name) => LIST.replace(
+                    r#"{"id":"b","name":"Second","saved_at":1794657700,"signature":"s2","bytes":300000000,"stable":false,"mods":2,"enabled":1,"plugins":14,"tale":false}],"#,
+                    &format!(
+                        r#"{{"id":"b","name":"Second","saved_at":1794657700,"signature":"s2","bytes":300000000,"stable":false,"mods":2,"enabled":1,"plugins":14,"tale":false}},{{"id":"c","name":"{name}","saved_at":1794657800,"signature":"s3","bytes":1000,"stable":false,"mods":2,"enabled":2,"plugins":14,"tale":false}}],"#
+                    ),
+                ),
+                None => LIST.to_owned(),
+            },
+            (Some("versions"), Some(_)) => r#"{"ok":true,"summary":"Done."}"#.to_owned(),
+            _ => "{}".to_owned(),
+        };
+        Ok(Output {
+            code: Some(0),
+            stdout,
+            stderr: String::new(),
+        })
+    }
+}
+
+#[test]
+fn a_version_saved_from_the_bar_shows_on_the_page_at_once_and_opened() {
+    let exec = Arc::new(SlowSave::default());
+    let jobs = Jobs::new(exec.clone()).scripted(&[
+        "config-list",
+        "config-get",
+        "config-set",
+        "config-unset",
+    ]);
+    let mut fixture = pages::fixtures()
+        .into_iter()
+        .find(|f| f.name == "changed" && f.page.view().slug() == "profile-versions")
+        .expect("the changed fixture");
+    fixture.shell.instance = Some(INSTANCE.to_owned());
+    let mut h = harness(App::fixture(fixture, jobs));
+    h.run_steps(6);
+    assert!(h.query_by_label("Without flora").is_none());
+    // "Mods" heads the details of an opened version (and may name other things on the screen).
+    let shut = h.query_all_by_label("Mods").count();
+    h.get_all_by_label("View changes")
+        .next()
+        .expect("a View changes button")
+        .click();
+    h.run_steps(4);
+    h.get_by_label("Create new version…").click();
+    h.run_steps(4);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text("Without flora");
+    h.run_steps(4);
+    h.get_by_label("Create").click();
+    // The save runs while the page stays open: no page switch, only frames.
+    for _ in 0..4 {
+        settle(&mut h);
+    }
+    assert!(
+        h.query_by_label("Without flora").is_some(),
+        "the new version is on the page once the save ends"
+    );
+    assert_eq!(
+        h.query_all_by_label("Mods").count(),
+        shut + 1,
+        "and it is the one opened"
+    );
 }

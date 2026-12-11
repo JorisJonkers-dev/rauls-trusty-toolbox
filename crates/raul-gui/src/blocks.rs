@@ -165,20 +165,16 @@ pub fn error_card(
                     }
                     // The failure log holds the whole of what failed; it is offered once there is one to open.
                     if let Some(log) = raul_ui_service::failure_log::path().filter(|p| p.is_file())
-                    {
-                        if widgets::small_button_icon(
+                        && widgets::small_button_icon(
                             ui,
                             ButtonKind::Ghost,
                             Some(Icon::Folder),
                             crate::catalogue::OPEN_LOG,
                         )
                         .clicked()
-                        {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-                                "file://{}",
-                                log.display()
-                            )));
-                        }
+                    {
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
                     }
                 });
             });

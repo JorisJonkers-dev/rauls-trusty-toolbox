@@ -18,7 +18,9 @@ use raul_core::update::BenchWindow;
 
 mod benchmark;
 mod pictures;
+mod preflight;
 mod stability;
+mod stream;
 pub use benchmark::{
     BenchEnd, BenchLive, BenchPlace, BenchRoute, BenchSummary, ROUTE_POINTS, bench_built_in,
     bench_built_in_live, bench_built_in_observed, parse_routes, parse_summary,
@@ -27,9 +29,11 @@ pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
     read_picture, write_picture,
 };
+pub use preflight::{check_masters, masters_of};
 pub use stability::{
     ENGINE_LINES_MAX, EngineLine, PlaceLine, SweepEnd, SweepList, SweepWhere, sweep_built_in,
 };
+pub use stream::{DIP_FPS, HITCH_MS, StreamLevel, StreamLine, Tailer};
 
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
@@ -1246,6 +1250,10 @@ fn profile_start(s: &Setup) -> Result<Start, String> {
         start.plugins = r.plugins;
         // The tool takes one data folder for a soak, a sweep or a bench: the Profile's Staging tree is that folder.
         start.overlays = vec![nvmod_loadorder::staging_data(i, p).map_err(|e| format!("{e:?}"))?];
+        // A plugin whose master is not installed stops the game in its first frame, in every place alike: say so now.
+        let mut dirs = start.overlays.clone();
+        dirs.push(start.game.join("Data"));
+        preflight::check_masters(&start.plugins, &dirs)?;
     }
     Ok(start)
 }

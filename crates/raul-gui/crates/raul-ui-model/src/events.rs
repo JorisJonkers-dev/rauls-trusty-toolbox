@@ -224,6 +224,61 @@ pub fn to_job_event(id: JobId, line: &Line, dry_run: bool) -> Option<JobEvent> {
     }
 }
 
+/// The `stream` tag of the lines `raul modlist install --json --progress` prints as each Mod begins and ends.
+pub const INSTALL_STREAM: &str = "modlist-install";
+
+/// One line of `raul modlist install --json --progress` as a job event: the step is the Mod that begins, "Installing
+/// <mod> (i of N)", the count is the Mods that ended, and the counts so far go to the job's tally, so the bar is
+/// drawn in segments as a download's is.
+pub fn install_job_event(id: JobId, text: &str) -> Option<JobEvent> {
+    let v: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    if v.get("stream").and_then(serde_json::Value::as_str) != Some(INSTALL_STREAM) {
+        return None;
+    }
+    let seq = v.get("seq")?.as_u64()?;
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let name = v
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let (installed, skipped, failed, of) = (
+        number("installed"),
+        number("skipped"),
+        number("failed"),
+        number("of"),
+    );
+    Some(JobEvent::Progress {
+        id,
+        seq,
+        phase: format!("Installing {name} ({} of {of})", number("index")),
+        done: installed + skipped + failed,
+        total: Some(of).filter(|n| *n > 0),
+        message: Some(format!(
+            "{} {installed} {skipped} {failed} 0 {of}",
+            crate::job::TALLY_PREFIX
+        )),
+        minutes_left: None,
+    })
+}
+
+/// `stdout` without the progress lines of `raul modlist install --json --progress`: the run's own document.
+pub fn without_install_stream(stdout: &str) -> String {
+    stdout
+        .lines()
+        .filter(|l| {
+            serde_json::from_str::<serde_json::Value>(l.trim())
+                .ok()
+                .and_then(|v| {
+                    v.get("stream")
+                        .and_then(|s| s.as_str())
+                        .map(|s| s == INSTALL_STREAM)
+                })
+                != Some(true)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The `stream` tag of the lines `raul modlist fill --json` prints (ADR-0027).
 pub const FILL_STREAM: &str = "modlist-fill";
 
@@ -245,6 +300,47 @@ pub fn bytes_words(b: u64) -> String {
         format!("{b} B")
     } else {
         format!("{v:.1} {}", UNITS[unit])
+    }
+}
+
+/// The `progress` line of a fill: the file being fetched or finished, as one progress event.
+fn fill_progress(id: JobId, seq: u64, v: &serde_json::Value) -> JobEvent {
+    let text_of = |key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let number = |key: &str| v.get(key).and_then(serde_json::Value::as_u64);
+    let file = text_of("file").unwrap_or_default();
+    let fetching = text_of("phase").as_deref() == Some("fetching");
+    let verb = if fetching {
+        "Downloading"
+    } else {
+        "Downloaded"
+    };
+    let n = if fetching {
+        number("index")
+    } else {
+        number("finished")
+    }
+    .unwrap_or(0);
+    let size = number("size")
+        .filter(|b| *b > 0)
+        .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
+    JobEvent::Progress {
+        id,
+        seq,
+        phase: format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0)),
+        done: number("finished").unwrap_or(0),
+        total: number("of").filter(|n| *n > 0),
+        message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
+            (Some("fetching"), _) => format!("Fetching {file}"),
+            (_, Some(who)) if !who.is_empty() => {
+                format!("{}{who}", crate::job::LANDED_PREFIX)
+            }
+            _ => format!("Done with {file}"),
+        }),
+        minutes_left: None,
     }
 }
 
@@ -311,37 +407,7 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
             text_of("mod").unwrap_or_default(),
             text_of("why").unwrap_or_default()
         )),
-        "progress" => JobEvent::Progress {
-            id,
-            seq,
-            phase: {
-                let verb = if text_of("phase").as_deref() == Some("fetching") {
-                    "Downloading"
-                } else {
-                    "Downloaded"
-                };
-                let n = if verb == "Downloading" {
-                    number("index")
-                } else {
-                    number("finished")
-                }
-                .unwrap_or(0);
-                let size = number("size")
-                    .filter(|b| *b > 0)
-                    .map_or_else(String::new, |b| format!(" · {}", bytes_words(b)));
-                format!("{verb} {file} · {n} of {}{size}", number("of").unwrap_or(0))
-            },
-            done: number("finished").unwrap_or(0),
-            total: number("of").filter(|n| *n > 0),
-            message: Some(match (text_of("phase").as_deref(), text_of("mod")) {
-                (Some("fetching"), _) => format!("Fetching {file}"),
-                (_, Some(who)) if !who.is_empty() => {
-                    format!("{}{who}", crate::job::LANDED_PREFIX)
-                }
-                _ => format!("Done with {file}"),
-            }),
-            minutes_left: None,
-        },
+        "progress" => fill_progress(id, seq, &v),
         "verified" => log(format!("verified: {file}")),
         "retry" => log(format!(
             "retry {}: {file}: {}",
@@ -363,6 +429,44 @@ pub fn fill_job_event(id: JobId, text: &str) -> Option<JobEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_install_progress_line_is_the_counts_so_far_and_the_mod_that_begins() {
+        let begin = r#"{"stream":"modlist-install","seq":3,"event":"mod","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":0}"#;
+        let Some(JobEvent::Progress {
+            seq,
+            phase,
+            done,
+            total,
+            message,
+            ..
+        }) = install_job_event(JobId(1), begin)
+        else {
+            panic!("progress");
+        };
+        assert_eq!(seq, 3);
+        assert_eq!(phase, "Installing B (2 of 3)");
+        assert_eq!((done, total), (1, Some(3)));
+        assert_eq!(message.as_deref(), Some("tally: 1 0 0 0 3"));
+        let end = r#"{"stream":"modlist-install","seq":4,"event":"done","name":"B","index":2,"of":3,"installed":1,"skipped":0,"failed":1,"result":"failed"}"#;
+        let mut table = crate::job::JobTable::default();
+        table.apply(JobEvent::Started {
+            id: JobId(1),
+            op: "modlist".into(),
+            writes: true,
+            cancellable: true,
+        });
+        table.apply(install_job_event(JobId(1), end).unwrap());
+        let job = table.get(JobId(1)).unwrap();
+        assert_eq!(
+            job.tally.map(|t| (t.done, t.failed, t.total)),
+            Some((1, 1, 3))
+        );
+        assert!(install_job_event(JobId(1), "{}").is_none());
+        let out = format!("{begin}\n{end}\n{{\n  \"steps\": []\n}}\n");
+        let doc: serde_json::Value = serde_json::from_str(&without_install_stream(&out)).unwrap();
+        assert!(doc.get("steps").is_some());
+    }
 
     const LINE: &str = r#"{"schema_version":1,"contract":"raul-events","seq":6,"command":"ttw","event":"progress","phase":"assets","done":1200,"of":2400,"message":"copying"}"#;
 

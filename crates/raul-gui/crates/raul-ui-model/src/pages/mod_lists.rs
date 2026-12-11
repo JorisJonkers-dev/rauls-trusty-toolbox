@@ -960,7 +960,12 @@ impl Overlay {
         Overlay {
             failed: run
                 .failed()
-                .map(|(s, why)| (s.id.clone(), why.to_owned()))
+                .map(|(s, why)| {
+                    (
+                        s.id.clone(),
+                        super::mods_install::plain_reason(&s.archive, why),
+                    )
+                })
                 .collect(),
             asking: run
                 .steps
@@ -1170,7 +1175,8 @@ pub fn size_words(bytes: u64) -> String {
 }
 
 fn json(stdout: &str) -> Result<Value, String> {
-    serde_json::from_str(stdout.trim()).map_err(|e| format!("not a Mod list answer: {e}"))
+    serde_json::from_str(crate::events::without_install_stream(stdout).trim())
+        .map_err(|e| format!("not a Mod list answer: {e}"))
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {

@@ -417,7 +417,7 @@ function testParts(p) {
   /* The page header above carries the title and the status chip: this card has neither. The choice of test is centred, then one line with the estimate and Run (or Cancel with the progress), the last result. Known stable versions are on the Versions page. */
   const stab = `<div class="sec">
     ${js ? '' : `<div style="display:flex;justify-content:center;margin-bottom:8px">${seg(Object.entries(STAB_SUITES).map(([k, v]) => [k, `${v.name} · about ${v.mins} min`]), U.stabSuite, 'stabSuite', 'Stability test')}</div>`}
-    <div class="cca"><span class="note">${js ? 'Running the ' + STAB_SUITES[js.suite || 'ext'].name + ' test' : STAB_SUITES[U.stabSuite].note}</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn(`Run ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test`, { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
+    <div class="cca"><span class="note">${js ? 'Running the ' + STAB_SUITES[js.suite || 'ext'].name + ' test' : STAB_SUITES[U.stabSuite].note}</span>${js ? '' : btn(`Run ${STAB_SUITES[U.stabSuite].name.toLowerCase()} test`, { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
     ${sRun || (sRes ? `<div class="rows">${sRes}</div>` : '')}</div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
@@ -447,12 +447,21 @@ function testLog(p) {
   const L = []; const lastS = p.stab[p.stab.length - 1];
   const has = id => p.mods.some(m => m.id === id && m.on);
   /* Each line carries the time it was written, as local time of day (the run began at 14:02:00), oldest first. */
-  L.push({ k: 'info', tm: '14:02:00', t: 'Extended stability test started', d: '' });
-  L.push({ k: 'info', tm: '14:02:10', t: 'Goodsprings · loaded in 1.8 s · 0 hitches · ok', d: '' });
-  L.push({ k: 'info', tm: '14:02:22', t: 'Primm · loaded in 2.2 s · 0 hitches · ok', d: '' });
+  L.push({ k: 'info', tm: '14:02:00', t: 'Extended test, 80 places', d: '' });
+  /* The live stream: a curated set of the engine's events as the run goes (where it goes, what loaded and how fast, how the frames held, what it warned about), never the frame-by-frame firehose. */
+  L.push({ k: 'info', tm: '14:02:01', t: 'Game state: main menu', d: '' });
+  L.push({ k: 'info', tm: '14:02:03', t: 'Going to Goodsprings (1 of 80)', d: '' });
+  L.push({ k: 'info', tm: '14:02:07', t: 'Game state: in game', d: '' });
+  L.push({ k: 'info', tm: '14:02:10', t: 'Loaded Goodsprings in 1.8 s (1 of 80)', d: '' });
+  L.push({ k: 'info', tm: '14:02:16', t: 'Goodsprings: average 61 fps, worst frame 38 ms, memory 1840 MB', d: '' });
+  L.push({ k: 'info', tm: '14:02:18', t: 'Going to Primm (2 of 80)', d: '' });
+  L.push({ k: 'info', tm: '14:02:22', t: 'Loaded Primm in 2.2 s (2 of 80)', d: '' });
   if (has('wfo')) L.push({ k: 'warn', tm: '14:03:12', t: 'Primm: Missing texture in WFO.esp', d: 'A shrub near Primm uses a texture the mod does not ship. It draws grey; nothing breaks.' });
-  L.push({ k: 'warn', tm: '14:04:30', t: 'Freeside · loaded in 2.1 s · 2 hitches · ok', d: '' });
-  if (has('nmc')) L.push({ k: 'warn', tm: '14:04:31', t: 'Freeside: Slow location load (2.1 s)', d: 'Large textures from NMC’s Texture Pack. Expected with 2K textures.' });
+  L.push({ k: 'info', tm: '14:03:30', t: 'Going to Freeside (3 of 80)', d: '' });
+  L.push({ k: 'info', tm: '14:04:30', t: 'Loaded Freeside in 2.1 s (3 of 80)', d: '' });
+  L.push({ k: 'warn', tm: '14:04:44', t: '3 hitches over 100 ms at Freeside', d: 'The worst frame took 210 ms.' });
+  L.push({ k: 'info', tm: '14:04:45', t: 'Freeside: average 47 fps, worst frame 210 ms, memory 2120 MB', d: '' });
+  if (has('nmc')) L.push({ k: 'warn', tm: '14:04:46', t: 'Freeside: Slow place load (2.1 s)', d: 'Large textures from NMC’s Texture Pack. Expected with 2K textures.' });
   if (has('fco')) L.push({ k: 'warn', tm: '14:05:05', t: 'Novac: Face tint mismatch for two characters', d: 'Fallout Character Overhaul changes faces that another plugin also edits.' });
   if (lastS && !lastS.ok) L.push({ k: 'err', tm: '14:06:20', t: `Crash in ${lastS.where || 'Freeside'}`, d: `Last place: ${lastS.where || 'Freeside'}. Last action: loading the location. Crash log: crash/run.log. Last plugin to touch the place: ${visPlugins(p).filter(x => x.on).slice(-1)[0]?.f || 'FalloutNV.esm'}. Try the stability test again after disabling recent mods.` });
   L.push({ k: 'info', tm: '14:09:00', t: 'Stability test finished', d: lastS && lastS.ok ? 'Passed' : 'See the error above' });

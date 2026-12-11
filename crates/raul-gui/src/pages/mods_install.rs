@@ -15,6 +15,7 @@ use crate::widgets::{self, ButtonKind, Tone};
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
 use raul_ui_model::mod_groups::Groups;
+use raul_ui_model::pages::collection_fomod::{Recommended, Use};
 use raul_ui_model::pages::mods::in_profile;
 use raul_ui_model::pages::mods::undo_command;
 use raul_ui_model::pages::mods_install::{
@@ -115,6 +116,18 @@ crate::texts!(TEXTS {
     CANNOT_USE = "{option} cannot be installed here.";
     LEAVE_OUT = "{option} has to stay on.";
     UNKNOWN = "{group} has no choice called {option}.";
+    PROMPT_LINE = "The collection recommends these options.";
+    FROM_COLLECTION = "From the collection";
+    LOCKED_LINE = "Locked: {reason}";
+    LOCKED_BY = "Locked by the collection: {reason}";
+    USE_RECOMMENDED = "Use recommended";
+    USE_RECOMMENDED_SUB = "Installs with the options above.";
+    CHOOSE_MYSELF = "Choose myself";
+    CHOOSE_MYSELF_SUB = "Opens the install options with the recommended ones ticked.";
+    CONTINUE = "Continue";
+    SKIP_MOD = "Skip this mod";
+    STALE = "The collection recommends {options} for {group}, and this version of the installer does not have it. Choose yourself.";
+    UNCOVERED = "The collection has no choice for {group}. Choose yourself.";
 });
 
 crate::errors!(ERRORS {
@@ -182,6 +195,7 @@ impl std::fmt::Debug for Pics {
 
 /// The install dialog of the Mods page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // separate states of the dialog, not one choice spread over flags
 pub struct Panel {
     /// Its toolkit-free state.
     pub state: State,
@@ -238,6 +252,21 @@ pub struct Panel {
     named: Option<String>,
     /// A line above the title, for a caller that opens the dialog for one Mod of several.
     note: Option<String>,
+    /// The collection the Mod is installed for: it goes in through `raul modlist install --only`.
+    for_list: Option<ForList>,
+    /// The person skipped the Mod at the prompt; the caller goes on with the next.
+    skipped: bool,
+}
+
+/// The collection a Mod of the dialog belongs to, and what it recommends for its installer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForList {
+    /// The list's id.
+    pub list: String,
+    /// The Mod's id in it.
+    pub id: String,
+    /// What it recommends, when it does.
+    pub rec: Option<Recommended>,
 }
 
 /// What the dialog hands the page after a frame.
@@ -305,12 +334,14 @@ impl Panel {
 
     /// Opens the dialog for `archive`, skipping the choice of archive: its install options show at once, and the Mod is
     /// installed as `name` into the profile on screen. `note` is a line above the title (where in a queue this is).
+    /// With `for_list` the Mod goes in through the collection; when it recommends options, the prompt shows first.
     pub fn open_archive(
         &mut self,
         instance: &str,
         archive: &str,
         name: &str,
         note: Option<String>,
+        for_list: Option<ForList>,
     ) {
         self.state.open(Vec::new());
         self.state.pick(archive);
@@ -320,7 +351,26 @@ impl Panel {
         self.failed_at = None;
         self.named = Some(name.to_owned());
         self.note = note;
-        self.open_session(instance);
+        self.skipped = false;
+        let rec = for_list.as_ref().and_then(|f| f.rec.clone());
+        self.for_list = for_list;
+        match rec {
+            Some(rec) => {
+                self.profile.clone_from(&self.profile_now);
+                self.state.prompt(rec);
+            }
+            None => self.open_session(instance),
+        }
+    }
+
+    /// Closes the dialog without installing, for a caller that records the failure on show and goes on.
+    pub fn dismiss(&mut self) {
+        self.close();
+    }
+
+    /// Whether the Mod on show was skipped at the prompt; true once.
+    pub fn take_skipped(&mut self) -> bool {
+        std::mem::take(&mut self.skipped)
     }
 
     fn look_for_archives(&mut self, instance: &str, home: Option<&Path>) {
@@ -345,6 +395,7 @@ impl Panel {
         self.worker = None;
         self.named = None;
         self.note = None;
+        self.for_list = None;
         self.state.close();
         self.scanning = None;
         self.reading_pictures = None;
@@ -365,6 +416,28 @@ impl Panel {
         };
         let command = if step == Step::Rollback {
             undo_command(instance)
+        } else if let (Step::Install, Some(f)) = (step, &self.for_list) {
+            // A collection's Mod goes in at its place in the list, and the run records whether the choices were the
+            // recommended ones (ADR-0034).
+            let mut words = vec![
+                "modlist".to_owned(),
+                "install".to_owned(),
+                f.list.clone(),
+                "--instance".to_owned(),
+                instance.to_owned(),
+                "--only".to_owned(),
+                f.id.clone(),
+                "--no-sort".to_owned(),
+                "--progress".to_owned(),
+            ];
+            if let Some(a) = &answers {
+                words.extend(["--answers".to_owned(), a.clone()]);
+            }
+            if let Some(p) = &self.profile {
+                words.extend(["--profile".to_owned(), p.clone()]);
+            }
+            let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+            raul_ui_model::pages::settings::Command::write("modlist-install", 2, &refs)
         } else {
             let mut command = install_command(
                 instance,
@@ -603,6 +676,30 @@ impl Panel {
                 }
                 Err(why) => self.state.failed(why, Failure::Other),
             },
+            (Step::Install, Some(0)) if self.for_list.is_some() => {
+                match raul_ui_model::pages::mod_lists::parse_install(&out.stdout) {
+                    Ok(run) => match run.steps.first().map(|s| &s.result) {
+                        Some(raul_ui_model::pages::mod_lists::StepResult::Installed) => {
+                            let plan = self.state.plan.clone().unwrap_or_default();
+                            let installed = Installed {
+                                name: self.mod_name(),
+                                files: plan.files,
+                                plugins: plan.plugins,
+                            };
+                            self.close_after_install(installed.clone());
+                            cx.shell.status = Some(DONE_STATUS.to_owned());
+                            return Some(Outcome {
+                                installed: Some(installed),
+                            });
+                        }
+                        Some(raul_ui_model::pages::mod_lists::StepResult::Failed(why)) => {
+                            self.state.failed(why.clone(), Failure::Other);
+                        }
+                        _ => self.fail(out),
+                    },
+                    Err(why) => self.state.failed(why, Failure::Other),
+                }
+            }
             (Step::Install, Some(0)) => match parse_install_report(&out.stdout) {
                 Ok(report) => {
                     let installed = Installed {
@@ -684,10 +781,16 @@ impl Panel {
         while let Some(said) = self.worker.as_ref().and_then(Worker::poll) {
             match said {
                 Said::Opened { fomod: true } => {
+                    let previous = self
+                        .state
+                        .collection
+                        .as_ref()
+                        .map_or_else(Answers::new, |c| c.rec.answers());
+                    self.state.previous.clone_from(&previous);
                     if let Some(w) = &self.worker {
                         w.ask(Question {
                             answers: Answers::new(),
-                            previous: Answers::new(),
+                            previous,
                         });
                     }
                 }
@@ -723,6 +826,10 @@ impl Panel {
                 let page = fomod_session::page_of(step);
                 self.read_pictures(page.images);
                 self.state.asking(page.info, page.questions, &page.ticked);
+                // "Use recommended": a page the recommendation answers fully is answered without showing it.
+                if self.state.auto_ready() {
+                    self.next();
+                }
             }
             nvmod_modinstall::FomodEvent::Plan(plan) => {
                 let summary = fomod_session::plan_of(plan);
@@ -814,9 +921,10 @@ impl Panel {
         match self.state.phase {
             Phase::Closed => {}
             Phase::Choosing => self.choosing(ui, cx, t, instance),
-            Phase::Planning => self.busy_ui(ui, cx, t, READING_ARCHIVE, READING_LINE),
-            Phase::Installing => self.busy_ui(ui, cx, t, INSTALLING, INSTALLING_LINE),
-            Phase::Stopping => self.busy_ui(ui, cx, t, INSTALLING, STOPPING),
+            Phase::Prompt => self.prompt(ui, t, instance),
+            Phase::Planning => self.busy_ui(ui, cx, READING_ARCHIVE, READING_LINE),
+            Phase::Installing => self.busy_ui(ui, cx, INSTALLING, INSTALLING_LINE),
+            Phase::Stopping => self.busy_ui(ui, cx, INSTALLING, STOPPING),
             Phase::Asking => self.asking(ui, t),
             Phase::Reviewing => self.reviewing(ui, cx, t, instance),
             Phase::Failed => self.failed(ui, cx, t, instance),
@@ -903,35 +1011,88 @@ impl Panel {
         }
     }
 
+    /// The prompt of a collection's recommended options: its message, each option with why and whether it is locked,
+    /// and "Use recommended" (the default) or "Choose myself". Continue reads the archive; Skip goes on to the next Mod.
+    fn prompt(&mut self, ui: &mut egui::Ui, t: &Tokens, instance: &str) {
+        let Some(c) = self.state.collection.clone() else {
+            return;
+        };
+        Self::title(ui, &OPTIONS_TITLE.replace("{name}", &self.mod_name()));
+        Self::muted(ui, t, PROMPT_LINE);
+        ui.add_space(8.0);
+        if let Some(message) = &c.rec.message {
+            widgets::card(ui, |ui| {
+                ui.label(RichText::new(FROM_COLLECTION).strong());
+                ui.add(egui::Label::new(message).wrap());
+            });
+            ui.add_space(8.0);
+        }
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .id_salt("collection-recommended")
+            .show(ui, |ui| {
+                for (group, option, why, locked) in c.rec.explainers() {
+                    ui.label(RichText::new(format!("{group}: {option}")).strong());
+                    if let Some(why) = why {
+                        Self::muted(ui, t, &why);
+                    }
+                    if let Some(reason) = locked {
+                        Self::muted(ui, t, &LOCKED_LINE.replace("{reason}", &reason));
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+        ui.add_space(8.0);
+        let mut using = c.using;
+        for (value, label, sub) in [
+            (Use::Recommended, USE_RECOMMENDED, USE_RECOMMENDED_SUB),
+            (Use::Mine, CHOOSE_MYSELF, CHOOSE_MYSELF_SUB),
+        ] {
+            if option_card(ui, t, true, using == value, true, label, sub).clicked() {
+                using = value;
+            }
+        }
+        self.state.using(using);
+        ui.add_space(12.0);
+        let (mut go, mut skip) = (false, false);
+        widgets::dialog_footer(ui, |ui| {
+            go = widgets::button(ui, ButtonKind::Primary, CONTINUE).clicked();
+            skip = widgets::button(ui, ButtonKind::Quiet, SKIP_MOD).clicked();
+        });
+        if go || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            self.open_session(instance);
+        } else if skip {
+            self.close();
+            self.skipped = true;
+        }
+    }
+
     /// A step that runs: what is going on, how long it has been, and Cancel.
-    fn busy_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        title: &str,
-        line: &str,
-    ) {
+    fn busy_ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, title: &str, line: &str) {
         let name = self.mod_name();
         Self::title(ui, &title.replace("{name}", &name));
-        Self::muted(ui, t, line);
         ui.add_space(10.0);
-        let fraction = self
-            .running
-            .and_then(|id| cx.jobs.table().get(id))
-            .and_then(|j| {
-                let total = j.total.filter(|t| *t > 0)?;
-                let percent = u16::try_from(j.done.min(total) * 100 / total).ok()?;
-                Some(f32::from(percent) / 100.0)
+        // One Mod is a run of one: the bar fills as it ends, and the times run from the start. A collection's Mod
+        // reports how it ended and says which it is.
+        let job = self.running.and_then(|id| cx.jobs.table().get(id));
+        let counts = job
+            .and_then(|j| j.tally)
+            .map(|t| raul_ui_model::progress::Counts {
+                done: t.done,
+                skipped: t.skipped,
+                failed: t.failed,
+                total: t.total,
             });
-        widgets::progress(ui, fraction);
-        if let Some(at) = self.started {
-            ui.add_space(6.0);
-            let secs = at.elapsed().as_secs();
-            Self::muted(ui, t, &ELAPSED.replace("{n}", &secs.to_string()));
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(500));
-        }
+        let fraction = job.and_then(raul_ui_model::job::JobView::progress_fraction);
+        let run = self.running.map_or(0, |id| id.0);
+        widgets::job_progress_of_run_counted(
+            ui,
+            run,
+            Some(fraction.unwrap_or(0.0)),
+            line,
+            None,
+            counts,
+        );
         ui.add_space(12.0);
         let stopping = self.state.phase == Phase::Stopping;
         let mut cancel = false;
@@ -985,6 +1146,27 @@ impl Panel {
             );
             ui.add_space(6.0);
         }
+        if let Some(c) = &self.state.collection {
+            for st in &c.rules.stale {
+                ui.label(
+                    RichText::new(
+                        STALE
+                            .replace("{options}", &st.missing.join(", "))
+                            .replace("{group}", &st.group),
+                    )
+                    .color(t.warn.color()),
+                );
+            }
+            if c.using == Use::Recommended {
+                for id in &c.rules.uncovered {
+                    let group = questions
+                        .iter()
+                        .find(|q| &q.id == id)
+                        .map_or(id.as_str(), |q| q.group.as_str());
+                    Self::muted(ui, t, &UNCOVERED.replace("{group}", group));
+                }
+            }
+        }
         let pictures_here = questions.iter().any(|q| {
             q.options.iter().any(|o| {
                 self.pictures
@@ -1030,6 +1212,9 @@ impl Panel {
         }
         if back && self.state.back_page() {
             self.worker = None;
+            if self.state.collection.is_some() {
+                self.state.phase = Phase::Prompt;
+            }
         }
     }
 
@@ -1055,7 +1240,17 @@ impl Panel {
         for o in &q.options {
             let usable = o.kind != Some(OptionKind::NotUsable) && q.rule != GroupRule::SelectAll;
             let on = self.state.is_chosen(&q.id, &o.name);
-            let fixed = o.kind == Some(OptionKind::Required);
+            let locked = self.state.fixed(&q.id, &o.name).map(|f| f.reason.clone());
+            let fixed = o.kind == Some(OptionKind::Required) || locked.is_some();
+            let description = match &locked {
+                Some(reason) if o.description.is_empty() => LOCKED_BY.replace("{reason}", reason),
+                Some(reason) => format!(
+                    "{}\n{}",
+                    o.description,
+                    LOCKED_BY.replace("{reason}", reason)
+                ),
+                None => o.description.clone(),
+            };
             let mut label = o.name.clone();
             match o.kind {
                 Some(OptionKind::Required) => label = format!("{label} ({NEEDED})"),
@@ -1063,7 +1258,7 @@ impl Panel {
                 _ => {}
             }
             let r = super::mods::stable(ui, ("fomod-option", &q.id, &o.name), |ui| {
-                option_card(ui, t, one, on, usable && !fixed, &label, &o.description)
+                option_card(ui, t, one, on, usable && !fixed, &label, &description)
             })
             .inner;
             if r.hovered() || r.has_focus() {
@@ -1275,6 +1470,9 @@ impl Panel {
             self.state.back_from_review();
             if self.state.phase == Phase::Choosing {
                 self.worker = None;
+                if self.state.collection.is_some() {
+                    self.state.phase = Phase::Prompt;
+                }
             }
         }
     }
@@ -1489,6 +1687,12 @@ fn option_card(
         egui::Role::CheckBox
     };
     response.widget_info(|| egui::WidgetInfo::selected(role, enabled, on, label));
+    if !description.is_empty() {
+        // The text under the name, for a screen reader (and why an option is locked).
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_description(description.to_owned());
+        });
+    }
     let fill = if on {
         t.sel.color()
     } else if response.hovered() && enabled {

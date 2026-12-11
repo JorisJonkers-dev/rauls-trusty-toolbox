@@ -362,12 +362,15 @@ pub fn to_modlist(revision: &CollectionRevision) -> ModList {
                 mod_id: f.mod_id,
                 file: Some(f.file_id),
                 file_name: Some(f.name.clone()),
+                file_pattern: None,
                 size: Some(f.size),
                 md5: None,
                 uploaded: None,
             },
             how: None,
             note: None,
+            // A collection's FOMOD choices are not in the fields Nexus's schema was checked for (ADR-0027).
+            fomod: None,
         })
         .collect();
     ModList {
