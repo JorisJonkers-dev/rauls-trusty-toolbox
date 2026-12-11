@@ -17,7 +17,7 @@ const NOTE = 'Needs engine support'
 
 <template>
   <UiSetRow
-    :label="row.f.label" :title="row.f.help" :need="row.f.pending ? NOTE : undefined"
+    :label="row.f.label" :help="row.f.help" :need="row.f.pending ? NOTE : undefined"
     :state="row.f.type === 'sw' ? (row.value ? 'On' : 'Off') : undefined"
   >
     <template v-if="row.f.test" #before>

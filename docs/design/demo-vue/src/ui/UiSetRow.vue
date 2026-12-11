@@ -33,9 +33,19 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: var(--ui-gap-l);
-  min-height: 36px;
-  padding: 0 6px;
+  min-height: 48px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--line);
+  transition: background-color 0.12s;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  /* the setting under the pointer */
+  &:hover {
+    background: color-mix(in srgb, var(--text) 3%, transparent);
+  }
 
   svg {
     flex: none;

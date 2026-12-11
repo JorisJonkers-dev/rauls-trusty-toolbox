@@ -23,11 +23,19 @@ const open = defineModel<boolean | undefined>('open', { default: false })
 </template>
 
 <style>
+/* a section is a card: its heading is the head of the card, its rows fill it */
 .ui-setsec {
+  overflow: hidden;
+  border-radius: var(--ui-r-card);
+  background: var(--raise);
   scroll-margin-top: 4px;
 
   & + & {
-    margin-top: 28px;
+    margin-top: var(--ui-gap-l);
+  }
+
+  [data-hc="1"] & {
+    border: 1px solid var(--line);
   }
 }
 
@@ -35,14 +43,15 @@ const open = defineModel<boolean | undefined>('open', { default: false })
 .ui-setsh {
   display: flex;
   align-items: center;
-  height: var(--h);
+  height: 44px;
   margin: 0;
-  padding: 0 6px;
+  padding: 0 16px;
   border: 0;
+  border-bottom: 1px solid var(--line);
   background: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
 
   /* a foldable heading: the whole line is the button, the chevron at the end turns when it is open */
   &.ui-gsfold {
@@ -56,7 +65,7 @@ const open = defineModel<boolean | undefined>('open', { default: false })
       justify-content: space-between;
       width: 100%;
       height: 100%;
-      padding: 0 6px;
+      padding: 0 16px;
       cursor: pointer;
 
       &:focus-visible {

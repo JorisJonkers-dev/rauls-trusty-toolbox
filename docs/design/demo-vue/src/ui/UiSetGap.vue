@@ -6,8 +6,9 @@
 
 <style>
 .ui-setgap {
-  height: 16px;
-  margin-bottom: 0;
+  /* a band in the colour of the page: it parts two groups of rows inside one card */
+  height: 8px;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 </style>
