@@ -128,3 +128,9 @@
 .notice.inl .nt{flex:none}.notice.inl:not(:has(.nd)){align-items:center;padding-top:6px;padding-bottom:6px}.notice.inl:not(:has(.nd))>svg{margin-top:0}
 /* the run card inside a Setup step: its list scrolls within the step height */
 .wiz .ui-panel .jq.jscroll{max-height:190px}
+/* a run's mod list: scrolls by itself, rows boxed like every row in a card */
+.ui-run-list{max-height:190px;overflow:auto;margin-top:4px}
+.ui-run-list .rows{display:grid;gap:6px;background:none}
+.ui-run-list .r{border-radius:6px!important;border:1px solid var(--line)!important;background:var(--raise2);min-height:44px}
+.ui-run-list .mrow.jnow .r{border-color:rgba(61,214,198,.45)!important}
+.ui-run-list .r .acts,.ui-run-list .r [class*=act]{display:flex;align-items:center;justify-content:flex-end;gap:4px}

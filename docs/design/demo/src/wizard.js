@@ -116,6 +116,20 @@ function wizModsSummary(L, p, x) {
     + `</div></div>`
     + (get && !(UM.mw[L.id] && UM.mw[L.id].inline) ? `<div class="wzgo">${btn(`Get ${plural(get, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'wizGetMods', arg: '' })}<span class="muted">${auto && hand > 0 ? 'The automatic ones download while you get the manual ones.' : auto ? 'All automatic.' : 'All manual: you open each page, the file is picked up from Downloads.'}</span></div>` : '');
 }
+/* the same run as plain data, for the Vue card: what each mod is waiting for, which one needs the person now */
+function wizGetModel(L) {
+  const w = UM.mw[L.id]; if (!w || !w.inline) return null;
+  const r = nxState().run, nx = r && r.list === L.id ? r : null, nq = nx ? nx.queue : [], nDone = nx ? (nx.state === 'done' ? nq.length : nx.i) : 0;
+  const cur = w.step === 'mod' ? w.ids[w.i] : null, mod = id => L.mods.find(x => x.id === id);
+  const site = m => m.src === 'nexus' ? 'Nexus' : siteName(m.url) || 'Mod page';
+  const items = nq.map((id, j) => { const m = mod(id); return { id, name: m.name, meta: `${site(m)} · ${mlSz(m.size || 0)}`,
+      st: j < nDone ? 'done' : j === nx.i && nx.state === 'running' ? 'running' : nx.state === 'paused' ? 'paused' : 'queued', p: j === nx.i ? nx.p : null }; })
+    .concat(w.ids.map((id, k) => { const m = mod(id), s = w.st[id], f = mdwFile(m, k), now = id === cur;
+      return { id, name: m.name, meta: `${site(m)} · ${now ? f.name + ' · ' : ''}${f.size}`, st: s === 'done' || s === 'found' ? 'done' : s === 'skipped' ? 'skipped' : s === 'waiting' ? 'waiting' : s === 'wrong' ? 'wrong' : now ? 'now' : 'needs', p: null }; }));
+  const n = mdwCounts(w), total = nq.length + n.total, done = nDone + n.done, all = (!nx || nx.state === 'done') && w.step === 'done';
+  const right = [nq.length ? `Automatic ${nDone} of ${nq.length}` : '', n.total ? `Manual ${n.done} of ${n.total}` : ''].filter(Boolean).join(' · ');
+  return { title: `Getting the mods of ${L.name}`, all, skipped: n.skipped, done, total, right, items };
+}
 const wizGetN = L => { const prem = typeof nxPremium === 'function' && nxPremium(); return (prem ? mdwAuto(L).length : 0) + mdwIds(L, prem ? 'rest' : 'nokey').length; };
 /* Getting the mods, in the step (approved: version C). One job card for the whole run: Nexus mods download by themselves, the mod that
    needs you has Open page and Choose file in its row, the list scrolls to it. */

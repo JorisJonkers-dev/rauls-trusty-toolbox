@@ -1,14 +1,13 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Setup, Mods: getting the mods of the chosen profile, in the card every step uses. Nexus Mods (the key that makes
      downloads automatic), what TTW the list requires, then one boxed row per kind of mod (installed, automatic, manual,
-     waiting for answers, ready to install) with its count and status at the end, and the bar of the whole list. While the mods are being got, the run card takes their place. Next does
+     waiting for answers, ready to install) with its count and status at the end, and the bar of the whole list. While the mods are being got, the run (UiDownloadRun) takes their place and Next shows it is busy. Next does
      the work left (gets the mods, then installs them) and goes on when every mod is in; Skip goes on without them. -->
 <script setup lang="ts">
 import type { RowParts } from '../ui'
 import { computed, ref } from 'vue'
 import { act, G, inp, tick } from '../bridge'
-import { UiButton, UiField, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
-import LegacyHtml from '../ui/LegacyHtml.vue'
+import { UiButton, UiDownloadRun, UiField, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
 
 const PARTS: RowParts = {
   lead: '24px',
@@ -51,9 +50,7 @@ const v = computed(() => {
       : n.check === 'free'
         ? 'Free'
         : n.check ? 'Not checked' : 'Key saved',
-    card: G.UM.mw[L.id]?.inline
-      ? G.wizGetCard(L)
-      : '',
+    run: G.wizGetModel(L),
   }
 })
 const canGo = computed(() => !!v.value && !v.value.need && !v.value.running)
@@ -104,7 +101,7 @@ function typed(value: string | undefined): void {
         <UiButton v-else kind="sec" icon="back" label="Install TTW" @click="toTtw" />
       </template>
     </UiNotice>
-    <template v-if="!v.card">
+    <template v-if="!v.run">
     <UiRows>
       <UiRow :parts="PARTS" name="Installed" sub="In the profile already" :meta="[String(v.c.present)]">
         <template #lead><UiStatus kind="ok" /></template>
@@ -136,7 +133,10 @@ function typed(value: string | undefined): void {
       :right="v.running ? 'Installing…' : v.left ? `${v.left} to go` : 'All in'"
     />
     </template>
-    <LegacyHtml v-if="v.card" :html="v.card" />
+    <UiDownloadRun
+      v-if="v.run" v-bind="v.run" @open="act('mdwOpenPage', $event)" @choose="act('mdwChoose', $event)"
+      @skip="act('mdwSkip', $event)" @stop="act('wizGetStop')"
+    />
   </UiPanel>
   <UiPanel v-else>
     <UiNotice kind="info" inline icon="archive" text="No collection yet. Import one, or skip and add mods later." />
@@ -146,7 +146,7 @@ function typed(value: string | undefined): void {
     <UiButton v-if="!v || v.left" kind="ghost" label="Skip" @click="act('wizModsLater')" />
     <UiButton v-if="!v" kind="sec" icon="plus" label="Import a collection…" @click="act('wizImport')" />
     <UiNextButton
-      v-else :ready="canGo" :busy="v.running" :label="v.running ? 'Installing' : 'Next'"
+      v-else :ready="canGo" :busy="v.running || (!!v.run && !v.run.all)" :label="v.running ? 'Installing' : v.run && !v.run.all ? 'Getting mods' : 'Next'"
       @next="next" @blocked="tried = true"
     />
   </UiWizNav>

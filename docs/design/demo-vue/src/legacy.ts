@@ -1,3 +1,4 @@
+import type { RunItem } from './ui/UiDownloadRun.vue'
 // SPDX-License-Identifier: GPL-3.0-only
 /* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
 export interface MenuItem { label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
@@ -48,6 +49,8 @@ export interface WizState {
   prof?: string | null
   mo2?: { profile: string; mods: number; enabled: number } | null
   store?: { path: string; free: number } | null
+  far?: 'built' | 'later' | null
+  q?: 'performance' | 'balanced' | 'high'
 }
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
@@ -110,7 +113,11 @@ export interface Legacy {
   mdwIds: (L: ModList, kind: string) => unknown[]
   nxPremium: () => boolean
   wizModsLeft: () => number
+  wizModsOpen: () => boolean
+  /* LOD quality: label, GB, minutes, what it means */
+  QUAL: Record<string, [label: string, gb: number, min: number, text: string]>
   wizGetCard: (L: ModList) => string
+  wizGetModel: (L: ModList) => { title: string; all: boolean; skipped: number; done: number; total: number; right: string; items: RunItem[] } | null
   UM: { mw: Record<string, { inline?: boolean } | undefined> }
   nxHas: () => boolean
   nxEnv: () => boolean

@@ -3,13 +3,14 @@
      UiRow, UiTimeBar, UiModPick and UiWizNav: Start (how it works, the watched folder, the mods), Download (one mod or a
      batch at a time), Done (what was skipped). -->
 <script setup lang="ts">
-import type { BarSeg, RowParts } from '../ui'
+import type { BarSeg, RowParts, RunItem } from '../ui'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import {
   pageSlice,
   UiButton,
   UiChip,
   UiDialog,
+  UiDownloadRun,
   UiFolder,
   UiGroup,
   UiHowSteps,
@@ -26,6 +27,44 @@ import {
 } from '../ui'
 
 type St = '' | 'waiting' | 'found' | 'wrong' | 'skipped'
+/* the download run of Setup's Mods step: the mod that needs you now, one waiting for its file, one wrong, the rest */
+const RUN: RunItem[] = [
+  {
+    id: 'a',
+    name: 'Copper Fix',
+    meta: 'Nexus · 4 MB',
+    st: 'done',
+    p: null,
+  },
+  {
+    id: 'b',
+    name: 'Ridge Sounds',
+    meta: 'Nexus · 48 MB',
+    st: 'waiting',
+    p: null,
+  },
+  {
+    id: 'c',
+    name: 'Neon Music',
+    meta: 'Nexus · 51 MB',
+    st: 'wrong',
+    p: null,
+  },
+  {
+    id: 'd',
+    name: 'Hand-cut Road Set',
+    meta: 'example.org · road-set-1.3.7z · 29 MB',
+    st: 'now',
+    p: null,
+  },
+  {
+    id: 'e',
+    name: 'Oasis Sounds',
+    meta: 'example.com · 30 MB',
+    st: 'needs',
+    p: null,
+  },
+]
 const NAMES = [
   'Copper Fix',
   'Ridge Patch',
@@ -149,6 +188,14 @@ function status(s: St): [string, string] {
 </script>
 
 <template>
+  <section class="jg-item">
+    <h2>Download run (Setup, Mods)</h2>
+    <div class="jg-stage">
+      <div class="pg jg-col">
+        <UiDownloadRun title="Getting the mods of Beautiful" :all="false" :skipped="0" :done="1" :total="5" right="Manual 1 of 5" :items="RUN" />
+      </div>
+    </div>
+  </section>
   <section class="jg-item">
     <h2>Manual download wizard</h2>
     <div class="jg-stage mscroll">
