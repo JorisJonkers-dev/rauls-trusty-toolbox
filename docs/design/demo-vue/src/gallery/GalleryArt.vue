@@ -18,11 +18,14 @@ import {
   UiLegend,
   UiLodHero,
   UiLog,
+  UiLogBox,
+  UiPair,
   UiPicture,
   UiSection,
   UiSpark,
   UiStateHero,
   UiStatTiles,
+  UiTag,
   UiTimeBar,
   UiWelcomeMark,
 } from '../ui'
@@ -190,6 +193,18 @@ const places = [
         <UiPicture kind="town" q="performance" label="Performance" caption="Performance LOD" />
       </div>
       <div class="pg jg-col">
+        <UiPair>
+          <UiPicture kind="town" look trees q="high" label="Goodsprings" caption="Beautiful · Wasteland Flora Overhaul enabled · 6 Dec">
+            <template #head><UiTag label="A" tone="acc" /><UiButton sm trail="chevd" label="Wasteland Flora Overhaul enabled · current" /></template>
+          </UiPicture>
+          <UiPicture kind="town" q="balanced" label="Goodsprings: not taken yet" blank caption="Beautiful · First version · 1 Dec">
+            <template #head><UiTag label="B" tone="acc" /><UiButton sm trail="chevd" label="First version" /></template>
+            No picture of Goodsprings in Beautiful · First version has been taken yet
+            <UiButton sm icon="camera" label="Take pictures of this version" dis />
+          </UiPicture>
+        </UiPair>
+        <UiPair one><UiPicture kind="dam" q="high" look label="Hoover Dam, zoomed" :zoom="2" :pan="{ x: -0.5, y: -0.3 }" caption="Zoomed 2x" /></UiPair>
+        <UiLogBox text="error: scene: location novac was not reached within 120 s&#10;scene: goodsprings ready; picture kept" label="Log of the failed pictures" />
         <UiLodHero st="ok" q="high" head="LOD matches your mods" sub="Built 2 days ago, high quality." />
         <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><p class="muted">3 mods changed.</p><UiButton verb="rebuild" /></UiLodHero>
         <UiLodHero st="building" q="performance" head="Building distant land" />

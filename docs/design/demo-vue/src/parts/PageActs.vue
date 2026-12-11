@@ -15,20 +15,30 @@ export interface ActBtn {
   title?: string | undefined
   /* icon: the icon of the main button only */
   icon?: string | undefined
+  /* in the ⋮ menu: its icon, and a separator above it */
+  menuIcon?: string | undefined
+  sep?: boolean | undefined
 }
 const p = defineProps<{ buttons: ActBtn[] }>()
 const v = computed(() => {
   tick()
   const main = p.buttons.find((b) => b.kind === 'primary') ?? p.buttons.find((b) => b.kind === 'sec') ?? null
   const rest = p.buttons.filter((b) => b !== main)
-  G.U.pactItems = rest.map((b) => ({
-    label: b.label,
-    icon: '',
-    act: b.act,
-    arg: b.arg ?? '',
-    dis: !!b.dis,
-    title: b.title,
-  }))
+  G.U.pactItems = rest.flatMap((b) => [
+    ...(b.sep
+      ? [
+          { sep: 1 },
+        ]
+      : []),
+    {
+      label: b.label,
+      icon: b.menuIcon ?? '',
+      act: b.act,
+      arg: b.arg ?? '',
+      dis: !!b.dis,
+      title: b.title,
+    },
+  ])
   return { main, more: rest.length > 0, open: G.U.menu?.anchor === 'pmenu:x' }
 })
 </script>

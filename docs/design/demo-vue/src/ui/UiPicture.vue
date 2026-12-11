@@ -6,14 +6,30 @@ import type { SceneOpts } from './art'
 import { computed } from 'vue'
 import { scene } from './art'
 
-const p = defineProps<SceneOpts & { caption?: string | undefined }>()
-const svg = computed(() => scene(p))
+const p = defineProps<SceneOpts & {
+  caption?: string | undefined
+  /* blank: no drawing; the default slot sits in the empty frame (no picture taken yet) */
+  blank?: boolean | undefined
+  /* zoom and pan: the drawing scaled from the top left corner and moved (pan in fractions of the frame, 0 to -(zoom-1)) */
+  zoom?: number | undefined
+  pan?: { x: number; y: number } | undefined
+}>()
+const svg = computed(() => p.blank
+  ? ''
+  : scene(p))
+const move = computed(() => p.zoom && p.zoom !== 1
+  ? { transform: `translate(${((p.pan?.x ?? 0) * 100).toFixed(3)}%,${((p.pan?.y ?? 0) * 100).toFixed(3)}%) scale(${p.zoom.toFixed(3)})` }
+  : undefined)
 </script>
 
 <template>
   <figure class="ui-pic">
-    <!-- eslint-disable-next-line vue/no-v-html -- the drawing is built from fixed shapes, no outside text but the escaped label -->
-    <div class="ui-pic-art" v-html="svg" />
+    <div v-if="$slots.head" class="ui-pic-head"><slot name="head" /></div>
+    <div class="ui-pic-art" :class="{ 'ui-blank': blank }">
+      <!-- eslint-disable-next-line vue/no-v-html -- the drawing is built from fixed shapes, no outside text but the escaped label -->
+      <div v-if="!blank" class="ui-pic-scene" :style="move" v-html="svg" />
+      <div v-else class="ui-pic-empty"><slot /></div>
+    </div>
     <figcaption v-if="caption" class="muted">{{ caption }}</figcaption>
   </figure>
 </template>
@@ -29,10 +45,49 @@ const svg = computed(() => scene(p))
     border-radius: var(--ui-r-row);
     overflow: hidden;
 
-    svg {
+    &.ui-blank {
+      background: var(--sunk);
+      display: flex;
+    }
+
+    > .ui-pic-scene {
       width: 100%;
       height: 100%;
-      display: block;
+      transform-origin: 0 0;
+
+      > svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    }
+  }
+
+  /* the line above the picture: which one it is and what it shows */
+  .ui-pic-head {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap-m);
+    min-width: 0;
+    font-size: .88rem;
+  }
+
+  /* the words and the action in an empty frame, centred */
+  .ui-pic-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: var(--ui-gap-m);
+    text-align: center;
+    color: var(--muted);
+
+    > .btn {
+      flex: none;
+      width: max-content;
+      max-width: 100%;
     }
   }
 }

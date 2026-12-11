@@ -10,6 +10,7 @@ import {
   UiButton,
   UiCheckbox,
   UiChip,
+  UiChipStrip,
   UiChoice,
   UiDot,
   UiField,
@@ -43,6 +44,25 @@ const f = ref({
 const t3 = ref('res')
 const t5 = ref('res')
 const choice = ref('auto')
+const place = ref('Primm')
+const strip: [string, string][] = [
+  'Goodsprings',
+  'Primm',
+  'Nipton',
+  'Novac',
+  'Mojave Outpost',
+  'Sloan',
+  'Quarry Junction',
+  'Searchlight',
+  'Jean Sky Diving',
+  'The Strip',
+  'Freeside',
+  'Westside',
+  'North Vegas',
+  'Camp McCarran',
+  'The Tops',
+  'Hoover Dam',
+].map((n) => [n, n])
 const sw = ref(true)
 const cb = ref<boolean | 'mixed' | undefined>('mixed')
 const dist = ref(6)
@@ -203,6 +223,7 @@ const cards: PickCard[] = [
     <h2>Tab bar, choice cards, label and value</h2>
     <div class="jg-stage mscroll">
       <div class="pg"><UiTabs v-model="t3" :tabs="tabs3" /></div>
+      <div class="pg"><UiChipStrip v-model="place" :items="strip" label="Locations" /></div>
       <div class="pg">
         <UiTabs
           v-model="t5"

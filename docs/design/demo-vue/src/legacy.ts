@@ -66,6 +66,15 @@ export interface UiState {
   logWarnOnly?: boolean
   /* the paging of each list: page from 0 and rows per page */
   pg?: Record<string, { p: number; n: number } | undefined>
+  /* Side by side: one or two pictures, the world and the place shown, the zoom and pan, and why pictures could not be taken */
+  picMode?: string
+  picWorld?: string
+  picPlace?: string
+  pan: { x: number; y: number }
+  zoom: number
+  picsWhy?: string
+  picsFail?: { place: string; why: string; log: string } | null
+  picsLogOpen?: boolean
 }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
@@ -99,6 +108,7 @@ export interface Profile {
   versions: Version[]
   cur: string
   bench: { vid: string; avg: number }[]
+  pics: { id: string; vid: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: number }[]
   far: FarState
   ttwOn?: boolean
 }
@@ -296,5 +306,15 @@ export interface Legacy {
   ADV_LOCKED: AdvSetting[]
   advVal: (p: Profile, s: AdvSetting) => string | boolean
   advChanged: (p: Profile, s: AdvSetting) => boolean
+  /* Side by side: a place is [id, name, world]; A and B are a profile with one of its versions */
+  testParts: (p: Profile) => {
+    A: { pr: Profile; v: Version }
+    B: { pr: Profile; v: Version }
+    curPlace: [id: string, name: string, world: string]
+    allPlaces: [id: string, name: string, world: string][]
+    jpix: Job | null
+  }
+  fdate: (t: number) => string
+  plain: (s: string) => string
   pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }
