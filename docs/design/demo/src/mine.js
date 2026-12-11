@@ -91,24 +91,8 @@ document.addEventListener('keydown', ev => {
   U.picPlace = ps[Math.max(0, Math.min(ps.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)))][0]; ev.preventDefault(); render();
 });
 
-/* THE tooltip. One floating element for every [data-tip] (html and svg). Root causes of the old flicker: the html tip was a ::after of the target, so it
-   vanished or jumped as the pointer crossed child elements, needed position:relative on the target, and the svg tip used mouseover and mouseout, which fire for children.
-   Now: pointerenter-style tracking of the nearest target, a short show delay, hide on leave, scroll, Escape, press and re-render of the target; never takes pointer events. */
-{ let tip = null, cur = null, timer = 0;
-  const el = () => { if (!tip) { tip = document.createElement('div'); tip.className = 'svgtip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); } return tip; };
-  const hide = () => { clearTimeout(timer); timer = 0; cur = null; if (tip) tip.style.display = 'none'; };
-  const place = t => { const x = el(); x.textContent = t.dataset.tip; x.style.display = 'block'; const r = t.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight, vw = document.documentElement.clientWidth; let left = r.left + r.width / 2 - w / 2; left = Math.max(8, Math.min(vw - w - 8, left)); let top = r.top - h - 8; if (top < 8 || t.dataset.tipy === 'b') top = r.bottom + 8; x.style.left = left + 'px'; x.style.top = top + 'px'; };
-  const pick = n => n && n.closest ? n.closest('[data-tip]') : null;
-  const enter = (t, delay) => { if (t === cur) return; hide(); cur = t; timer = setTimeout(() => { if (cur === t && document.contains(t)) place(t); }, delay); };
-  document.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const t = pick(ev.target); if (!t) { if (cur) hide(); return; } enter(t, tip && tip.style.display === 'block' ? 0 : 250); });
-  document.addEventListener('pointerout', ev => { if (!cur) return; const to = ev.relatedTarget; if (!to || !cur.contains(to)) hide(); });
-  document.addEventListener('focusin', ev => { const t = pick(ev.target); if (t && ev.target.matches && ev.target.matches(':focus-visible')) enter(t, 0); });
-  document.addEventListener('focusout', hide);
-  document.addEventListener('pointerdown', hide, true);
-  document.addEventListener('scroll', hide, true);
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hide(); }, true);
-  window.TIP = { hide, get shown() { return !!tip && tip.style.display === 'block' ? tip.textContent : ''; } };
-}
+/* THE tooltip moved to Vue (demo-vue/src/ui/UiTipLayer.vue). */
+window.TIP = { hide() {}, get shown() { return document.querySelector('.svgtip[style*="block"]')?.textContent || ''; } };
 
 /* Stability history: Profile · Version column, a current chip and the same filter as Benchmarks */
 function stabHist(p) {

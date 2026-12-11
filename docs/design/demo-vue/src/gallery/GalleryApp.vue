@@ -28,6 +28,7 @@ import {
   UiStatus,
   UiStepper,
   UiTimeBar,
+  UiTipLayer,
   UiToast,
   UiToasts,
 } from '../ui'
@@ -36,6 +37,7 @@ import GalleryBasics from './GalleryBasics.vue'
 import GalleryDialogs from './GalleryDialogs.vue'
 import GalleryLists from './GalleryLists.vue'
 import GalleryPages from './GalleryPages.vue'
+import GallerySettings from './GallerySettings.vue'
 import GalleryShell from './GalleryShell.vue'
 
 const sel = ref('Medium')
@@ -69,6 +71,7 @@ const segs: BarSeg[] = [
 
 <template>
   <div class="jg">
+    <UiTipLayer />
     <h1>Components</h1>
     <p class="jg-lead">Every shared Vue component, on its own. Pages are built from these and nothing else.</p>
 
@@ -126,6 +129,7 @@ const segs: BarSeg[] = [
     <GalleryPages />
     <GalleryArt />
     <GalleryShell />
+    <GallerySettings />
     <GalleryDialogs />
 
     <section class="jg-item">

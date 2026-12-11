@@ -193,7 +193,7 @@ function gsJump(c) {
   for (let i = 0; i < 3; i++) { const d = e.getBoundingClientRect().top - nb.getBoundingClientRect().top; if (Math.abs(d) < 1) break; ms.scrollTop += d; }
 }
 document.addEventListener('scroll', ev => {
-  const t = ev.target; if (!t || !t.querySelector || !document.querySelector('.gsec') || Date.now() - gsLock < 600) return;
+  const t = ev.target; if (!(t instanceof Element) || !document.querySelector('.gsec') || Date.now() - gsLock < 600) return;
   /* a section is current once its heading reaches the line of its own sub-nav item */
   const secs = [...document.querySelectorAll('.gsec')], gn = document.querySelector('.gnav'), g0 = gn ? gn.getBoundingClientRect().top : t.getBoundingClientRect().top + 24;
   let cur = secs[0];
