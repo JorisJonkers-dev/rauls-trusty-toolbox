@@ -9,11 +9,11 @@ one for the product; the owner's private workshop points here.
 ### Product
 
 **Toolbox**:
-The whole product, Raul's tRusty Toolbox: the `raul` program, its installers and the Component versions pinned as submodules that it ships.
+The whole product, Raul's tRusty Toolbox: the `raul` program, its installers and the Component versions it ships (nv-rs and ttwright-rs pinned as submodules; nvmod, lodwright and loot-rs are crates of this workspace, ADR-0033).
 _Avoid_: Umbrella (for the product; the umbrella is the repository), suite, launcher
 
 **Component**:
-One of the separately developed projects the Toolbox pins and ships: nv-rs, nvmod, loot-rs, lodwright-rs and ttwright-rs.
+One of the projects the Toolbox ships: nv-rs, nvmod, loot-rs, lodwright-rs and ttwright-rs. nv-rs and ttwright-rs are separately developed and pinned as submodules; the other three are crates of this workspace (ADR-0033).
 _Avoid_: Tool (for the project), module, submodule (that is how it is pinned, not what it is)
 
 **CI unit**:
@@ -133,7 +133,7 @@ An entry in the Toolbox's generated `supply.toml` giving, for one version the pi
 _Avoid_: Tool pin, lock entry, dependency (for external programs)
 
 **Rolling channel**:
-The opt-in way an nv-rs build newer than the Component versions pinned as submodules is installed beside the current one, after a compatibility check, with one-click return to the previous build.
+The opt-in way an nv-rs build newer than the Component versions the Toolbox ships is installed beside the current one, after a compatibility check, with one-click return to the previous build.
 _Avoid_: Nightly, beta (for nv-rs builds)
 
 **Runner**:
