@@ -7,6 +7,7 @@
 #   umbrella_args the cargo selection for it: `--workspace`, or `-p a -p b` (the changed crates and their dependents)
 #   gui           the same for the GUI workspace (crates/raul-gui, its own lock file)
 #   gui_args
+#   demo          true when the Vue design demo, or the legacy demo sources it reads, changed (job design-demo)
 #   platforms     a matrix (`{"include":[...]}`) of the Windows and macOS legs to run; empty when none
 #   allowed_skips the jobs `Pipeline Complete` accepts as skipped (what this script decided not to run)
 #
@@ -36,7 +37,10 @@ touches_code() { grep -qvE '^(docs/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$)'; }
 
 # Paths that select no Rust build or test: the site, release and repository tooling, and the other workflows (each has
 # its own path filters; the policy job lints all of them).
-IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-packages|component-version|installed-files|measure-build|prune-caches|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|engine|installer-smoke|pages|release|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
+IGNORED='^(docs/|site/|tools/motion-bench/|LICENSE[^/]*$|[^/]*\.md$|.*/[^/]*\.md$|renovate\.json$|release-please-config\.json$|\.release-please-manifest\.json$|\.gitleaks\.toml$|\.editorconfig$|\.gitattributes$|\.gitignore$|scripts/(apply-ruleset|bump-component|check-deb-install|check-gpl-scope|check-public-text|check-release-assets|check-submodules|component-packages|component-version|installed-files|measure-build|prune-caches|release-contents)|scripts/ruleset_bypass\.jq$|scripts/component-locks\.allow$|\.github/(workflows/(bench|components|design-demo|engine|installer-smoke|pages|release|repository-hygiene)\.yml|renovate-components\.json|ISSUE_TEMPLATE/|CODEOWNERS|dependabot\.yml))'
+# The Vue design demo and what it reads: these run the design-demo job (lint, style rules, types, builds). All of
+# them are under $IGNORED, so they select no Rust.
+DEMO='^(docs/design/demo-vue/|docs/design/demo/src/|\.github/workflows/design-demo\.yml$)'
 # Paths that decide the GUI workspace on its own: its manifest and lock (the umbrella never reads them).
 GUI_ONLY='^crates/raul-gui/(Cargo\.(toml|lock)|deny\.toml|\.config/)'
 # The files release-please's release commit changes: a push of only these builds and tests nothing.
@@ -138,6 +142,13 @@ if [ "${1:-}" = --self-test ]; then
   ign yes tools/motion-bench/run.py; ign no tools/coverage-gate/src/main.rs
   ign no .github/workflows/ci.yml; ign no scripts/ci/changes.sh; ign no crates/raul-core/src/lib.rs; ign no Cargo.toml
   ign no contracts/a.json; ign no scripts/ci/coverage-gate.sh
+  demo() { # demo <yes|no> <path>
+    if printf '%s\n' "$2" | grep -qE "$DEMO"; then got=yes; else got=no; fi
+    [ "$got" = "$1" ] || { echo "FAIL expected demo=$1 for: $2"; fail=1; }
+  }
+  demo yes docs/design/demo-vue/src/App.vue; demo yes docs/design/demo/src/style.css; demo yes .github/workflows/design-demo.yml
+  demo no docs/design/README.md; demo no docs/design/screenshots/a.png; demo no crates/raul-gui/src/shell.rs; demo no site/build.py
+  ign yes .github/workflows/design-demo.yml; ign yes docs/design/demo-vue/package.json
   plat() { # plat <yes|no> <path>
     if printf '%s\n' "$2" | grep -qE "$PLATFORM"; then got=yes; else got=no; fi
     [ "$got" = "$1" ] || { echo "FAIL expected platform=$1 for: $2"; fail=1; }
@@ -201,6 +212,7 @@ matrix() { # matrix <run_umbrella> <umbrella_args> <run_gui> <gui_args>
   if [ "${#legs[@]}" -eq 0 ]; then echo ""; else printf '%s\n' "${legs[@]}" | jq -sc '{include: .}'; fi
 }
 
+# emit also reads $demo (true or false), set by its caller.
 emit() { # emit <code> <umbrella> <umbrella_args> <gui> <gui_args> <all_os>
   local code="$1" u="$2" ua="$3" g="$4" ga="$5" aos="$6" plat skips=()
   plat=""
@@ -208,31 +220,35 @@ emit() { # emit <code> <umbrella> <umbrella_args> <gui> <gui_args> <all_os>
   [ "$u" = true ] || skips+=(lint test-linux)
   [ "$g" = true ] || skips+=(gui)
   [ -n "$plat" ] || skips+=(platforms)
+  [ "$demo" = true ] || skips+=(design-demo)
   {
     echo "code=$code"
     echo "umbrella=$u"; echo "umbrella_args=$ua"
     echo "gui=$g"; echo "gui_args=$ga"
+    echo "demo=$demo"
     echo "platforms=$plat"
     echo "allowed_skips=$(IFS=,; echo "${skips[*]:-}")"
   } >>"$out"
-  echo "code=$code umbrella=$u ($ua) gui=$g ($ga) all-os=$aos platforms=${plat:-none}" >&2
+  echo "code=$code umbrella=$u ($ua) gui=$g ($ga) demo=$demo all-os=$aos platforms=${plat:-none}" >&2
 }
 
 if [ "$event" = push ] && [ -n "${BASE:-}" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
   && only_release "$(git diff --name-only "$BASE" "$head")"; then
-  emit false false "" false "" false; echo "a release commit: its tree was tested by the run before it" >&2; exit 0
+  demo=false; emit false false "" false "" false; echo "a release commit: its tree was tested by the run before it" >&2; exit 0
 fi
 if [ "$event" = push ] || [ "$event" = workflow_dispatch ] || [ "$event" = schedule ]; then
-  emit true true --workspace true --workspace true; echo "a $event: building everything" >&2; exit 0
+  demo=true; emit true true --workspace true --workspace true; echo "a $event: building everything" >&2; exit 0
 fi
 if [ -z "${BASE:-}" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  emit true true --workspace true --workspace true; echo "no base to compare with: building everything" >&2; exit 0
+  demo=true; emit true true --workspace true --workspace true; echo "no base to compare with: building everything" >&2; exit 0
 fi
 
 changed="$(git diff --name-only "$BASE...$head")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 code=false
 if printf '%s\n' "$changed" | touches_code; then code=true; fi
+demo=false
+if printf '%s\n' "$changed" | grep -qE "$DEMO"; then demo=true; fi
 
 # components/<name>.version moves with the submodule pointer: it stands for the Component.
 printf '%s\n' "$changed" | sed -E 's#^(components/[^/]+)\.version$#\1#' | sort -u >"$tmp/paths"

@@ -1,25 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The Vue design demo (docs/design/demo-vue): lint, style rules, types, the component checks and the three builds.
-# It runs only when the demo or the legacy sources it still reads change. It publishes nothing.
+# CI calls it (ci.yml, job design-demo) when the demo or the legacy sources it still reads change, and then
+# "Pipeline Complete" needs it green; scripts/ci/changes.sh decides. It publishes nothing.
 name: Design demo
 
 on:
-  pull_request:
-    paths:
-      - "docs/design/demo-vue/**"
-      - "docs/design/demo/src/**"
-      - ".github/workflows/design-demo.yml"
-  push:
-    branches: [main]
-    paths:
-      - "docs/design/demo-vue/**"
-      - "docs/design/demo/src/**"
-      - ".github/workflows/design-demo.yml"
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: design-demo-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
