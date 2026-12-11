@@ -10,7 +10,7 @@ import FolderPicker from './dialogs/FolderPicker.vue'
 import { PAGES_VUE } from './pages'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiKbd, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiKbd, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
 const QUIT = '<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>'
@@ -103,26 +103,24 @@ function goStep(i: number): void {
   <template v-else-if="view.mode === 'setup'">
     <UiTopBar setup />
     <main id="main" class="main wizm" aria-label="Setup">
-      <div class="wiz">
-        <div class="inner">
-          <UiStepper v-if="!view.welcome" :steps="view.steps" :cur="view.cur" @go="goStep" />
-          <div :class="{ wizcard: !view.welcome }">
-          <div class="pg wizpg" :data-key="view.key">
-            <UiHero
-              v-if="view.welcome" title="Let's get New Vegas ready."
-              lead="A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes."
-              note="About 5 minutes, plus the LOD build if you want it now."
-            >
-              <template #mark><LegacyHtml :html="view.mark" /></template>
-              <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
-            </UiHero>
-            <component :is="view.vue" v-else-if="view.vue" />
-            <LegacyHtml v-else :html="view.body" />
-          </div>
-          <UiWizNav v-if="view.abar"><LegacyHtml :html="view.abar" /></UiWizNav>
-          </div>
-        </div>
-      </div>
+      <UiSetupLayout :welcome="view.welcome" :page-key="view.key">
+        <template v-if="!view.welcome" #stepper>
+          <UiStepper :steps="view.steps" :cur="view.cur" @go="goStep" />
+        </template>
+        <UiHero
+          v-if="view.welcome" title="Let's get New Vegas ready."
+          lead="A few steps: find the game, install the engine, pick a starting setup. Nothing in your game folder changes."
+          note="About 5 minutes, plus the LOD build if you want it now."
+        >
+          <template #mark><LegacyHtml :html="view.mark" /></template>
+          <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
+        </UiHero>
+        <component :is="view.vue" v-else-if="view.vue" />
+        <LegacyHtml v-else :html="view.body" />
+        <template v-if="view.abar" #nav>
+          <UiWizNav><LegacyHtml :html="view.abar" /></UiWizNav>
+        </template>
+      </UiSetupLayout>
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />

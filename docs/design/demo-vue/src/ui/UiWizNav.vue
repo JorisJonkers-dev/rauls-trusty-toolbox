@@ -7,3 +7,29 @@
     <slot name="extra" /><slot />
   </nav>
 </template>
+
+<style>
+/* the Back and Next of a step: Back at the left, the rest at the right, the last one (Next) a little larger */
+.wiznav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+
+  .wsp {
+    flex: 1;
+  }
+
+  .btn.primary:last-child {
+    height: 42px;
+    padding: 0 26px;
+    font-size: 0.95rem;
+  }
+
+  /* in the actions of a dialog it fills the row */
+  .cca > & {
+    flex: 1;
+    margin-top: 0;
+  }
+}
+</style>

@@ -23,8 +23,10 @@ body.judge .desk{display:none}
 .jg-stage .rbar:has(.btn){display:flex;gap:8px;justify-content:flex-end}
 .jg-flex{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .jg-col{display:flex;flex-direction:column;gap:14px}
-.jg-stage .pg.jg-flex{gap:var(--gap);flex-direction:row;align-items:center;flex-wrap:wrap}
-.jg-stage .pg.jg-col{gap:var(--gap);align-items:stretch}
+.jg-stage .pg.jg-flex{flex-direction:row;align-items:center;flex-wrap:wrap}
+.jg-stage .pg.jg-col{align-items:stretch}
+/* on an app page (mscroll) the legacy sheet sets the gap of a page; there the stage keeps it */
+.jg-stage.mscroll .pg.jg-flex,.jg-stage.mscroll .pg.jg-col{gap:var(--gap)}
 .jg-h3{font-size:.85rem;color:var(--muted);font-weight:600;margin:16px 0 6px}
 .jg-stage .pg.jg-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .jg-stage .pg.jg-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}

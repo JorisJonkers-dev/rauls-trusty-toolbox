@@ -4,7 +4,23 @@
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import { UiActionBar, UiButton, UiFooter, UiNextButton, UiPageBar, UiSidebar, UiStatus, UiStepNav, UiTopBar, UiWindow, UiWizNav } from '../ui'
+import {
+  UiActionBar,
+  UiButton,
+  UiFolder,
+  UiFooter,
+  UiNextButton,
+  UiPageBar,
+  UiPanel,
+  UiSetupLayout,
+  UiSidebar,
+  UiStatus,
+  UiStepNav,
+  UiStepper,
+  UiTopBar,
+  UiWindow,
+  UiWizNav,
+} from '../ui'
 
 const nav: NavGroup[] = [
   {
@@ -95,6 +111,19 @@ const tab = ref('a')
       <div class="pg"><UiPageBar icon="doctor" title="Doctor"><template #actions><UiButton kind="primary" icon="refresh" label="Run all checks" /></template></UiPageBar></div>
       <div class="pg"><UiPageBar title="Beautiful" back /></div>
       <div class="pg"><UiPageBar v-model:tab="tab" icon="bolt" title="Benchmarks" :tabs="[['a', 'Results', 12], ['b', 'Settings'], ['c', 'Log']]" /></div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Setup layout: stepper, the step in its card, Back and Next</h2>
+    <div class="jg-stage">
+      <UiSetupLayout class="jg-wiz" page-key="gallery">
+        <template #stepper><UiStepper :steps="['Game', 'Storage', 'Engine', 'Profile']" :cur="1" /></template>
+        <UiPanel>
+          <UiFolder id="gl-store" label="Storage folder" path="D:\RaulStorage" state="ok" :space="{ free: 142, need: 60 }" />
+        </UiPanel>
+        <UiStepNav ready />
+      </UiSetupLayout>
     </div>
   </section>
 
