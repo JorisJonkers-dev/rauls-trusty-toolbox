@@ -34,7 +34,24 @@ export interface GameSettings {
   ttwUpdate?: boolean
 }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
-export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: number }
+export interface Dialog {
+  t: string
+  kind?: string
+  sel?: number | null
+  scan?: number
+  /* a name dialog: its title, the text typed, the error, the button, the sentence under the field; collOn: the list and how */
+  title?: string
+  v?: string
+  err?: string
+  ok?: string
+  label?: string
+  extra?: string
+  id?: string
+  mode?: string
+}
+/* a confirm dialog as data; more: a sentence ({ p, muted }) or a list ({ rows, scroll, label }) under the text */
+export type ConfirmMore = { p: string; muted?: boolean } | { rows: { name: string; sub?: string; tag?: [label: string, tone: string]; note?: string }[]; scroll?: boolean; label?: string }
+export interface ConfirmModel { title: string; text: string; more: ConfirmMore[]; ok: string; danger: boolean; act: string; arg: string; cancel: string; cancelAct: string; cancelArg: string }
 export interface UiState {
   page: string
   dlg?: Dialog | null
@@ -208,8 +225,11 @@ export interface Legacy {
   versionBar: () => string
   footHTML: () => string
   /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean; menu?: boolean }) => string
+  overlays: (skip?: { toasts?: boolean; menu?: boolean; dlg?: string[] }) => string
   menuModel: () => MenuModel
+  confirmModel: (d: Dialog) => ConfirmModel
+  SHORTCUTS: [keys: string, what: string][]
+  mlGet: (id: string) => { name: string }
   /* the toasts as data: the jobs running on other pages (key, label, icon, the button's text, its page, the text) and the notes */
   toastModel: () => {
     jobs: { key: string; label: string; icon: string; go: string; page: string; text: string }[]

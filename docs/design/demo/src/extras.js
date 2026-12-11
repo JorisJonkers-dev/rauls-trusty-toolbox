@@ -239,7 +239,7 @@ function lodWarn(p, s) {
 }
 function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
-  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: [{ p: 'These change:' }, { rows: ch.map(n => ({ name: n })), scroll: true }], ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
 function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {

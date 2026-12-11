@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/* the dialogs drawn by Vue, by the type the legacy state gives the open dialog; any other type still comes from the legacy
+   overlay */
+import type { Component } from 'vue'
+import CollOnDialog from './CollOnDialog.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+import FolderPicker from './FolderPicker.vue'
+import NameDialog from './NameDialog.vue'
+import ShortcutsDialog from './ShortcutsDialog.vue'
+
+export const DIALOGS: Record<string, Component> = {
+  folder: FolderPicker,
+  confirm: ConfirmDialog,
+  name: NameDialog,
+  shortcuts: ShortcutsDialog,
+  collOn: CollOnDialog,
+}

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true } leaves the toasts and the menu out; the legacy demo passes nothing */
+/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, dlg: ['folder'] } leaves the toasts, the menu and those dialogs out; the legacy demo passes nothing */
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
-  /* the folder picker is Vue (demo-vue/src/dialogs/FolderPicker.vue) */
-  if (U.dlg && U.dlg.t !== 'folder') h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs) */
+  if (U.dlg && !(skip && skip.dlg && skip.dlg.includes(U.dlg.t))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
@@ -70,12 +70,22 @@ function menuHTML() {
   const mm = menuModel(), items = mm.items;
   return `<div class="menu" role="menu" ${mm.scroll ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${mm.label}">${items.map(it => it.head ? `<div class="mh">${esc(it.head)}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${esc(it.note)}</span>` : ''}</button>`).join('')}</div>`;
 }
+/* The confirm dialog as data: the texts without HTML escapes, and the extra parts of its body: { p, muted } a sentence,
+   { rows: [{ name, sub, tag: [label, tone], note }], scroll, label } a list. The Vue app draws these (dialogs/ConfirmDialog.vue). */
+const unesc = s => String(s == null ? '' : s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function confirmModel(d) { return { title: unesc(d.title), text: unesc(d.text), more: d.more || [], ok: d.ok, danger: !!d.danger, act: d.act, arg: d.arg || '', cancel: d.cancel || 'Cancel', cancelAct: d.cancelAct || 'dlgClose', cancelArg: d.cancelArg || '' }; }
+function moreHTML(parts) {
+  return (parts || []).map(x => x.p != null ? `<p class="${x.muted ? 'muted' : ''}" style="margin:0 0 6px">${esc(x.p)}</p>`
+    : `<div class="rows" role="list" ${x.label ? `aria-label="${esc(x.label)}"` : ''} style="${x.scroll ? 'max-height:200px;overflow:auto' : 'margin:10px 0'}">${x.rows.map(r => r.tag || r.sub !== undefined ? row({ name: esc(r.name), meta: [esc(r.sub || ''), r.tag ? tag(esc(r.tag[0]), r.tag[1]) : ''], mw: ['180px', '200px'] }) : `<div class="r"><span class="nm" style="white-space:normal">${esc(r.name)}</span>${r.note ? `<span class="end"><span class="muted">${esc(r.note)}</span></span>` : ''}</div>`).join('')}</div>`).join('');
+}
+/* the shortcuts the Shortcuts dialog lists */
+const SHORTCUTS = [['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']];
 function dlgHTML() {
   const d = U.dlg;
   const wrap = (title, body, acts, wide) => `<div class="dlg ${wide === 'xl' ? 'wide xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg=""><h2 id="dlgT">${title}</h2>${body}<div class="cca">${acts}</div></div>`;
   if (d.t === 'changes') return changesDlg(d, wrap);
-  if (d.t === 'confirm') return wrap(d.title, `<p>${d.text}</p>${d.more || ''}`, btn(d.cancel || 'Cancel', { k: 'ghost', act: d.cancelAct || 'dlgClose', arg: d.cancelArg || '' }) + btn(d.ok, { k: d.danger ? 'danger' : 'primary', act: d.act, arg: d.arg, key: 'dlgok' }));
-  if (d.t === 'name') return wrap(d.title, `${field({ id: 'nameIn', label: d.label || 'Name', value: d.v, error: d.err, attrs: `data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" maxlength="40"` })}${d.extra || ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
+  if (d.t === 'confirm') { const m = confirmModel(d); return wrap(esc(m.title), `${m.text ? `<p>${esc(m.text)}</p>` : ''}${moreHTML(m.more)}`, btn(m.cancel, { k: 'ghost', act: m.cancelAct, arg: m.cancelArg }) + btn(m.ok, { k: m.danger ? 'danger' : 'primary', act: m.act, arg: m.arg, key: 'dlgok' })); }
+  if (d.t === 'name') return wrap(esc(d.title), `${field({ id: 'nameIn', label: d.label || 'Name', value: d.v, error: d.err, attrs: `data-val="${esc(d.v)}" data-in="dlgName" data-k="nameIn" maxlength="40"` })}${d.extra ? `<p>${esc(d.extra)}</p>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn(d.ok, { k: 'primary', act: 'nameOk', arg: '', dis: !d.v.trim() }));
   if (d.t === 'folder') {
     /* while the scan runs the app shows its loading row (setup.rs LOOKING_IN) and no found copies yet, only Other */
     const scanning = d.scan > Date.now(), list = scanning ? [] : FOLDERS[d.kind.replace(/^w/, '')];
@@ -89,7 +99,7 @@ function dlgHTML() {
     return wrap(`Enable ${esc(L.name)}`, `<div class="copts" role="radiogroup" aria-label="How to enable">${opt('only', 'Only this collection', 'Mods not in this collection will be disabled.')}${opt('top', 'Add on top of what you have', 'All mods in this collection will be enabled.')}</div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Enable', { k: 'primary', act: 'collOnGo', arg: '', key: 'dlgok' }));
   }
   if (d.t === 'tech') return techDlg(wrap);
-  if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${[['Ctrl K', 'Search or go to a page'], ['?', 'This list'], ['Alt ↑ / Alt ↓', 'Move the focused mod, group or plugin'], ['Space', 'Switch or tick the focused control'], ['Enter', 'Open the focused row'], ['Esc', 'Close a menu or dialog']].map(k => row({ lead: `<span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span>`, lw: '120px', name: k[1] })).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+  if (d.t === 'shortcuts') return wrap('Shortcuts', `<div class="rows">${SHORTCUTS.map(k => row({ lead: `<span class="kbd" style="margin:0;min-width:110px;justify-content:center">${k[0]}</span>`, lw: '120px', name: k[1] })).join('')}</div>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
   if (d.t === 'mdw') return mdwDlg(d, wrap);
   if (d.t === 'ml') return mlDlg(d, wrap);
   if (d.t === 'install') return installHTML(d, wrap);

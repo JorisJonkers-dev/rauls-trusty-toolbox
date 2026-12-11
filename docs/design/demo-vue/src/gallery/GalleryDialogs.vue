@@ -3,7 +3,7 @@
      persistent note (snack). -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPickList, UiToast } from '../ui'
+import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPickList, UiText, UiToast } from '../ui'
 
 const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder'>('')
 const drive = ref<string | null>('d')
@@ -63,6 +63,7 @@ const how = ref('auto')
     </div>
     <UiDialog v-if="open === 'name'" title="Rename the group" @close="open = ''">
       <UiField id="nameIn" v-model="name" label="Name" @enter="open = ''" />
+      <UiText text="Starts with every mod disabled. Your installed mods are shared." />
       <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Rename" @click="open = ''" /></template>
     </UiDialog>
     <UiDialog v-if="open === 'key'" title="Nexus key" @close="open = ''">

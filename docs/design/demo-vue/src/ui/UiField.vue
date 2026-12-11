@@ -26,6 +26,8 @@ withDefaults(defineProps<{
   /* k: the focus key a page can ask to focus after it renders (data-k) */
   k?: string | undefined
   step?: number | undefined
+  /* max: the most characters */
+  max?: number | undefined
 }>(), { type: 'text' })
 const emit = defineEmits<{ enter: []; blur: [] }>()
 const value = defineModel<string | undefined>({ default: '' })
@@ -44,7 +46,7 @@ function typed(ev: Event): void {
         <input
           :id="id" :value="value" class="fin" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type"
           :placeholder="compact || narrow ? label : ' '" autocomplete="off"
-          spellcheck="false" :disabled="dis" :readonly="ro" :min="min" :step="step" :data-k="k" :aria-invalid="error ? true : undefined"
+          spellcheck="false" :disabled="dis" :readonly="ro" :min="min" :step="step" :maxlength="max" :data-k="k" :aria-invalid="error ? true : undefined"
           :aria-describedby="hint || error ? `${id}-h` : undefined" @input="typed" @keydown.enter="emit('enter')"
           @blur="emit('blur')"
         >

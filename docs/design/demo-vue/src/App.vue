@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The app shell, built from the shared components: top bar, sidebar, the page, the bars along the bottom, the footer.
      Setup uses the same top bar, footer and action bar, with the stepper. A page in PAGES_VUE renders as a Vue component;
-     the others still come from the legacy builders. Dialogs still come from the legacy overlays; the menu and the toasts are MenuLayer and ToastLayer. -->
+     the others still come from the legacy builders. The dialogs in DIALOGS, the menu and the toasts are Vue; the other dialogs still come from the legacy overlay. -->
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { computed } from 'vue'
 import { G, tick } from './bridge'
-import FolderPicker from './dialogs/FolderPicker.vue'
+import { DIALOGS } from './dialogs'
 import { PAGES_VUE } from './pages'
 import MenuLayer from './parts/MenuLayer.vue'
 import ToastLayer from './parts/ToastLayer.vue'
@@ -15,9 +15,13 @@ import { changesBar, navGroups, playButton } from './shell'
 import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
-const folderDlg = computed(() => {
+/* the open dialog, when Vue draws it; the legacy overlay draws the others */
+const dialog = computed(() => {
   tick()
-  return G.U.dlg?.t === 'folder'
+  const t = G.U.dlg?.t
+  return t
+    ? DIALOGS[t] ?? null
+    : null
 })
 const view = computed(() => {
   tick()
@@ -46,7 +50,11 @@ const view = computed(() => {
       abar: s === 0 || vue
         ? ''
         : G.ABAR,
-      overlays: G.overlays({ toasts: true, menu: true }),
+      overlays: G.overlays({
+        toasts: true,
+        menu: true,
+        dlg: Object.keys(DIALOGS),
+      }),
     }
   }
   const page: Component | null = PAGES_VUE[U.page] ?? null
@@ -82,7 +90,11 @@ const view = computed(() => {
     side: G.SIDE,
     abar: G.ABAR,
     changes: changesBar(),
-    overlays: G.overlays({ toasts: true, menu: true }),
+    overlays: G.overlays({
+      toasts: true,
+      menu: true,
+      dlg: Object.keys(DIALOGS),
+    }),
   }
 })
 /* a finished Setup step from the stepper: back to it */
@@ -130,7 +142,7 @@ function goStep(i: number): void {
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
-    <FolderPicker v-if="folderDlg" />
+    <component :is="dialog" v-if="dialog" />
     <MenuLayer />
     <ToastLayer />
   </template>
@@ -168,7 +180,7 @@ function goStep(i: number): void {
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
-    <FolderPicker v-if="folderDlg" />
+    <component :is="dialog" v-if="dialog" />
     <MenuLayer />
     <ToastLayer />
   </template>
