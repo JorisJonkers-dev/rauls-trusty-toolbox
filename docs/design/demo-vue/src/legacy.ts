@@ -207,7 +207,6 @@ export interface Legacy {
   /* Stability: the places of the last run, the log lines of a run, the tested state, the two tests, a date and a version name */
   stabPlaces: (p: unknown) => StabPlace[]
   testLog: (p: unknown) => StabLine[]
-  stableNow: (p: unknown) => boolean
   STAB_SUITES: Record<string, { name: string; places: number; mins: number; note: string }>
   PLACES: [id: string, name: string, region: string, kind: string][]
   fdate: (t: number) => string
@@ -241,7 +240,7 @@ export interface Legacy {
   sortMoves: (p: Profile) => { moves: [string, number][]; sorted: string[] }
   ttwActive: (p: Profile) => boolean
   ttwFiles: (p: Profile) => string[]
-  stableNow: (p: Profile) => boolean
+  stableNow: (p: { id: string }) => boolean
   lastStable: (p: Profile) => unknown
   sig: (p: Profile) => string
   gx: (x: number) => number
