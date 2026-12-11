@@ -128,7 +128,7 @@ function wizGetModel(L) {
       return { id, auto: false, name: m.name, meta: `${site(m)} · ${now ? f.name + ' · ' : ''}${f.size}`, st: s === 'done' || s === 'found' ? 'done' : s === 'skipped' ? 'skipped' : s === 'waiting' ? 'waiting' : s === 'wrong' ? 'wrong' : now ? 'now' : 'needs', p: null }; }));
   const n = mdwCounts(w), total = nq.length + n.total, done = nDone + n.done, all = (!nx || nx.state === 'done') && w.step === 'done';
   const right = [nq.length ? `Automatic ${nDone} of ${nq.length}` : '', n.total ? `Manual ${n.done} of ${n.total}` : ''].filter(Boolean).join(' · ');
-  return { title: `Getting the mods of ${L.name}`, all, skipped: n.skipped, done, total, right, items };
+  return { folder: MDW_FOLDERS[w.folder], title: `Getting the mods of ${L.name}`, all, skipped: n.skipped, done, total, right, items };
 }
 const wizGetN = L => { const prem = typeof nxPremium === 'function' && nxPremium(); return (prem ? mdwAuto(L).length : 0) + mdwIds(L, prem ? 'rest' : 'nokey').length; };
 /* Getting the mods, in the step (approved: version C). One job card for the whole run: Nexus mods download by themselves, the mod that

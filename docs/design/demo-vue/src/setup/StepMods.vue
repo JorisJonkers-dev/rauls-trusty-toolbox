@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Setup, Mods: getting the mods of the chosen profile, in the card every step uses. The work has four stages, shown as a
      stepper at the top of the card: Overview (the Nexus account, TTW, and which mods come by
-     themselves and which by hand), Automatic downloads (Nexus Premium), Manual downloads (pages the person opens),
+     themselves and which by hand), Automated downloads (Nexus Premium), Manual downloads (pages the person opens),
      Install. The stages have their own Back and Next at the bottom of the card; Next on Overview starts the downloads,
      and Install has its action there. The Setup buttons under the card stay apart: Back, Skip, and a Next that is greyed
      out until every mod is in. -->
@@ -13,6 +13,7 @@ import NexusRow from '../parts/NexusRow.vue'
 import {
   UiButton,
   UiDownloadRun,
+  UiFolder,
   UiNextButton,
   UiNotice,
   UiPanel,
@@ -34,7 +35,7 @@ const IDS: StageId[] = [
 ]
 const NAMES = [
   'Overview',
-  'Automatic downloads',
+  'Automated downloads',
   'Manual downloads',
   'Install',
 ]
@@ -72,19 +73,12 @@ const v = computed(() => {
     ttwIn: !!G.S.g.ttwInstalled,
     installing: !!inst && inst.list === L.id && inst.state === 'running',
     run: !!run,
+    folder: run?.folder ?? '',
     auto: items.filter((x) => x.auto),
     manual: items.filter((x) => !x.auto),
   }
 })
 const at = computed(() => IDS.indexOf(stage.value))
-const summary = computed(() => {
-  const x = v.value
-  return x
-    ? `${x.c.present} of ${x.all} installed${x.ready
-      ? ` · ${x.ready} ready to install`
-      : ''}`
-    : ''
-})
 /* Automatic has nothing to do without Premium: Back and Next pass it, the stepper still opens it */
 const noAuto = computed(() => !!v.value && !v.value.auto.length && !(v.value.prem && v.value.nexus))
 /* once the downloads run, or when there is nothing to download, every stage can be opened */
@@ -133,20 +127,21 @@ function toTtw(): void {
       label="Stages of getting the mods" @go="stage = IDS[$event] ?? stage"
     />
     <template v-if="stage === 'overview'">
-      <UiRows><NexusRow /></UiRows>
-      <UiNotice
-        v-if="v.need" :kind="tried ? 'err' : 'warn'" inline icon="ttw"
-        :text="tried ? `Required: ${v.L.name} needs Tale of Two Wastelands.` : `${v.L.name} requires Tale of Two Wastelands.`"
-      >
-        <template #action>
-          <UiButton v-if="v.ttwIn" kind="sec" label="Enable TTW" @click="enableTtw" />
-          <UiButton v-else kind="sec" icon="back" label="Install TTW" @click="toTtw" />
-        </template>
-      </UiNotice>
       <UiRows>
+        <NexusRow />
+        <UiRow
+          v-if="v.need" :parts="{ lead: '24px', acts: 'max-content' }" name="Tale of Two Wastelands"
+          :sub="tried ? `Required: ${v.L.name} needs it` : `${v.L.name} requires it`"
+        >
+          <template #lead><UiStatus :kind="tried ? 'err' : 'warn'" /></template>
+          <template #acts>
+            <UiButton v-if="v.ttwIn" kind="sec" sm label="Enable TTW" @click="enableTtw" />
+            <UiButton v-else kind="sec" sm icon="back" label="Install TTW" @click="toTtw" />
+          </template>
+        </UiRow>
         <UiRow
           :parts="PARTS" name="From Nexus Mods" :meta="[String(v.nexus)]"
-          :sub="v.prem ? 'Download by themselves, with your Premium account' : 'By hand without Premium: you open each mod page'"
+          :sub="v.prem ? 'Download by themselves, with your Premium account' : 'No Premium: we open the page, you download the mod'"
         >
           <template #lead><UiStatus :kind="v.prem ? 'dl' : 'hand'" /></template>
           <template #meta1>
@@ -155,7 +150,7 @@ function toTtw(): void {
             <UiStatus v-else kind="hand" label="Manual" />
           </template>
         </UiRow>
-        <UiRow :parts="PARTS" name="From other sites" sub="By hand: you open each page, the file is picked up" :meta="[String(v.others)]">
+        <UiRow :parts="PARTS" name="From other sites" sub="We open the page, you download, the Toolbox picks it up" :meta="[String(v.others)]">
           <template #lead><UiStatus kind="hand" /></template>
           <template #meta1>
             <UiStatus v-if="!v.others" kind="ok" label="Done" />
@@ -182,16 +177,21 @@ function toTtw(): void {
         </UiRow>
       </UiRows>
       <UiTimeBar
-        :segs="[['ok', v.c.present], ['ready', v.ready]]" :total="Math.max(1, v.all)"
-        :left="`${v.c.present} of ${v.all} installed`" :centre="`${Math.round(100 * v.c.present / Math.max(1, v.all))} %`"
-        :right="v.installing ? 'Installing…' : v.left ? `${v.left} to go` : 'All in'"
+        :segs="[['ready', v.c.present, 'Installed'], ['got', v.ready, 'Downloaded']]" :total="Math.max(1, v.all)" :incomplete="!!v.get"
+        :centre="`${Math.round(100 * v.c.present / Math.max(1, v.all))} % installed`"
+        :counts="[['ok', v.c.present, 'installed', 'rd'], ['box', v.ready, 'downloaded', 'dlc'], ['dl', v.get, 'to download', 'warn']]"
       />
     </template>
-    <UiDownloadRun
-      v-else-if="items.length" :items="items"
-      :note="stage === 'auto' ? 'Nexus Premium, by itself' : 'You open each page, the file is picked up'"
-      @open="act('mdwOpenPage', $event)" @choose="act('mdwChoose', $event)" @skip="act('mdwSkip', $event)"
-    />
+    <template v-else-if="items.length">
+      <UiFolder
+        v-if="stage === 'manual'" id="wdl" label="Downloads folder · the Toolbox picks the files up here" :path="v.folder"
+        state="ok" @commit="act('mdwFolder')" @browse="act('mdwFolder')" @open="act('mdwFolder')"
+      />
+      <UiDownloadRun
+        :items="items" :note="stage === 'auto' ? 'Nexus Premium, by itself' : 'Open any page, several at once'"
+        @open="act('wizOpenPage', $event)" @choose="act('mdwChoose', $event)"
+      />
+    </template>
     <UiNotice
       v-else-if="stage === 'auto' && noAuto" kind="info" inline icon="info"
       text="Needs a Nexus Premium account. Without one every mod is a manual download."
@@ -202,7 +202,6 @@ function toTtw(): void {
     </UiNotice>
     <UiStageNav label="Stages of getting the mods">
       <template v-if="prev" #back><UiButton kind="ghost" icon="back" label="Back" @click="stage = prev" /></template>
-      <template #note><template v-if="stage === 'overview'">{{ summary }}</template></template>
       <UiButton v-if="items.length && (stage === 'auto' || stage === 'manual')" kind="ghost" label="Pause" @click="act('wizGetStop')" />
       <template v-if="stage === 'install'">
         <UiStatus v-if="!v.left" kind="ok" label="All in" />

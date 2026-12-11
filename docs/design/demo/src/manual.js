@@ -147,4 +147,11 @@ A.wizGetMods = () => {
   const r = nxState().run; if (auto.length && !(r && r.list === L.id && (r.state === 'running' || r.state === 'done'))) A.nxGoDl('');
   render();
 };
+/* Setup's Manual downloads: any mod's page can be opened, several at once; each file is picked up on its own */
+A.wizOpenPage = a => {
+  const L = wizListOf(S.wiz), w = L && UM.mw[L.id], m = w && L.mods.find(x => x.id === a); if (!m) return;
+  if (w.st[a] !== 'done') { w.st[a] = 'waiting'; delete w.wrong[a]; }
+  toast(`The page for ${m.name} opened in your browser`);
+  setTimeout(() => { if (UM.mw[L.id] && UM.mw[L.id].st[a] === 'waiting') A.mdwArrive(a + '|auto'); }, 4500); render();
+};
 A.wizGetStop = () => { const L = wizListOf(S.wiz), w = L && UM.mw[L.id]; if (!w) return; w.inline = false; clearTimeout(w.t); const r = nxState().run; if (r && r.list === L.id && r.state === 'running') A.nxPause(); render(); };

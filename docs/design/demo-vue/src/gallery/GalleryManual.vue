@@ -204,7 +204,7 @@ function status(s: St): [string, string] {
       <div class="pg jg-col">
         <UiPanel>
           <UiStepper
-            :steps="['Overview', 'Automatic downloads', 'Manual downloads', 'Install']" :cur="2" :reach="3"
+            :steps="['Overview', 'Automated downloads', 'Manual downloads', 'Install']" :cur="2" :reach="3"
             label="Stages of getting the mods"
           />
           <UiDownloadRun :items="RUN" note="You open each page, the file is picked up" />
