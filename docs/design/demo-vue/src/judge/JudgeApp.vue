@@ -4,6 +4,7 @@
 import type { BarSeg } from '../ui'
 import PageStage from '../gallery/PageStage.vue'
 import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiJobList, UiLink, UiRow, UiStatus, UiSwitch, UiTimeBar } from '../ui'
+import PlaceScope from '../ui/internal/PlaceScope.vue'
 
 /* one download run, frozen: file 4 of 259, the current file a third done */
 const run = {
@@ -169,6 +170,7 @@ const manBar = {
         <PageStage>
 <div class="pg">
 <div class="jg-dlg">
+<PlaceScope place="dialog">
           <div class="jg-dh"><b>Get the mods</b><UiStatus kind="run" label="Mod 3 of 18" /></div>
           <UiTimeBar v-bind="manBar" />
           <UiGroup title="Copper Rocks IV" :foldable="false">
@@ -188,7 +190,8 @@ const manBar = {
 <UiButton kind="ghost" icon="back" label="Back" /><span class="jg-sp" />
             <UiButton kind="sec" label="Skip" />
 </div>
-        </div>
+        </PlaceScope>
+</div>
 </div>
 </PageStage>
       </div>

@@ -6,7 +6,6 @@ import { install } from '../bridge'
 import JudgeApp from './JudgeApp.vue'
 import '../ui/tokens.css'
 import '../ui/base.css'
-import '../ui/ui.css'
 import './judge.css'
 
 install()

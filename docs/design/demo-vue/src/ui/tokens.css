@@ -38,6 +38,9 @@
   --btn-pxs: 10px;
   --btn-ig: 6px;
   --ui-desk: #07080A;
+  --ui-win-bar: #0B0D10;
+  --ui-desk-lit: #1A1F27;
+  --ui-win-close: #C4403A;
   --ui-focus: rgb(61 214 198 / 75%);
   --ui-mark: rgb(61 214 198 / 30%);
   --ui-r-mark: 3px;
@@ -58,6 +61,8 @@
 
   --ui-r-row: 6px;
   --ui-r-top: 14px;
+  --ui-r-win: 12px;
+  --ui-r-wbtn: 7px;
   --ui-r-thumb: 5px;
   --ui-r-tile: 12px;
   --ui-r-pbi: 9px;
@@ -73,6 +78,7 @@
   --ui-scrim: rgb(0 0 0 / 55%);
   --ui-shadow-dlg: 0 20px 60px rgb(0 0 0 / 60%);
   --ui-shadow-toast: 0 10px 30px rgb(0 0 0 / 50%);
+  --ui-shadow-win: 0 30px 80px rgb(0 0 0 / 65%), 0 0 0 1px rgb(255 255 255 / 7%);
   --ui-shadow-bar: 0 10px 30px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 5%);
   --ui-shadow-drag: 0 12px 30px rgb(0 0 0 / 60%);
   --ui-shadow-tip: 0 4px 14px rgb(0 0 0 / 35%);

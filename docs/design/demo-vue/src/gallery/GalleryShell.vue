@@ -134,13 +134,13 @@ const tab = ref('a')
   <section class="jg-item">
     <h2>Floating bars and footer</h2>
     <div class="jg-stage">
-      <div class="main jg-bar">
+      <div class="jg-bar">
         <UiActionBar label="Changes" note="Unsaved changes" note-icon="edit" version>
           <UiButton kind="ghost" label="Discard" /><UiButton kind="primary" label="View changes" /><UiButton kind="ghost" icon="x" title="Dismiss" />
         </UiActionBar>
       </div>
-      <div class="wiz jg-wiz">
-        <div class="inner">
+      <div class="jg-wiz-box">
+        <div class="jg-wiz-in">
           <UiWizNav>
             <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
             <UiNextButton ready />

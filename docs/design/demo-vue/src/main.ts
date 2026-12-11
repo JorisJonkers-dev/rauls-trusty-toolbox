@@ -4,7 +4,7 @@ import App from './App.vue'
 import { afterRender, install } from './bridge'
 import './ui/tokens.css'
 import './ui/base.css'
-import './ui/ui.css'
+import './app.css'
 
 install()
 createApp(App).mount('#app')

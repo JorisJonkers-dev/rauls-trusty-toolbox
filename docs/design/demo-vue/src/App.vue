@@ -195,7 +195,7 @@ function goStep(i: number): void {
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: 22px 32px var(--ui-pad-card);
+  padding: 22px 32px 120px;
 
   h1 {
     margin: 0 0 var(--ui-gap-m);

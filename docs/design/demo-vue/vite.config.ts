@@ -59,7 +59,11 @@ function legacy(): Plugin {
         'globalThis.__legacySet = (n, v) => { globalThis.__legacyV = v; eval(n + " = globalThis.__legacyV"); };',
       ].join('\n')
       const js = `"use strict";\n${files}\n${access}\n`
+      /* the gallery and the judge page run on the components alone: they take the legacy state and actions (the script),
+         not the legacy sheet or the legacy window */
       return html
+        .replace('<!--layers-->', () => `<style>\n${LAYERS}\n</style>`)
+        .replace('<!--legacy-script-->', () => `<div hidden>${body}</div>\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`)
         .replace('<!--legacy-style-->', () => `<style>\n${LAYERS}\n@layer legacy {\n${css}\n}\n</style>`)
         .replace('<!--legacy-body-->', () => `${body}\n<script>\n${js.replace(/<\/script/gi, '<\\/script')}\n</script>`)
     },
