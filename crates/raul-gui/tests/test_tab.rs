@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_cli::scene::{
-    BenchEnd, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
+    BenchEnd, BenchPlace, BenchSummary, EngineLine, PlaceLine, SweepEnd, SweepList, SweepWhere,
 };
 use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
@@ -26,14 +26,14 @@ use raul_gui::pages::benchmarks::{
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, KNOWN_NONE, KNOWN_STABLE, LOG_CLEAN, LOG_NONE, MATCHES_NOW,
-    NO_MOD_HOVER, NOT_STABLE, NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG,
-    STABLE_NOW,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, EXPAND_LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NO_MOD_HOVER,
+    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG,
 };
 use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
 use raul_gui::shell::App;
 use raul_gui::store::Store;
+use raul_ui_model::pages::mods_test::Chip;
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
 use raul_ui_service::{Exec, InProcessExec};
@@ -52,6 +52,8 @@ enum Script {
     Pass,
     /// Every place loads, and the engine logs these lines.
     PassWith(Vec<EngineLine>),
+    /// Every place loads, and the engine tells a line for each of these places.
+    PassPlaces(Vec<PlaceLine>),
     /// The game stops in the place at this index.
     StopAt(usize),
     /// The sweep cannot start.
@@ -115,6 +117,9 @@ impl SweepRunner for Sweep {
         }
         if let Script::PassWith(lines) = &self.script {
             end.engine_log.clone_from(lines);
+        }
+        if let Script::PassPlaces(places) = &self.script {
+            end.places_log.clone_from(places);
         }
         Ok(end)
     }
@@ -465,6 +470,14 @@ fn fps(list: &[f64]) -> Bench {
 fn text_of(n: &egui_kittest::Node<'_>) -> String {
     let node = n.accesskit_node();
     node.label().or_else(|| node.value()).unwrap_or_default()
+}
+
+fn full_log(h: &Harness<'static, App>) -> String {
+    h.get_by_label(LOG_SCROLL)
+        .accesskit_node()
+        .value()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn log_texts(h: &Harness<'static, App>) -> Vec<String> {
@@ -871,49 +884,88 @@ fn a_palette_benchmark_with_no_mod_on_says_why_and_runs_nothing() {
 // The stability test.
 
 #[test]
-fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches() {
+fn a_pass_turns_the_chip_to_tested_stable_and_the_page_has_no_list_of_known_stable_versions() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
-    assert!(h.query_by_label(&format!("{KNOWN_STABLE} · 0")).is_some());
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
-    assert!(h.query_by_label(STABLE_NOW).is_some());
-    let title = format!("{KNOWN_STABLE} · 1");
-    h.get_by_label(&title).click();
-    h.run_steps(4);
+    assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(
-        h.query_by_label(MATCHES_NOW).is_some(),
-        "it is the setup now"
+        h.query_all_by_label_contains("Known stable versions")
+            .next()
+            .is_none(),
+        "the versions are on the Versions page"
     );
-    assert!(
-        h.query_all_by_label_contains("80 cells").count() >= 2,
-        "the card's last result and the list's row"
-    );
-    assert!(h.query_by_label(KNOWN_NONE).is_none());
+    assert!(h.query_by_label_contains("This version ").is_none());
     switch_alpha_off(&mut h);
-    assert!(h.query_by_label(NOT_STABLE).is_some());
-    h.get_by_label(&title).click();
-    h.run_steps(4);
-    h.get_by_label(&title).click();
-    h.run_steps(4);
-    assert!(
-        h.query_by_label(MATCHES_NOW).is_none(),
-        "the list keeps the setup that passed, no longer the one in use"
-    );
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
 }
 
 #[test]
-fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
+fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
+    use raul_gui::pages::mods_test::LOG_RUN;
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
-    h.get_by_label(&format!("{KNOWN_STABLE} · 0")).click();
+    assert!(h.query_by_label(LOG_RUN).is_none(), "no older run yet");
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    assert!(
+        h.query_by_label(LOG_RUN).is_none(),
+        "the first run has no older one"
+    );
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    let text = full_log(&h);
+    assert_eq!(
+        text.matches("Stability test started").count(),
+        1,
+        "the first run is not stacked under the second: {text}"
+    );
+    assert!(
+        !text.contains("started\n    "),
+        "a line that has no detail has no empty detail: {text}"
+    );
+    h.get_by_label(LOG_RUN).click();
     h.run_steps(4);
-    assert!(h.query_by_label(KNOWN_NONE).is_some());
+    let older = h
+        .query_all_by_label_contains(" · Passed")
+        .find(|n| !text_of(n).contains("this run"))
+        .expect("the older run is listed with its result");
+    older.click();
+    h.run_steps(4);
+    let viewed = full_log(&h);
+    assert_eq!(
+        viewed.matches("Stability test started").count(),
+        1,
+        "{viewed}"
+    );
 }
 
 #[test]
-fn a_crash_shows_where_and_show_in_log_opens_the_errors_with_what_the_engine_said() {
+fn the_card_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fold_to_open() {
+    let f = Fixture::new();
+    let h = f.stability(Script::Pass, fps(&[]));
+    assert!(
+        h.query_all_by_label_contains(" a short look at each · about ")
+            .count()
+            >= 1,
+        "one line: the places and the estimate"
+    );
+    assert!(
+        h.query_by_label_contains("Full log · ").is_none(),
+        "no fold"
+    );
+    assert!(h.query_by_label(LOG_NONE).is_some(), "an empty log says so");
+    assert!(
+        h.query_by_label(EXPAND_LOG).is_none(),
+        "nothing to expand while it is empty"
+    );
+}
+
+#[test]
+fn a_crash_shows_where_and_the_log_has_the_errors_with_what_the_engine_said() {
     let f = Fixture::new();
     let mut h = f.stability(Script::StopAt(3), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
@@ -922,38 +974,29 @@ fn a_crash_shows_where_and_show_in_log_opens_the_errors_with_what_the_engine_sai
     h.get_by_label(SHOW_IN_LOG).click();
     h.run_steps(4);
     let place = SweepList::Mojave.places()[3].clone();
-    let line = format!("The game stopped in {place}");
-    let rows: Vec<_> = h.query_all_by_label_contains(&line).collect();
-    assert!(!rows.is_empty(), "the crash is in the log");
-    // Opened, the line shows what the engine said last.
-    rows.last().unwrap().click();
-    h.run_steps(4);
+    let text = full_log(&h);
     assert!(
-        h.query_by_label_contains("Stopped in ").is_none(),
-        "the detail is drawn, not a node"
+        text.contains(&format!("The game stopped in {place}")),
+        "the crash is in the log: {text}"
     );
     assert!(h.query_by_label("Errors").is_some());
 }
 
 #[test]
-fn the_engines_warnings_reach_the_log_with_their_times_and_the_filter_and_search_narrow_them() {
+fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_the_filter_and_search_narrow_them()
+ {
     let f = Fixture::new();
+    let t0 = 1_796_761_712_u64;
+    let line = |at: u64, error: bool, text: &str| EngineLine {
+        at_secs: t0 + at,
+        error,
+        text: text.to_owned(),
+        place: String::new(),
+    };
     let lines = vec![
-        EngineLine {
-            at_secs: 192,
-            error: false,
-            text: "Missing texture in Sample Pack".to_owned(),
-        },
-        EngineLine {
-            at_secs: 400,
-            error: false,
-            text: "Slow place load: Freeside".to_owned(),
-        },
-        EngineLine {
-            at_secs: 641,
-            error: true,
-            text: "Script error in Quest".to_owned(),
-        },
+        line(192, false, "Missing texture in Sample Pack"),
+        line(400, false, "Slow place load: Freeside"),
+        line(641, true, "Script error in Quest"),
     ];
     let mut h = f.stability(Script::PassWith(lines), fps(&[]));
     assert!(h.query_by_label(LOG_NONE).is_some());
@@ -962,51 +1005,44 @@ fn the_engines_warnings_reach_the_log_with_their_times_and_the_filter_and_search
     settle(&mut h);
     assert!(h.query_by_label("2 warnings").is_some());
     assert!(h.query_by_label("1 error").is_some());
+    let at = |s: u64| raul_gui::local_time::clock(t0 + s);
+    let text = full_log(&h);
     assert!(
-        h.query_by_label("Warning 03:12 Missing texture in Sample Pack")
-            .is_some(),
-        "the time the engine logged it at, as minutes and seconds into the run"
+        text.contains(&format!(
+            "{}  Warning  Missing texture in Sample Pack",
+            at(192)
+        )),
+        "the local time it was logged at, not minutes into the run: {text}"
     );
     assert!(
-        h.query_by_label("Error 10:41 Script error in Quest")
-            .is_some()
+        text.contains(&format!("{}  Error    Script error in Quest", at(641))),
+        "{text}"
     );
-    // The full log: the filter and the search.
-    h.get_by_label_contains("Full log · ").click();
-    h.run_steps(4);
-    let all = h.query_all_by_label_contains(" Missing texture").count();
-    assert!(all >= 2, "the preview and the full log both show it");
+    // The filter and the search.
     h.get_by_label("Errors").click();
     h.run_steps(3);
-    assert_eq!(
-        h.query_all_by_label_contains("Slow place load").count(),
-        1,
-        "the error filter hides the warning from the full log; the preview above keeps it"
+    let text = full_log(&h);
+    assert!(
+        text.contains("Script error") && !text.contains("Slow place load"),
+        "{text}"
     );
     h.get_by_label("Warnings").click();
     h.run_steps(3);
-    assert_eq!(h.query_all_by_label_contains("Slow place load").count(), 2);
-    assert_eq!(
-        h.query_all_by_label_contains("Script error").count(),
-        1,
-        "only the preview's"
+    let text = full_log(&h);
+    assert!(
+        text.contains("Slow place load") && !text.contains("Script error"),
+        "{text}"
     );
     h.get_by_label("All").click();
     h.run_steps(3);
-    let search = h.get_by_label(SEARCH_LOG);
-    search.focus();
+    h.get_by_label(SEARCH_LOG).focus();
     h.run_steps(2);
     h.get_by_label(SEARCH_LOG).type_text("freeside");
     h.run_steps(4);
-    assert_eq!(
-        h.query_all_by_label_contains("Slow place load").count(),
-        2,
-        "the search keeps what matches, in the preview and the full log"
-    );
-    assert_eq!(
-        h.query_all_by_label_contains("Script error").count(),
-        1,
-        "only the preview's"
+    let text = full_log(&h);
+    assert!(
+        text.contains("Slow place load") && !text.contains("Script error"),
+        "{text}"
     );
     h.get_by_label(SEARCH_LOG).focus();
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -1044,7 +1080,7 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
     );
     open_stability(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
-    assert!(h.query_by_label(STABLE_NOW).is_some());
+    assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY), "the game is free again");
 }
 
@@ -1083,12 +1119,10 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     assert!(h.query_by_label(PASSED).is_none() && h.query_by_label(CRASHED).is_none());
     assert!(!is_disabled(&h, RUN_STABILITY), "Run can be pressed again");
     // The log ends the run it started: a start never stands without an end (A68).
-    h.get_by_label_contains("Full log · ").click();
-    h.run_steps(4);
     h.get_by_label("All").click();
     h.run_steps(3);
     assert!(
-        h.query_by_label_contains(CANCELLED).is_some(),
+        full_log(&h).contains(CANCELLED),
         "the log says the run was cancelled"
     );
     latch.store(true, Ordering::SeqCst);
@@ -1103,8 +1137,8 @@ fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
     let mut h = f.stability(Script::Refuse("the Instance is in use"), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
-    assert!(h.query_by_label(NOT_STABLE).is_some());
+    assert!(full_log(&h).contains(COULD_NOT_RUN));
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY));
 }
 
@@ -1141,7 +1175,7 @@ fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     h.get_by_label("Not now").click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none());
-    assert!(h.query_by_label(NOT_STABLE).is_some());
+    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1947,26 +1981,25 @@ fn state_with_log(f: &Fixture, lines: usize, appearance: &str) {
 }
 
 #[test]
-fn a_log_of_five_thousand_lines_draws_only_the_lines_in_view_and_stays_fast() {
+fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
     let f = Fixture::new();
     state_with_log(&f, 5000, "{}");
     let mut h = f.window(Script::Pass, fps(&[]), "state.json");
-    h.get_by_label_contains("Full log · 5000 lines").click();
     let started = std::time::Instant::now();
     h.run_steps(10);
-    let drawn = h
-        .query_all_by_label_contains("line ")
-        .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-        .count();
-    assert!(drawn > 0 && drawn < 40, "{drawn} lines drawn of 5000");
+    assert_eq!(
+        full_log(&h).lines().filter(|l| !l.starts_with(' ')).count(),
+        5000
+    );
     // Filtering and searching a log this size answer at once.
     h.get_by_label("Errors").click();
     h.run_steps(4);
-    let errors = h
-        .query_all_by_label_contains("Error ")
-        .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-        .count();
-    assert!(errors > 0, "the error lines show under the Errors filter");
+    let errors = full_log(&h);
+    assert!(
+        errors.contains("Error"),
+        "the error lines show under the Errors filter"
+    );
+    assert!(!errors.contains("\nInfo"));
     h.get_by_label("All").click();
     h.run_steps(3);
     h.get_by_label(SEARCH_LOG).focus();
@@ -1974,8 +2007,9 @@ fn a_log_of_five_thousand_lines_draws_only_the_lines_in_view_and_stays_fast() {
     h.get_by_label(SEARCH_LOG).type_text("line 4999");
     h.run_steps(4);
     assert_eq!(
-        h.query_all_by_label_contains("line 4999")
-            .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        full_log(&h)
+            .lines()
+            .filter(|l| !l.starts_with(' ') && l.contains("line 4999"))
             .count(),
         1
     );
@@ -1984,34 +2018,55 @@ fn a_log_of_five_thousand_lines_draws_only_the_lines_in_view_and_stays_fast() {
         "{:?} for a log of 5000 lines",
         started.elapsed()
     );
-    // The line opens: it says it is open, and a second press closes it.
-    let line = |h: &Harness<'static, App>| {
-        h.query_all_by_label_contains("line 4999")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+    // The details are in the text, under their line.
+    assert!(full_log(&h).contains("    detail of line 4999"));
+}
+
+/// 2026-12-08T20:28:32Z: the engine's times are Unix seconds.
+const T_PLACE: u64 = 1_796_761_712;
+
+#[test]
+fn the_log_has_a_line_for_each_place_with_its_load_time_hitches_and_result() {
+    let f = Fixture::new();
+    let place = |name: &str, at: u64, load: f64, hitches: u32| PlaceLine {
+        name: name.to_owned(),
+        at_secs: at,
+        load_secs: Some(load),
+        hitches: Some(hitches),
+        passed: true,
+        last_action: "done".to_owned(),
     };
-    assert_eq!(line(&h), Some(false));
-    h.get_all_by_label_contains("line 4999")
-        .next()
-        .unwrap()
-        .click();
-    h.run_steps(4);
-    assert_eq!(line(&h), Some(true));
-    h.get_all_by_label_contains("line 4999")
-        .next()
-        .unwrap()
-        .click();
-    h.run_steps(4);
-    assert_eq!(line(&h), Some(false));
+    let places = vec![
+        place("Goodsprings", T_PLACE + 10, 2.4, 0),
+        place("Freeside", T_PLACE + 25, 3.1, 2),
+    ];
+    let mut h = f.stability(Script::PassPlaces(places), fps(&[]));
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    let text = full_log(&h);
+    let at = |s: u64| raul_gui::local_time::clock(s);
+    assert!(
+        text.contains(&format!("{}  ", at(T_PLACE + 10)))
+            && text.contains("Goodsprings · loaded in 2.4 s · 0 hitches · ok"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "{}  Warning  Freeside · loaded in 3.1 s · 2 hitches · ok",
+            at(T_PLACE + 25)
+        )),
+        "a place with hitches is a warning: {text}"
+    );
 }
 
 #[test]
 fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
     let f = Fixture::new();
     let lines = vec![EngineLine {
-        at_secs: 75,
+        at_secs: T_PLACE + 75,
         error: false,
         text: "Missing texture in Sample Pack".to_owned(),
+        place: String::new(),
     }];
     {
         let mut h = f.stability(Script::PassWith(lines), fps(&[]));
@@ -2021,9 +2076,13 @@ fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
     }
     let h = f.window(Script::Pass, fps(&[]), "state.json");
     assert!(h.query_by_label("1 warning").is_some());
+    let text = full_log(&h);
     assert!(
-        h.query_by_label("Warning 01:15 Missing texture in Sample Pack")
-            .is_some()
+        text.contains(&format!(
+            "{}  Warning  Missing texture in Sample Pack",
+            raul_gui::local_time::clock(T_PLACE + 75)
+        )),
+        "{text}"
     );
     assert!(h.query_by_label(LOG_NONE).is_none());
 }
@@ -2154,7 +2213,7 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
     open_stability(&mut h);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label_contains(COULD_NOT_RUN).is_some());
+    assert!(full_log(&h).contains(COULD_NOT_RUN));
     open_side_by_side(&mut h);
     h.get_by_label("Take pictures").click();
     settle(&mut h);

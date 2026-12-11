@@ -84,8 +84,8 @@ function seedProfile(sd) {
   if (sd.id === 'beaut') { p.events.push({ t: now - 5 * DAY, label: 'Wasteland Flora Overhaul installed' }); p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' }); }
   if (sd.id === 'vplus') p.events.push({ t: now - 3 * DAY, label: 'Engine 0.24.0' });
   if (sd.id === 'hard') p.events.push({ t: now - 3 * DAY, label: 'Tougher Traders installed' });
-  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 20, ex: true }); }
-  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 11, where: 'Freeside', ex: true });
+  if (sd.stable) { const sg = sig(p, false); p.stable.push({ sig: sg, t: now - 2 * DAY }); p.stab.push({ t: now - 2 * DAY, ok: true, cells: 40, crashes: 0, hitches: 2, mins: 7, ex: true }); }
+  else p.stab.push({ t: now - 2 * DAY, ok: false, cells: 23, crashes: 1, hitches: 4, mins: 4, where: 'Freeside', ex: true });
   seedVersions(p, sd);
   p.pics.push({ id: uid(), t: now - 4 * DAY, label: 'Earlier', q: sd.q === 'high' ? 'balanced' : sd.q, look: 0, ex: true });
   p.pics.push({ id: uid(), t: now - 1 * DAY, label: 'Latest', q: sd.q, look: 1, ex: true });
@@ -221,7 +221,7 @@ function fresh() {
 let S = null;
 
 /* transient UI state */
-const U = { page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
+const U = { logRun: '0', page: 'home', q: '', filt: 'all', lq: '', lfilt: 'all', open: {}, secs: { builtin: false, ttwgrp: true, gengrp: true, details: false, sessions: false, stablelist: false, fulllog: false, adv: false, lbase: false, lttw: false, engines: false }, menu: null, dlg: null, toasts: [],
   pal: null, scen: false, drag: null, undo: {}, play: null, run: null, sortPrev: null, ttwFlow: null, vopen: null, picPlace: 'gs', picWorld: 'nv', picAll: false, picQ: '', picMode: 'two', pan: { x: 0, y: 0 }, picA: null, picB: null, zoom: 1, logF: 'all', logQ: '', logOpen: {}, doc: null, focus: null, wizFind: null };
 
 const P = () => S.profiles.find(p => p.id === S.active) || S.profiles[0];

@@ -21,6 +21,8 @@ A.filt = a => { U.filt = a; render(); };
 A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
+A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
 A.zoom = a => { zoomAt(+a, 0.5, 0.5); };
@@ -177,8 +179,8 @@ A.cancelJob = a => { delete J[a]; render(); };
 A.stabGo = a => {
   const p = P(); if (U.page !== 'stab') nav('stab'); if (J['stab:' + p.id]) return render();
   const pid = p.id, sg = sig(p), fail = S.g.scen.stab, vid = p.pending ? null : p.cur;
-  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 20 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
-    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
+  job('stab:' + pid, 9000, () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: true, cells: 40, crashes: 0, hitches: 1 + Math.floor(Math.random() * 3), mins: 7 }); if (!pp.stable.some(s => s.sig === sg)) pp.stable.push({ sig: sg, t: Date.now() }); toast('Stability test passed. This setup is now Tested stable'); commit(); },
+    { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 4, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
   const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
@@ -336,6 +338,7 @@ document.addEventListener('click', ev => {
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });
+IN.logRun = v => { U.logRun = v; render(); };
 document.addEventListener('change', ev => { const el = ev.target; if (el.tagName === 'SELECT' && el.dataset.in && IN[el.dataset.in]) IN[el.dataset.in](el.value, el); });
 IN.palQ = v => { if (!U.pal) return; U.pal.q = v; U.pal.i = 0; render(); };
 IN.q = v => { U.q = v; render(); };

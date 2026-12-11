@@ -245,14 +245,12 @@ function testParts(p) {
     </div>`;
   /* stability */
   const lastS = p.stab[p.stab.length - 1], stn = stableNow(p);
-  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * 40)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">${Math.round(js.p * 20)} of 20 min · crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${pbar(js.p)}</div>` : '';
+  const sRun = js ? `<div class="card sunk"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${ic('refresh', 18, 'spin accc')}<b>${js.p < .55 ? `Loading cells · ${Math.floor(js.p / .55 * 40)} of 40` : js.p < .9 ? 'Travelling across the map' : 'Saving and reloading'}</b><span class="muted">${Math.round(js.p * 7)} of 7 min · crashes 0 · hitches ${Math.floor(js.p * 3)}</span></div>${pbar(js.p)}</div>` : '';
   const sRes = lastS ? `<div class="r"><span>${lastS.ok ? stt('ok', 'Passed') : stt('fail', 'Crashed')}</span><span class="sub">${fdate(lastS.t)} · ${lastS.ok ? `${lastS.cells} cells, ${lastS.mins} min, ${lastS.hitches} hitches` : `in ${lastS.where} after ${lastS.mins} min`}${lastS.ex ? ' · example run' : ''}</span><span class="end">${lastS.ok ? '' : btn('Show in log', { k: 'ghost', cls: 'sm', act: 'logFilter', arg: 'err' })}</span></div>` : '';
-  const so = U.secs.stablelist;
-  const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`)}
-    ${sRun || `<div class="rows"><div class="r"><span class="nm">${stn ? 'This version passed a stability test.' : 'This version has no passed test yet.'}</span></div>${sRes}</div>`}
-    <div class="sech click" data-act="sec" data-arg="stablelist" style="min-height:40px;padding-top:12px"><span class="muted">Known stable versions · ${p.stable.length}</span><span class="r8"></span>${fold(so, 'sec', 'stablelist', 'Known stable versions')}</div>
-    ${so ? `<div class="rows">${p.stable.length ? p.stable.map((s, i) => `<div class="r"><span class="nm">${s.sig.split('|')[0].replace(/^T?;/, '').split(',').filter(Boolean).length} mods${s.sig.startsWith('T') ? ' + TTW' : ''}</span><span class="sub">Passed ${fdate(s.t)}</span><span class="end">${s.sig === sig(p) ? tag('Matches now', 'ok') : ''}${btn('Forget', { k: 'ghost', cls: 'sm', act: 'forgetStable', arg: i })}</span></div>`).join('') : '<div class="empty">None yet. A passed test adds the setup here.</div>'}</div>` : ''}
-    <div class="cca"><span class="note">Loads 40 places, travels, about 20 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div></div>`;
+  /* One short line with the estimate, the status chip, Run (or Cancel with the progress), the last result. Known stable versions are on the Versions page. */
+  const stab = `<div class="sec">${sech(`${ic('shield', 16)} Stability test`, stableChip(p))}
+    <div class="cca"><span class="note">Loads 40 places, a short look at each · about 7 min</span>${js ? btn('Cancel', { k: 'ghost', act: 'cancelJob', arg: 'stab:' + p.id }) : btn('Run stability test', { k: stn ? 'sec' : 'primary', icon: 'play', act: 'stabGo', arg: 'tab', dis: noMod, title: noMod ? noModWhy : undefined })}</div>
+    ${sRun || (sRes ? `<div class="rows">${sRes}</div>` : '')}</div>`;
   /* pictures */
   const allPlaces = picPlaces(p), q = (U.picQ || '').trim().toLowerCase();
   if (!allPlaces.find(x => x[0] === U.picPlace)) U.picPlace = allPlaces[0][0];
@@ -270,25 +268,30 @@ function testParts(p) {
   /* log */
   const log = testLog(p), nw = log.filter(l => l.k === 'warn').length, ne = log.filter(l => l.k === 'err').length;
   const shown = log.filter(l => (U.logF === 'all' || l.k === U.logF) && (!U.logQ || (l.t + l.d).toLowerCase().includes(U.logQ.toLowerCase())));
-  const fo = U.secs.fulllog;
   const logH = `<div class="sec">${sech('Log', `${nw ? tag(plural(nw, 'warning'), 'warn', 'warn') : ''}${ne ? tag(plural(ne, 'error'), 'err', 'err') : ''}${!nw && !ne ? tag('Clean', 'ok', 'ok') : ''}`)}
-    <div class="rows">${log.filter(l => l.k !== 'info').slice(0, 3).map(l => logLine(l)).join('') || '<div class="empty">No warnings or errors from the last runs.</div>'}</div>
-    <div class="sech click" data-act="sec" data-arg="fulllog" style="min-height:40px;padding-top:12px"><span class="muted">Full log · ${log.length} lines</span><span class="r8"></span>${fold(fo, 'sec', 'fulllog', 'Full log')}</div>
-    ${fo ? `<div class="bar">${seg([['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], U.logF, 'logF', 'Log filter')}${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}</div><div class="logbox">${shown.map(l => logLine(l, true)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div>` : ''}</div>`;
+    <div class="bar"><select id="logRun" class="inp" data-in="logRun" data-val="${U.logRun}" data-k="logRun" aria-label="Run" style="height:34px">${testRuns().map((r, i) => `<option value="${i}"${String(i) === String(U.logRun) ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+    <div class="bar">${seg([['all', 'All'], ['warn', 'Warnings'], ['err', 'Errors']], U.logF, 'logF', 'Log filter')}${srch('Search the log', 'Search the log', U.logQ, 'logQ', 'in:logQ')}<span style="margin-left:auto"></span>${btn(U.logBig ? 'Shrink log' : 'Expand log', { k: 'sec', cls: 'sm', icon: U.logBig ? 'down' : 'up', act: 'logBig', arg: '' })}${btn('Export log', { k: 'sec', cls: 'sm', icon: 'dl', act: 'logExport', arg: '' })}</div><div class="logbox${U.logBig ? ' big' : ''}" tabindex="0" role="log" aria-label="Full log">${shown.map(l => logText(l)).join('') || '<div class="logl muted">Nothing matches.</div>'}</div></div>`;
   return { bench, stab, pics, log: logH };
 }
+/* The log shows one run: this one, or an older one picked here (the last 10 runs, or 30 days, whichever is more, are kept). */
+function testRuns() { return ['Today 14:02 · this run · 7 min', 'Yesterday 21:30 · Passed · 7 min', '5 Dec 09:12 · Crashed · 4 min', '2 Dec 18:40 · Cancelled · 35 s']; }
 function testLog(p) {
   const L = []; const lastS = p.stab[p.stab.length - 1];
   const has = id => p.mods.some(m => m.id === id && m.on);
-  L.push({ k: 'info', tm: '00:00', t: 'Stability test started', d: `${p.mods.filter(m => m.on).length} mods, ${allActiveFiles(p).length} plugins` });
-  if (has('wfo')) L.push({ k: 'warn', tm: '03:12', t: 'Missing texture in WFO.esp', d: 'A shrub near Primm uses a texture the mod does not ship. It draws grey; nothing breaks.' });
-  if (has('nmc')) L.push({ k: 'warn', tm: '06:40', t: 'Slow place load: Freeside (2.1 s)', d: 'Large textures from NMC’s Texture Pack. Expected with 2K textures.' });
-  if (has('fco')) L.push({ k: 'warn', tm: '09:05', t: 'Face tint mismatch for two characters', d: 'Fallout Character Overhaul changes faces that another plugin also edits.' });
-  L.push({ k: 'info', tm: '10:00', t: 'Travel: Goodsprings → New Vegas Strip', d: 'Fast travel 6 times, 0 problems.' });
-  if (lastS && !lastS.ok) L.push({ k: 'err', tm: `${String(lastS.mins).padStart(2, '0')}:20`, t: `Crash in ${lastS.where || 'Freeside'}`, d: `The game stopped while loading ${lastS.where || 'Freeside'}. Last plugin to touch the place: ${visPlugins(p).filter(x => x.on).slice(-1)[0]?.f || 'FalloutNV.esm'}. Try the stability test again after disabling recent mods.` });
-  L.push({ k: 'info', tm: '20:00', t: 'Stability test finished', d: lastS && lastS.ok ? 'Passed' : 'See the error above' });
+  /* Each line carries the time it was written, as local time of day (the run began at 14:02:00), oldest first. */
+  L.push({ k: 'info', tm: '14:02:00', t: 'Stability test started', d: '' });
+  L.push({ k: 'info', tm: '14:02:10', t: 'Goodsprings · loaded in 1.8 s · 0 hitches · ok', d: '' });
+  L.push({ k: 'info', tm: '14:02:22', t: 'Primm · loaded in 2.2 s · 0 hitches · ok', d: '' });
+  if (has('wfo')) L.push({ k: 'warn', tm: '14:03:12', t: 'Primm: Missing texture in WFO.esp', d: 'A shrub near Primm uses a texture the mod does not ship. It draws grey; nothing breaks.' });
+  L.push({ k: 'warn', tm: '14:04:30', t: 'Freeside · loaded in 2.1 s · 2 hitches · ok', d: '' });
+  if (has('nmc')) L.push({ k: 'warn', tm: '14:04:31', t: 'Freeside: Slow place load (2.1 s)', d: 'Large textures from NMC’s Texture Pack. Expected with 2K textures.' });
+  if (has('fco')) L.push({ k: 'warn', tm: '14:05:05', t: 'Novac: Face tint mismatch for two characters', d: 'Fallout Character Overhaul changes faces that another plugin also edits.' });
+  if (lastS && !lastS.ok) L.push({ k: 'err', tm: '14:06:20', t: `Crash in ${lastS.where || 'Freeside'}`, d: `Last place: ${lastS.where || 'Freeside'}. Last action: loading the place. Crash log: crash/run.log. Last plugin to touch the place: ${visPlugins(p).filter(x => x.on).slice(-1)[0]?.f || 'FalloutNV.esm'}. Try the stability test again after disabling recent mods.` });
+  L.push({ k: 'info', tm: '14:09:00', t: 'Stability test finished', d: lastS && lastS.ok ? 'Passed' : 'See the error above' });
   return L;
 }
+/* The full log is plain text: every line with its time, its level and its detail under it, selected and copied like any text (Ctrl+A or Cmd+A inside the log selects all of it). */
+const logText = l => `<div class="logt ${l.k}"><span class="tm">${l.tm}</span><span class="lv">${l.k === 'err' ? 'error' : l.k === 'warn' ? 'warning' : ''}</span><span class="tx">${esc(l.t)}</span>${l.d ? `<div class="logd">${esc(l.d)}</div>` : ''}</div>`;
 const logLine = (l, full) => { const k = l.k + l.tm; const o = U.logOpen[k]; return `<div><button type="button" class="logl" aria-expanded="${!!o}" data-act="logOpen" data-arg="${k}" data-k="log:${k}${full ? 'f' : ''}">${ic(l.k === 'err' ? 'err' : l.k === 'warn' ? 'warn' : 'info', 16, l.k === 'err' ? 'errc' : l.k === 'warn' ? 'warnc' : 'muted')}<span class="tm">${l.tm}</span><span>${esc(l.t)}</span></button>${o ? `<div class="logd">${esc(l.d)}</div>` : ''}</div>`; };
 
 /* ---------- Load order ---------- */
