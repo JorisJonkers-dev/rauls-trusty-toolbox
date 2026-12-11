@@ -43,3 +43,5 @@ export interface TimeBar {
 export interface SelectOpt { t: string; chip?: string | undefined; d?: string | undefined; g?: string | undefined }
 /* the state of a filtered list: search text, filter chip, drop-down filters, sorted column and direction */
 export interface ListState { q: string; f: string; x: Record<string, string>; s: string; d: 'asc' | 'desc' }
+/* a row of the search-or-go-to box: its icon, its text and what it is */
+export interface PaletteItem { icon: string; label: string; kind: string }

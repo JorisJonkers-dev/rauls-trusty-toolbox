@@ -3423,14 +3423,14 @@ function wizGetCard(L) {
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, dlg: ['folder'] } leaves the toasts, the menu and those dialogs out; the legacy demo passes nothing */
+/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true, pal: true, dlg: ['folder'] } leaves the toasts, the menu, the palette and those dialogs out; the legacy demo passes nothing */
 function overlays(skip) {
   let h = '';
   if (U.menu && !(skip && skip.menu)) h += menuHTML();
   /* skip.dlg: the dialog types the Vue app draws itself (demo-vue/src/dialogs) */
   if (U.dlg && !(skip && skip.dlg && skip.dlg.includes(U.dlg.t))) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg) h += zoomHTML();
-  if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
+  if (U.pal && !(skip && skip.pal)) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
   if (!(skip && skip.toasts)) h += toastsHTML();
   return h;
@@ -3583,9 +3583,14 @@ function palItems() {
   const q = U.pal.q.toLowerCase();
   return it.filter(x => !q || x[0].toLowerCase().includes(q)).slice(0, 9);
 }
-function palHTML() {
+/* the palette as data: the text, the chosen row and the rows (icon, label, what it is); the Vue app draws it (demo-vue/src/dialogs/PaletteDialog.vue) */
+function palModel() {
   const items = palItems(); U.pal.i = Math.min(U.pal.i, Math.max(0, items.length - 1));
-  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to…" data-act="noop" data-arg="">${srch('Search or go to…', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === U.pal.i}" class="pi ${i === U.pal.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x[1], 16)}<span>${esc(x[0])}</span><span class="k">${x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action'}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
+  return { q: U.pal.q, i: U.pal.i, items: items.map(x => ({ icon: x[1], label: x[0], kind: x[2] === 'nav' ? 'Page' : x[2] === 'findMod' ? 'Mod' : x[2] === 'profSwitch' ? 'Profile' : 'Action' })) };
+}
+function palHTML() {
+  const m = palModel(), items = m.items;
+  return `<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Search or go to…" data-act="noop" data-arg="">${srch('Search or go to…', 'Pages, actions, profiles, mods', U.pal.q, 'palQ', 'palIn', 'id="palIn" role="combobox" aria-expanded="true" aria-controls="palList" autocomplete="off"')}<div id="palList" role="listbox">${items.map((x, i) => `<button type="button" role="option" aria-selected="${i === m.i}" class="pi ${i === m.i ? 'on' : ''}" data-act="palGo" data-arg="${i}">${ic(x.icon, 16)}<span>${esc(x.label)}</span><span class="k">${x.kind}</span></button>`).join('') || '<div class="muted" style="padding:10px 12px">Nothing found.</div>'}</div></div>`;
 }
 
 /* hidden panel (Ctrl+Shift+D) that sets up failure and warning situations for testing */

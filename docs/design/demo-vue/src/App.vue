@@ -7,6 +7,7 @@ import type { Component } from 'vue'
 import { computed } from 'vue'
 import { G, tick } from './bridge'
 import { DIALOGS } from './dialogs'
+import PaletteDialog from './dialogs/PaletteDialog.vue'
 import { PAGES_VUE } from './pages'
 import MenuLayer from './parts/MenuLayer.vue'
 import ToastLayer from './parts/ToastLayer.vue'
@@ -143,6 +144,7 @@ function goStep(i: number): void {
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
+    <PaletteDialog />
     <MenuLayer />
     <ToastLayer />
   </template>
@@ -181,6 +183,7 @@ function goStep(i: number): void {
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
     <component :is="dialog" v-if="dialog" />
+    <PaletteDialog />
     <MenuLayer />
     <ToastLayer />
   </template>

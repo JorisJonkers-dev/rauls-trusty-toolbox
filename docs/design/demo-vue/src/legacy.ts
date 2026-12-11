@@ -62,6 +62,7 @@ export interface UiState {
   secs: Record<string, boolean | undefined>
   ptab?: Record<string, string | undefined>
   menu: { anchor: string; id: string } | null
+  pal?: { q: string; i: number } | null
   run?: { start: number; pid: string } | null
   play?: { state: string; i?: number; list?: HomeCheck[]; why?: string; stopAt?: number } | null
   gsDraft?: unknown
@@ -225,7 +226,8 @@ export interface Legacy {
   versionBar: () => string
   footHTML: () => string
   /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean; menu?: boolean; dlg?: string[] }) => string
+  overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; dlg?: string[] }) => string
+  palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
   techModel: () => [label: string, value: string, mono: number][]
