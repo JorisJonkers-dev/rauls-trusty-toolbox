@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { FarFine } from '../legacy'
 import type { RowParts } from '../ui'
-import { computed } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { act, G, inp, tick } from '../bridge'
 import { clockBar, jobOf } from '../parts/jobs'
 import LodAdvanced from '../parts/LodAdvanced.vue'
@@ -21,7 +21,6 @@ import {
   UiPage,
   UiPageBar,
   UiRow,
-  UiRunSplit,
   UiSelect,
   UiSetGap,
   UiSetRow,
@@ -240,7 +239,17 @@ const v = computed(() => {
         }
       : null,
     tabs,
+    adv: !!G.U.secs.lodAdv,
   }
+})
+/* the LOD settings were a page of their own once: whatever still goes there lands on the Settings tab */
+watchEffect(() => {
+  tick()
+  const { U } = G
+  if (U.page !== 'farset') return
+  U.ptab = { ...U.ptab, far: 's' }
+  U.page = 'far'
+  G.render()
 })
 function setPreset(label: string): void {
   const q = Object.entries(G.QUAL).find((x) => x[1][0] === label)
@@ -256,6 +265,12 @@ function setPreset(label: string): void {
       >
         <template #chips><UiTip tip="Render distance"><UiIcon name="info" :size="16" /></UiTip></template>
         <template #status><UiStatus :kind="v.kind" :label="v.label" /></template>
+        <template v-if="v.tab === 's'" #actions>
+          <UiButton
+            kind="ghost" sm :icon="v.adv ? 'check' : 'sliders'" label="Show advanced settings" :pressed="v.adv"
+            act="sec" arg="lodAdv" k="lodadv"
+          />
+        </template>
       </UiPageBar>
     </template>
 
@@ -266,11 +281,7 @@ function setPreset(label: string): void {
         <template #actions>
           <UiButton v-if="v.built && !v.job" kind="ghost" sm icon="mods" label="Manage in Installed" act="lodManage" />
           <UiButton v-if="v.job" label="Cancel…" act="farCancel" />
-          <UiRunSplit
-            v-else :label="v.run[0]" :icon="v.run[1]" menu-title="LOD settings"
-            :items="[{ head: 'Build' }, { label: 'LOD settings…', icon: 'sliders', run: () => act('nav', 'farset') }]"
-            @run="act('farBuild')"
-          />
+          <UiButton v-else kind="primary" :label="v.run[0]" :icon="v.run[1]" act="farBuild" />
         </template>
       </UiLodHero>
       <UiGroup title="Distant land by type" :parts="TYPES" :foldable="false">

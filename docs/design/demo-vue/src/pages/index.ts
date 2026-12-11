@@ -5,7 +5,6 @@ import BenchPage from './BenchPage.vue'
 import CollsPage from './CollsPage.vue'
 import DoctorPage from './DoctorPage.vue'
 import FarPage from './FarPage.vue'
-import FarsetPage from './FarsetPage.vue'
 import GamePage from './GamePage.vue'
 import HomePage from './HomePage.vue'
 import LoadPage from './LoadPage.vue'
@@ -22,7 +21,7 @@ export const PAGES_VUE: Record<string, Component> = {
   colls: CollsPage,
   doctor: DoctorPage,
   far: FarPage,
-  farset: FarsetPage,
+  farset: FarPage,
   game: GamePage,
   home: HomePage,
   load: LoadPage,

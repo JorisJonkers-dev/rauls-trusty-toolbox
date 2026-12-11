@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The advanced LOD settings, the same on the LOD page and on LOD settings: a section that opens, its warning, the one-time
+<!-- The advanced LOD settings of the LOD page, shown when its bar says so: a section with its warning, the one-time
      "I understand" that unlocks the risky settings, then every setting with its switch or its text. A text is saved as
      it is typed and the page draws again when the field is left. -->
 <script setup lang="ts">
@@ -68,7 +68,7 @@ const v = computed(() => {
 
 <template>
   <UiSetSection
-    v-if="v" id="lod-adv" title="Advanced settings" foldable :open="v.open" @update:open="act('sec', 'lodAdv')"
+    v-if="v?.open" id="lod-adv" title="Advanced"
   >
     <UiNotice inline kind="warn" text="Warning" :details="WARNING" />
     <UiSetRow :label="UNDERSTAND" :help="v.un ? undefined : 'Tick the box above to change these settings.'">
