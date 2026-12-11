@@ -13,9 +13,10 @@ const p = withDefaults(defineProps<{
   skipped?: number[] | undefined
   /* reach: the last step that may be opened; without it only the steps before the current one */
   reach?: number | undefined
+  /* notes: a muted line under each step name; bad: the steps drawn red (a step that cannot go on) */
+  notes?: string[] | undefined
+  bad?: number[] | undefined
 }>(), {
-  notes: () => [],
-  busy: () => [],
   skipped: () => [],
 })
 const emit = defineEmits<{ go: [i: number] }>()
@@ -32,7 +33,7 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
 <template>
   <div class="stp wstp" :aria-label="label ?? 'Setup steps'">
     <div
-      v-for="(t, i) in steps" :key="i" class="s" :class="[look(i), { on: i < cur }]"
+      v-for="(t, i) in steps" :key="i" class="s" :class="[look(i), { on: i < cur, bad: bad?.includes(i) }]"
       :aria-current="i === cur ? 'step' : undefined"
     >
       <component
@@ -44,7 +45,7 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
           <UiIcon v-else-if="look(i) === 'skipped'" name="off" :size="14" />
           <template v-else>{{ i + 1 }}</template>
         </span>
-        <span class="lb">{{ t }}</span>
+        <span class="lb">{{ t }}<span v-if="notes?.[i]" class="ui-stp-note">{{ notes[i] }}</span></span>
       </component>
     </div>
   </div>
@@ -90,6 +91,17 @@ function look(i: number): 'cur' | 'skipped' | 'done' | 'todo' {
         outline-offset: 2px;
       }
     }
+  }
+
+  .ui-stp-note {
+    display: block;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .s.bad .n {
+    background: var(--err);
+    color: var(--on-accent);
   }
 
   .s.skipped .n {

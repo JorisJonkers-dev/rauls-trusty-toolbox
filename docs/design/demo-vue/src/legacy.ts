@@ -25,6 +25,7 @@ export interface GameSettings {
   mlNew?: boolean
   mlAt: number
   docRun?: number | null
+  ttwUpdate?: boolean
 }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
 export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: number }
@@ -48,6 +49,7 @@ export interface UiState {
   justUpdated?: boolean
   vopen?: string | null
   doc?: unknown
+  ttwFlow?: { step: number } | null
 }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
@@ -150,6 +152,10 @@ export interface Legacy {
   docItems: (p: unknown) => Record<string, { n: string; st: string; t?: string; fix?: [label: string, act: string, arg: string] }>
   DOC: [title: string, ids: string[]][]
   plural: (n: number, word: string) => string
+  /* TTW */
+  TTW_STEPS: string[]
+  ttwFileOk: () => boolean
+  ttwRoom: (free: number) => boolean
   /* System */
   isDev: () => boolean
   updAvail: () => boolean

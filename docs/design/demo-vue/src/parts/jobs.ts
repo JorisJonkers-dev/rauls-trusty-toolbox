@@ -3,7 +3,7 @@
 import type { Job } from '../legacy'
 import type { TimeBar } from '../ui'
 import { G } from '../bridge'
-import { etaText } from '../ui'
+import { clockT, etaText } from '../ui'
 
 function isJob(x: unknown): x is Job {
   return typeof x === 'object' && x !== null
@@ -28,5 +28,25 @@ export function stepBar(j: Job, step: string): TimeBar {
     pct,
     left: step,
     right: etaText(G.jobEta(j).left),
+  }
+}
+/* the bar of a job with a label over it: the time gone on the left, the time left as a countdown on the right */
+export function clockBar(j: Job, label: string): TimeBar {
+  const pct = Math.round(j.p * 100)
+  const e = G.jobEta(j)
+  const right = e.left === null
+    ? 'estimating'
+    : e.left <= 1
+      ? 'almost done'
+      : `-${clockT(Math.ceil(e.left))}`
+  return {
+    label,
+    segs: [
+      ['ok', pct],
+    ],
+    total: 100,
+    pct,
+    left: clockT(e.el),
+    right,
   }
 }

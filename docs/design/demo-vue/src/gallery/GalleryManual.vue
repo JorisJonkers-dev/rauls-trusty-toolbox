@@ -207,6 +207,10 @@ function status(s: St): [string, string] {
             :steps="['Overview', 'Automated downloads', 'Manual downloads', 'Install']" :cur="2" :reach="3"
             label="Stages of getting the mods"
           />
+          <UiStepper
+            :steps="['Fallout 3', 'TTW file', 'Install', 'Done']" :cur="0" :bad="[0]" :notes="['Not found', 'Found', 'Waiting', 'Waiting']"
+            label="Steps with a note under each"
+          />
           <UiDownloadRun :items="RUN" note="You open each page, the file is picked up" />
           <UiStageNav label="Stages of getting the mods">
             <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
