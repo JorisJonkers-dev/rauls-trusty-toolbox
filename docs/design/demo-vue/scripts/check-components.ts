@@ -18,8 +18,6 @@ const ROOT = new URL('..', import.meta.url).pathname
 const BUDGET = 1430
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
-  'UiHowSteps', // the first step of the old manual wizard (the gallery's); the app's ManualDialog has no such step
-  'UiModPick', // one mod of that wizard; the app's ManualDialog lists the mods as a download run instead
   'UiSpark', // the last runs as a small line, for a card on Home or Benchmarks (no page shows one yet)
   'UiWindow', // the desktop window; the app's is still drawn by ../demo/src/body.html
 ])
