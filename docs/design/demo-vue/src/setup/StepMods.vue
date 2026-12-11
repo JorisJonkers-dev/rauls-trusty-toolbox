@@ -57,7 +57,8 @@ const v = computed(() => {
     nexus: missing - others,
     others,
     get: missing,
-    all: c.all - c.off,
+    /* what the Toolbox builds itself (TTW, generated LOD) is not a mod to install: it does not count */
+    all: c.all - c.off - c.built,
     ready: c.ready - c.failed - c.asks,
     left: G.wizModsLeft(),
     need: G.mlNeedsTtw(L, p),

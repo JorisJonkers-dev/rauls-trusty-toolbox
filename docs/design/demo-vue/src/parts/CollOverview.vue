@@ -100,11 +100,13 @@ const v = computed(() => {
         'Failed',
       ],
     ]
+    /* what the Toolbox builds itself (TTW, generated LOD) and what the collection switches off is not to install */
+    const need = gm.length - n('built') - n('off')
     return {
       title: g.title,
       segs,
-      total: Math.max(1, gm.length),
-      text: `${n('present')} of ${gm.length} installed`,
+      total: Math.max(1, need),
+      text: `${n('present')} of ${need} installed`,
     }
   })
   const about: KvItem[] = [
