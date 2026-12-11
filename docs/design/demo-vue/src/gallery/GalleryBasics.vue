@@ -2,7 +2,7 @@
 <!-- Gallery: the small parts. Action buttons per verb, status and tags, chips and dots, inputs in every state,
      the card of a Setup step and the find bar under a folder, the tab bar, choice cards, slider, key caps and label/value lists. -->
 <script setup lang="ts">
-import type { PickCard, Verb } from '../ui'
+import type { MenuItem, PickCard, Verb } from '../ui'
 import { ref } from 'vue'
 import {
   ACTIONS,
@@ -19,6 +19,7 @@ import {
   UiKbd,
   UiKv,
   UiLink,
+  UiMenu,
   UiMore,
   UiPanel,
   UiRunSplit,
@@ -113,9 +114,43 @@ const cards: PickCard[] = [
     tag: 'Stable',
   },
 ]
+const menu: MenuItem[] = [
+  { head: 'Profiles' },
+  { label: 'Vanilla+', icon: 'user' },
+  {
+    label: 'Hardcore',
+    icon: 'check',
+    cur: true,
+    note: 'not tested',
+  },
+  { sep: true },
+  { label: 'New profile…', icon: 'plus' },
+  { label: 'Delete “Hardcore”…', icon: 'trash', danger: true },
+  { label: 'Rename…', icon: 'edit', dis: true },
+]
+const list: MenuItem[] = [
+  { head: 'Recent' },
+  {
+    label: 'Wasteland Flora Overhaul enabled',
+    sub: 'Today, 14:20',
+    chip: 'current',
+    cur: true,
+  },
+  { label: 'First version', sub: '1 Dec' },
+]
 </script>
 
 <template>
+  <section class="jg-item">
+    <h2>Menu (UiMenu): the one menu behind ⋮, the profile menu and every drop-down list</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-flex">
+        <UiMenu label="Profiles" :items="menu" />
+        <UiMenu label="Versions" :items="list" listbox search="Search 2 items" />
+      </div>
+    </div>
+  </section>
+
   <section class="jg-item">
     <h2>Action buttons: one icon per verb, busy says what it does</h2>
     <div class="jg-stage mscroll">

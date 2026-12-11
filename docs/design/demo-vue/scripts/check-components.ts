@@ -15,7 +15,7 @@ const BUDGET = 1430
 /* components that are plumbing, not a look: nothing to show in the gallery */
 const NOT_SHOWN = new Set(['LegacyHtml'])
 /* shown in no gallery page yet: a debt, take a name off when its gallery entry exists */
-const NOT_SHOWN_YET = new Set(['UiMenu', 'UiPage', 'UiPath'])
+const NOT_SHOWN_YET = new Set(['UiPage', 'UiPath'])
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
   'UiKbd',

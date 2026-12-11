@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The actions at the right end of a page bar, the way every page shows them: the one primary button (else the first
-     secondary), and every other action in the ⋮ menu. The menu itself is drawn by the legacy overlay from U.pactItems. -->
+     secondary), and every other action in the ⋮ menu (UiMore, the app's one menu); its data-k is where a menu opened from it (Profile of A…) is placed. -->
 <script setup lang="ts">
+import type { MenuItem } from '../ui'
 import { computed } from 'vue'
-import { G, tick } from '../bridge'
-import { UiButton } from '../ui'
+import { UiButton, UiMore } from '../ui'
 
 export interface ActBtn {
   label: string
@@ -21,25 +21,24 @@ export interface ActBtn {
 }
 const p = defineProps<{ buttons: ActBtn[] }>()
 const v = computed(() => {
-  tick()
   const main = p.buttons.find((b) => b.kind === 'primary') ?? p.buttons.find((b) => b.kind === 'sec') ?? null
   const rest = p.buttons.filter((b) => b !== main)
-  G.U.pactItems = rest.flatMap((b) => [
+  const items: MenuItem[] = rest.flatMap((b) => [
     ...(b.sep
       ? [
-          { sep: 1 },
+          { sep: true },
         ]
       : []),
     {
       label: b.label,
-      icon: b.menuIcon ?? '',
+      icon: b.menuIcon,
       act: b.act,
       arg: b.arg ?? '',
       dis: !!b.dis,
       title: b.title,
     },
   ])
-  return { main, more: rest.length > 0, open: G.U.menu?.anchor === 'pmenu:x' }
+  return { main, items }
 })
 </script>
 
@@ -48,5 +47,5 @@ const v = computed(() => {
     v-if="v.main" kind="primary" :icon="v.main.icon" :label="v.main.label" :act="v.main.act" :arg="v.main.arg"
     :dis="v.main.dis" :title="v.main.title"
   />
-  <UiButton v-if="v.more" kind="ghost" icon="more" act="pmenu" arg="x" pop="menu" :exp="v.open" title="More actions" />
+  <UiMore v-if="v.items.length" :items="v.items" title="More actions" k="pmenu:x" />
 </template>

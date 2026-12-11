@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* ===== menus, dialogs, toasts, search, test situations panel ===== */
-/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true } leaves the toasts out; the legacy demo passes nothing */
+/* skip: what the Vue app draws itself (demo-vue/src): { toasts: true, menu: true } leaves the toasts and the menu out; the legacy demo passes nothing */
 function overlays(skip) {
   let h = '';
-  if (U.menu) h += menuHTML();
+  if (U.menu && !(skip && skip.menu)) h += menuHTML();
   /* the folder picker is Vue (demo-vue/src/dialogs/FolderPicker.vue) */
   if (U.dlg && U.dlg.t !== 'folder') h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg) h += zoomHTML();
@@ -23,7 +23,8 @@ function toastsHTML() {
   const m = toastModel();
   return `<div class="toasts" aria-live="polite">${m.jobs.map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><span class="bi">${ic(j.icon, 16)}</span><span class="bt">${esc(j.text)}</span>${btn(j.go, { k: 'ghost', cls: 'sm', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`).join('')}${m.toasts.map(t => `<div class="toast" data-key="${t.id}"><span class="bi${t.bad ? ' bad' : ''}">${ic(t.bad ? 'err' : 'info', 16)}</span><span class="bt">${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
 }
-function menuHTML() {
+/* The open menu as data (the Vue app draws it, demo-vue/src/parts/MenuLayer.vue): its label, where it sits (anchor, alignLeft) and its items. */
+function menuModel() {
   const m = U.menu; let items = [];
   if (m.id === 'prof') {
     const busy = !!U.run;
@@ -48,8 +49,8 @@ function menuHTML() {
   }
   if (m.id === 'pt') {
     const p = P(), r = p.bench[m.run], v = p.versions.find(x => x.id === r.vid), cur = v && v.id === p.cur;
-    items.push({ head: `Profile · ${esc(p.name)}` });
-    items.push({ label: v ? `Version · ${esc(vName(v))}` : 'Version · not kept', icon: 'clock', act: 'noop', arg: '', dis: 1 });
+    items.push({ head: `Profile · ${p.name}` });
+    items.push({ label: v ? `Version · ${vName(v)}` : 'Version · not kept', icon: 'clock', act: 'noop', arg: '', dis: 1 });
     if (v) items.push({ label: v.summary, icon: 'info', act: 'noop', arg: '', dis: 1 });
     items.push({ label: `${fdate(r.t)} · ${r.avg} fps · ${r.low} fps low`, icon: 'bolt', act: 'noop', arg: '', dis: 1 }, { sep: 1 });
     if (v) items.push({ label: 'Inspect this version', icon: 'eye', act: 'ptInspect', arg: v.id });
@@ -63,7 +64,11 @@ function menuHTML() {
     else picPlaces(P()).forEach(x => items.push({ label: x[1], icon: x[0] === U.picPlace ? 'check' : 'pin', act: 'picPlace', arg: x[0], cur: x[0] === U.picPlace, note: x[2] }));
     if (!items.length) items.push({ label: 'No location matches', icon: 'off', act: 'noop', arg: '', dis: 1 });
   }
-  return `<div class="menu" role="menu" ${m.id === 'pic' ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : m.id === 'pact' ? 'More actions' : 'Group options'}">${items.map(it => it.head ? `<div class="mh">${it.head}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${it.note}</span>` : ''}</button>`).join('')}</div>`;
+  return { id: m.id, anchor: m.anchor, alignLeft: !!m.alignLeft, scroll: m.id === 'pic', label: m.id === 'prof' ? 'Profiles' : m.id === 'pic' ? 'Choose' : m.id === 'pact' ? 'More actions' : 'Group options', items };
+}
+function menuHTML() {
+  const mm = menuModel(), items = mm.items;
+  return `<div class="menu" role="menu" ${mm.scroll ? 'style="max-height:360px;overflow:auto"' : ''} aria-label="${mm.label}">${items.map(it => it.head ? `<div class="mh">${esc(it.head)}</div>` : it.sep ? '<div class="sepm"></div>' : `<button type="button" role="${it.cur !== undefined ? 'menuitemradio' : 'menuitem'}" ${it.cur !== undefined ? `aria-checked="${!!it.cur}"` : ''} class="mi ${it.danger ? 'danger' : ''}" data-act="${it.act}" data-arg="${esc(it.arg)}" ${it.dis ? 'disabled' : ''} ${it.title ? `title="${esc(it.title)}"` : ''}>${ic(it.icon, 16, it.cur ? 'accc' : '')}<span>${esc(it.label)}</span>${it.note ? `<span class="muted" style="margin-left:auto;font-size:.8rem;padding-left:12px">${esc(it.note)}</span>` : ''}</button>`).join('')}</div>`;
 }
 function dlgHTML() {
   const d = U.dlg;

@@ -37,7 +37,6 @@ export function afterRender(): void {
   document.querySelectorAll<HTMLInputElement>('[data-val]').forEach((el) => {
     if (el !== document.activeElement && el.value !== el.dataset.val) el.value = el.dataset.val ?? ''
   })
-  G.placeMenu()
   G.placeBars()
   const after: unknown = Reflect.get(window, 'afterDraw')
   if (typeof after === 'function') after()

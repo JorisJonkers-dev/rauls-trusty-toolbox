@@ -16,4 +16,6 @@
   --ui-tint-line: color-mix(in srgb, var(--accent) 45%, transparent);
   /* text on the danger button */
   --ui-on-danger: #fff;
+  /* what floats over the page: menus, lists */
+  --ui-shadow-float: 0 14px 40px color-mix(in srgb, var(--sunk) 90%, transparent);
 }

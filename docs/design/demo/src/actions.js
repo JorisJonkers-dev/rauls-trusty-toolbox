@@ -344,13 +344,13 @@ A.scenTtwUpd = () => { S.g.ttwUpdate = true; toast('TTW reports an update'); com
 function run(act, arg, el, ev) { if (U.dlg && U.dlg.t === 'notice' && el && el.closest && el.closest('.dlg') && !/^(dlgClose|copyDetails|openLog|noop)$/.test(act)) U.dlg = null; /* an action in a notice's Details dialog closes it */ if (A[act]) A[act](arg, el, ev); }
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
-  if (U.menu && !ev.target.closest('.menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }
+  if (U.menu && !ev.target.closest('.menu,.ui-menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }
   if (!el || el.disabled) return;
   /* whole-row actions: nested form fields and drag handles keep their own behaviour */
   if (ev.target.closest('[data-grip]')) return;
   const fld = ev.target.closest('input,select,textarea,label'); if (fld && el.contains(fld) && fld !== el) return;
   if (el.dataset.act === 'scrim' && ev.target !== el) return;
-  if (el.closest('.menu')) U.menu = null;
+  if (el.closest('.menu,.ui-menu')) U.menu = null;
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });

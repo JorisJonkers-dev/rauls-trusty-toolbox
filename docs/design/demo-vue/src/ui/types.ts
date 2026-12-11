@@ -13,6 +13,11 @@ export interface MenuItem {
   danger?: boolean | undefined
   note?: string | undefined
   title?: string | undefined
+  /* a second line under the label, and a chip after it (the choices of a list) */
+  sub?: string | undefined
+  chip?: string | undefined
+  /* what the owner of the menu maps a pick back to (the index of a choice) */
+  id?: string | undefined
   run?: (() => void) | undefined
 }
 export interface NavItem { id: string; label: string; icon: string; on?: boolean | undefined; busy?: boolean | undefined; dot?: { sev: 'warn' | 'err'; why: string } | undefined }

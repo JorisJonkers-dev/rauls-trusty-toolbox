@@ -1,7 +1,9 @@
 import type { RunItem } from './ui/UiDownloadRun.vue'
 // SPDX-License-Identifier: GPL-3.0-only
 /* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
-export interface MenuItem { title?: string | undefined; label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
+export interface MenuItem { title?: string | undefined; head?: string; label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; cur?: boolean; danger?: number; sep?: number }
+/* the open menu: what it is for, the data-k of its trigger, which edge it lines up with, and its items */
+export interface MenuModel { id: string; anchor: string; alignLeft: boolean; scroll: boolean; label: string; items: MenuItem[] }
 export interface GameSettings {
   lodUnderstood?: boolean
   hc?: boolean
@@ -42,7 +44,7 @@ export interface UiState {
   scrollTop?: boolean
   secs: Record<string, boolean | undefined>
   ptab?: Record<string, string | undefined>
-  menu: { anchor: string } | null
+  menu: { anchor: string; id: string } | null
   run?: { start: number; pid: string } | null
   play?: { state: string; i?: number; list?: HomeCheck[]; why?: string; stopAt?: number } | null
   gsDraft?: unknown
@@ -206,7 +208,8 @@ export interface Legacy {
   versionBar: () => string
   footHTML: () => string
   /* skip: what the Vue app draws itself */
-  overlays: (skip?: { toasts?: boolean }) => string
+  overlays: (skip?: { toasts?: boolean; menu?: boolean }) => string
+  menuModel: () => MenuModel
   /* the toasts as data: the jobs running on other pages (key, label, icon, the button's text, its page, the text) and the notes */
   toastModel: () => {
     jobs: { key: string; label: string; icon: string; go: string; page: string; text: string }[]
