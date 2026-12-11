@@ -116,6 +116,12 @@ pub struct ShellState {
     pub stop_requested: bool,
     /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.
     pub lod_job: Option<raul_ui_model::job::JobId>,
+    /// How up to date the generated LOD is, as the LOD page last checked it; `None` until it did. The LOD page checks in
+    /// the background whenever the mods or the load order change, and replaces this only when the new answer is in, so
+    /// every page that shows the LOD's status (Home's row, the sidebar) reads it and never sees a gap.
+    pub lod_freshness: Option<raul_ui_model::pages::lod::Freshness>,
+    /// Whether that check runs now; the LOD page shows a small hint for it, and the last answer stays shown meanwhile.
+    pub lod_checking: bool,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,

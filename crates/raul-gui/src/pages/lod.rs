@@ -22,8 +22,8 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
-    BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
-    elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
+    BlockStatus, Estimate, Freshness, Outcome, Phase, Plan, Problem, Progress, STAGES, State,
+    Written, elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
     parse_plan, plan_command, read_result, stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
@@ -38,6 +38,7 @@ use raul_ui_service::Output;
 crate::texts!(TEXTS {
     STATE_NO_INSTANCE = "No Instance yet";
     STATE_PLANNING = "Reading the plan";
+    CHECKING_HINT = "Checking";
     STATE_FAILED = "The last run did not finish";
     STATE_STOPPING = "Stopping";
     GENERATE = "Generate";
@@ -231,11 +232,21 @@ pub struct Lod {
     profile: Option<String>,
     /// Set by [`Lod::restore`] when the profile changed: the next frame reads the new profile's plan and mod list.
     switched: bool,
+    /// The mod setup (mods, their order, the plugins) the LOD was last checked against, so a change of it is seen.
+    seen: Option<raul_core::stability::Setup>,
+    /// When the check after a change of the mods starts, on the shell's clock; a burst of changes (an install that
+    /// enables ten mods) is checked once, after the last of them.
+    recheck_at: Option<f64>,
 }
+
+/// How long the mods and the load order stay as they are before the LOD is checked again, in seconds.
+const RECHECK_AFTER: f64 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     Plan,
+    /// The plan read again while the last one stays shown; only an answer replaces it, a failed one changes nothing.
+    Recheck,
     Generate,
     Existing,
     Settings,
@@ -249,9 +260,85 @@ impl Lod {
         // A switch while a read is out waits for it: the flag stays until the page can read again.
         if self.switched && self.state.instance.is_some() && !self.state.busy() {
             self.switched = false;
-            for job in REFRESH {
+            self.refresh(cx);
+        }
+    }
+
+    /// Reads the plan, the mod list, the settings and the estimate again. What the page shows stays until the new
+    /// answers are in: the plan is read without leaving the Planned phase, and the others replace theirs on arrival.
+    fn refresh(&mut self, cx: &mut PageCx<'_>) {
+        for job in REFRESH {
+            if job == Job::Plan && self.state.plan.is_some() {
+                self.run(cx, Job::Recheck);
+            } else {
                 self.run(cx, job);
             }
+        }
+    }
+
+    /// Whether the LOD is being checked against the mods now, or soon.
+    fn checking(&self) -> bool {
+        self.recheck_at.is_some()
+            || self.pending.has(Job::Recheck)
+            || self.pending.has(Job::Existing)
+    }
+
+    /// Sees a change of the mod set or the load order (an install, enabling, disabling, moving, a switch of profile)
+    /// and, once it has stayed so for a moment, checks the LOD again, whichever page is open.
+    fn watch_mods(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(setup) = cx.shell.mod_setup.as_ref() {
+            if self.seen.as_ref().is_some_and(|seen| seen != setup) {
+                self.recheck_at = Some(cx.shell.now + RECHECK_AFTER);
+            }
+            if self.seen.as_ref() != Some(setup) {
+                self.seen = Some(setup.clone());
+            }
+        }
+        let Some(at) = self.recheck_at else {
+            return;
+        };
+        if cx.shell.now < at {
+            if let Some(ctx) = &cx.repaint {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(at - cx.shell.now));
+            }
+            return;
+        }
+        // A check waits while a plan read or a build runs, and while the last quiet check is out: its answer must not
+        // land after a newer one.
+        if self.state.instance.is_some()
+            && self.state.phase == Phase::Planned
+            && !self.applying_now()
+            && !self.pending.has(Job::Recheck)
+        {
+            self.recheck_at = None;
+            self.refresh(cx);
+        }
+    }
+
+    /// Shares how up to date the built LOD is with the pages that show it. Where it is not known (a read under way
+    /// for another profile, a build running) what they show stays; a LOD never built is shared as none.
+    fn publish(&self, shell: &mut ShellState) {
+        shell.lod_checking = self.checking();
+        if self.state.instance.is_none() {
+            shell.lod_freshness = None;
+            return;
+        }
+        // The other profile's Mod is gone and the new one's is being read: what the pages show stays until it lands.
+        if self.switched || (self.existing.is_none() && self.pending.has(Job::Existing)) {
+            return;
+        }
+        if self.state.plan.is_none()
+            || !matches!(self.state.phase, Phase::Planned | Phase::Planning)
+        {
+            return;
+        }
+        match self.far_state() {
+            FarState::Done => shell.lod_freshness = Some(Freshness::Current),
+            FarState::MayBeStale => shell.lod_freshness = Some(Freshness::MayBeStale),
+            FarState::Stale => shell.lod_freshness = Some(Freshness::Stale),
+            FarState::Never => shell.lod_freshness = None,
+            // A build or an unfinished run says nothing about the last one: the answer shown stays.
+            FarState::Building | FarState::Unfinished => {}
         }
     }
 
@@ -259,9 +346,9 @@ impl Lod {
     fn state_word(&self) -> &'static str {
         match self.state.phase {
             Phase::NoInstance => STATE_NO_INSTANCE,
-            Phase::Planning => STATE_PLANNING,
+            Phase::Planning if self.state.plan.is_none() => STATE_PLANNING,
             Phase::Stopping => STATE_STOPPING,
-            Phase::Generating | Phase::Planned => match self.far_state() {
+            Phase::Generating | Phase::Planned | Phase::Planning => match self.far_state() {
                 FarState::Never => STATUS_NEVER,
                 FarState::Building => STATUS_BUILDING,
                 FarState::Done => STATUS_CURRENT,
@@ -282,7 +369,7 @@ impl Lod {
     fn command(&self, job: Job) -> Option<Command> {
         let i = self.state.instance.as_deref();
         match job {
-            Job::Plan => i.map(plan_command),
+            Job::Plan | Job::Recheck => i.map(plan_command),
             Job::Generate => i.map(generate_command),
             Job::Existing => i.map(generated_command),
             Job::Settings => i.map(show_command),
@@ -316,9 +403,12 @@ impl Lod {
                 };
                 self.started = Some(std::time::Instant::now());
             }
-            Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
+            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
         }
-        if matches!(job, Job::Existing | Job::Settings | Job::Estimate) {
+        if matches!(
+            job,
+            Job::Recheck | Job::Existing | Job::Settings | Job::Estimate
+        ) {
             // A read for the page's note: when it cannot be made the note is simply not shown. The settings are
             // the exception: their failure the quality card shows, with a way to try again.
             match start(cx, &command) {
@@ -542,6 +632,15 @@ impl Lod {
         }
     }
 
+    /// What a quiet re-read of the plan answered: a plan replaces the one shown, anything else leaves it as it was.
+    fn read_recheck(&mut self, result: &Result<Output, String>) {
+        if self.state.phase == Phase::Planned
+            && let Ok(plan) = plan_answer(result)
+        {
+            self.state.planned(plan);
+        }
+    }
+
     /// What a plan read answered. One that timed out and answers during a run must not end the run on screen.
     fn read_plan(&mut self, result: &Result<Output, String>, command: Option<String>) {
         if matches!(self.state.phase, Phase::Generating | Phase::Stopping) {
@@ -568,6 +667,7 @@ impl Lod {
             let command = self.command(job).map(|c| c.shown());
             match job {
                 Job::Existing => self.read_existing(&result),
+                Job::Recheck => self.read_recheck(&result),
                 Job::Settings => {
                     self.settings_since = None;
                     let read = match &result {
@@ -954,25 +1054,46 @@ impl Page for Lod {
     /// current, red when a run did not finish.
     fn state_tone(&self) -> Option<Tone> {
         match self.state.phase {
-            Phase::NoInstance | Phase::Planning => None,
-            Phase::Generating | Phase::Stopping | Phase::Planned => Some(match self.far_state() {
-                FarState::Never | FarState::Stale | FarState::MayBeStale => Tone::Warn,
-                FarState::Building => Tone::Accent,
-                FarState::Done => Tone::Ok,
-                FarState::Unfinished => Tone::Err,
-            }),
+            Phase::NoInstance => None,
+            Phase::Planning if self.state.plan.is_none() => None,
+            Phase::Generating | Phase::Stopping | Phase::Planned | Phase::Planning => {
+                Some(match self.far_state() {
+                    FarState::Never | FarState::Stale | FarState::MayBeStale => Tone::Warn,
+                    FarState::Building => Tone::Accent,
+                    FarState::Done => Tone::Ok,
+                    FarState::Unfinished => Tone::Err,
+                })
+            }
         }
     }
 
     fn state_parts(&self) -> Vec<widgets::SubPart<'_>> {
         // The state in the colour of its mark, as the demo's header: the words are the state, nothing else.
-        match self.state_tone() {
-            Some(tone) => vec![widgets::SubPart {
-                text: self.state_word(),
-                tone: Some(tone),
-            }],
-            None => Vec::new(),
+        // While the mods are checked again the last state stays, with a small hint beside it.
+        let Some(tone) = self.state_tone() else {
+            return Vec::new();
+        };
+        let mut parts = vec![widgets::SubPart {
+            text: self.state_word(),
+            tone: Some(tone),
+        }];
+        if self.checking() {
+            parts.push(widgets::SubPart {
+                text: CHECKING_HINT,
+                tone: None,
+            });
         }
+        parts
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The check of the LOD does not wait for its page: the Instance is followed, the answers taken and the mods
+        // watched whichever page is open, and the result is shared for Home's row and the others.
+        self.follow_instance(cx);
+        self.read_after_switch(cx);
+        self.take_answers(cx);
+        self.watch_mods(cx);
+        self.publish(cx.shell);
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -1048,9 +1169,7 @@ impl Page for Lod {
         self.follow_instance(cx);
         self.read_after_switch(cx);
         if back && self.state.phase == Phase::Planned {
-            for job in REFRESH {
-                self.run(cx, job);
-            }
+            self.refresh(cx);
         }
         self.take_answers(cx);
         if self.settings_timeout(std::time::Instant::now()) {
@@ -2744,6 +2863,207 @@ mod tests {
         );
     }
 
+    /// Answers `lod plan` with the fixture plan and `lod mods` with the generated Mod in the freshness it is told,
+    /// after a pause, so a check is visibly under way for a while.
+    struct Checks {
+        state: std::sync::Mutex<&'static str>,
+    }
+
+    impl raul_ui_service::Exec for Checks {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let stdout = if args.get(1).is_some_and(|w| w == "plan") {
+                let p = plan(&["NorthRidge"]);
+                serde_json::json!({
+                    "contract": "lodwright-request",
+                    "schema_version": 1,
+                    "data_folder": p.data_folder,
+                    "plugins": vec!["A"; 14],
+                    "worlds": p.worlds,
+                    "output_dir": p.output_dir,
+                    "terrain": { "enabled": true },
+                    "objects": { "enabled": true },
+                    "trees": { "enabled": true },
+                })
+                .to_string()
+            } else if args.get(1).is_some_and(|w| w == "mods") {
+                let state = *self.state.lock().unwrap();
+                format!(
+                    r#"{{"contract":"raul-lod-mods","schema_version":1,"own_name":"{FIXTURE_MOD}","mods":[{{"name":"{FIXTURE_MOD}","own":true,"legacy":false,"lodwright_version":"0.8.0","stale":{{"state":"{state}","reason":""}}}}]}}"#
+                )
+            } else {
+                return Err("no answer".to_owned());
+            };
+            Ok(Output {
+                code: Some(0),
+                stdout,
+                stderr: String::new(),
+            })
+        }
+    }
+
+    fn setup_of(mods: &[(&str, bool)]) -> raul_core::stability::Setup {
+        raul_core::stability::Setup {
+            mods: mods.iter().map(|(m, on)| ((*m).to_owned(), *on)).collect(),
+            plugins: vec!["A.esp".to_owned()],
+            ttw: false,
+        }
+    }
+
+    #[test]
+    fn enabling_a_mod_marks_the_lod_out_of_date_without_the_page_being_open() {
+        let exec = std::sync::Arc::new(Checks {
+            state: std::sync::Mutex::new("current"),
+        });
+        let mut s = planned(&["NorthRidge"]);
+        s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..s
+        });
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            mod_setup: Some(setup_of(&[("Base", true), ("Trees", false)])),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec.clone());
+        // Only `background` runs: the page is never drawn.
+        let mut frame = |page: &mut Lod, shell: &mut ShellState, jobs: &mut crate::jobs::Jobs| {
+            jobs.poll();
+            page.background(&mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell,
+                dialogs: &mut dialogs,
+                jobs,
+                repaint: None,
+            });
+        };
+        // The first read: the Mod is current.
+        page.run(
+            &mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut crate::dialog::Dialogs::default(),
+                jobs: &mut jobs,
+                repaint: None,
+            },
+            Job::Existing,
+        );
+        let mut waited = 0;
+        while shell.lod_freshness.is_none() && waited < 500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            frame(&mut page, &mut shell, &mut jobs);
+            waited += 1;
+        }
+        assert_eq!(shell.lod_freshness, Some(Freshness::Current));
+        // Enabling a mod: the setup changes; the check says the LOD is out of date.
+        *exec.state.lock().unwrap() = "must";
+        shell.mod_setup = Some(setup_of(&[("Base", true), ("Trees", true)]));
+        let mut seen = Vec::new();
+        for _ in 0..600 {
+            shell.now += 0.05;
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            frame(&mut page, &mut shell, &mut jobs);
+            seen.push((shell.lod_freshness, page.state_line(), shell.lod_checking));
+            if shell.lod_freshness == Some(Freshness::Stale) && !shell.lod_checking {
+                break;
+            }
+        }
+        assert_eq!(shell.lod_freshness, Some(Freshness::Stale), "{seen:?}");
+        assert_eq!(page.state_line(), STATUS_STALE);
+        // Home's row says so, on a page that never opened the LOD page.
+        let mut home = super::super::home::Home::default();
+        home.state.lod_generated = Some(true);
+        home.state.lod_freshness = shell.lod_freshness;
+        let lod = home
+            .state
+            .rows()
+            .into_iter()
+            .find(|r| r.id == raul_ui_model::pages::home::RowId::Lod)
+            .unwrap();
+        assert_eq!(lod.level, raul_ui_model::pages::home::Level::Warning);
+        // The checking run is announced beside the last state, which stays in place throughout.
+        assert!(seen.iter().any(|(_, _, checking)| *checking), "{seen:?}");
+        assert!(
+            seen.iter().all(|(fresh, _, _)| fresh.is_some()),
+            "the answer never went missing while it was checked: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn the_last_answer_stays_shown_while_the_check_runs() {
+        let exec = std::sync::Arc::new(Checks {
+            state: std::sync::Mutex::new("current"),
+        });
+        let mut s = planned(&["NorthRidge"]);
+        s.generated(outcome(Status::Success, false, &["NorthRidge"]));
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..s
+        });
+        page.existing = Some(GeneratedRow {
+            name: FIXTURE_MOD.to_owned(),
+            own: true,
+            legacy: false,
+            lodwright_version: None,
+            stale: Some(raul_ui_model::pages::mods::StaleRow {
+                state: "must".to_owned(),
+                reason: String::new(),
+            }),
+            generated_at: None,
+            files: None,
+        });
+        let before = page.state_line();
+        assert_eq!(before, STATUS_STALE);
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            active_profile: "Default".to_owned(),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = scripted(exec);
+        // The page comes back: the read starts, and until its answer lands nothing on the page changes.
+        page.refresh(&mut PageCx {
+            tokens: &crate::theme::DARK,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        });
+        assert!(page.checking(), "the check is under way");
+        assert_eq!(page.state.phase, Phase::Planned, "no 'Reading the plan'");
+        assert_eq!(page.state_line(), before);
+        assert!(page.existing.is_some(), "the Mod is not blanked");
+        let hint = page.state_parts();
+        assert_eq!(
+            hint.iter().map(|p| p.text).collect::<Vec<_>>(),
+            vec![STATUS_STALE, CHECKING_HINT],
+            "the state stays, a small hint beside it"
+        );
+        // The answer swaps it in: current now.
+        let mut waited = 0;
+        while page.checking() && waited < 500 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            jobs.poll();
+            page.take_answers(&mut PageCx {
+                tokens: &crate::theme::DARK,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            });
+            assert!(
+                page.state.phase == Phase::Planned && page.state_line() != STATE_PLANNING,
+                "no loading frame between the two states"
+            );
+            waited += 1;
+        }
+        assert_eq!(page.state_line(), STATUS_CURRENT);
+        assert_eq!(page.state_parts().len(), 1, "the hint is gone");
+    }
+
     /// Records what it was asked and never answers.
     #[derive(Default)]
     struct Hung {
@@ -3148,7 +3468,7 @@ mod tests {
     }
 
     #[test]
-    fn confirming_generate_while_the_page_re_plans_says_so() {
+    fn confirming_generate_while_the_plan_is_read_quietly_goes_ahead_on_the_last_plan() {
         let mut h = window(
             named("never-built"),
             std::sync::Arc::new(Held),
@@ -3158,18 +3478,19 @@ mod tests {
         h.get_by_label(BUILD_LOD).click();
         h.run_steps(3);
         assert!(says(&h, CONFIRM_TITLE));
-        // Away and back: the page reads the plan again, and that read does not answer.
+        // Away and back: the page reads the plan again without leaving its last one, and that read does not answer.
         h.state_mut().open(View::Page(PageId::Home));
         h.run_steps(3);
         h.state_mut().open(View::Page(PageId::Lod));
         h.run_steps(3);
         h.get_by_label(GENERATE).click();
         h.run_steps(3);
-        assert_eq!(
+        assert_ne!(
             h.state_mut().shell_mut().status.as_deref(),
-            Some(BUILD_NOT_NOW)
+            Some(BUILD_NOT_NOW),
+            "the last plan stands, so the build is not refused"
         );
-        assert!(says(&h, BUILD_NOT_NOW), "and the person can read it");
+        assert!(!says(&h, BUILD_NOT_NOW));
     }
 
     #[test]

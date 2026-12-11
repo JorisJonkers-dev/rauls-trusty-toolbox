@@ -135,6 +135,8 @@ pub enum Why {
     OrderValid,
     /// LOD: the Profile lists a generated LOD Mod.
     LodGenerated,
+    /// LOD: the generated LOD Mod is older than the mods, the load order or the settings it was built from.
+    LodStale,
 }
 
 /// Why Play is blocked.
@@ -248,6 +250,9 @@ pub struct State {
     pub ttw_installed: Option<bool>,
     /// Whether the Profile lists a generated LOD Mod; `None` until it was read.
     pub lod_generated: Option<bool>,
+    /// How up to date the generated LOD is, as the LOD page last checked it; `None` until it did. The LOD page checks
+    /// again whenever the mods or the load order change, so this follows them without the page being open.
+    pub lod_freshness: Option<super::lod::Freshness>,
 }
 
 /// The name TTW's install gives its Mod.
@@ -385,10 +390,21 @@ impl State {
             elsewhere(RowId::LoadOrder)
         };
         let lod = if self.lod_generated == Some(true) {
-            Row {
-                id: RowId::Lod,
-                level: Level::Ok,
-                why: Why::LodGenerated,
+            if self
+                .lod_freshness
+                .is_some_and(super::lod::Freshness::needs_rebuild)
+            {
+                Row {
+                    id: RowId::Lod,
+                    level: Level::Warning,
+                    why: Why::LodStale,
+                }
+            } else {
+                Row {
+                    id: RowId::Lod,
+                    level: Level::Ok,
+                    why: Why::LodGenerated,
+                }
             }
         } else {
             elsewhere(RowId::Lod)
@@ -492,6 +508,27 @@ mod tests {
 
     fn row(s: &State, id: RowId) -> Row {
         s.rows().into_iter().find(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn a_generated_lod_that_is_out_of_date_is_a_warning_on_its_row() {
+        use super::super::lod::Freshness;
+        let mut s = State::ready(all_set());
+        s.lod_generated = Some(true);
+        for (fresh, level) in [
+            (None, Level::Ok),
+            (Some(Freshness::Current), Level::Ok),
+            (Some(Freshness::MayBeStale), Level::Warning),
+            (Some(Freshness::Stale), Level::Warning),
+        ] {
+            s.lod_freshness = fresh;
+            assert_eq!(row(&s, RowId::Lod).level, level, "{fresh:?}");
+        }
+        assert_eq!(row(&s, RowId::Lod).why, Why::LodStale);
+        assert!(s.attention().iter().any(|r| r.id == RowId::Lod));
+        // A LOD that is not generated has nothing to be out of date.
+        s.lod_generated = Some(false);
+        assert_eq!(row(&s, RowId::Lod).level, Level::Elsewhere);
     }
 
     #[test]
