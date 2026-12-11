@@ -32,9 +32,11 @@ defineProps<{
     </template>
     <span class="ui-top-sp" />
     <template v-if="!setup">
-      <button type="button" class="ui-top-search" data-act="palette" data-arg="" data-k="palette:">
-        <UiIcon name="search" :size="16" /><span class="ui-top-search-l">Search</span><span class="ui-top-kbd">Ctrl K</span>
+      <!-- the search: a field in the middle of the bar; a click or Ctrl K opens the palette -->
+      <button type="button" class="ui-top-search" data-act="palette" data-arg="" data-k="palette:" aria-label="Search (Ctrl K)">
+        <UiIcon name="search" :size="16" /><span class="ui-top-search-l">Search pages, mods and settings</span><kbd class="ui-top-kbd">Ctrl K</kbd>
       </button>
+      <span class="ui-top-sp" />
       <span class="ui-top-play"><slot name="play" /></span>
     </template>
   </header>
@@ -124,17 +126,21 @@ defineProps<{
 .ui-top-search {
   display: flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 360px;
   min-width: 0;
-  gap: var(--btn-ig);
+  gap: var(--ui-gap-m);
   height: var(--btn-h);
-  padding: 0 var(--btn-pxs);
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--line);
   border-radius: var(--btn-r);
+  background: var(--bg);
   color: var(--muted);
   white-space: nowrap;
+  cursor: text;
+  transition: border-color 0.15s, color 0.15s;
 
   &:hover {
-    background: var(--hover);
+    border-color: var(--ctl);
     color: var(--text);
   }
 
@@ -143,7 +149,10 @@ defineProps<{
     display: block;
   }
 
-  @container (max-width: 520px) {
+  /* a narrow window: only the glass is left */
+  @container (max-width: 640px) {
+    flex: none;
+
     .ui-top-search-l,
     .ui-top-kbd {
       display: none;
@@ -151,21 +160,25 @@ defineProps<{
   }
 }
 
+.ui-top-search-l {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+/* the key that opens it: a small key cap at the end of the field */
 .ui-top-kbd {
-  display: inline-flex;
-  align-items: center;
   flex: none;
-  margin-left: 6px;
+  padding: 2px 6px;
   border-radius: var(--ui-r-row);
+  background: var(--raise2);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.75rem;
-  opacity: 0.75;
+  font-size: 0.72rem;
   white-space: nowrap;
-
-  @container (max-width: 640px) {
-    display: none;
-  }
 }
 
 /* Play, at the right, at one width whatever its label */
