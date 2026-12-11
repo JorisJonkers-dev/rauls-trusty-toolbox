@@ -2634,10 +2634,16 @@ function vchanges(p) {
   const ORDER = ['Mods installed', 'Mods removed', 'Enabled or disabled', 'Load order', 'Groups', 'Plugins', 'LOD settings', 'Tale of Two Wastelands'];
   return { cur, groups: ORDER.filter(k => G[k]).map(k => ({ kind: k, lines: G[k] })) };
 }
+/* the changes dialog as data: the step, the version, and for the list the groups with their lines and which are open (the Vue app draws it, demo-vue/src/dialogs/ChangesDialog.vue) */
+function changesModel(d) {
+  const p = P(), { cur, groups } = vchanges(p);
+  if (!d.open) { const est = groups.reduce((a, g) => a + 54 + 48 * g.lines.length, 0); d.open = {}; groups.forEach((g, i) => { d.open[g.kind] = est <= 340 || i < 2; }); }
+  return { step: d.step || 'list', name: d.name || '', err: d.err || '', profile: p.name, version: vName(cur), groups: groups.map(g => ({ kind: g.kind, open: d.open[g.kind] !== false, lines: g.lines })) };
+}
 function changesDlg(d, wrap) {
   const p = P(), { cur, groups } = vchanges(p), n = esc(vName(cur));
   if (d.step === 'name') return wrap('Create new version', `<p>The current mods and order are kept under this name. ${n} stays as it was.</p>${field({ id: 'vcIn', label: 'Name', value: d.name, error: d.err, attrs: `data-val="${esc(d.name)}" data-in="vcName" data-k="vcIn" maxlength="40"` })}`, btn('Back', { k: 'ghost', act: 'vCreateBack', arg: '' }) + btn('Create', { k: 'primary', act: 'vCreateOk', arg: '', dis: !d.name.trim(), key: 'dlgok' }));
-  if (!d.open) { const est = groups.reduce((a, g) => a + 54 + 48 * g.lines.length, 0); d.open = {}; groups.forEach((g, i) => { d.open[g.kind] = est <= 340 || i < 2; }); }
+  changesModel(d);
   const line = l => row({ name: esc(l.name), meta: [l.from ? `${esc(l.from)} <span style="opacity:.7">→</span> <b style="color:var(--text);font-weight:600">${esc(l.to)}</b>` : `<b style="color:var(--text);font-weight:600">${esc(l.to)}</b>`], mw: ['260px'], acts: l.undo ? btn('', { k: 'ghost', cls: 'icon', icon: 'undo', act: 'vlineUndo', arg: l.undo, title: 'Undo this change' }) : '', aw: '32px' });
   const body = groups.length ? `<div style="max-height:340px;overflow:auto;margin:0 -4px;padding:0 4px">${groups.map(g => { const o = d.open[g.kind] !== false; return `<div class="sec" style="margin:0 0 6px">${sech(`${g.kind} (${g.lines.length})`, '', { fold: o, click: ['vcFold', g.kind], plain: g.kind })}${o ? `<div class="rows">${g.lines.map(line).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '<p>No changes left.</p>';
   return wrap(`Changes to ${esc(p.name)}`, body, groups.length ? btn('Discard all', { k: 'ghost', act: 'vDiscard', arg: '' }) + btn('Create new version…', { k: 'sec', act: 'vCreateStart', arg: '' }) + btn(`Save to ${n}`, { k: 'primary', icon: 'check', act: 'vSaveCur', arg: '', key: 'dlgok' }) : btn('Close', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), 'wide');

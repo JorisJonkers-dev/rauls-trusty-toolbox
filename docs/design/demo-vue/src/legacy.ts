@@ -230,6 +230,14 @@ export interface Legacy {
   palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
+  changesModel: (d: Dialog) => {
+    step: string
+    name: string
+    err: string
+    profile: string
+    version: string
+    groups: { kind: string; open: boolean; lines: { name: string; from?: string; to: string; undo?: string }[] }[]
+  }
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]
   SHORTCUTS: [keys: string, what: string][]

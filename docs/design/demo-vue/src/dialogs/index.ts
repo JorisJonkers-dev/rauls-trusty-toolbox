@@ -2,6 +2,7 @@
 /* the dialogs drawn by Vue, by the type the legacy state gives the open dialog; any other type still comes from the legacy
    overlay */
 import type { Component } from 'vue'
+import ChangesDialog from './ChangesDialog.vue'
 import CollOnDialog from './CollOnDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DesignNotesDialog from './DesignNotesDialog.vue'
@@ -18,4 +19,5 @@ export const DIALOGS: Record<string, Component> = {
   collOn: CollOnDialog,
   tech: TechDialog,
   changed: DesignNotesDialog,
+  changes: ChangesDialog,
 }
