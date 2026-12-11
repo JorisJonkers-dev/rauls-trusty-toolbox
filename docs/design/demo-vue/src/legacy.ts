@@ -3,6 +3,7 @@ import type { RunItem } from './ui/UiDownloadRun.vue'
 /* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
 export interface MenuItem { title?: string | undefined; label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
 export interface GameSettings {
+  lodUnderstood?: boolean
   hc?: boolean
   motion?: boolean
   big?: boolean
@@ -37,7 +38,7 @@ export interface UiState {
   focus: string | null
   scrollTop?: boolean
   secs: Record<string, boolean | undefined>
-  ptab?: Record<string, string>
+  ptab?: Record<string, string | undefined>
   menu: { anchor: string } | null
   run?: { start: number } | null
   play?: { state: string; i?: number; list?: unknown[]; why?: string } | null
@@ -98,7 +99,17 @@ export interface Profile {
   versions: Version[]
   cur: string
   bench: { vid: string; avg: number }[]
+  far: FarState
+  ttwOn?: boolean
 }
+/* the LOD of a profile: its quality, the fine-tune values, what was built, the advanced settings and the restore point */
+export interface FarFine { tex: number; dist: number; trees: string; plants: boolean }
+export interface FarBuilt { t: number; size: number; q: string; n: number }
+export interface FarState { q: string; fine: FarFine | null; built: FarBuilt | null; adv?: Record<string, string | boolean | undefined>; rp?: unknown }
+/* an advanced LOD setting: id, label, help, kind, default and a default text */
+export type AdvSetting = [id: string, label: string, help: string, kind: 'sw' | 'num' | 'names', def?: boolean | null, defText?: string]
+/* one kind of LOD in the build: how many of it are made, and what is missing */
+export interface LodType { k: string; n: string; sub: string; tot: number; unit: string; done: number; state: 'none' | 'run' | 'queued' | 'done' | 'part'; miss: [number, string, string, string[]] | null; p: number }
 /* a saved version of a profile: its snapshot of the mods */
 export interface Version { id: string; t: number; name?: string; snap: { mods: { id: string; on: boolean }[] } }
 /* the sorting preview of Load order: the files in the order Sort would put them, and what moves (positive: up) */
@@ -274,5 +285,16 @@ export interface Legacy {
   vStatus: (p: Profile, v: Version) => 'pass' | 'fail' | 'untested'
   vSize: (p: Profile, v: Version) => number
   vShare: (p: Profile, v: Version) => string
+  /* LOD */
+  farState: (p: Profile) => string
+  lodTypes: (p: Profile, j: Job | null) => LodType[]
+  lodSrc: (p: Profile) => string
+  lodLeftOut: (p: Profile) => [file: string, master: string][]
+  lodRestorable: (p: Profile) => string[]
+  lodWarnText: (p: Profile, s: AdvSetting) => string
+  ADV_FREE: AdvSetting[]
+  ADV_LOCKED: AdvSetting[]
+  advVal: (p: Profile, s: AdvSetting) => string | boolean
+  advChanged: (p: Profile, s: AdvSetting) => boolean
   pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }

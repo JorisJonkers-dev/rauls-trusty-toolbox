@@ -227,10 +227,15 @@ function lodAdvancedHTML(p) {
     ${ADV_FREE.map(s => row(s, false)).join('')}${ADV_LOCKED.map(s => row(s, !un)).join('')}</div>` : '';
   return `<div class="sec">${sech('Advanced settings', '', { fold: open, click: ['sec', 'lodAdv'], plain: 'Advanced settings' })}${body}</div>`;
 }
-function lodWarn(p, s) {
+/* the text of the warning under an advanced setting, or '' (the Vue page shows it too) */
+function lodWarnText(p, s) {
   if (s[0] !== 'inclusion.only_plugins') return '';
   const split = v => String(v || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), o = split((p.far.adv || {})['inclusion.only_plugins']), x = split((p.far.adv || {})['inclusion.exclude_plugins']);
-  return o.length && o.every(n => x.includes(n)) ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} Every plugin in Only these plugins is also left out, so no object enters object LOD.</div>` : '';
+  return o.length && o.every(n => x.includes(n)) ? 'Every plugin in Only these plugins is also left out, so no object enters object LOD.' : '';
+}
+function lodWarn(p, s) {
+  const t = lodWarnText(p, s);
+  return t ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} ${t}</div>` : '';
 }
 function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;

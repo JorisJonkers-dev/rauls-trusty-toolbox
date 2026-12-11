@@ -4,12 +4,29 @@
 <script setup lang="ts">
 import UiStatus from './UiStatus.vue'
 
-defineProps<{ label: string; need?: string | undefined; state?: string | undefined; title?: string | undefined }>()
+defineProps<{
+  label: string
+  need?: string | undefined
+  state?: string | undefined
+  title?: string | undefined
+  /* help: what the setting does, a muted line under the label; err: a problem with its value, under that */
+  help?: string | undefined
+  err?: string | undefined
+}>()
 </script>
 
 <template>
   <div class="grow">
-    <span class="gl" :title="title">{{ label }}<UiStatus v-if="need" kind="off" :label="need" /></span>
+    <span class="gl" :title="title">{{ label }}<UiStatus v-if="need" kind="off" :label="need" /><span v-if="help" class="muted ui-help">{{ help }}</span><span v-if="err" class="ui-err"><UiStatus kind="err" :label="err" /></span></span>
     <span class="gc"><slot name="before" /><span v-if="state" class="swt">{{ state }}</span><slot /></span>
   </div>
 </template>
+
+<style>
+/* the help line sits under the label */
+.grow .gl > .ui-help,
+.grow .gl > .ui-err {
+  display: block;
+  font-size: .85rem;
+}
+</style>

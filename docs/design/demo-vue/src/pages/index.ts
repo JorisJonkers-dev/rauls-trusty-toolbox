@@ -2,6 +2,8 @@
 /* the pages ported to Vue; every other page still renders through the legacy HTML */
 import type { Component } from 'vue'
 import DoctorPage from './DoctorPage.vue'
+import FarPage from './FarPage.vue'
+import FarsetPage from './FarsetPage.vue'
 import GamePage from './GamePage.vue'
 import LoadPage from './LoadPage.vue'
 import SettingsPage from './SettingsPage.vue'
@@ -12,6 +14,8 @@ import VersionsPage from './VersionsPage.vue'
 
 export const PAGES_VUE: Record<string, Component> = {
   doctor: DoctorPage,
+  far: FarPage,
+  farset: FarsetPage,
   game: GamePage,
   load: LoadPage,
   settings: SettingsPage,
