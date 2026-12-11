@@ -94,3 +94,5 @@
 .ui-pick-s{color:var(--muted);font-size:.86rem;min-width:0;overflow:hidden}
 .ui-pick-s .pmid{font-family:var(--mono);font-size:.84rem}
 .ui-pick-m{color:var(--muted);font-size:.86rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ui-dlgh{display:flex;align-items:center;gap:12px;margin-bottom:10px}.ui-dlgh h2{margin:0}
+.cca>.wiznav{flex:1;margin-top:0}
