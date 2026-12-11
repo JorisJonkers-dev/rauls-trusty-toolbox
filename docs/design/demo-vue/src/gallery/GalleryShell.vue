@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Gallery: the app shell. The window, the top bar in each state of Play, the sidebar with its dots and spinner,
-     the page bars, the floating bars, Setup's Back and Next, and the footer. -->
+     the page bars, the floating bars, Setup's Back and Next (UiWizNav, then UiStepNav with Skip), and the footer. -->
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import { UiActionBar, UiButton, UiFooter, UiNextButton, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow, UiWizNav } from '../ui'
+import { UiActionBar, UiButton, UiFooter, UiNextButton, UiPageBar, UiSidebar, UiStatus, UiStepNav, UiTopBar, UiWindow, UiWizNav } from '../ui'
 
 const nav: NavGroup[] = [
   {
@@ -112,6 +112,7 @@ const tab = ref('a')
             <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
             <UiNextButton ready />
           </UiWizNav>
+          <UiStepNav ready skip />
         </div>
       </div>
       <UiFooter><span class="muted">Engine 0.20.0 · Toolbox 1.4.0</span></UiFooter>

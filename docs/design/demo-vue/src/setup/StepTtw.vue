@@ -6,7 +6,7 @@
 import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP, useAutoStart } from './job'
 
 const GB = 25
@@ -132,12 +132,8 @@ function opened(path: string): void {
     />
     <UiNotice v-if="!v.room" kind="warn" inline :text="`Not enough space for TTW: it needs ${GB} GB and the storage folder has ${v.free} GB free.`" />
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton v-if="!v.added && v.p === null" kind="ghost" label="Skip" @click="skip" />
-    <UiNextButton
-      :ready="ready || v.added" :busy="v.p !== null" :label="v.p !== null ? 'Installing' : 'Next'"
-      @next="next" @blocked="tried = true"
-    />
-  </UiWizNav>
+  <UiStepNav
+    :ready="ready || v.added" :busy="v.p !== null" :label="v.p !== null ? 'Installing' : 'Next'" :skip="!v.added && v.p === null"
+    @back="act('wizBack')" @skip="skip" @next="next" @blocked="tried = true"
+  />
 </template>

@@ -6,7 +6,7 @@
 import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP, useAutoStart } from './job'
 
 const PARTS: RowParts = {
@@ -68,8 +68,5 @@ function install(): void {
   />
   <UiNotice v-if="v.err" kind="err" inline text="The download stopped. Check your connection, then try again." />
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiNextButton :ready="v.done" @next="act('wizNext')" @blocked="tried = true" />
-  </UiWizNav>
+  <UiStepNav :ready="v.done" @back="act('wizBack')" @next="act('wizNext')" @blocked="tried = true" />
 </template>

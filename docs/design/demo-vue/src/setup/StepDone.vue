@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNextButton, UiPanel, UiRow, UiRows, UiStatus, UiWizNav } from '../ui'
+import { UiPanel, UiRow, UiRows, UiStatus, UiStepNav } from '../ui'
 
 interface Part { name: string; kind: string; label: string }
 const rows = computed<Part[]>(() => {
@@ -57,8 +57,5 @@ const rows = computed<Part[]>(() => {
       </UiRow>
     </UiRows>
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiNextButton :ready="true" label="Go to Home" @next="act('wizFinish')" />
-  </UiWizNav>
+  <UiStepNav ready label="Go to Home" @back="act('wizBack')" @next="act('wizFinish')" />
 </template>

@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiLodHero, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiLodHero, UiNotice, UiPanel, UiRow, UiRows, UiSeg, UiStatus, UiStepNav, UiTimeBar } from '../ui'
 import { jobP } from './job'
 
 const STAGES = [
@@ -93,9 +93,8 @@ function skip(): void {
       <UiTimeBar :segs="[['ok', pct]]" :total="100" :centre="`${pct} %`" />
     </template>
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton v-if="v.left < 0 && !v.far && !run" kind="ghost" label="Skip" @click="skip" />
-    <UiNextButton :ready="true" :busy="run" :label="run ? 'Building' : 'Next'" @next="next" />
-  </UiWizNav>
+  <UiStepNav
+    ready :busy="run" :label="run ? 'Building' : 'Next'" :skip="v.left < 0 && !v.far && !run"
+    @back="act('wizBack')" @skip="skip" @next="next"
+  />
 </template>

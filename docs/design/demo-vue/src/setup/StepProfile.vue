@@ -6,7 +6,7 @@
 import type { PickCard } from '../ui'
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNextButton, UiPanel, UiPickCards, UiWizNav } from '../ui'
+import { UiPanel, UiPickCards, UiStepNav } from '../ui'
 
 const v = computed(() => {
   tick()
@@ -87,8 +87,5 @@ function pick(id: string): void {
     <UiPickCards :model-value="v.prof" :cards="v.cards" :cols="3" label="Ready-made profiles" @pick="pick" />
     <UiPickCards :model-value="v.prof" :cards="v.from" :cols="4" label="Or start from" @pick="pick" />
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiNextButton :ready="!!v.prof" @next="act('wizNext')" />
-  </UiWizNav>
+  <UiStepNav :ready="!!v.prof" @back="act('wizBack')" @next="act('wizNext')" />
 </template>

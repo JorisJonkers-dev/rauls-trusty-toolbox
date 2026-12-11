@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNextButton, UiPanel, UiWizNav } from '../ui'
+import { UiFindBar, UiFolder, UiPanel, UiStepNav } from '../ui'
 import { jobP, useAutoStart } from './job'
 
 const tried = ref(false)
@@ -70,8 +70,5 @@ function opened(): void {
     />
   </UiFolder>
   </UiPanel>
-  <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiNextButton :ready="v.ok" @next="act('wizNext')" @blocked="tried = true" />
-  </UiWizNav>
+  <UiStepNav :ready="v.ok" @back="act('wizBack')" @next="act('wizNext')" @blocked="tried = true" />
 </template>
