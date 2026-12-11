@@ -1112,16 +1112,15 @@ fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
 fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to_the_stable_one() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
-    // The banner on this tab starts the run; the button of the same name on the card is the second.
-    h.get_all_by_label(RUN_STABILITY).next().unwrap().click();
+    // The Stability tests page has no notice: its card starts the run.
+    press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(h.query_by_label(PASSED).is_some());
     assert_eq!(f.modlist(), ["+Alpha", "+Beta"]);
     switch_alpha_off(&mut h);
     assert_eq!(f.modlist(), ["-Alpha", "+Beta"]);
-    // The setup is untested again: Home sees it, and the banner here offers to go back.
+    // The setup is untested again: Home's snackbar says so and offers to go back.
     open_home(&mut h);
-    open_stability(&mut h);
     h.get_by_label("Revert to last stable").click();
     settle(&mut h);
     h.get_by_label("Go back").click();
@@ -1137,10 +1136,16 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
 fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
+    assert!(
+        h.query_by_label("Not now").is_none(),
+        "the Stability tests page has no notice, its card says it"
+    );
+    open_home(&mut h);
     assert!(h.query_by_label("Not now").is_some());
     h.get_by_label("Not now").click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none());
+    open_stability(&mut h);
     assert!(h.query_by_label(NOT_STABLE).is_some());
 }
 

@@ -10,7 +10,7 @@
 //! The status mark at the end of this file (colour, icon and word, UI-RULES C3) is shared with Settings, Versions
 //! and the wizard.
 
-use super::mods_test::{BANNER_TESTING, TESTING_NOW};
+use super::mods_test::TESTING_NOW;
 use super::settings::{
     Pending, UNREADABLE, Visits, error_block, failure_of, read_config, settle, share_config, start,
 };
@@ -110,9 +110,9 @@ crate::texts!(TEXTS {
     RAUL_READY = "All set. Go on, the Mojave's waiting.";
     RAUL_ENDED_STOPPED = "The game was stopped as asked. Ready when you are.";
     RAUL_ENDED = "The game has ended. Ready when you are.";
-    BANNER_TITLE = "This version hasn't been tested yet.";
+    BANNER_TITLE = "Not tested yet";
     BANNER_SUB = "A 20-minute test checks these mods in this order.";
-    BANNER_RUNNING = "Stability test running · {p} %";
+    BANNER_RUNNING = "Being tested · {p} %";
     SHOW_TEST = "Show test";
     NOT_NOW = "Not now";
     RUN_STABILITY_TEST = "Run stability test";
@@ -1248,44 +1248,50 @@ impl Home {
                 }
             }
             ui.add_space(layout::SECTION_HEADER_GAP);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
-                match &check {
-                    PlayCheck::Stopped { rows } => {
-                        let first = rows.first().map(|(_, _, fix)| *fix);
-                        if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked()
-                            && let Some(fix) = first
-                        {
-                            action = Some(CheckAction::Fix(fix));
+            // A layout of its own height: `with_layout` alone takes all the room left in the window.
+            let bar = egui::vec2(ui.available_width(), widgets::sizes::BUTTON_HEIGHT);
+            ui.allocate_ui_with_layout(
+                bar,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
+                    match &check {
+                        PlayCheck::Stopped { rows } => {
+                            let first = rows.first().map(|(_, _, fix)| *fix);
+                            if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked()
+                                && let Some(fix) = first
+                            {
+                                action = Some(CheckAction::Fix(fix));
+                            }
+                            if widgets::button_icon(
+                                ui,
+                                widgets::ButtonKind::Ghost,
+                                Some(Icon::Refresh),
+                                CHECK_AGAIN,
+                            )
+                            .clicked()
+                            {
+                                action = Some(CheckAction::Again);
+                            }
                         }
-                        if widgets::button_icon(
-                            ui,
-                            widgets::ButtonKind::Ghost,
-                            Some(Icon::Refresh),
-                            CHECK_AGAIN,
-                        )
-                        .clicked()
-                        {
-                            action = Some(CheckAction::Again);
+                        PlayCheck::Warned => {
+                            if widgets::button_icon(
+                                ui,
+                                widgets::ButtonKind::Primary,
+                                Some(Icon::Play),
+                                PLAY_ANYWAY,
+                            )
+                            .clicked()
+                            {
+                                action = Some(CheckAction::PlayAnyway);
+                            }
+                            if widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL).clicked() {
+                                action = Some(CheckAction::Cancel);
+                            }
                         }
                     }
-                    PlayCheck::Warned => {
-                        if widgets::button_icon(
-                            ui,
-                            widgets::ButtonKind::Primary,
-                            Some(Icon::Play),
-                            PLAY_ANYWAY,
-                        )
-                        .clicked()
-                        {
-                            action = Some(CheckAction::PlayAnyway);
-                        }
-                        if widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL).clicked() {
-                            action = Some(CheckAction::Cancel);
-                        }
-                    }
-                }
-            });
+                },
+            );
         });
         match action {
             Some(CheckAction::Cancel) => self.check = None,
@@ -1614,100 +1620,167 @@ pub(super) fn run_stability_test(cx: &mut PageCx<'_>) {
 /// The toast after "Not now".
 pub(super) const BANNER_HIDDEN_TOAST: &str = NOT_NOW_TOAST;
 
-/// Draws the untested-setup banner, the same on every page that shows it; the answer is the button pressed. While a
-/// stability test runs (`running`, its fraction), it says so and offers "Show test" instead of the three buttons.
+/// The width of the snackbar: the toast's.
+const SNACKBAR_WIDTH: f32 = 440.0;
+/// The distance from the window's bottom edge to the snackbar: the status bar and the toasts' gap.
+const SNACKBAR_BOTTOM: f32 = 40.0;
+/// The narrowest snackbar that keeps its icon, title, buttons and close on one row.
+const SNACKBAR_ONE_ROW: f32 = 420.0;
+/// Where the shell leaves the height of the toast stack for the snackbar to sit above it.
+pub(crate) fn toast_stack_id() -> egui::Id {
+    egui::Id::NULL.with("toast-stack-height")
+}
+
+/// Draws the untested-setup notice as a snackbar (the demo's `recSnack`): fixed at the bottom centre over the page,
+/// in the toast's width and look with a close X at the right, so it stays in view while the page scrolls and takes
+/// no room in it. The same on every page that shows it; the answer is the button pressed (the X is "Not now"). While
+/// a stability test runs (`running`, its fraction), it says so and offers "Show test" instead of the buttons.
+#[allow(clippy::too_many_lines)]
 pub(super) fn untested_banner(
     ui: &mut egui::Ui,
     t: &Tokens,
     can_revert: bool,
     running: Option<f32>,
 ) -> Option<BannerAction> {
-    let warn = t.warn.color();
+    let ctx = ui.ctx().clone();
+    let width = SNACKBAR_WIDTH.min(ctx.content_rect().width() - 32.0);
+    let lift = ctx
+        .data(|d| d.get_temp::<f32>(toast_stack_id()))
+        .filter(|h| *h > 0.0)
+        .map_or(0.0, |h| h + 8.0);
     let mut action = None;
-    // `CARD_GAP` to the next block in all: the parent's item spacing comes on top of the margin.
-    #[allow(clippy::cast_possible_truncation)]
-    let gap = egui::Margin {
-        bottom: (layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0) as i8,
-        ..egui::Margin::ZERO
-    };
-    let shown = egui::Frame::new()
-        .fill(t.raise.color())
-        .corner_radius(16.0)
-        .inner_margin(egui::Margin {
-            left: 16,
-            right: 16,
-            top: 14,
-            bottom: 14,
-        })
-        .outer_margin(gap)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
-                // The demo's round 44 point tile with the flask in the warning colour.
-                let (tile, _) =
-                    ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                ui.painter()
-                    .circle_filled(tile.center(), 22.0, t.raise2.color());
-                icons::paint(
-                    ui.painter(),
-                    egui::Rect::from_center_size(tile.center(), egui::vec2(24.0, 24.0)),
-                    Icon::Flask,
-                    warn,
-                );
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(if running.is_some() {
-                            BANNER_TESTING
-                        } else {
-                            BANNER_TITLE
-                        })
-                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                    );
-                    let sub = running.map_or_else(
-                        || BANNER_SUB.to_owned(),
+    egui::Area::new(egui::Id::unique("untested-snackbar"))
+        .order(egui::Order::Foreground)
+        .anchor(
+            egui::Align2::CENTER_BOTTOM,
+            egui::vec2(0.0, -(SNACKBAR_BOTTOM + lift)),
+        )
+        .show(&ctx, |ui| {
+            ui.set_width(width);
+            egui::Frame::new()
+                .fill(t.sel.color())
+                .corner_radius(14)
+                .inner_margin(egui::Margin {
+                    left: 12,
+                    right: 8,
+                    top: 8,
+                    bottom: 8,
+                })
+                .shadow(egui::Shadow {
+                    offset: [0, 8],
+                    blur: 24,
+                    spread: 0,
+                    color: egui::Color32::from_black_alpha(120),
+                })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    // One row: icon, title, actions at the right, close. A narrow window, or the extra revert
+                    // button, puts the actions on a second row under the title.
+                    let stacked = width < SNACKBAR_ONE_ROW || (can_revert && running.is_none());
+                    let title = running.map_or_else(
+                        || BANNER_TITLE.to_owned(),
                         |p| BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0)),
                     );
-                    ui.label(RichText::new(sub).color(t.muted.color()));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if running.is_some() {
-                        if widgets::button(ui, widgets::ButtonKind::Ghost, SHOW_TEST).clicked() {
-                            action = Some(BannerAction::Show);
-                        }
-                        return;
-                    }
-                    if widgets::button_icon(
-                        ui,
-                        widgets::ButtonKind::Primary,
-                        Some(Icon::Play),
-                        RUN_STABILITY_TEST,
-                    )
-                    .clicked()
-                    {
-                        action = Some(BannerAction::Run);
-                    }
-                    if can_revert
-                        && widgets::button_icon(
-                            ui,
-                            widgets::ButtonKind::Ghost,
-                            Some(Icon::Undo),
-                            REVERT_STABLE,
-                        )
-                        .clicked()
-                    {
-                        action = Some(BannerAction::Revert);
-                    }
-                    if widgets::button(ui, widgets::ButtonKind::Quiet, NOT_NOW).clicked() {
-                        action = Some(BannerAction::NotNow);
+                    ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+                    if stacked {
+                        ui.horizontal(|ui| {
+                            snack_head(ui, t, &title);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    snack_close(ui, running.is_none(), &mut action);
+                                },
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            snack_actions(ui, can_revert, running.is_some(), &mut action);
+                        });
+                    } else {
+                        ui.horizontal(|ui| {
+                            snack_head(ui, t, &title);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    snack_close(ui, running.is_none(), &mut action);
+                                    snack_actions(ui, can_revert, running.is_some(), &mut action);
+                                },
+                            );
+                        });
                     }
                 });
-            });
         });
-    // The frame's response has its outer margin too; the border goes around the card alone.
-    widgets::dashed_outline(ui, shown.response.rect - gap, 16.0, warn);
     action
+}
+
+/// The snackbar's icon tile and title.
+fn snack_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    let (disc, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(disc.center(), 14.0, t.raise2.color());
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(disc.center(), egui::vec2(16.0, 16.0)),
+        Icon::Flask,
+        t.warn.color(),
+    );
+    ui.label(RichText::new(text).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
+}
+
+/// The snackbar's close X (not while a test runs); it answers "Not now". Added first in a right-to-left layout.
+fn snack_close(ui: &mut egui::Ui, shown: bool, action: &mut Option<BannerAction>) {
+    if shown
+        && ui
+            .add(
+                egui::Button::new("×")
+                    .frame(false)
+                    .min_size(egui::vec2(32.0, 32.0)),
+            )
+            .on_hover_text("Dismiss")
+            .clicked()
+    {
+        *action = Some(BannerAction::NotNow);
+    }
+}
+
+/// The snackbar's buttons, laid out right to left: Run (or Show test) at the far right, the revert before it, Not now
+/// first. The Run button's hover text keeps the 20-minute fact the subtitle used to say.
+fn snack_actions(
+    ui: &mut egui::Ui,
+    can_revert: bool,
+    running: bool,
+    action: &mut Option<BannerAction>,
+) {
+    if running {
+        if widgets::small_button(ui, widgets::ButtonKind::Ghost, SHOW_TEST).clicked() {
+            *action = Some(BannerAction::Show);
+        }
+        return;
+    }
+    if widgets::small_button_icon(
+        ui,
+        widgets::ButtonKind::Primary,
+        Some(Icon::Play),
+        RUN_STABILITY_TEST,
+    )
+    .on_hover_text(BANNER_SUB)
+    .clicked()
+    {
+        *action = Some(BannerAction::Run);
+    }
+    if can_revert
+        && widgets::small_button_icon(
+            ui,
+            widgets::ButtonKind::Ghost,
+            Some(Icon::Undo),
+            REVERT_STABLE,
+        )
+        .clicked()
+    {
+        *action = Some(BannerAction::Revert);
+    }
+    if widgets::small_button(ui, widgets::ButtonKind::Quiet, NOT_NOW).clicked() {
+        *action = Some(BannerAction::NotNow);
+    }
 }
 
 /// The chevron at the right end of a row: the demo's `chev` at 16, in `muted`.
@@ -2559,68 +2632,119 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every shape of the frame in the order it is painted, the groups opened up.
-    fn painted(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
-        fn open(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
-            if let egui::Shape::Vec(inner) = shape {
-                for s in inner {
-                    open(s, out);
-                }
+    #[test]
+    fn the_untested_notice_is_a_snackbar_fixed_at_the_bottom_that_takes_no_room_in_the_page() {
+        let t = crate::theme::Display::default().tokens();
+        let mut h = Harness::builder()
+            .with_size([900.0, 400.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                ui.label("page content");
+                let before = ui.cursor().top();
+                let answer = untested_banner(ui, &t, true, None);
+                assert!(answer.is_none());
+                assert!(
+                    (ui.cursor().top() - before).abs() < 0.5,
+                    "the snackbar takes no room in the page"
+                );
+            });
+        h.run_steps(4);
+        let title = h.get_by_label(BANNER_TITLE).rect();
+        let run = h.get_by_label(RUN_STABILITY_TEST).rect();
+        let not_now = h.get_by_label(NOT_NOW).rect();
+        let close = h.get_by_label("×").rect();
+        assert!(h.query_by_label(REVERT_STABLE).is_some());
+        // At the bottom centre, 440 wide at most, the close X at its right, the buttons under the title (with revert).
+        assert!(title.top() > 200.0, "near the bottom: {title:?}");
+        assert!(close.right() - title.left() <= SNACKBAR_WIDTH + 1.0);
+        assert!(close.left() > run.left(), "X at the right");
+        assert!(not_now.top() >= title.bottom() - 1.0);
+        assert!(run.top() >= title.bottom() - 1.0);
+    }
+
+    /// The snackbar at the default width: its tallest and lowest widget bound its height.
+    fn snack_height(can_revert: bool, running: Option<f32>, window: f32) -> (f32, bool) {
+        let t = crate::theme::Display::default().tokens();
+        let mut h = Harness::builder()
+            .with_size([window, 400.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                let _ = untested_banner(ui, &t, can_revert, running);
+            });
+        h.run_steps(4);
+        let title = h
+            .get_by_label(if running.is_some() {
+                "Being tested · 40 %"
             } else {
-                out.push(shape.clone());
-            }
+                BANNER_TITLE
+            })
+            .rect();
+        let last = if running.is_some() {
+            h.get_by_label(SHOW_TEST).rect()
+        } else {
+            h.get_by_label(RUN_STABILITY_TEST).rect()
+        };
+        let close = h.query_by_label("×").map(|n| n.rect());
+        let top = title.top().min(last.top());
+        let mut bottom = title.bottom().max(last.bottom());
+        if let Some(c) = close {
+            bottom = bottom.max(c.bottom());
         }
-        let mut out = Vec::new();
-        for s in shapes {
-            open(&s.shape, &mut out);
-        }
-        out
+        let one_row = (title.center().y - last.center().y).abs() < 4.0;
+        (bottom - top, one_row)
     }
 
     #[test]
-    fn the_dashed_border_of_the_untested_banner_is_painted_over_its_card_and_along_its_edges() {
+    fn the_snackbar_is_one_toast_high_at_the_default_width() {
+        // 36 px row plus the frame's padding (8 + 8) is 52; allow a little for the frame's rounding.
+        let (height, one_row) = snack_height(false, None, 900.0);
+        assert!(one_row, "title and buttons share a row");
+        assert!(height <= 60.0, "the snackbar is {height} px high");
+        let (height, one_row) = snack_height(false, Some(0.4), 900.0);
+        assert!(one_row, "the running variant is one row");
+        assert!(height <= 60.0, "the running snackbar is {height} px high");
+        // The revert button takes a second row, but stays compact.
+        let (height, one_row) = snack_height(true, None, 900.0);
+        assert!(!one_row);
+        assert!(height <= 100.0, "with revert: {height} px");
+        // A narrow window wraps the actions under the title.
+        let (_, one_row) = snack_height(false, None, 380.0);
+        assert!(!one_row, "narrow: the actions wrap");
+    }
+
+    #[test]
+    fn the_snackbar_close_is_not_now_and_running_offers_show_test() {
         let t = crate::theme::Display::default().tokens();
-        let dash = t.warn.color().gamma_multiply(0.55);
+        let answer = std::rc::Rc::new(std::cell::Cell::new(None));
+        let seen = answer.clone();
         let mut h = Harness::builder()
-            .with_size([900.0, 300.0])
+            .with_size([900.0, 400.0])
             .build_ui(move |ui| {
                 crate::set_up(ui.ctx());
-                untested_banner(ui, &t, true, None);
+                if let Some(a) = untested_banner(ui, &t, false, None) {
+                    seen.set(Some(a));
+                }
             });
         h.run_steps(4);
-        let shapes = painted(&h.output().shapes);
-        let (card_at, card) = shapes
-            .iter()
-            .enumerate()
-            .find_map(|(i, s)| match s {
-                egui::Shape::Rect(r) if r.fill == t.raise.color() && r.rect.width() > 500.0 => {
-                    Some((i, r.rect))
+        h.get_by_label("×").click();
+        h.run_steps(3);
+        assert_eq!(answer.get(), Some(BannerAction::NotNow));
+        let seen = answer.clone();
+        answer.set(None);
+        let mut h = Harness::builder()
+            .with_size([900.0, 400.0])
+            .build_ui(move |ui| {
+                crate::set_up(ui.ctx());
+                if let Some(a) = untested_banner(ui, &t, true, Some(0.4)) {
+                    seen.set(Some(a));
                 }
-                _ => None,
-            })
-            .expect("the banner's card");
-        let mut edges = egui::Rect::NOTHING;
-        for (i, shape) in shapes.iter().enumerate() {
-            if let egui::Shape::LineSegment { points, stroke } = shape
-                && stroke.color == dash
-            {
-                assert!(i > card_at, "a dash is painted under the card");
-                for p in points {
-                    edges.extend_with(*p);
-                }
-            }
-        }
-        for (side, dashes, card) in [
-            ("left", edges.left(), card.left()),
-            ("right", edges.right(), card.right()),
-            ("top", edges.top(), card.top()),
-            ("bottom", edges.bottom(), card.bottom()),
-        ] {
-            assert!(
-                (dashes - card).abs() <= 1.0,
-                "{side}: {dashes}, card {card}"
-            );
-        }
+            });
+        h.run_steps(4);
+        assert!(h.query_by_label(RUN_STABILITY_TEST).is_none());
+        assert!(h.query_by_label("×").is_none());
+        h.get_by_label(SHOW_TEST).click();
+        h.run_steps(3);
+        assert_eq!(answer.get(), Some(BannerAction::Show));
     }
 
     #[test]
@@ -3105,7 +3229,7 @@ mod tests {
     #[test]
     fn not_now_hides_the_banner_for_that_setup() {
         let mut h = show_home(ready_home(&[("A", true)]));
-        assert!(h.query_by_label(BANNER_TITLE).is_some());
+        assert!(h.query_by_label(NOT_NOW).is_some());
         assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
         assert!(
             !h.get_by_label(RUN_STABILITY_TEST)
@@ -3120,7 +3244,7 @@ mod tests {
         );
         h.get_by_label(NOT_NOW).click();
         h.run_steps(3);
-        assert!(h.query_by_label(BANNER_TITLE).is_none());
+        assert!(h.query_by_label(NOT_NOW).is_none());
         assert!(h.query_by_label(NOT_NOW_TOAST).is_some());
     }
 
@@ -3360,12 +3484,11 @@ mod tests {
         let mut h = on_stability_with_home_undrawn(jobs, &instance);
         h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
         until(&mut h, "the test runs", |h| {
-            h.query_by_label(BANNER_TESTING).is_some()
+            h.query_by_label(TESTING_NOW).is_some()
         });
         h.state_mut().open(View::Page(PageId::Home));
         until(&mut h, "Home says how far the test is", |h| {
-            h.query_by_label_contains("Stability test running · ")
-                .is_some()
+            h.query_by_label_contains("Being tested · ").is_some()
         });
         let p = h.state_mut().shell_mut().stability_running.unwrap();
         let said = BANNER_RUNNING.replace("{p}", &format!("{:.0}", p * 100.0));
@@ -3389,8 +3512,10 @@ mod tests {
         let mut h = on_stability_with_home_undrawn(jobs, &instance);
         h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
         until(&mut h, "the test runs", |h| {
-            h.query_by_label(BANNER_TESTING).is_some()
+            h.query_by_label(TESTING_NOW).is_some()
         });
+        h.state_mut().open(View::Page(PageId::Mods));
+        h.run_steps(8);
         assert!(h.query_by_label(REVERT_STABLE).is_none());
         go.store(true, std::sync::atomic::Ordering::SeqCst);
         until(&mut h, "Revert is offered", |h| {
@@ -3404,6 +3529,8 @@ mod tests {
         let (root, context, instance) = real_instance();
         raul_core::stable_point::record(&instance, "Hardcore", 1).unwrap();
         let mut h = on_stability_with_home_undrawn(Jobs::in_context(context), &instance);
+        h.state_mut().open(View::Page(PageId::Mods));
+        h.run_steps(8);
         until(&mut h, "Revert is offered with Home never drawn", |h| {
             h.query_by_label(REVERT_STABLE).is_some()
         });
@@ -3430,6 +3557,8 @@ mod tests {
         let (_root, context, instance) = real_instance();
         raul_core::stable_point::record(&instance, "Default", 1).unwrap();
         let mut h = on_stability_with_home_undrawn(Jobs::in_context(context), &instance);
+        h.state_mut().open(View::Page(PageId::Mods));
+        h.run_steps(8);
         assert!(h.query_by_label(NOT_NOW).is_some(), "the banner shows");
         assert!(
             h.query_by_label(REVERT_STABLE).is_none(),
