@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The judge page. Each item is something the gallery does not have yet; each option is drawn with the real components. -->
 <script setup lang="ts">
-import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiLink, UiRow, UiStatus, UiSwitch } from '../ui'
+import { UiBar, UiButton, UiChip, UiField, UiGroup, UiIcon, UiJobCard, UiJobList, UiLink, UiRow, UiStatus, UiSwitch } from '../ui'
 
 /* one download run, frozen: file 4 of 259, the current file a third done */
 const run = {
@@ -30,14 +30,18 @@ const getRun = {
   pct: 29,
   still: true,
   left: '7 of 24 downloaded',
-  right: 'Nexus 5 of 6 by itself · 2 of 18 by hand',
+  right: 'Automatic 5 of 6 · Manual 2 of 18',
 }
-const getRows: { name: string; sub: string; st: 'ok' | 'nx' | 'now' | 'hand' }[] = [
-  { name: 'Rusty Night Lights', sub: 'ModDB · 72 MB', st: 'ok' },
-  { name: 'Wasteland Flora Overhaul', sub: 'Nexus · 173 MB', st: 'nx' },
-  { name: 'Copper Rocks IV', sub: 'GitHub · copper-rocks-iv-3.2.7z · 38 MB', st: 'now' },
-  { name: 'Mesa Night Lights', sub: 'GitHub · 118 MB', st: 'hand' },
-  { name: 'Prospector Fog', sub: 'GitHub · 87 MB', st: 'hand' },
+const getRows: { name: string; meta: string; st: 'ok' | 'nx' | 'now' | 'hand' }[] = [
+  { name: 'Rusty Night Lights', meta: 'ModDB · 72 MB', st: 'ok' },
+  { name: 'Wasteland Flora Overhaul', meta: 'Nexus · 173 MB', st: 'nx' },
+  { name: 'Copper Rocks IV', meta: 'GitHub · copper-rocks-iv-3.2.7z · 38 MB', st: 'now' },
+  { name: 'Mesa Night Lights', meta: 'GitHub · 118 MB', st: 'hand' },
+  { name: 'Prospector Fog', meta: 'GitHub · 87 MB', st: 'hand' },
+]
+const dlItems = [
+  { name: 'Cactus Rocks', meta: '99 MB of 292 MB · 17 MB/s' },
+  ...queued.map((name) => ({ name, meta: '' })),
 ]
 const manBar = {
   kind: 'time',
@@ -49,7 +53,7 @@ const manBar = {
   still: true,
   left: '2 of 18 downloaded',
   centre: '',
-  right: 'Nexus 5 of 6 by itself',
+  right: 'Automatic 5 of 6',
 }
 </script>
 
@@ -97,12 +101,12 @@ const manBar = {
 <div class="pg">
           <UiJobCard kind="dl" title="Downloading Beautiful" :bar="run">
             <template #action><UiButton kind="ghost" label="Cancel" act="noop" /></template>
-            <UiRow name="Cactus Rocks" :meta="['99 MB of 292 MB · 17 MB/s']" :mw="['220px']" bar bw="260px">
-              <template #bar><UiBar :p="0.34" /></template>
-            </UiRow>
-            <UiRow v-for="q in queued" :key="q" :name="q" :meta="['']" :mw="['220px']" bar bw="260px">
-              <template #bar><UiStatus kind="wait" label="Queued" /></template>
-            </UiRow>
+            <UiJobList :items="dlItems" :cur="0" label="Files of this download">
+              <template #end="{ index }">
+                <UiBar v-if="index === 0" :p="0.34" />
+                <UiStatus v-else kind="wait" label="Queued" />
+              </template>
+            </UiJobList>
           </UiJobCard>
         </div>
 </div>
@@ -147,17 +151,18 @@ const manBar = {
 <div class="jg-dlg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
             <template #action><UiButton kind="ghost" label="Close" act="noop" /></template>
-            <UiRow v-for="r in getRows" :key="r.name" :name="r.name" :sub="r.sub" bar bw="300px" :cls="r.st === 'now' ? 'jnow' : ''">
-              <template #bar>
-                <UiStatus v-if="r.st === 'ok'" kind="ok" label="Downloaded" />
-                <UiBar v-else-if="r.st === 'nx'" :p="0.6" />
-                <template v-else-if="r.st === 'now'">
+            <UiJobList :items="getRows" :cur="2" label="Mods of this run" end-width="360px">
+              <template #end="{ item }">
+                <UiStatus v-if="item.st === 'ok'" kind="ok" label="Downloaded" />
+                <UiBar v-else-if="item.st === 'nx'" :p="0.6" />
+                <template v-else-if="item.st === 'now'">
                   <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
                   <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
+                  <UiButton kind="ghost" sm label="Skip" act="noop" />
                 </template>
                 <UiStatus v-else kind="wait" label="Needs you" />
               </template>
-            </UiRow>
+            </UiJobList>
           </UiJobCard>
         </div>
 </div>
@@ -200,17 +205,18 @@ const manBar = {
 <div class="pg">
           <UiJobCard kind="dl" title="Getting the mods of Beautiful" :bar="getRun">
             <template #action><UiButton kind="ghost" label="Pause" act="noop" /></template>
-            <UiRow v-for="r in getRows" :key="r.name" :name="r.name" :sub="r.sub" bar bw="300px" :cls="r.st === 'now' ? 'jnow' : ''">
-              <template #bar>
-                <UiStatus v-if="r.st === 'ok'" kind="ok" label="Downloaded" />
-                <UiBar v-else-if="r.st === 'nx'" :p="0.6" />
-                <template v-else-if="r.st === 'now'">
+            <UiJobList :items="getRows" :cur="2" label="Mods of this run" end-width="360px">
+              <template #end="{ item }">
+                <UiStatus v-if="item.st === 'ok'" kind="ok" label="Downloaded" />
+                <UiBar v-else-if="item.st === 'nx'" :p="0.6" />
+                <template v-else-if="item.st === 'now'">
                   <UiButton kind="primary" sm icon="ext" label="Open page" act="noop" />
                   <UiButton kind="ghost" sm icon="folder" label="Choose file" act="noop" />
+                  <UiButton kind="ghost" sm label="Skip" act="noop" />
                 </template>
                 <UiStatus v-else kind="wait" label="Needs you" />
               </template>
-            </UiRow>
+            </UiJobList>
           </UiJobCard>
         </div>
 </div>

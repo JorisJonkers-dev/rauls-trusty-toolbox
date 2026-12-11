@@ -34,6 +34,14 @@ const ORDER = [
 function legacy(): Plugin {
   return {
     name: 'raul-legacy',
+    /* `vite dev`: the legacy files are read per request, so a change to one reloads the page */
+    configureServer(server) {
+      server.watcher.add(LEGACY)
+      server.watcher.on('change', (f) => {
+        if (f.startsWith(LEGACY))
+          server.ws.send({ type: 'full-reload' })
+      })
+    },
     transformIndexHtml(html) {
       const css = readFileSync(`${LEGACY}/style.css`, 'utf8')
       const body = readFileSync(`${LEGACY}/body.html`, 'utf8')
