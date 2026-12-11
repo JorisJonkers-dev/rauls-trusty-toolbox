@@ -8,7 +8,7 @@ import { computed } from 'vue'
 import { G, tick } from './bridge'
 import { PAGES_VUE } from './pages'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiSidebar, UiStepper, UiTopBar } from './ui'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiSidebar, UiStepper, UiTopBar, UiWizNav } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
 const QUIT = '<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>'
@@ -95,9 +95,9 @@ const view = computed(() => {
             </UiHero>
             <LegacyHtml v-else :html="view.body" />
           </div>
+          <UiWizNav v-if="view.abar"><LegacyHtml :html="view.abar" /></UiWizNav>
         </div>
       </div>
-      <UiActionBar v-if="view.abar" label="Setup actions"><LegacyHtml :html="view.abar" /></UiActionBar>
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />

@@ -30,3 +30,5 @@ body.judge .desk{display:none}
 .jg-stage .pg.jg-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .jg-side{width:216px;display:grid}
 .jg-bar{position:relative;height:96px;border-radius:10px;background:var(--bg)}
+.jg-sub{margin:14px 0 2px;font-size:.9rem;font-weight:600;color:var(--muted)}
+.jg-wiz{overflow:visible;padding:0}

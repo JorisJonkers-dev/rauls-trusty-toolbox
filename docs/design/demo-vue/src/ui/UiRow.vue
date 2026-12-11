@@ -10,6 +10,8 @@ import { ROW_PARTS, rowGrid } from './grid'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{
+  /* parts: the grid of a row outside a group (a group's own parts win) */
+  parts?: RowParts | undefined
   grip?: boolean | 'off' | 'fixed' | undefined
   num?: number | string | undefined
   lead?: boolean | undefined
@@ -67,7 +69,7 @@ const own = computed((): RowParts => ({
   menu: has('menu'),
   chev: !!p.chev,
 }))
-const grid = computed(() => rowGrid(fromGroup?.() ?? own.value))
+const grid = computed(() => rowGrid(fromGroup?.() ?? p.parts ?? own.value))
 function at(c: number | undefined): { gridColumn: string } | undefined {
   return c
     ? {

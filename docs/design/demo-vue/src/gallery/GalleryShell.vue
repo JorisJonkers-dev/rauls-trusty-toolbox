@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Gallery: the app shell. The window, the top bar in each state of Play, the sidebar with its dots and spinner,
-     the page bars, the floating bars and the footer. -->
+     the page bars, the floating bars, Setup's Back and Next, and the footer. -->
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import { UiActionBar, UiButton, UiFooter, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow } from '../ui'
+import { UiActionBar, UiButton, UiFooter, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow, UiWizNav } from '../ui'
 
 const nav: NavGroup[] = [
   {
@@ -106,11 +106,13 @@ const tab = ref('a')
           <UiButton kind="ghost" label="Discard" /><UiButton kind="primary" label="View changes" /><UiButton kind="ghost" icon="x" title="Dismiss" />
         </UiActionBar>
       </div>
-      <div class="main wizm jg-bar">
-        <UiActionBar label="Setup actions">
-          <template #lead><UiButton kind="ghost" icon="back" label="Back" /></template>
-          <UiButton kind="primary" lg label="Next" />
-        </UiActionBar>
+      <div class="wiz jg-wiz">
+        <div class="inner">
+          <UiWizNav>
+            <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
+            <UiButton kind="primary" label="Next" />
+          </UiWizNav>
+        </div>
       </div>
       <UiFooter><span class="muted">Engine 0.20.0 · Toolbox 1.4.0</span></UiFooter>
     </div>

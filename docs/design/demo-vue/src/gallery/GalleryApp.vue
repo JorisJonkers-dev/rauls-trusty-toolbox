@@ -35,6 +35,7 @@ import GalleryArt from './GalleryArt.vue'
 import GalleryBasics from './GalleryBasics.vue'
 import GalleryDialogs from './GalleryDialogs.vue'
 import GalleryLists from './GalleryLists.vue'
+import GalleryPages from './GalleryPages.vue'
 import GalleryShell from './GalleryShell.vue'
 
 const sel = ref('Medium')
@@ -122,6 +123,7 @@ const segs: BarSeg[] = [
 
     <GalleryBasics />
     <GalleryLists />
+    <GalleryPages />
     <GalleryArt />
     <GalleryShell />
     <GalleryDialogs />
