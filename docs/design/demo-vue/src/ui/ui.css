@@ -151,3 +151,9 @@
 .ui-run-a{display:flex;align-items:center;justify-content:flex-end;gap:4px}
 /* in a card the run has no box of its own: card, then rows */
 .ui-panel>.jcard{background:none;padding:0;border:0;box-shadow:none;border-radius:0}
+/* an account: its letter in a circle; a tall row gives it room and lets the line under the name wrap */
+.ui-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,var(--raise2));color:var(--accent);font-weight:700;font-size:1rem}
+.ui-avatar.none{background:var(--ctl);color:var(--muted)}
+.mrow.ui-tall .r{min-height:68px!important}
+.mrow.ui-tall>.r.rc .sub{white-space:normal;line-height:1.35}
+.mrow.ui-tall .nm{display:flex;align-items:center;gap:8px}

@@ -6,6 +6,7 @@ import type { PickCard, Verb } from '../ui'
 import { ref } from 'vue'
 import {
   ACTIONS,
+  UiAvatar,
   UiButton,
   UiCheckbox,
   UiChip,
@@ -125,6 +126,8 @@ const cards: PickCard[] = [
       </div>
       <div class="pg jg-flex">
         <UiTag label="neutral" /><UiTag label="acc" tone="acc" /><UiTag label="Bundle" icon="box" />
+        <UiTag label="Premium" tone="ok" icon="star" /><UiTag label="Free" tone="info" /><UiTag label="Not checked" tone="warn" />
+        <UiAvatar name="Example account" /><UiAvatar icon="key" />
         <UiStatus kind="warn" label="Requires TTW" /><UiStatus kind="ok" label="Premium" />
       </div>
       <div class="pg jg-flex">

@@ -1,23 +1,19 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Settings, built only from the shared components. General: where the games and the Toolbox's files are, and Nexus.
+<!-- Settings, built only from the shared components. General: where the games and the Toolbox's files are, and the Nexus account (parts/NexusRow).
      More: appearance, updates and the advanced rows. -->
 <script setup lang="ts">
-import type { MenuItem, RowParts } from '../ui'
+import type { RowParts } from '../ui'
 import { computed } from 'vue'
-import { act, G, inp, tick } from '../bridge'
+import { act, G, tick } from '../bridge'
+import NexusRow from '../parts/NexusRow.vue'
 import {
   UiButton,
-  UiField,
   UiFolder,
   UiGroup,
-  UiIcon,
-  UiLink,
-  UiMore,
   UiPage,
   UiPageBar,
   UiRow,
   UiSeg,
-  UiStatus,
   UiSwitch,
 } from '../ui'
 
@@ -35,11 +31,6 @@ interface Loc {
   find: boolean
   act?: [icon: string, act: string, arg: string, title: string]
 }
-type Nexus
-  = | { mode: 'checking' }
-    | { mode: 'key'; replacing: boolean }
-    | { mode: 'account'; name: string; plan: [string, string]; line: string; items: MenuItem[] }
-
 function clean(p?: string): string {
   return p && !/\bnull\b|\bundefined\b/.test(p)
     ? p
@@ -144,73 +135,6 @@ function opened(path: string): void {
   G.commit()
 }
 
-/* Nexus is one row. Without a key the key is checked by itself once typing stops, so there is no Connect button. */
-function nexus(): Nexus {
-  const { NX } = G
-  const n = G.nxState()
-  const ck = n.check
-  const ph = NX.phase
-  if (ph === 'saving') return { mode: 'checking' }
-  if (!G.nxHas() || NX.replacing) return { mode: 'key', replacing: !!NX.replacing }
-  const plan: [string, string] = ph === 'checking'
-    ? ['run', 'Checking…']
-    : ck === 'premium'
-      ? ['ok', 'Premium']
-      : ck === 'free'
-        ? ['info', 'Free']
-        : ck === 'refused' || ck === 'offline'
-          ? ['warn', 'Not checked']
-          : ['off', 'Key saved']
-  const what = ck === 'premium'
-    ? 'Downloads automatically'
-    : ck === 'free'
-      ? 'Manual download, the Toolbox picks the file up'
-      : ck === 'refused'
-        ? 'Nexus refused this key'
-        : ck === 'offline'
-          ? 'No connection to Nexus. The key is kept'
-          : 'Not checked yet'
-  const env = G.nxEnv()
-  const items: MenuItem[] = [
-    {
-      label: 'Check now',
-      icon: 'refresh',
-      run: () => act('nxCheck', ''),
-      dis: !!ph,
-    },
-    {
-      label: 'Replace key',
-      icon: 'edit',
-      run: () => act('nxReplace', 'yes'),
-      dis: env,
-    },
-    {
-      label: 'Remove key…',
-      icon: 'trash',
-      run: () => act('nxRemove', ''),
-      danger: true,
-      dis: env,
-    },
-    { sep: true },
-    {
-      label: 'Kept in',
-      note: G.nxKept()[0],
-      icon: env ? 'lock' : 'key',
-      dis: true,
-    },
-  ]
-  const left = n.left
-    ? `${n.left.h} requests left this hour`
-    : ''
-  return {
-    mode: 'account',
-    name: n.user || 'Nexus account',
-    plan,
-    line: [what, left].filter(Boolean).join(' · '),
-    items,
-  }
-}
-
 const v = computed(() => {
   tick()
   const { S, U } = G
@@ -237,18 +161,11 @@ const v = computed(() => {
     o,
     gp: S.g,
     groups,
-    nx: nexus(),
   }
 })
 const open = (k: string): boolean => v.value.o[k] !== false
 /* the grids of the lists on this page (grid.ts) */
 const LOC: RowParts = { lead: '24px', acts: '112px' }
-const NX: RowParts = {
-  lead: '24px',
-  tags: '140px',
-  acts: '320px',
-  menu: true,
-}
 const MORE: RowParts = { acts: 'max-content', sw: true }
 function chanHelp(c?: string): string {
   return c === 'rolling'
@@ -280,41 +197,8 @@ function chanHelp(c?: string): string {
         </UiFolder>
       </UiGroup>
 
-      <UiGroup title="Nexus Mods" :foldable="false" :parts="NX">
-        <UiRow v-if="v.nx.mode === 'checking'" name="Automatic downloads" sub="Checking your key…" acts>
-          <template #lead>
-            <UiIcon name="dl" />
-          </template>
-          <template #acts>
-            <UiStatus kind="run" label="Checking…" />
-          </template>
-        </UiRow>
-        <UiRow v-else-if="v.nx.mode === 'key'" name="Automatic downloads" acts aw="320px">
-          <template #lead>
-            <UiIcon name="dl" />
-          </template>
-          <template #sub>
-            Premium accounts download everything by themselves. <UiLink label="Get your key" @click="act('nxLink')" />
-          </template>
-          <template #acts>
-            <UiField
-              id="nxSet" type="password" icon="key" label="Nexus key" reveal
-              @update:model-value="inp('nxKey', $event ?? '')" @enter="act('nxSave')"
-            />
-            <UiButton v-if="v.nx.replacing" kind="ghost" sm label="Cancel" @click="act('nxReplace', 'no')" />
-          </template>
-        </UiRow>
-        <UiRow v-else :name="v.nx.name" :sub="v.nx.line" tags tw="140px" menu>
-          <template #lead>
-            <UiIcon name="user" />
-          </template>
-          <template #tags>
-            <UiStatus :kind="v.nx.plan[0]" :label="v.nx.plan[1]" />
-          </template>
-          <template #menu>
-            <UiMore :items="v.nx.items" title="More: replace, remove or check the key" />
-          </template>
-        </UiRow>
+      <UiGroup title="Nexus Mods" :foldable="false">
+        <NexusRow />
       </UiGroup>
     </template>
 

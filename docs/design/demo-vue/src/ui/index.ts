@@ -11,6 +11,7 @@ export type { BarSeg, JobItem, ListState, MenuItem, NavGroup, NavItem, SelectOpt
 // SPDX-License-Identifier: GPL-3.0-only
 /* The component set: every component of the gallery artifact, built in Vue. Pages import from here only. */
 export { default as UiActionBar } from './UiActionBar.vue'
+export { default as UiAvatar } from './UiAvatar.vue'
 export { default as UiBanner } from './UiBanner.vue'
 export { default as UiBar } from './UiBar.vue'
 export { default as UiButton } from './UiButton.vue'

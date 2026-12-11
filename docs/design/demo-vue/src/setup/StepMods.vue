@@ -7,8 +7,9 @@
 <script setup lang="ts">
 import type { RowParts, RunItem } from '../ui'
 import { computed, ref, watch } from 'vue'
-import { act, G, inp, tick } from '../bridge'
-import { UiButton, UiDownloadRun, UiField, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepper, UiTimeBar, UiWizNav } from '../ui'
+import { act, G, tick } from '../bridge'
+import NexusRow from '../parts/NexusRow.vue'
+import { UiButton, UiDownloadRun, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepper, UiTimeBar, UiWizNav } from '../ui'
 
 interface Stage { id: string; label: string; state: 'done' | 'run' | 'todo'; n?: string | undefined; dis?: boolean | undefined }
 
@@ -17,7 +18,6 @@ const PARTS: RowParts = {
   meta: ['56px', '120px'],
 }
 const tried = ref(false)
-const key = ref('')
 const v = computed(() => {
   tick()
   const W = G.S.wiz
@@ -32,7 +32,6 @@ const v = computed(() => {
   const hand = G.mdwIds(L, prem ? 'rest' : 'nokey').length
   const run = G.mlRun()
   const running = !!run && run.list === L.id && run.state === 'running'
-  const n = G.nxState()
   return {
     L,
     c,
@@ -47,19 +46,8 @@ const v = computed(() => {
     runP: running && run
       ? run.i / Math.max(1, run.queue.length)
       : null,
-    hasKey: G.nxHas(),
-    replacing: !!G.NX.replacing,
-    plan: n.check === 'premium'
-      ? 'Premium'
-      : n.check === 'free'
-        ? 'Free'
-        : n.check ? 'Not checked' : 'Key saved',
     run: G.wizGetModel(L),
   }
-})
-/* Change key starts from an empty field */
-watch(() => v.value?.replacing, (r) => {
-  if (r) key.value = ''
 })
 const stage = ref('setup')
 /* a download stage stays once it was there, also after its mods are in */
@@ -198,26 +186,13 @@ function toTtw(): void {
   G.S.wiz.step = 4
   G.commit()
 }
-function typed(value: string | undefined): void {
-  key.value = value ?? ''
-  inp('nxKey', key.value)
-}
 </script>
 
 <template>
   <UiPanel v-if="v">
     <UiStepper :steps="stages.map((x) => x.label)" :cur="at" label="Getting the mods" @go="stage = stages[$event]?.id ?? stage" />
     <template v-if="stage === 'setup'">
-    <UiRows>
-      <UiRow :parts="{ lead: '24px', acts: '330px' }" name="Nexus Mods" :sub="v.hasKey ? `${v.plan} · ${v.plan === 'Premium' ? 'downloads by itself' : 'you download, the file is picked up'}` : 'A Premium key downloads every mod by itself'">
-        <template #lead><UiStatus :kind="v.plan === 'Premium' ? 'ok' : v.hasKey ? 'wait' : 'off'" /></template>
-        <template #acts>
-          <UiField v-if="!v.hasKey || v.replacing" id="wnxkey" compact :model-value="key" label="Paste your Nexus key" type="password" icon="key" @update:model-value="typed" />
-          <UiButton v-if="v.hasKey && v.replacing" kind="ghost" sm label="Cancel" @click="act('nxReplace', 'no')" />
-          <UiButton v-else-if="v.hasKey" kind="ghost" sm label="Change key" @click="act('nxReplace', 'yes')" />
-        </template>
-      </UiRow>
-    </UiRows>
+    <UiRows><NexusRow /></UiRows>
     <UiNotice
       v-if="v.need" :kind="tried ? 'err' : 'warn'" inline icon="ttw"
       :text="tried ? `Required: ${v.L.name} needs Tale of Two Wastelands.` : `${v.L.name} requires Tale of Two Wastelands.`"

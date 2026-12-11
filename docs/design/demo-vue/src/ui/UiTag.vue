@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
 
-withDefaults(defineProps<{ label: string; tone?: '' | 'acc' | undefined; icon?: string | undefined }>(), { tone: '' })
+withDefaults(defineProps<{ label: string; tone?: '' | 'acc' | 'ok' | 'info' | 'warn' | undefined; icon?: string | undefined }>(), { tone: '' })
 </script>
 
 <template>
