@@ -16,6 +16,8 @@ defineProps<{
   tabs?: [string, string, number?][] | undefined
   /* dots: the attention dot of a tab, by tab id */
   dots?: Record<string, { sev: 'warn' | 'err'; why: string } | undefined> | undefined
+  /* count: the result count of the list tools, after the filters (3 versions, 2 of 5) */
+  count?: string | undefined
 }>()
 const emit = defineEmits<{ back: [] }>()
 const tab = defineModel<string>('tab')
@@ -45,6 +47,7 @@ const tab = defineModel<string>('tab')
     </div>
     <div v-if="$slots.search || $slots.filters" class="pblist">
       <slot name="search" /><span class="pbsp" /><slot name="filters" />
+      <span v-if="count" class="fbn cnt" role="status">{{ count }}</span>
     </div>
   </div>
 </template>

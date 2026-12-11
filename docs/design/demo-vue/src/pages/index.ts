@@ -8,6 +8,7 @@ import SettingsPage from './SettingsPage.vue'
 import StabPage from './StabPage.vue'
 import SystemPage from './SystemPage.vue'
 import TtwPage from './TtwPage.vue'
+import VersionsPage from './VersionsPage.vue'
 
 export const PAGES_VUE: Record<string, Component> = {
   doctor: DoctorPage,
@@ -17,4 +18,5 @@ export const PAGES_VUE: Record<string, Component> = {
   stab: StabPage,
   system: SystemPage,
   ttw: TtwPage,
+  vers: VersionsPage,
 }

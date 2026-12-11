@@ -63,6 +63,8 @@ export interface UiState {
   stabSuite?: string
   logQ?: string
   logWarnOnly?: boolean
+  /* the paging of each list: page from 0 and rows per page */
+  pg?: Record<string, { p: number; n: number } | undefined>
 }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
@@ -93,7 +95,12 @@ export interface Profile {
   plugins: Plugin[]
   dismissed: string[]
   mods: { id: string; on: boolean }[]
+  versions: Version[]
+  cur: string
+  bench: { vid: string; avg: number }[]
 }
+/* a saved version of a profile: its snapshot of the mods */
+export interface Version { id: string; t: number; name?: string; snap: { mods: { id: string; on: boolean }[] } }
 /* the sorting preview of Load order: the files in the order Sort would put them, and what moves (positive: up) */
 export interface SortPreview { pid: string; sorted: string[]; moves: [file: string, by: number][] }
 /* the drag of a row in progress */
@@ -199,7 +206,8 @@ export interface Legacy {
   xbarHTML: (o: Record<string, unknown>) => string
   segbar: (parts: [string, number][], total: number) => string
   fbar: (id: string, o: Record<string, unknown>) => string
-  fbGet: (id: string) => { s?: string; d?: string; q?: string; f?: string }
+  fbGet: (id: string, d?: { s?: string; d?: string }) => { s?: string; d?: string; q?: string; f?: string; x?: Record<string, string> }
+  fbSet: (id: string, patch: Record<string, unknown>) => void
   /* Doctor: the checks as items by id, in groups; plural(2, 'problem') is '2 problems' */
   docItems: (p: unknown) => Record<string, { n: string; st: string; t?: string; fix?: [label: string, act: string, arg: string] }>
   DOC: [title: string, ids: string[]][]
@@ -259,5 +267,12 @@ export interface Legacy {
   gsMatch: () => { cm: number; val: number; clamped: boolean } | null
   gsFile: (p: unknown, file: string) => GsLine[]
   gsModFiles: (p: unknown) => Legacy['GS_MODINIS']
+  /* Versions */
+  GB: (x: number) => string
+  vName: (v: Version) => string
+  vLabel: (t: number) => string
+  vStatus: (p: Profile, v: Version) => 'pass' | 'fail' | 'untested'
+  vSize: (p: Profile, v: Version) => number
+  vShare: (p: Profile, v: Version) => string
   pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }
