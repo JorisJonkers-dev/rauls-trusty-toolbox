@@ -52,13 +52,13 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
     </UiField>
     <slot />
     <div v-if="space && path && (state === 'ok' || state === 'warn')" class="ui-folder-space">
-      <UiBar :p="Math.min(1, space.need / Math.max(space.free, 1))" :tone="low ? 'warn' : undefined" />
+      <UiBar :segs="[['hitch', Math.min(space.need, space.free), 'Reserved for mods']]" :total="Math.max(space.free, 1)" />
       <span class="ui-folder-info">
         <UiStatus
 :kind="low ? 'warn' : 'ok'"
           :label="`${space.free} GB free on ${drive}`"
         />
-        <span class="muted">· about {{ space.need }} GB needed</span>
+        <span class="warnc">· about {{ space.need }} GB needed</span>
       </span>
     </div>
   </div>
