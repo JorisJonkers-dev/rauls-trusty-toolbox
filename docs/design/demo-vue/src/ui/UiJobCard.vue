@@ -14,6 +14,8 @@ const p = withDefaults(defineProps<{
   state?: 'idle' | 'running' | 'paused' | 'failed' | 'done' | undefined
   stateText?: string | undefined
   bar: TimeBar
+  /* note: a muted line under the bar */
+  note?: string | undefined
 }>(), { kind: 'box', state: 'running' })
 const ST = {
   idle: ['wait', 'Waiting'],
@@ -33,6 +35,13 @@ const st = computed(() => ST[p.state])
       <span v-if="$slots.action" class="ja"><slot name="action" /></span>
     </div>
     <UiTimeBar v-bind="bar" />
+    <div v-if="note" class="muted ui-jnote">{{ note }}</div>
     <slot />
   </div>
 </template>
+
+<style>
+.jcard > .ui-jnote {
+  margin-top: 6px;
+}
+</style>

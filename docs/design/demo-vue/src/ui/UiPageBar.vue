@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The one page bar (approved B): icon, title, chips, status, actions on the right; then the tabs; then the list tools,
-     search on the left and filters floating right. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
+     search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
 import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
@@ -9,6 +9,8 @@ defineProps<{
   icon?: string | undefined
   title: string
   status?: string | undefined
+  /* note: a muted line after the status (Checked 2 min ago) */
+  note?: string | undefined
   back?: boolean | undefined
   tabs?: [string, string, number?][] | undefined
 }>()
@@ -23,7 +25,9 @@ const tab = defineModel<string>('tab')
       <span v-else-if="icon" class="pbi"><UiIcon :name="icon" :size="20" /></span>
       <h1 class="pbt">{{ title }}</h1>
       <slot name="chips" />
-      <span v-if="status" class="pbs">{{ status }}</span>
+      <span v-if="status || $slots.status || note" class="pbs">
+        <slot name="status">{{ status }}</slot><span v-if="note" class="muted ui-pbn">{{ note }}</span>
+      </span>
       <span class="pbsp" />
       <slot name="actions" />
     </div>
@@ -40,3 +44,11 @@ const tab = defineModel<string>('tab')
     </div>
   </div>
 </template>
+
+<style>
+.pbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>

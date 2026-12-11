@@ -79,6 +79,12 @@ function at(c: number | undefined): { gridColumn: string } | undefined {
       }
     : undefined
 }
+/* a click on a button or a field in the row does that, and does not open the row */
+function press(ev: MouseEvent): void {
+  if (!p.click) return
+  if (ev.target instanceof Element && ev.target.closest('button, a, input, select, textarea')) return
+  emit('open')
+}
 function key(ev: KeyboardEvent): void {
   if (p.click && (ev.key === 'Enter' || ev.key === ' ') && ev.target === ev.currentTarget) {
     ev.preventDefault()
@@ -91,7 +97,7 @@ function key(ev: KeyboardEvent): void {
   <div class="mrow ui-row" :class="[{ open, 'ui-tall': tall }, cls]">
     <div
       class="r rc" :class="{ click }" :style="{ '--rc': grid.template }" :role="click ? 'button' : undefined"
-      :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="click && emit('open')"
+      :tabindex="click ? 0 : undefined" :aria-expanded="click ? open : undefined" @click="press"
       @keydown="key"
     >
       <span

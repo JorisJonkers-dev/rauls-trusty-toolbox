@@ -9,18 +9,21 @@ import UiDialog from './UiDialog.vue'
 import UiIcon from './UiIcon.vue'
 
 const p = defineProps<{
-  kind: 'info' | 'ok' | 'warn' | 'err'
+  kind: 'info' | 'ok' | 'warn' | 'err' | 'acc'
   text: string
   details?: string | undefined
   title?: string | undefined
   icon?: string | undefined
   inline?: boolean | undefined
+  /* spin: the icon turns, for a notice about work that is going on (kind acc) */
+  spin?: boolean | undefined
 }>()
 const ICON = {
   info: 'info',
   ok: 'ok',
   warn: 'warn',
   err: 'err',
+  acc: 'refresh',
 }
 const slots = useSlots()
 const more = computed(() => !!(p.details || slots.details || slots.more))
@@ -32,12 +35,12 @@ const open = ref(false)
 
 <template>
   <div v-if="inline" class="notice inl" :class="kind" :role="role">
-    <UiIcon :name="icon ?? ICON[kind]" />
+    <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
     <span class="nb"><span class="nt">{{ text }}</span><span v-if="details || $slots.details" class="nd"><slot name="details">{{ details }}</slot></span></span>
     <span v-if="$slots.action" class="na"><slot name="action" /></span>
   </div>
   <div v-else class="notice" :class="kind" :role="role">
-    <UiIcon :name="icon ?? ICON[kind]" />
+    <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
     <span class="nt" :title="text">{{ text }}</span>
     <button v-if="more" type="button" class="lnk" @click="open = true">Details</button>
     <span v-if="$slots.action" class="na"><slot name="action" /></span>

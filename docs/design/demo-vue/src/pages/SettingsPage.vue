@@ -5,6 +5,7 @@
 import type { RowParts } from '../ui'
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
+import { clean, opened, typed } from '../parts/folders'
 import NexusRow from '../parts/NexusRow.vue'
 import {
   UiButton,
@@ -31,12 +32,6 @@ interface Loc {
   find: boolean
   act?: [icon: string, act: string, arg: string, title: string]
 }
-function clean(p?: string): string {
-  return p && !/\bnull\b|\bundefined\b/.test(p)
-    ? p
-    : ''
-}
-
 function locations(): { games: Loc[]; store: Loc[] } {
   const { S, J } = G
   const gp = S.g
@@ -109,34 +104,6 @@ function locations(): { games: Loc[]; store: Loc[] } {
         : '', gp.storePath ? 'ok' : 'off', 'Set', { fixed: true, none: 'Set once the storage folder is set' }),
     ],
   }
-}
-
-/* a path typed into a folder field: the demo knows the folders of FOLDERS; any other path is kept as typed */
-function typed(id: string, path: string): void {
-  const { S } = G
-  const g = S.g
-  const known = (G.FOLDERS[id] ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
-  if (id === 'fnv') {
-    g.gamePath = path
-    g.gameOk = !!known?.[2]
-    g.scen.game = !known?.[2]
-  }
-  if (id === 'fo3') {
-    g.fo3Path = path
-    g.scen.fo3 = !known?.[2]
-  }
-  if (id === 'store') {
-    const dl = path.slice(0, 2).toUpperCase()
-    const drive = (G.FOLDERS.store ?? []).find(([, p]) => p.slice(0, 2).toUpperCase() === dl)
-    g.storePath = path
-    g.storeFree = drive?.[3] ?? 142
-    g.scen.disk = g.storeFree < 20
-  }
-  G.commit()
-}
-function opened(path: string): void {
-  G.toast(`Opened ${path} in the file manager`)
-  G.commit()
 }
 
 const v = computed(() => {

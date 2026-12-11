@@ -23,7 +23,6 @@ const WAITING = new Set([
   'UiChart',
   'UiCheckbox',
   'UiChoice',
-  'UiDetail',
   'UiFilterBar',
   'UiHowSteps',
   'UiLegend',

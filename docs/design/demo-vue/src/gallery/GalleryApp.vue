@@ -164,6 +164,7 @@ const segs: BarSeg[] = [
       <div class="jg-stage mscroll">
 <div class="pg jg-col">
         <UiNotice kind="info" text="LOD is out of date." />
+        <UiNotice kind="acc" spin text="Checking for updates…" />
         <UiNotice kind="warn" text="2 plugins are out of order" details="Sort the load order to fix it.">
           <template #action><UiButton kind="sec" sm label="Sort" /></template>
         </UiNotice>

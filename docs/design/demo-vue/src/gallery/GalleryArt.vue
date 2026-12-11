@@ -96,6 +96,7 @@ const places = [
           <template #action><UiButton verb="stop" kind="ghost" sm /></template>
           <UiJobList :items="files" :cur="16" label="Files" />
         </UiJobCard>
+        <UiJobCard kind="refresh" title="Updating the engine to 0.25.0" note="The game keeps running on 0.24.0 until the next start." :bar="{ segs: [['ok', 40]], total: 100, left: 'Step 2 of 4 · Checking the download', right: '3s left' }" />
       </div>
     </div>
   </section>

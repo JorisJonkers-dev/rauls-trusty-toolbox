@@ -7,6 +7,7 @@ import { reactive, ref } from 'vue'
 import {
   UiBar,
   UiButton,
+  UiChangelog,
   UiChip,
   UiDetail,
   UiEmpty,
@@ -178,11 +179,15 @@ const lockedParts: RowParts = {
 <div class="pg">
       <UiRows>
         <UiRow
-          v-for="(k, i) in ['x1', 'x2']" :key="k" :name="i ? 'Expanded row' : 'Collapsed row'" :meta="['0.5.0']"
+          v-for="(k, i) in ['x1', 'x2', 'x3']" :key="k" :name="['Collapsed row', 'Expanded row', 'Release notes'][i]" :meta="['0.5.0']"
           :mw="['110px']" click chev :open="open === k" @open="open = open === k ? '' : k"
         >
           <template #detail>
-            <UiDetail :items="[['What’s new', 'Fix · the reticle sits on the stock sights'], ['Version', '0.5.0']]">
+            <UiChangelog
+              v-if="k === 'x3'" title="What’s new"
+              :releases="[{ version: '0.6.0', date: '21 Nov', tag: { label: 'With the update', kind: 'info' }, lines: [['feat', 'Undo the last change'], ['fix', 'The reticle sits on the stock sights']] }, { version: '0.5.0', date: '19 Nov', tag: { label: 'Installed', kind: 'ok' }, lines: [['feat', 'LOD built in the app']] }]"
+            />
+            <UiDetail v-else title="What’s new" :items="[['Fix', 'The reticle sits on the stock sights'], ['Version', '0.5.0']]">
               <template #acts><UiButton kind="sec" sm label="Update" icon="dl" /></template>
             </UiDetail>
           </template>

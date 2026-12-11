@@ -110,6 +110,12 @@ const tab = ref('a')
         </UiPageBar>
       </div>
       <div class="pg"><UiPageBar icon="doctor" title="Doctor"><template #actions><UiButton kind="primary" icon="refresh" label="Run all checks" /></template></UiPageBar></div>
+      <div class="pg">
+        <UiPageBar icon="versions" title="System" note="Checked 2 min ago">
+          <template #status><UiStatus kind="info" label="Update available" /></template>
+          <template #actions><UiButton kind="primary" label="Update all" /></template>
+        </UiPageBar>
+      </div>
       <div class="pg"><UiPageBar title="Beautiful" back /></div>
       <div class="pg"><UiPageBar v-model:tab="tab" icon="bolt" title="Benchmarks" :tabs="[['a', 'Results', 12], ['b', 'Settings'], ['c', 'Log']]" /></div>
     </div>

@@ -1,7 +1,7 @@
 import type { RunItem } from './ui/UiDownloadRun.vue'
 // SPDX-License-Identifier: GPL-3.0-only
 /* The parts of the legacy demo (../demo/src) the Vue code reads. Only what is used is typed here. */
-export interface MenuItem { label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
+export interface MenuItem { title?: string | undefined; label?: string; note?: string; icon?: string; act?: string; arg?: string; dis?: boolean | number; danger?: number; sep?: number }
 export interface GameSettings {
   hc?: boolean
   motion?: boolean
@@ -14,9 +14,17 @@ export interface GameSettings {
   ttwInstalled?: boolean
   autoCheck?: boolean
   engChan?: string
-  scen: { game?: boolean; fo3?: boolean; disk?: boolean; ttwFile?: boolean }
+  scen: { game?: boolean; fo3?: boolean; disk?: boolean; ttwFile?: boolean; dev?: boolean; docSample?: boolean }
   ttwFile?: string
   ttwVer?: string
+  lastCheck?: number
+  engine: string
+  engPrev?: string | null
+  tbVer: string
+  tbPrev?: string | null
+  mlNew?: boolean
+  mlAt: number
+  docRun?: number | null
 }
 /* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
 export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: number }
@@ -35,7 +43,16 @@ export interface UiState {
   gsDraft?: unknown
   vbarGone?: string | null
   pactItems?: MenuItem[]
+  updErr?: boolean
+  engErr?: boolean
+  justUpdated?: boolean
+  vopen?: string | null
+  doc?: unknown
 }
+/* one part of the System page: the Toolbox or the engine, with the releases it knows */
+export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
+/* a running legacy job: progress 0 to 1, its start, the estimate of its total length */
+export interface Job { p: number; start: number; tot?: number | null }
 export interface ModList { id: string; name: string; ttw?: boolean; mods: unknown[] }
 export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
 /* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
@@ -129,5 +146,19 @@ export interface Legacy {
   segbar: (parts: [string, number][], total: number) => string
   fbar: (id: string, o: Record<string, unknown>) => string
   fbGet: (id: string) => { s?: string; d?: string; q?: string; f?: string }
+  /* System */
+  isDev: () => boolean
+  updAvail: () => boolean
+  engUpd: () => boolean
+  engNw: () => string
+  parts: () => Part[]
+  TB: () => Part
+  vcmp: (a: string, b: string) => number
+  ago: (t: number) => string
+  tbNow: () => string
+  tbShown: (v: string) => string
+  engShown: (v: string) => string
+  DEV_WHY: string
+  jobEta: (j: Job) => { el: number; left: number | null }
   pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }
