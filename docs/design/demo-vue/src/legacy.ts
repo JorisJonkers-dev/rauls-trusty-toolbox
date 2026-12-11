@@ -34,7 +34,12 @@ export interface UiState {
 }
 export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
 /* the Setup wizard's state; store: the storage folder and the free room on its drive (GB) */
-export interface WizState { done: boolean; step: number; store?: { path: string; free: number } | null }
+export interface WizState {
+  done: boolean
+  step: number
+  game?: { path: string | null; ok: boolean } | null
+  store?: { path: string; free: number } | null
+}
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
   U: UiState
