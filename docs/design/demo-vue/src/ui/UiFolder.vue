@@ -15,7 +15,10 @@ const p = defineProps<{
   id: string
   label: string
   path: string
-  state: 'ok' | 'err' | 'run' | 'off'
+  state: 'ok' | 'warn' | 'err' | 'run' | 'off'
+  /* fixed: the Toolbox decides this folder; it shows and opens, it is not typed in or picked */
+  fixed?: boolean | undefined
+  none?: string | undefined
   why?: string | undefined
   find?: boolean | undefined
   space?: { free: number; need: number } | undefined
@@ -36,17 +39,18 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
 <template>
   <div class="ui-folder" :class="{ low }">
     <UiField
-      :id="id" v-model="draft" :label="label" mono :error="state === 'err' ? why : undefined"
-      :hint="state === 'err' ? undefined : why" @enter="commit" @blur="commit"
+      :id="id" v-model="draft" :label="label" mono :ro="fixed" :error="state === 'err' ? why : undefined"
+      :hint="state === 'err' ? undefined : !path && none ? none : why" @enter="commit" @blur="commit"
     >
       <template #lead><UiStatus :kind="state === 'off' ? 'wait' : state" :title="why" /></template>
       <template #trail>
         <UiButton v-if="find" kind="ghost" sm icon="search" title="Look for it on the drives" :busy="state === 'run'" @click="emit('find')" />
-        <UiButton kind="ghost" sm icon="folder" title="Browse for the folder" @click="emit('browse')" />
+        <slot name="extra" />
+        <UiButton v-if="!fixed" kind="ghost" sm icon="folder" title="Browse for the folder" @click="emit('browse')" />
         <UiButton kind="ghost" sm icon="ext" title="Open the folder in the file manager" :dis="!path || state === 'err'" @click="emit('open')" />
       </template>
     </UiField>
-    <div v-if="space && path && state === 'ok'" class="ui-folder-space">
+    <div v-if="space && path && (state === 'ok' || state === 'warn')" class="ui-folder-space">
       <UiBar :p="Math.min(1, space.need / Math.max(space.free, 1))" :tone="low ? 'warn' : undefined" />
       <span class="ui-folder-info">
         <UiStatus

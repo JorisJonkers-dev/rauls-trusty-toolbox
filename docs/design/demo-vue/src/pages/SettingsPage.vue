@@ -8,10 +8,10 @@ import { act, G, inp, tick } from '../bridge'
 import {
   UiButton,
   UiField,
+  UiFolder,
   UiGroup,
   UiIcon,
   UiLink,
-  UiLocRow,
   UiMore,
   UiPage,
   UiPageBar,
@@ -26,8 +26,10 @@ interface Loc {
   name: string
   note: string
   path: string
-  state: string
+  state: 'ok' | 'warn' | 'err' | 'run' | 'off'
   title: string
+  fixed?: boolean
+  space?: { free: number; need: number }
   none: string
   pick: boolean
   find: boolean
@@ -52,7 +54,7 @@ function locations(): { games: Loc[]; store: Loc[] } {
     name: string,
     note: string,
     path: string | undefined,
-    state: string,
+    state: Loc['state'],
     title: string,
     o: Partial<Loc> = {},
   ): Loc => {
@@ -85,8 +87,9 @@ function locations(): { games: Loc[]; store: Loc[] } {
     games: [
       loc('fnv', 'Fallout: New Vegas', 'Required', gp.gamePath, gameOk ? 'ok' : 'err', gameWhy, { pick: true, find: true }),
       loc('fo3', 'Fallout 3', 'For TTW', gp.fo3Path, fo3Ok ? 'ok' : 'err', fo3Ok ? 'Found' : 'Not found', { pick: true, find: true }),
-      loc('ttw', 'Tale of Two Wastelands', '', ttwPath, gp.ttwInstalled ? 'ok' : 'warn', gp.ttwInstalled ? 'Installed' : 'Not installed', {
+      loc('ttw', 'Tale of Two Wastelands', '', ttwPath, gp.ttwInstalled ? 'ok' : 'off', gp.ttwInstalled ? 'Installed' : 'Not installed', {
         none: 'Not installed',
+        fixed: true,
         act: gp.ttwInstalled
           ? [
               'mods',
@@ -98,21 +101,47 @@ function locations(): { games: Loc[]; store: Loc[] } {
       }),
     ],
     store: [
-      loc('store', 'Storage folder', 'Mods, LOD and backups live here', gp.storePath, low ? 'warn' : 'ok', low
+      loc('store', 'Storage folder', 'Mods, LOD and backups live here', gp.storePath, !gp.storePath
+        ? 'off'
+        : low ? 'warn' : 'ok', low
         ? `${gp.storeFree} GB free, low on space`
-        : `${gp.storeFree} GB free`, { pick: true }),
+        : `${gp.storeFree} GB free`, {
+        pick: true,
+        space: { free: gp.storeFree ?? 0, need: 30 },
+      }),
       loc('cache', 'Download cache', 'Downloaded archives wait here', gp.storePath
         ? `${gp.storePath}\\instance\\downloads`
-        : '', 'ok', 'Set', {
-        act: [
-          'ext',
-          'openLink',
-          'browse:cache',
-          'Open folder',
-        ],
-      }),
+        : '', gp.storePath ? 'ok' : 'off', 'Set', { fixed: true, none: 'Set once the storage folder is set' }),
     ],
   }
+}
+
+/* a path typed into a folder field: the demo knows the folders of FOLDERS; any other path is kept as typed */
+function typed(id: string, path: string): void {
+  const { S } = G
+  const g = S.g
+  const known = (G.FOLDERS[id] ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
+  if (id === 'fnv') {
+    g.gamePath = path
+    g.gameOk = !!known?.[2]
+    g.scen.game = !known?.[2]
+  }
+  if (id === 'fo3') {
+    g.fo3Path = path
+    g.scen.fo3 = !known?.[2]
+  }
+  if (id === 'store') {
+    const dl = path.slice(0, 2).toUpperCase()
+    const drive = (G.FOLDERS.store ?? []).find(([, p]) => p.slice(0, 2).toUpperCase() === dl)
+    g.storePath = path
+    g.storeFree = drive?.[3] ?? 142
+    g.scen.disk = g.storeFree < 20
+  }
+  G.commit()
+}
+function opened(path: string): void {
+  G.toast(`Opened ${path} in the file manager`)
+  G.commit()
 }
 
 /* Nexus is one row. Without a key the key is checked by itself once typing stops, so there is no Connect button. */
@@ -239,14 +268,16 @@ function chanHelp(c?: string): string {
 
     <template v-if="v.tab === 'general'">
       <UiGroup v-for="[key, title, rows] in v.groups" :key="key" :title="title" :parts="LOC" :open="open(key)" @update:open="act('secS', key)">
-        <UiLocRow
-          v-for="r in rows" :key="r.id" :name="r.name" :note="r.note" :path="r.path" :none="r.none" :state="r.state"
-          :why="r.title" :pick="r.pick" @pick="act('pickFolder', r.id)"
-          @copy="act('copyPath', r.path)"
+        <UiFolder
+          v-for="r in rows" :id="`loc-${r.id}`" :key="r.id" :label="r.note ? `${r.name} · ${r.note}` : r.name" :path="r.path"
+          :none="r.none" :state="r.state" :why="r.space ? undefined : r.title" :find="r.find" :fixed="r.fixed"
+          :space="r.space"
+          @commit="typed(r.id, $event)" @browse="act('pickFolder', r.id)" @find="act('findFolder', r.id)" @open="opened(r.path)"
         >
-          <UiButton v-if="r.find" kind="ghost" icon="search" :busy="r.state === 'run'" title="Find" @click="act('findFolder', r.id)" />
-          <UiButton v-if="r.act" kind="ghost" :icon="r.act[0]" :title="r.act[3]" @click="r.act && act(r.act[1], r.act[2])" />
-        </UiLocRow>
+          <template v-if="r.act" #extra>
+            <UiButton kind="ghost" sm :icon="r.act[0]" :title="r.act[3]" @click="r.act && act(r.act[1], r.act[2])" />
+          </template>
+        </UiFolder>
       </UiGroup>
 
       <UiGroup title="Nexus Mods" :foldable="false" :parts="NX">

@@ -3,9 +3,42 @@
      persistent note (snack). -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiToast } from '../ui'
+import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiPickList, UiToast } from '../ui'
 
-const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog'>('')
+const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog' | 'folder'>('')
+const drive = ref<string | null>('d')
+const drives = [
+  {
+    id: 'e',
+    icon: 'drive',
+    title: 'Fast drive',
+    sub: 'E:\\RaulsToolbox',
+    path: true,
+    meta: '412 GB free',
+  },
+  {
+    id: 'd',
+    icon: 'drive',
+    title: 'Game drive',
+    sub: 'D:\\RaulsToolbox',
+    path: true,
+    meta: '142 GB free',
+  },
+  {
+    id: 'f',
+    icon: 'drive',
+    title: 'USB stick',
+    sub: 'F:\\RaulsToolbox',
+    path: true,
+    meta: '11 GB free',
+  },
+  {
+    id: 'o',
+    icon: 'folderplus',
+    title: 'Other folder…',
+    sub: 'Opens the system picker',
+  },
+]
 const name = ref('Fixes')
 const key = ref('')
 const how = ref('auto')
@@ -20,6 +53,7 @@ const how = ref('auto')
         <UiButton label="Nexus key" @click="open = 'key'" />
         <UiButton label="Connect Nexus to download" @click="open = 'connect'" />
         <UiButton label="Catalog (xl)" @click="open = 'catalog'" />
+        <UiButton label="Folder picker" @click="open = 'folder'" />
       </div>
       <div class="pg">
         <UiToast snack text="Not tested yet: run a stability test before you play a long session.">
@@ -48,6 +82,13 @@ const how = ref('auto')
       <UiField v-if="how === 'auto'" id="nxIn2" v-model="key" label="Nexus key" icon="key" type="password" reveal />
       <UiNotice v-else kind="info" inline text="The guide opens each mod's page and waits for the file." />
       <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Continue" @click="open = ''" /></template>
+    </UiDialog>
+    <UiDialog v-if="open === 'folder'" title="Pick a storage folder" @close="open = ''">
+      <UiPickList v-model="drive" :items="drives" label="Folders" @choose="open = ''" />
+      <template #actions>
+        <UiButton kind="ghost" label="Cancel" @click="open = ''" />
+        <UiButton kind="primary" label="Use this folder" :dis="!drive || drive === 'o'" @click="open = ''" />
+      </template>
     </UiDialog>
     <UiDialog v-if="open === 'catalog'" title="Add a collection" size="xl" @close="open = ''">
       <UiCatGrid>

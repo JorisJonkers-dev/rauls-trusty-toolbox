@@ -16,9 +16,7 @@ import {
   UiKbd,
   UiKv,
   UiLink,
-  UiLocRow,
   UiMore,
-  UiRows,
   UiRunSplit,
   UiSelect,
   UiSlider,
@@ -143,13 +141,6 @@ const tabs3 = [
         <UiFolder id="gfo4" label="Fallout 3" path="C:\Users\Player\Documents" state="err" why="That folder has no Fallout3.exe." find />
         <UiFolder id="gfo5" label="Fallout 3" path="" state="run" why="Looking for copies on your drives…" find />
         <UiFolder id="gfo6" label="Storage folder" path="" state="off" why="Type a folder, or Browse for one." />
-      </div>
-      <div class="pg">
-      <UiRows>
-        <UiLocRow name="Fallout: New Vegas" path="C:\Games\Steam\steamapps\common\Fallout New Vegas" state="ok" why="Found" />
-        <UiLocRow name="Fallout 3" state="err" why="Not found" pick />
-        <UiLocRow name="Storage" path="D:\Raul" state="run" why="Looking" />
-      </UiRows>
       </div>
     </div>
   </section>

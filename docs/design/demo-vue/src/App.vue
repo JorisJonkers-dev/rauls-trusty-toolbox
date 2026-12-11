@@ -6,6 +6,7 @@
 import type { Component } from 'vue'
 import { computed } from 'vue'
 import { G, tick } from './bridge'
+import FolderPicker from './dialogs/FolderPicker.vue'
 import { PAGES_VUE } from './pages'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
@@ -14,6 +15,10 @@ import LegacyHtml from './ui/LegacyHtml.vue'
 
 const QUIT = '<div class="wiz"><div class="inner" style="text-align:center;padding-top:160px"><h1>Raul’s Toolbox has closed</h1><p class="lead" style="margin:0 auto 18px">Your setup is saved.</p><button type="button" class="btn primary" data-act="reopen" data-arg="" data-k="reopen:">Open again</button></div></div>'
 
+const folderDlg = computed(() => {
+  tick()
+  return G.U.dlg?.t === 'folder'
+})
 const view = computed(() => {
   tick()
   const { S, U } = G
@@ -110,6 +115,7 @@ const view = computed(() => {
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
+    <FolderPicker v-if="folderDlg" />
   </template>
   <template v-else>
     <UiTopBar
@@ -155,5 +161,6 @@ const view = computed(() => {
       </button>
     </UiFooter>
     <LegacyHtml :html="view.overlays" />
+    <FolderPicker v-if="folderDlg" />
   </template>
 </template>

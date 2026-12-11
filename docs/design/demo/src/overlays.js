@@ -3,7 +3,8 @@
 function overlays() {
   let h = '';
   if (U.menu) h += menuHTML();
-  if (U.dlg) h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
+  /* the folder picker is Vue (demo-vue/src/dialogs/FolderPicker.vue) */
+  if (U.dlg && U.dlg.t !== 'folder') h += `<div class="scrim" data-act="scrim" data-arg="">${dlgHTML()}</div>`;
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();

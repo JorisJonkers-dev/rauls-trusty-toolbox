@@ -10,9 +10,9 @@ import {
   UiChip,
   UiColumns,
   UiDetail,
+  UiFolder,
   UiGroup,
   UiIcon,
-  UiLocRow,
   UiMore,
   UiRow,
   UiRows,
@@ -473,12 +473,12 @@ const batch = [
           </UiRow>
         </UiGroup>
 
-        <h3 class="jg-sub">System › Folders: status icon, path with pencil, actions</h3>
-        <UiRows>
-          <UiLocRow name="Fallout: New Vegas" path="C:\Games\Fallout New Vegas" state="ok" why="Found"><UiButton verb="open" sm /></UiLocRow>
-          <UiLocRow name="Storage folder" path="D:\Toolbox\Mods" state="ok" why="Found" pick />
-          <UiLocRow name="Fallout 3" state="err" why="Not set" pick />
-        </UiRows>
+        <h3 class="jg-sub">System › Folders: the one folder component</h3>
+        <UiGroup title="Folders" :foldable="false">
+          <UiFolder id="gsys1" label="Fallout: New Vegas" path="C:\Games\Fallout New Vegas" state="ok" why="Found" find />
+          <UiFolder id="gsys2" label="Storage folder" path="D:\Toolbox\Mods" state="ok" :space="{ free: 142, need: 30 }" />
+          <UiFolder id="gsys3" label="Fallout 3" path="" state="err" why="Not set" find />
+        </UiGroup>
 
         <h3 class="jg-sub">Doctor: check, state, fix action</h3>
         <UiGroup title="Checks" :foldable="false" :parts="DOC">

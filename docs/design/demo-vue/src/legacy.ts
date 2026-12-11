@@ -6,16 +6,20 @@ export interface GameSettings {
   motion?: boolean
   big?: boolean
   gamePath?: string
+  gameOk?: boolean
   fo3Path?: string
   storePath?: string
   storeFree?: number
   ttwInstalled?: boolean
   autoCheck?: boolean
   engChan?: string
-  scen: { game?: boolean; fo3?: boolean }
+  scen: { game?: boolean; fo3?: boolean; disk?: boolean }
 }
+/* the open dialog; folder: the folder picker for kind, sel the chosen row, scan when the drive scan ends */
+export interface Dialog { t: string; kind?: string; sel?: number | null; scan?: number }
 export interface UiState {
   page: string
+  dlg?: Dialog | null
   quit?: boolean
   focus: string | null
   scrollTop?: boolean

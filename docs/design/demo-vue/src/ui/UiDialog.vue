@@ -18,7 +18,7 @@ function key(ev: KeyboardEvent): void {
 }
 onMounted(() => {
   document.addEventListener('keydown', key, true)
-  nextTick(() => (box.value?.querySelector<HTMLElement>('input,.btn.primary,button') ?? box.value)?.focus())
+  nextTick(() => (box.value?.querySelector<HTMLElement>('[aria-checked=true],input,.btn.primary,button') ?? box.value)?.focus())
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', key, true)

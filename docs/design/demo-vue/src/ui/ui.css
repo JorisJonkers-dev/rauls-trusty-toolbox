@@ -78,3 +78,19 @@
 .ui-folder .ft{display:flex;gap:2px}
 .ui-folder-space{display:grid;gap:6px}
 .ui-folder-info{display:flex;align-items:center;justify-content:center;gap:6px;font-size:.88rem}
+.ui-group .rows>.ui-folder{background:none;border-radius:0;padding:10px 14px}
+/* the pick list: whole rows, one grid, no dividers; the chosen row tinted with the accent */
+.ui-pick{display:grid;gap:4px}
+.ui-pick-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto 20px;align-items:center;gap:12px;width:100%;min-height:52px;
+  padding:8px 12px;border-radius:6px;border:1px solid transparent;background:none;color:var(--text);text-align:left;cursor:pointer}
+.ui-pick-row:hover{background:var(--hover)}
+.ui-pick-row:focus-visible{outline:2px solid var(--muted);outline-offset:2px}
+.ui-pick-row[aria-checked=true]{background:rgba(61,214,198,.10);border-color:rgba(61,214,198,.45)}
+.ui-pick-row:disabled{opacity:.5;cursor:default}
+.ui-pick-i{display:flex;justify-content:center;color:var(--muted)}
+.ui-pick-row[aria-checked=true] .ui-pick-i,.ui-pick-c{color:var(--accent)}
+.ui-pick-t{display:grid;gap:2px;min-width:0}
+.ui-pick-t b{font-weight:600}
+.ui-pick-s{color:var(--muted);font-size:.86rem;min-width:0;overflow:hidden}
+.ui-pick-s .pmid{font-family:var(--mono);font-size:.84rem}
+.ui-pick-m{color:var(--muted);font-size:.86rem;white-space:nowrap;font-variant-numeric:tabular-nums}
