@@ -4,28 +4,34 @@
      import at once. Next pressed with nothing picked turns red and shakes. -->
 <script setup lang="ts">
 import type { PickCard } from '../ui'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiPanel, UiPickCards, UiWizNav } from '../ui'
+import { UiButton, UiNextButton, UiPanel, UiPickCards, UiWizNav } from '../ui'
 
-const tried = ref(false)
-const shake = ref(false)
 const v = computed(() => {
   tick()
   const W = G.S.wiz
-  const later = W.ttw !== 'added'
-    ? ', install it later'
-    : ''
+  const ttwOk = W.ttw === 'added' || !!G.S.g.ttwInstalled
+  /* the TTW part of a card's meta: red while TTW is not installed */
+  const needsTtw = (needs: boolean): NonNullable<PickCard['meta']> => {
+    if (!needs) return []
+    return [
+      ttwOk
+        ? 'requires TTW'
+        : ['requires TTW', 'err'],
+    ]
+  }
   const seeds: PickCard[] = G.SEED.map((sd) => ({
     id: sd.id,
     icon: 'user',
     title: sd.name,
     text: sd.blurb,
-    meta: sd.id === 'beaut'
-      ? `${G.mlBeautiful().mods.filter((m) => m.on).length} mods enabled · requires TTW${later}`
-      : `${sd.on.length} mods enabled${sd.ttw
-        ? ` · uses TTW${later}`
-        : ''}`,
+    meta: [
+      `${sd.id === 'beaut'
+        ? G.mlBeautiful().mods.filter((m) => m.on).length
+        : sd.on.length} mods`,
+      ...needsTtw(sd.ttw || sd.id === 'beaut'),
+    ],
     tag: 'Stable',
   }))
   const mo2 = W.mo2 ?? null
@@ -38,7 +44,7 @@ const v = computed(() => {
       icon: 'archive',
       title: 'MO2 import',
       text: mo2
-        ? `${mo2.profile} · ${mo2.enabled} mods on`
+        ? `${mo2.profile} · ${mo2.enabled} mods`
         : 'A Mod Organizer 2 profile.',
     },
     {
@@ -67,23 +73,12 @@ const v = computed(() => {
     mo2,
   }
 })
-const blocked = computed(() => tried.value && !v.value.prof)
 function pick(id: string): void {
-  tried.value = false
   if (id === 'mo2' && !v.value.mo2) {
     act('mo2Open')
     return
   }
   act('wizProf', id)
-}
-function next(): void {
-  if (v.value.prof) {
-    act('wizNext')
-    return
-  }
-  tried.value = true
-  shake.value = false
-  requestAnimationFrame(() => (shake.value = true))
 }
 </script>
 
@@ -94,9 +89,6 @@ function next(): void {
   </UiPanel>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton
-      kind="primary" label="Next" :danger="blocked" :class="{ 'ui-shake': shake && blocked }"
-      @click="next" @animationend="shake = false"
-    />
+    <UiNextButton :ready="!!v.prof" @next="act('wizNext')" />
   </UiWizNav>
 </template>

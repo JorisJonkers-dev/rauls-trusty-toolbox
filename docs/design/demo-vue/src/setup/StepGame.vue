@@ -3,9 +3,9 @@
      game by itself when the step opens and names each place it looks, then says where it found the game (green) or that
      it did not (red, with Browse). A typed or browsed folder is checked the same way. -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiNextButton, UiWizNav } from '../ui'
 
 /* the places the search goes through, in order */
 const PLACES = [
@@ -15,8 +15,6 @@ const PLACES = [
   'Epic Games · C:\\Program Files\\Epic Games',
   'other folders on C:, D: and E:',
 ]
-const tried = ref(false)
-const shake = ref(false)
 const v = computed(() => {
   tick()
   const j = G.J['find:wfnv']
@@ -47,7 +45,6 @@ const v = computed(() => {
 watch(() => !v.value.game && v.value.p === null, (idle) => {
   if (idle) act('findFolder', 'wfnv')
 }, { immediate: true })
-const blocked = computed(() => tried.value && !v.value.ok)
 function typed(path: string): void {
   const known = (G.FOLDERS.fnv ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
   G.S.wiz.game = path
@@ -58,15 +55,6 @@ function typed(path: string): void {
 function opened(): void {
   G.toast(`Opened ${v.value.path} in the file manager`)
   G.commit()
-}
-function next(): void {
-  if (v.value.ok) {
-    act('wizNext')
-    return
-  }
-  tried.value = true
-  shake.value = false
-  requestAnimationFrame(() => (shake.value = true))
 }
 </script>
 
@@ -82,9 +70,6 @@ function next(): void {
   </UiFolder>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton
-      kind="primary" label="Next" :danger="blocked" :class="{ 'ui-shake': shake && blocked }"
-      @click="next" @animationend="shake = false"
-    />
+    <UiNextButton :ready="v.ok" @next="act('wizNext')" />
   </UiWizNav>
 </template>

@@ -38,7 +38,7 @@ function setSize(v: string): void {
         <span v-if="i < 0" class="pge muted">…</span>
         <button v-else type="button" class="pgb" :aria-current="i === cur ? 'page' : 'false'" @click="page = i">{{ i + 1 }}</button>
       </template>
-      <UiButton kind="ghost" sm icon="chev" label="Next" :dis="cur >= pages - 1" @click="page = cur + 1" />
+      <UiButton kind="ghost" sm trail="chev" label="Next" :dis="cur >= pages - 1" @click="page = cur + 1" />
     </span>
     <UiSelect
       :model-value="`${per} per page`" :opts="PAGE_SIZES.map((x) => `${x} per page`)" label="Rows per page"

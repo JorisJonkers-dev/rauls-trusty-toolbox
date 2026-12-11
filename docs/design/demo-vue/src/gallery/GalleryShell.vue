@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { NavGroup } from '../ui'
 import { ref } from 'vue'
-import { UiActionBar, UiButton, UiFooter, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow, UiWizNav } from '../ui'
+import { UiActionBar, UiButton, UiFooter, UiNextButton, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow, UiWizNav } from '../ui'
 
 const nav: NavGroup[] = [
   {
@@ -110,7 +110,7 @@ const tab = ref('a')
         <div class="inner">
           <UiWizNav>
             <template #back><UiButton kind="ghost" icon="back" label="Back" /></template>
-            <UiButton kind="primary" label="Next" />
+            <UiNextButton ready />
           </UiWizNav>
         </div>
       </div>

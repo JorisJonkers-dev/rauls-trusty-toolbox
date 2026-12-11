@@ -217,9 +217,9 @@ function status(s: St): [string, string] {
       <template #actions>
         <UiWizNav>
           <template #back><UiButton kind="ghost" icon="back" label="Back" :dis="phase === 'intro'" @click="back" /></template>
-          <UiButton v-if="phase === 'intro'" kind="primary" label="Start" @click="start" />
+          <UiButton v-if="phase === 'intro'" kind="primary" label="Start" trail="chev" @click="start" />
           <UiButton v-else-if="phase === 'done'" kind="primary" verb="install" label="Install now" @click="open = false" />
-          <UiButton v-else-if="settled" kind="primary" label="Next" @click="advance" />
+          <UiButton v-else-if="settled" kind="primary" label="Next" trail="chev" @click="advance" />
           <UiButton v-else kind="sec" label="Skip" @click="per === 1 ? batch[0] && skip(batch[0].i) : batch.forEach((m) => st[m.i] !== 'found' && (st[m.i] = 'skipped')); per > 1 && advance()" />
         </UiWizNav>
       </template>

@@ -6,7 +6,7 @@
 import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
 
 const PARTS: RowParts = {
   lead: '24px',
@@ -17,7 +17,6 @@ const STEPS = ['Downloading', 'Checking the download', 'Unpacking']
 const tried = ref(false)
 /* where the bar stood last, so a failed download keeps its place */
 const last = ref(0)
-const shake = ref(false)
 const v = computed(() => {
   tick()
   const j = G.J.wengine
@@ -44,15 +43,6 @@ const pct = computed(() => v.value.done
   ? 100
   : Math.round((v.value.p ?? last.value) * 100))
 const blocked = computed(() => tried.value && !v.value.done)
-function next(): void {
-  if (v.value.done) {
-    act('wizNext')
-    return
-  }
-  tried.value = true
-  shake.value = false
-  requestAnimationFrame(() => (shake.value = true))
-}
 function install(): void {
   tried.value = false
   act('wizEngine')
@@ -84,9 +74,6 @@ function install(): void {
   </UiPanel>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton
-      kind="primary" label="Next" :danger="blocked" :class="{ 'ui-shake': shake && blocked }"
-      @click="next" @animationend="shake = false"
-    />
+    <UiNextButton :ready="v.done" @next="act('wizNext')" @blocked="tried = true" />
   </UiWizNav>
 </template>

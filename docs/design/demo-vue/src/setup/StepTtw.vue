@@ -6,7 +6,7 @@
 import type { RowParts } from '../ui'
 import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
 
 const GB = 25
 const PARTS: RowParts = {
@@ -32,7 +32,6 @@ const STEPS = [
   'Patching plugins',
 ]
 const tried = ref(false)
-const shake = ref(false)
 const last = ref(0)
 function prog(j: unknown): number | null {
   return typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
@@ -82,17 +81,8 @@ const pct = computed(() => v.value.added
   : Math.round((v.value.p ?? last.value) * 100))
 const step = computed(() => Math.min(3, Math.floor((v.value.p ?? last.value) * 4)))
 function next(): void {
-  if (v.value.added) {
-    act('wizNext')
-    return
-  }
-  if (!ready.value) {
-    tried.value = true
-    shake.value = false
-    requestAnimationFrame(() => (shake.value = true))
-    return
-  }
-  act('wizTtw', 'add')
+  if (v.value.added) act('wizNext')
+  else act('wizTtw', 'add')
 }
 function skip(): void {
   act('wizTtw', 'skip')
@@ -153,9 +143,9 @@ function opened(path: string): void {
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
     <UiButton v-if="!v.added && v.p === null" kind="ghost" label="Skip" @click="skip" />
-    <UiButton
-      kind="primary" :label="v.p !== null ? 'Installing' : 'Next'" :danger="blocked" :busy="v.p !== null" :class="{ 'ui-shake': shake && blocked }"
-      @click="next" @animationend="shake = false"
+    <UiNextButton
+      :ready="ready || v.added" :busy="v.p !== null" :label="v.p !== null ? 'Installing' : 'Next'"
+      @next="next" @blocked="tried = true"
     />
   </UiWizNav>
 </template>

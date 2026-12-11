@@ -103,7 +103,7 @@ const view = computed(() => {
               note="About 5 minutes, plus the LOD build if you want it now."
             >
               <template #mark><LegacyHtml :html="view.mark" /></template>
-              <template #action><UiButton kind="primary" lg label="Start" act="wizNext" /></template>
+              <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
             </UiHero>
             <component :is="view.vue" v-else-if="view.vue" />
             <LegacyHtml v-else :html="view.body" />

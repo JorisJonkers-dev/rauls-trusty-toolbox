@@ -2,7 +2,7 @@
 <!-- Gallery: the small parts. Action buttons per verb, status and tags, chips and dots, inputs in every state,
      the tab bar, choice cards, slider, key caps and label/value lists. -->
 <script setup lang="ts">
-import type { Verb } from '../ui'
+import type { PickCard, Verb } from '../ui'
 import { ref } from 'vue'
 import {
   ACTIONS,
@@ -59,6 +59,36 @@ const tabs3 = [
   { id: 'res', label: 'Results' },
   { id: 'set', label: 'Settings' },
   { id: 'log', label: 'Log' },
+]
+const card = ref<string | null>('b')
+const cards: PickCard[] = [
+  {
+    id: 'a',
+    icon: 'user',
+    title: 'Vanilla+',
+    text: 'The base game with fixes.',
+    meta: ['6 mods'],
+    tag: 'Stable',
+  },
+  {
+    id: 'b',
+    icon: 'user',
+    title: 'Beautiful',
+    text: 'Textures, light and weather.',
+    meta: [
+      '330 mods',
+      ['requires TTW', 'err'],
+    ],
+    tag: 'Stable',
+  },
+  {
+    id: 'c',
+    icon: 'user',
+    title: 'Hardcore',
+    text: 'Both wastelands, tougher rules.',
+    meta: ['7 mods', 'requires TTW'],
+    tag: 'Stable',
+  },
 ]
 </script>
 
@@ -170,4 +200,8 @@ const tabs3 = [
       </div>
     </div>
   </section>
+    <section class="jg-item">
+      <h2>Choice cards (UiPickCards): one chosen, a chip, a meta line with a red part</h2>
+      <div class="jg-stage mscroll"><div class="pg"><UiPickCards v-model="card" :cards="cards" :cols="3" label="Profiles" /></div></div>
+    </section>
 </template>

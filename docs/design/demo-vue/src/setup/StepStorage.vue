@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFolder, UiNotice, UiWizNav } from '../ui'
+import { UiButton, UiFolder, UiNextButton, UiNotice, UiWizNav } from '../ui'
 
 const NEED = 30
 const store = computed(() => {
@@ -38,6 +38,6 @@ function opened(): void {
   <UiNotice v-if="low" kind="warn" inline text="Low on space. TTW and a High LOD may not fit." />
   <UiWizNav :why="store ? undefined : 'Pick a storage folder'">
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton kind="primary" label="Next" :dis="!store" @click="act('wizNext')" />
+    <UiNextButton :ready="!!store" @next="act('wizNext')" />
   </UiWizNav>
 </template>

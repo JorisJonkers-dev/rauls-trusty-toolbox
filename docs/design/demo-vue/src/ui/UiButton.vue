@@ -23,6 +23,8 @@ const p = withDefaults(defineProps<{
   pop?: 'menu' | 'listbox' | 'dialog' | undefined
   exp?: boolean | undefined
   busy?: boolean | undefined
+  /* trail: an icon after the text, as the chevron on Next */
+  trail?: string | undefined
 }>(), { kind: 'sec', arg: '' })
 /* a verb gives the icon, the label and the busy label */
 const ico = computed(() => p.icon ?? (p.verb ? ACTIONS[p.verb][0] : undefined))
@@ -41,5 +43,6 @@ const text = computed(() => p.verb
   >
     <UiIcon v-if="ico" :name="busy ? 'refresh' : ico" />
     <span v-if="text">{{ busy ? text.replace(/[….]+$/, '') : text }}<span v-if="busy" class="dots" aria-hidden="true" /></span>
+    <UiIcon v-if="trail && !busy" :name="trail" />
   </button>
 </template>

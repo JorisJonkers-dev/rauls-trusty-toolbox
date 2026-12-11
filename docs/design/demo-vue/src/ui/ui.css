@@ -122,3 +122,5 @@
 .ui-pcard-meta{margin-top:auto;font-size:.85rem}.ui-pcard-tag{margin-left:auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:.75rem}
 .ui-panel>.ui-pcards+.ui-pcards{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
 .ui-pcards .pcard{padding:12px 14px;gap:4px}
+/* every Setup page starts at the same line: the welcome card where the stepper of the other steps is */
+.wiz .inner .pg.wizpg{padding-top:0}
