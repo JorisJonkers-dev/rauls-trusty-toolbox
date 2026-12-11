@@ -42,8 +42,10 @@ pub enum Reason {
     Mac,
     /// The folder cannot be written by this person.
     ReadOnly,
-    /// An installer (for example the Windows setup) or a development build: not a package raul can replace file by file.
+    /// An installer (for example the Windows setup): not a package raul can replace file by file.
     Other,
+    /// A local development build (`crate::build_info`): it is no release, so no update is offered to it.
+    Development,
 }
 
 impl Reason {
@@ -62,6 +64,7 @@ impl Reason {
             Self::Other => {
                 "This copy was installed in a way that cannot update itself. Download the new version from the release page."
             }
+            Self::Development => crate::build_info::NO_UPDATES,
         }
     }
 }

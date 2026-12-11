@@ -341,16 +341,22 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         "nothing reaches the network before a click (the status is read from this machine only)"
     );
     // The call is made before its answer is drawn: give the page the frames to show it.
+    // This program is built from the source tree: its version shows as a development build, with the commit.
+    let shown = raul_core::build_info::label_for(
+        "0.2.0",
+        raul_core::build_info::development(),
+        raul_core::build_info::commit(),
+    );
     for _ in 0..200 {
         h.run_steps(2);
-        if h.query_by_label("0.2.0").is_some() {
+        if h.query_by_label(&shown).is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label("0.2.0").is_some(),
-        "the Toolbox's own version is plain text"
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label(&shown).is_some(),
+        "the Toolbox's own version is plain text, as a development build says it"
     );
     for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
         assert!(
@@ -445,9 +451,13 @@ fn about_lists_inter_and_esc_closes_it() {
         body.contains(&format!(
             "{} {}",
             msg::ABOUT_VERSION,
-            env!("CARGO_PKG_VERSION")
+            raul_core::build_info::label()
         )),
         "About names the Toolbox's own version: {body}"
+    );
+    assert!(
+        body.contains("local development build, commit "),
+        "a build from a checkout says so in About, with its commit: {body}"
     );
     assert!(
         !body.contains("nv-rs ") && !body.contains("loot-rs") && !body.contains("known"),
@@ -513,7 +523,7 @@ fn an_error_block_offers_copy_details_and_puts_the_fixed_text_on_the_clipboard()
         "What: Starting the game\nError: {}\nDetail:\n{}\nraul: {}\nSystem: {} {}\n",
         e.what,
         e.detail,
-        env!("CARGO_PKG_VERSION"),
+        raul_core::build_info::label(),
         std::env::consts::OS,
         std::env::consts::ARCH
     );
@@ -535,7 +545,7 @@ fn a_blocked_play_dialog_can_copy_its_details() {
     assert!(text.contains("\nError: "), "{text}");
     assert!(text.contains("\nDetail:\n"), "{text}");
     assert!(
-        text.contains(&format!("raul: {}", env!("CARGO_PKG_VERSION"))),
+        text.contains(&format!("raul: {}", raul_core::build_info::label())),
         "{text}"
     );
 }

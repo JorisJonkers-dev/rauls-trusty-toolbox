@@ -156,7 +156,7 @@ impl Error {
         );
         format!(
             "raul {}\njournal\nerror: {}\n{summary}",
-            env!("CARGO_PKG_VERSION"),
+            crate::build_info::label(),
             self.kind.code()
         )
     }

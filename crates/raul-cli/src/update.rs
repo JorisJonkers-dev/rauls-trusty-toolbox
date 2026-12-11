@@ -18,6 +18,15 @@ const RUNNING: &str = env!("CARGO_PKG_VERSION");
 
 /// How this install is updated, from where the program is.
 fn layout_here() -> Layout {
+    layout_for(raul_core::build_info::development())
+}
+
+/// How an install is updated: a development build is not updated at all, whatever it sits in, and any other
+/// install by where the program is.
+fn layout_for(development: bool) -> Layout {
+    if development {
+        return Layout::NotHere(layout::Reason::Development);
+    }
     let exe = std::env::current_exe().unwrap_or_default();
     let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
     layout::detect(&exe, appimage.as_deref(), Os::current())
@@ -197,14 +206,18 @@ fn download(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     emit(json, download_step(tag, allow_older), out, err)
 }
 
+/// Whether a program with this version has no release to compare with: a local development build, or one that
+/// carries the placeholder version.
+fn no_releases(version: &str) -> bool {
+    raul_core::build_info::development() || update::unstamped(version)
+}
+
 fn download_step(tag: Option<String>, allow_older: bool) -> Step {
     // A build from the source tree has no release to update to: say so before anything is fetched or looked up.
-    if update::unstamped(RUNNING) && tag.is_none() {
+    if no_releases(RUNNING) && tag.is_none() {
         return Err(failure(
             "download",
-            &flow::Error::NotHere(
-                "This copy is a development build, not a release: there is no release to update to.",
-            ),
+            &flow::Error::NotHere(raul_core::build_info::NO_UPDATES),
         ));
     }
     let layout = layout_here();
@@ -337,11 +350,12 @@ fn self_check(rest: &[&str], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 fn check_step() -> Step {
     let current = env!("CARGO_PKG_VERSION");
     // A build from the source tree is not a release: there is nothing to compare, so nothing is fetched or offered.
-    if update::unstamped(current) {
+    if no_releases(current) {
         return Ok((
             serde_json::json!({ "current": current, "newer": null, "releases": [], "stamped": false }),
             format!(
-                "raul {current} is a development build, not a release: it is not compared with the releases"
+                "raul {} is not a release: it is not compared with the releases",
+                raul_core::build_info::label()
             ),
         ));
     }
@@ -439,6 +453,24 @@ fn settle_outcome(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_development_build_is_never_updated_and_another_build_is_judged_by_where_it_is() {
+        use raul_core::selfupdate::layout::{Layout, Reason};
+        assert_eq!(
+            super::layout_for(true),
+            Layout::NotHere(Reason::Development)
+        );
+        assert_ne!(
+            super::layout_for(false),
+            Layout::NotHere(Reason::Development)
+        );
+    }
+
+    #[test]
+    fn this_test_program_is_a_development_build_with_no_releases_to_compare_with() {
+        assert!(super::no_releases("0.5.0"), "a development build has none");
+    }
+
     use super::*;
     use raul_core::selfupdate::install::Startup;
     use raul_core::selfupdate::swap::Error as SwapError;
