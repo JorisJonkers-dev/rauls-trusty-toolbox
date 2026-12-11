@@ -1418,3 +1418,6 @@ body{line-height:1.35}
 .mdw2 .mdwcard{display:block;padding:18px;margin:0}
 .mdw2 .wfoot{margin:0;padding-top:12px;border-top:1px solid var(--line)}
 .mdw2 .mdwtop .xlg{display:none}
+.jcard .jscroll .rbar:has(.btn){display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.jcard .jscroll .rbar .stt+.btn{margin-left:auto}
+.jcard .jscroll .rbar{display:flex;align-items:center}

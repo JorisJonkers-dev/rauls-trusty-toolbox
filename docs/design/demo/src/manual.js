@@ -50,7 +50,7 @@ function mdwAutoHTML(L) {
   const r = nxState().run, mine = r && r.list === L.id, n = mine ? r.queue.length : mdwAuto(L).length; if (!n) return '';
   const running = mine && (r.state === 'running' || r.state === 'paused'), done = mine && r.state === 'done';
   const right = running ? `${Math.min(r.i + 1, n)} of ${n}` : done ? '' : `${plural(n, 'mod')}`;
-  return `<div class="rows wrows mdwauto">${row({ lead: ic('dl', 18), name: done ? `${plural(n, 'mod')} from Nexus downloaded` : running ? 'Downloading from Nexus by itself' : `${plural(n, 'mod')} from Nexus download by themselves`,
+  return `<div class="rows wrows mdwauto">${row({ lead: ic('dl', 18), name: done ? `${plural(n, 'mod')} from Nexus downloaded` : running ? 'Automatic download from Nexus' : `${plural(n, 'mod')} automatic, from Nexus`,
     sub: running ? 'Keep going with the ones below; nothing waits for you.' : done ? '' : 'They start when you press Start.', meta: [right], mw: ['90px'], bw: '220px',
     bar: running ? pbar((r.i + r.p) / n) : done ? stt('ok', 'Done') : status('ok', 'Premium') })}</div>`;
 }
@@ -90,7 +90,7 @@ function mdwDlg(d, wrap) {
   const st = w.step === 'mod' ? w.st[w.ids[w.i]] : '', gotIt = w.step === 'mod' && (w.batch || 1) > 1 ? mdwBatchIds(w).every(id => ['found', 'done', 'skipped'].includes(w.st[id])) : st === 'found' || st === 'done';
   const next = w.step === 'done' ? btn('Install now', { k: 'primary', icon: 'dl', act: 'mdwInstall', arg: '', dis: !mdwCounts(w).done })
     : gotIt ? btn('Next', { k: 'primary', act: 'mdwNext', arg: '' }) : btn('Skip', { k: 'sec', act: 'mdwNext', arg: '' });
-  const n = mdwCounts(w), r = nxState().run, nx = r && r.list === L.id ? (r.state === 'done' ? `Nexus: all ${r.queue.length} downloaded` : `Nexus: ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length} by itself`) : '';
+  const n = mdwCounts(w), r = nxState().run, nx = r && r.list === L.id ? (r.state === 'done' ? `Automatic: all ${r.queue.length} downloaded` : `Automatic: ${Math.min(r.i + 1, r.queue.length)} of ${r.queue.length}`) : '';
   const bar = xbarHTML({ total: Math.max(1, n.total), done: n.done, skipped: n.skipped, kind: 'time', left: `${n.done} of ${n.total} downloaded${n.skipped ? ` · ${n.skipped} skipped` : ''}`, centre: '', right: nx, still: true });
   const head = `<div class="mdwhd"><h2 id="dlgT">Get the mods</h2>${w.step === 'mod' ? `<span class="muted">${mdwStepText(w)}</span>` : ''}<span class="tsp"></span>${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'dlgClose', arg: '', title: 'Close, resume later' })}</div>`;
   return `<div class="dlg wide mdw mdw2" role="dialog" aria-modal="true" aria-labelledby="dlgT" data-act="noop" data-arg="">${head}${w.step === 'done' ? '' : `<div class="mdwtop">${bar}</div>`}<div class="mdwb">${mdwBody(L, w)}</div><div class="cca wfoot">${wizFoot(next, { back: w.i > 0 || w.step === 'done', backAct: 'mdwBack' })}</div></div>`;
@@ -138,5 +138,13 @@ Object.assign(A, {
   mdwInstall: () => { closeDlg(); A.mlInstall(); }
 });
 
-/* Setup's Mods step: one entry for getting every mod, automated and by hand */
-A.wizGetMods = () => { const L = wizListOf(S.wiz); if (!L) return; UM.open = L.id; A.mdwOpen(typeof nxPremium === 'function' && nxPremium() ? 'rest' : 'nokey'); };
+/* Setup's Mods step: one entry for getting every mod, automated and by hand. It runs in the step itself, as a job card (wizGetCard). */
+A.wizGetMods = () => {
+  const L = wizListOf(S.wiz); if (!L) return; UM.open = L.id;
+  const prem = typeof nxPremium === 'function' && nxPremium(), w = mdwModel(L, prem ? 'rest' : 'nokey'), auto = prem ? mdwAuto(L) : [];
+  if (!w.ids.length && !auto.length) { toast('Nothing to download'); return; }
+  w.inline = true; if (w.step === 'intro') mdwFirst(L);
+  const r = nxState().run; if (auto.length && !(r && r.list === L.id && (r.state === 'running' || r.state === 'done'))) A.nxGoDl('');
+  render();
+};
+A.wizGetStop = () => { const L = wizListOf(S.wiz), w = L && UM.mw[L.id]; if (!w) return; w.inline = false; clearTimeout(w.t); const r = nxState().run; if (r && r.list === L.id && r.state === 'running') A.nxPause(); render(); };

@@ -51,7 +51,7 @@ function row(o) {
 /* THE file list of a job card (approved: download job card A). Every item of the run in one list that scrolls; the item that runs now
    has its own bar, the others say Done or Queued; the list scrolls to the running item when it starts (afterDraw).
    items: [{ name, meta, bar }] in run order; cur: the index of the running item. */
-function jobFiles(items, cur, label) {
+function jobFiles(items, cur, label, bw = '260px') {
   return `<div class="rows jq jscroll" data-cur="${Math.max(0, Math.min(cur, items.length - 1))}" tabindex="0" aria-label="${esc(label)}">${items.map((x, j) =>
-    row({ name: x.name, meta: [x.meta || ''], mw: ['220px'], bw: '260px', bar: x.bar, cls: j === cur ? 'jnow' : '' })).join('')}</div>`;
+    row({ name: x.name, meta: [x.meta || ''], mw: ['220px'], bw, bar: x.bar, cls: j === cur ? 'jnow' : '' })).join('')}</div>`;
 }

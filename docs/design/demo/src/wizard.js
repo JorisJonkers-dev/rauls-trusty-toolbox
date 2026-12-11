@@ -79,8 +79,8 @@ const WIZ = [
       return wq('archive', 'Where do the mods come from?', 'Pick a collection. Raul gets its mods and installs them in order.') + `${nxSettings()}${notice('info', `No collection yet`, { icon: 'archive', details: `Import a TOML file. Nothing changes until you choose.`, acts: `${btn('Import a collection…', { k: 'primary', icon: 'plus', act: 'wizImport', arg: '' })}`, style: 'margin-top:12px' })}`;
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
-    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (wizGetN(L) ? btn(`Get ${plural(wizGetN(L), 'mod')}…`, { k: 'sec', icon: 'dl', act: 'wizGetMods', arg: '' }) : '') + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
-    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${wizModsSummary(L, p, x)}</div>`;
+    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (wizGetN(L) && !(UM.mw[L.id] && UM.mw[L.id].inline) ? btn(`Get ${plural(wizGetN(L), 'mod')}…`, { k: 'sec', icon: 'dl', act: 'wizGetMods', arg: '' }) : '') + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
+    return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${UM.mw[L.id] && UM.mw[L.id].inline ? '' : typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${wizModsSummary(L, p, x)}${wizGetCard(L)}</div>`;
   },
   () => {
     const W = S.wiz, j = J.wfar;
@@ -107,11 +107,36 @@ function wizModsSummary(L, p, x) {
   const r1 = (icon, name, sub, n, st, act) => row({ lead: ic(icon, 18), name, sub, meta: [n], mw: ['70px'], bar: st, bw: '150px', acts: act || '', aw: '120px' });
   return `<div class="sec grp"><div class="sech"><span class="t">Mods of ${esc(L.name)}</span>${cntOf(c.present, c.all - c.off, 'installed')}<span class="r8"></span></div><div class="rows">`
     + r1('ok', 'Installed', 'In the profile already', String(c.present), stt('ok', 'Done'))
-    + (auto ? r1('dl', 'From Nexus', 'Download by themselves with Premium', String(auto), status('ok', 'Automatic')) : '')
-    + (hand > 0 ? r1('hand', 'By hand', auto ? 'Other sites: the wizard opens each page' : 'The wizard opens each page and finds the file', String(hand), stt('warn', 'Needs you')) : '')
+    + (auto ? r1('dl', 'Automatic', 'From Nexus, with Premium', String(auto), status('ok', 'Automatic')) : '')
+    + (hand > 0 ? r1('hand', 'Manual', auto ? 'Other sites: you open the page, the file is picked up from Downloads' : 'You open each page, the file is picked up from Downloads', String(hand), stt('warn', 'Needs you')) : '')
     + (c.asks ? r1('warn', 'Waiting for your answers', 'Install options to choose', String(c.asks), stt('warn', 'Needs you'), btn('Answer…', { k: 'sec', cls: 'sm', act: 'mlAsk', arg: '' })) : '')
     + r1('box', 'Ready to install', 'Downloaded, waiting to go in', String(c.ready), c.ready ? stt('wait', 'Waiting') : stt('ok', 'None'))
     + `</div></div>`
-    + (get ? `<div class="wzgo">${btn(`Get ${plural(get, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'wizGetMods', arg: '' })}<span class="muted">${auto && hand > 0 ? 'One wizard: Nexus downloads by itself while you get the rest.' : auto ? 'They download by themselves.' : 'The wizard opens each page and picks the file up from Downloads.'}</span></div>` : '');
+    + (get && !(UM.mw[L.id] && UM.mw[L.id].inline) ? `<div class="wzgo">${btn(`Get ${plural(get, 'mod')}…`, { k: 'primary', icon: 'dl', act: 'wizGetMods', arg: '' })}<span class="muted">${auto && hand > 0 ? 'The automatic ones download while you get the manual ones.' : auto ? 'All automatic.' : 'All manual: you open each page, the file is picked up from Downloads.'}</span></div>` : '');
 }
 const wizGetN = L => { const prem = typeof nxPremium === 'function' && nxPremium(); return (prem ? mdwAuto(L).length : 0) + mdwIds(L, prem ? 'rest' : 'nokey').length; };
+/* Getting the mods, in the step (approved: version C). One job card for the whole run: Nexus mods download by themselves, the mod that
+   needs you has Open page and Choose file in its row, the list scrolls to it. */
+function wizGetCard(L) {
+  const w = UM.mw[L.id]; if (!w || !w.inline) return '';
+  const r = nxState().run, nx = r && r.list === L.id ? r : null, nq = nx ? nx.queue : [], nDone = nx ? (nx.state === 'done' ? nq.length : nx.i) : 0;
+  const cur = w.step === 'mod' ? w.ids[w.i] : null, mod = id => L.mods.find(x => x.id === id);
+  const site = m => m.src === 'nexus' ? 'Nexus' : siteName(m.url) || 'Mod page';
+  const items = nq.map((id, j) => { const m = mod(id); return { name: esc(m.name), meta: `${site(m)} · ${mlSz(m.size || 0)}`,
+      bar: j < nDone ? stt('ok', 'Downloaded') : j === nx.i && nx.state === 'running' ? pbar(nx.p) : stt('wait', nx.state === 'paused' ? 'Paused' : 'Queued') }; })
+    .concat(w.ids.map((id, k) => { const m = mod(id), s = w.st[id], f = mdwFile(m, k), now = id === cur;
+      const bar = s === 'done' || s === 'found' ? stt('ok', 'Downloaded') : s === 'skipped' ? stt('off', 'Skipped')
+        : s === 'waiting' ? stt('run', 'Waiting for the file') + btn('Choose file', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'mdwChoose', arg: id })
+        : s === 'wrong' ? stt('warn', 'Wrong version') + btn('Open page', { k: 'sec', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: id })
+        : now ? btn('Open page', { k: 'primary', cls: 'sm', icon: 'ext', act: 'mdwOpenPage', arg: id }) + btn('Choose file', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'mdwChoose', arg: id }) + btn('Skip', { k: 'ghost', cls: 'sm', act: 'mdwSkip', arg: id })
+        : stt('wait', 'Needs you');
+      return { name: esc(m.name), meta: `${site(m)} · ${now ? esc(f.name) + ' · ' : ''}${esc(f.size)}`, bar }; }));
+  const n = mdwCounts(w), total = nq.length + n.total, done = nDone + n.done, all = (!nx || nx.state === 'done') && w.step === 'done';
+  const right = [nq.length ? `Automatic ${nDone} of ${nq.length}` : '', n.total ? `Manual ${n.done} of ${n.total}` : ''].filter(Boolean).join(' · ');
+  const curIdx = cur ? nq.length + w.ids.indexOf(cur) : nx && nx.state === 'running' ? nx.i : Math.max(0, items.length - 1);
+  return jobCard({ kind: 'dl', title: `Getting the mods of ${L.name}`, state: all ? 'done' : 'running', stateText: all ? (n.skipped ? `${n.skipped} skipped` : 'Done') : 'Running',
+    act: all ? btn('Close', { k: 'ghost', cls: 'sm', act: 'wizGetStop', arg: '' }) : btn('Stop', { k: 'ghost', cls: 'sm', act: 'wizGetStop', arg: '' }),
+    j: { p: done / Math.max(1, total), start: Date.now(), total, skipped: n.skipped },
+    bar: { kind: 'download', left: `${done} of ${total} downloaded`, right, still: true },
+    more: jobFiles(items, curIdx, 'Mods of this run', '360px') });
+}
