@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_cli::scene::{
-    BenchEnd, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
+    BenchEnd, BenchLive, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
 };
 use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
@@ -22,7 +22,7 @@ use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
     CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
-    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
+    ROUTES_WALKED, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -132,7 +132,19 @@ enum Bench {
     Deaf(Arc<AtomicBool>, f64),
     /// Tells one of three places measured, then waits for the latch as [`Bench::Hold`] does.
     Places(Arc<AtomicBool>, f64),
+    /// Tells the place the game is at and its frame rate, then waits for the latch as [`Bench::Hold`] does.
+    Live(Arc<AtomicBool>, f64),
+    /// Ends at once with one place measured at a frame cap and one that was not.
+    Capped,
+    /// Ends at once with the routes of a canned routes file: one place walked, one without a path.
+    Routes,
 }
+
+/// The routes file as the engine writes it beside the summary: synthetic points.
+const ROUTES: &str = r#"{"schema":"nv-rs-scene-routes/1","routes":[
+{"place":"freeside","world":"FreesideWorld","baked":true,"plugin_hash":"h","length":1000.0,"points":[[0.0,0.0,0.0],[600.0,0.0,0.0],[600.0,800.0,0.0]]},
+{"place":"big-mt","no_path":"the game's pathing found no path"}
+]}"#;
 
 impl BenchRunner for Bench {
     fn bench_with_progress(
@@ -147,11 +159,62 @@ impl BenchRunner for Bench {
         self.bench(stop)
     }
 
+    fn bench_live(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+        live: &mut dyn FnMut(&BenchLive),
+    ) -> Result<BenchEnd, String> {
+        if matches!(self, Bench::Live(..)) {
+            progress(1, 3);
+            live(&BenchLive {
+                place: "docs-house".into(),
+                fps: 62.0,
+            });
+        }
+        self.bench_with_progress(stop, progress)
+    }
+
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = match self {
             Bench::Fps(list) => list.lock().unwrap().remove(0),
+            Bench::Routes => {
+                return Ok(BenchEnd::Done(BenchSummary {
+                    routes: raul_cli::scene::parse_routes(ROUTES).unwrap(),
+                    name: "route-1".into(),
+                    avg_fps: 70.0,
+                    low1_fps: 50.0,
+                    frame_ms: 14.3,
+                    p99_ms: 20.0,
+                    places: Vec::new(),
+                }));
+            }
             Bench::Refuse(why) => return Err((*why).to_owned()),
-            Bench::Hold(latch, avg) | Bench::Places(latch, avg) => {
+            Bench::Capped => {
+                return Ok(BenchEnd::Done(BenchSummary {
+                    routes: Vec::new(),
+                    name: "quick-1".into(),
+                    avg_fps: 90.0,
+                    low1_fps: 50.0,
+                    frame_ms: 11.0,
+                    p99_ms: 20.0,
+                    places: vec![
+                        BenchPlace {
+                            place: "cutscene".into(),
+                            fps: 60.0,
+                            capped: Some(
+                                "measured 60 fps is within 2% of the 60 fps cap value".into(),
+                            ),
+                        },
+                        BenchPlace {
+                            place: "novac".into(),
+                            fps: 90.0,
+                            capped: None,
+                        },
+                    ],
+                }));
+            }
+            Bench::Hold(latch, avg) | Bench::Places(latch, avg) | Bench::Live(latch, avg) => {
                 while !latch.load(Ordering::SeqCst) {
                     if stop() {
                         return Ok(BenchEnd::Stopped);
@@ -168,6 +231,7 @@ impl BenchRunner for Bench {
             }
         };
         Ok(BenchEnd::Done(BenchSummary {
+            routes: Vec::new(),
             name: "quick-1".into(),
             avg_fps: avg,
             low1_fps: avg * 0.6,
@@ -176,6 +240,7 @@ impl BenchRunner for Bench {
             places: vec![BenchPlace {
                 place: "a".into(),
                 fps: avg,
+                capped: None,
             }],
         }))
     }
@@ -699,6 +764,87 @@ fn the_benchmark_card_counts_the_places_measured() {
         until_shown(&mut h, &toast),
         "the run still ends with its result"
     );
+}
+
+/// While it runs the card names the place the game is at and its frame rate, with the count of places measured.
+#[test]
+fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Live(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    until(&mut h, "the place and frame rate", |h| {
+        h.query_by_label_contains("Docs house · 62 fps").is_some()
+    });
+    assert!(
+        h.query_by_label_contains("1 of 3 places measured")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(WINDOW_HEADLESS).is_none(),
+        "the window cannot be changed under a run"
+    );
+    latch.store(true, Ordering::SeqCst);
+    let toast = BENCH_DONE.replace("{fps}", "58");
+    assert!(until_shown(&mut h, &toast));
+    assert!(
+        h.query_by_label_contains("Docs house").is_none(),
+        "the live text goes with the run"
+    );
+}
+
+/// The Game window control offers the three modes, says what the chosen one does and keeps the choice for the next run.
+#[test]
+fn the_game_window_control_keeps_the_choice_and_says_what_it_does() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    assert!(
+        h.query_by_label_contains("starts minimized and silent")
+            .is_some(),
+        "minimized is the default"
+    );
+    h.get_by_label(WINDOW_FULL_SCREEN).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("frame rate counter").is_some());
+    h.get_by_label(WINDOW_HEADLESS).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("No window").is_some());
+    let kept = std::fs::read_to_string(f.path("config/settings.toml")).unwrap();
+    assert!(kept.contains("benchmark_window = \"headless\""), "{kept}");
+}
+
+/// A place measured under a frame cap is named under the result as left out of the numbers.
+#[test]
+fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, Bench::Capped);
+    run_benchmark(&mut h);
+    until(&mut h, "the note", |h| {
+        h.query_by_label_contains("measured at a frame cap: cutscene")
+            .is_some()
+    });
+}
+
+/// The route each place walked is a small map under the result, named for its place; a place without a path says so.
+#[test]
+fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, Bench::Routes);
+    run_benchmark(&mut h);
+    until(&mut h, "the maps", |h| {
+        h.query_by_label(ROUTES_WALKED).is_some()
+    });
+    let walked = h.get_by_label("Freeside: route of 3 points").rect();
+    let skipped = h.get_by_label("Big MT: no path, skipped").rect();
+    h.get_by_label("Freeside · 1,400 units");
+    assert!((walked.min.y - skipped.min.y).abs() < 1.0, "one row");
+    assert!(walked.max.x <= skipped.min.x + 0.5);
+    // The maps sit under the numbers and above the history (one run: the line that asks for a second).
+    let average = h.get_by_label_contains("Average: 70").rect();
+    let history = h.get_by_label(CHART_EMPTY).rect();
+    assert!(average.max.y <= walked.min.y && walked.max.y <= history.min.y);
 }
 
 #[test]

@@ -14,12 +14,14 @@ use fork_scene::tool;
 use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;
+use raul_core::update::BenchWindow;
 
 mod benchmark;
 mod pictures;
 mod stability;
 pub use benchmark::{
-    BenchEnd, BenchPlace, BenchSummary, bench_built_in, bench_built_in_observed, parse_summary,
+    BenchEnd, BenchLive, BenchPlace, BenchRoute, BenchSummary, ROUTE_POINTS, bench_built_in,
+    bench_built_in_live, bench_built_in_observed, parse_routes, parse_summary,
 };
 pub use pictures::{
     PICTURE_BYTES_MAX, PICTURE_PLACES, PICTURE_VARIANT, PicturesEnd, Rgb, pictures_built_in,
@@ -32,7 +34,7 @@ pub use stability::{
 /// What a sweep that was stopped answers with.
 const STOPPED: &str = "the sweep was stopped";
 
-const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite`, `compare` or `summary`";
+const USAGE_LINE: &str = "scene takes `run`, `compare`, `soak`, `sweep` or `places`; `bench game` takes `--suite` (and `--window headless|minimized|fullscreen`), `compare` or `summary`";
 const STABILITY_USAGE: &str = "stability takes `--places <file|sweep-mojave|sweep-capital>`, and optionally `--instance <dir>` and `--profile <name>`";
 
 /// The place files raul carries: a few Mojave views by day and by night, with only coordinates and editor ids in them.
@@ -104,6 +106,8 @@ pub struct Start {
     pub baseline: Option<String>,
     /// `--save-baseline` name.
     pub save_baseline: Option<String>,
+    /// A bench: how the game's window is (`--window`, else the setting; minimized unless chosen).
+    pub window: BenchWindow,
 }
 
 /// What raul asks of the engine.
@@ -203,6 +207,10 @@ fn execute(request: &Request, out: &mut dyn Write, err: &mut dyn Write) -> Resul
             req.soak.realtime = true;
             req.soak.exclusive = true;
             req.soak.passes = Some(5);
+            req.soak
+                .start
+                .env
+                .extend(benchmark::bench_env(s.window, None));
             req.suite = Some(s.suite.clone()).filter(|n| !n.is_empty());
             req.baseline.clone_from(&s.baseline);
             req.save_baseline.clone_from(&s.save_baseline);
@@ -258,13 +266,15 @@ fn soak_request(s: &Start) -> tool::SoakRequest {
     req
 }
 
-/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes.
+/// The soak of a sweep: the sweep's own defaults (300 frames, a shorter timeout, a stall limit) with the same changes, in
+/// the game window the person chose (the setting the benchmark uses, [`benchmark::window_env`]).
 fn sweep_soak(s: &Start) -> tool::SoakRequest {
     let mut req = tool::SweepRequest::new(lib_start(s)).soak;
     if s.frames > 0 {
         req.frames = s.frames;
     }
     req.overlay = s.overlays.first().cloned();
+    req.start.env.extend(benchmark::window_env(s.window));
     req
 }
 
@@ -587,6 +597,7 @@ struct Flags {
     suite: Option<String>,
     baseline: Option<String>,
     save_baseline: Option<String>,
+    window: Option<BenchWindow>,
     noise: Option<PathBuf>,
     rest: Vec<String>,
 }
@@ -636,6 +647,12 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--suite" => f.suite = Some(value()?),
             "--baseline" => f.baseline = Some(value()?),
             "--save-baseline" => f.save_baseline = Some(value()?),
+            "--window" => {
+                let word = value()?;
+                f.window = Some(BenchWindow::parse(&word).ok_or_else(|| {
+                    format!("--window needs headless, minimized or fullscreen, not {word}")
+                })?);
+            }
             "--noise" => f.noise = Some(PathBuf::from(value()?)),
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             other => f.rest.push(other.to_owned()),
@@ -719,7 +736,10 @@ pub(crate) fn bench_game(
         return benchmark::print_summary(Path::new(file), out, err);
     }
     if flags.suite.is_none() {
-        return crate::usage(err, "bench game needs --suite quick|mojave|soak|capital");
+        return crate::usage(
+            err,
+            "bench game needs --suite route|quick|mojave|soak|capital",
+        );
     }
     one_start(ctx, "bench", "raul scene bench", &flags, out, err)
 }
@@ -863,6 +883,7 @@ fn run_folder(f: &Flags, who: &str) -> Result<PathBuf, String> {
     Ok(run_dir)
 }
 
+#[allow(clippy::too_many_lines)]
 fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
     let instance_root = f.instance.clone().or_else(|| {
         ctx.config_file()
@@ -964,8 +985,16 @@ fn setup(ctx: &Context, verb: &str, f: &Flags) -> Result<Setup, String> {
             suite: f.suite.clone().unwrap_or_default(),
             baseline: f.baseline.clone(),
             save_baseline: f.save_baseline.clone(),
+            window: f.window.unwrap_or_else(|| stored_window(ctx)),
             ..Start::default()
         },
+    })
+}
+
+/// The benchmark window the person's settings say; minimized when they say nothing.
+fn stored_window(ctx: &Context) -> BenchWindow {
+    ctx.settings_file().map_or_else(BenchWindow::default, |f| {
+        raul_core::update::Settings::load(&f).benchmark_window
     })
 }
 
@@ -1244,6 +1273,24 @@ mod tests {
         s.frames = 0;
         assert_eq!(soak_request(&s).frames, 600);
         assert_eq!(sweep_soak(&s).frames, 300);
+    }
+
+    #[test]
+    fn a_sweep_starts_the_game_in_the_window_the_person_chose() {
+        let mut s = start();
+        for mode in BenchWindow::ALL {
+            s.window = mode;
+            let env = sweep_soak(&s).start.env;
+            assert_eq!(env, benchmark::window_env(mode), "{mode:?}");
+        }
+        s.window = BenchWindow::Headless;
+        assert!(
+            sweep_soak(&s)
+                .start
+                .env
+                .contains(&("NV_D3D9_OFFSCREEN".to_owned(), "1".to_owned())),
+            "headless makes no window"
+        );
     }
 
     #[test]

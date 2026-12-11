@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The in-engine benchmark as a typed job of the window (ADR-0016): `raul bench game` over the built-in `quick` suite, in
+//! The in-engine benchmark as a typed job of the window (ADR-0016): `raul bench game` over the built-in `route` suite, in
 //! this process, with a Cancel that ends the game start and one result document.
 //!
 //! The job prints `raul-events` lines (a progress line, then `result` and `finished`) so the job table follows it like
@@ -9,14 +9,17 @@
 //! The run is behind [`BenchRunner`], so a test runs the job with a script and no game.
 
 use crate::direct::DirectJob;
-use raul_cli::scene::{BenchEnd, BenchSummary};
+use raul_cli::scene::{BenchEnd, BenchLive, BenchRoute, BenchSummary};
 use raul_core::context::Context;
+use raul_core::update::BenchWindow;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The suite the benchmark runs: a short walk over a few places.
-pub const SUITE: &str = "quick";
+/// The suite the benchmark runs: the engine's heavy places (Goodsprings's street, the top of Hoover Dam, Freeside and
+/// the Strip inside, Big MT when Old World Blues is in the load order), each walking a route planned with the game's own
+/// pathing (nv-rs `docs/fork/scenes/bench-route.toml`).
+pub const SUITE: &str = "route";
 
 /// What the benchmark is asked: which setup.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -25,6 +28,8 @@ pub struct BenchmarkRequest {
     pub instance: Option<PathBuf>,
     /// The Profile; `None`: the Instance's own.
     pub profile: Option<String>,
+    /// How the game's window is while it runs; `None`: the person's setting.
+    pub window: Option<BenchWindow>,
 }
 
 /// What one benchmark measured: the `result` line of the stream.
@@ -43,6 +48,14 @@ pub struct BenchmarkResult {
     pub p99_ms: f64,
     /// Frames per second at each place of the run, in order: the line of the chart.
     pub samples: Vec<f64>,
+    /// The places the engine measured under a frame cap (a cutscene's 60 fps, a limiter): they are left out of the
+    /// numbers above and listed so the card can say so.
+    #[serde(default)]
+    pub capped: Vec<String>,
+    /// The route each place walked, from above, as the engine planned it with the game's own pathing: the card draws a
+    /// small map of each. Empty for a run of an engine that walks no routes, and for runs kept before there were any.
+    #[serde(default)]
+    pub routes: Vec<BenchRoute>,
 }
 
 impl BenchmarkResult {
@@ -55,6 +68,13 @@ impl BenchmarkResult {
             frame_ms: summary.frame_ms,
             p99_ms: summary.p99_ms,
             samples: summary.places.iter().map(|p| p.fps).collect(),
+            capped: summary
+                .places
+                .iter()
+                .filter(|p| p.capped.is_some())
+                .map(|p| p.place.clone())
+                .collect(),
+            routes: summary.routes.clone(),
         }
     }
 }
@@ -216,6 +236,46 @@ pub fn parse_result(stdout: &str) -> Option<BenchmarkResult> {
     })
 }
 
+/// The line the run says first and with every count: the card shows its own words for it.
+pub const RUNNING: &str = "Running the benchmark";
+
+/// A place of the suite in words: the route suite's own names as people know them (`hoover-dam`: Hoover Dam), any other
+/// with its dashes as spaces and a capital first letter.
+pub fn place_name(place: &str) -> String {
+    let known = [
+        ("goodsprings", "Goodsprings"),
+        ("hoover-dam", "Hoover Dam"),
+        ("freeside", "Freeside"),
+        ("strip", "The Strip"),
+        ("big-mt", "Big MT"),
+    ];
+    if let Some((_, name)) = known.iter().find(|(id, _)| *id == place) {
+        return (*name).to_owned();
+    }
+    let mut name = place.replace(['-', '_'], " ");
+    if let Some(first) = name.get(..1) {
+        name = first.to_uppercase() + &name[1..];
+    }
+    name
+}
+
+/// The place and frame rate in words, as the run tells them: `Docs house · 62 fps`.
+pub fn live_message(live: &BenchLive) -> String {
+    let mut place = live.place.replace(['-', '_'], " ");
+    if let Some(first) = place.get(..1) {
+        place = first.to_uppercase() + &place[1..];
+    }
+    format!("{place} · {:.0} fps", live.fps)
+}
+
+/// The place and frame rate the run last told, from the last lines of its job: `None` before it has told one.
+pub fn live_text(log_tail: &[String]) -> Option<&str> {
+    log_tail
+        .last()
+        .map(String::as_str)
+        .filter(|line| *line != RUNNING && line.contains(" fps"))
+}
+
 /// What runs the benchmark.
 pub trait BenchRunner: Send + Sync {
     /// Runs the benchmark, ending it early when `stop` says so.
@@ -236,6 +296,21 @@ pub trait BenchRunner: Send + Sync {
     ) -> Result<BenchEnd, String> {
         let _ = progress;
         self.bench(stop)
+    }
+
+    /// [`BenchRunner::bench_with_progress`] that also tells `live` the place the game is at and its frame rate. A runner
+    /// that cannot tell runs as [`BenchRunner::bench_with_progress`].
+    ///
+    /// # Errors
+    /// As [`BenchRunner::bench`].
+    fn bench_live(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+        live: &mut dyn FnMut(&BenchLive),
+    ) -> Result<BenchEnd, String> {
+        let _ = live;
+        self.bench_with_progress(stop, progress)
     }
 }
 
@@ -266,13 +341,24 @@ impl BenchRunner for EngineBench {
         stop: &(dyn Fn() -> bool + Sync),
         progress: &mut dyn FnMut(u32, u32),
     ) -> Result<BenchEnd, String> {
-        raul_cli::scene::bench_built_in_observed(
+        self.bench_live(stop, progress, &mut |_| {})
+    }
+
+    fn bench_live(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+        live: &mut dyn FnMut(&BenchLive),
+    ) -> Result<BenchEnd, String> {
+        raul_cli::scene::bench_built_in_live(
             &self.context,
             self.request.instance.as_deref(),
             self.request.profile.as_deref(),
             SUITE,
+            self.request.window,
             stop,
             progress,
+            live,
         )
     }
 }
@@ -300,7 +386,7 @@ fn run(
     sink: &mut dyn FnMut(&str),
 ) -> (u8, Option<String>) {
     let mut seq = 0u64;
-    let mut say = |event: serde_json::Value| {
+    let say = std::cell::RefCell::new(|event: serde_json::Value| {
         seq += 1;
         let mut line = serde_json::json!({
             "schema_version": 1, "contract": "raul-events", "seq": seq, "command": "bench",
@@ -309,7 +395,7 @@ fn run(
             line.extend(event.clone());
         }
         sink(&line.to_string());
-    };
+    });
     let finish =
         |say: &mut dyn FnMut(serde_json::Value), status: &str, exit: u8, why: Option<&str>| {
             say(serde_json::json!({
@@ -317,29 +403,38 @@ fn run(
                 "message": why, "resumable": false, "changed": false,
             }));
         };
-    say(serde_json::json!({
-        "event": "progress", "phase": "benchmark", "done": 0, "of": 1, "message": "Running the benchmark",
+    (say.borrow_mut())(serde_json::json!({
+        "event": "progress", "phase": "benchmark", "done": 0, "of": 1, "message": RUNNING,
     }));
     // The places measured out of the suite's, as the runner tells them: the card's bar fills with them (A62).
+    let counted = std::cell::Cell::new((0u32, 1u32));
     let mut places = |done: u32, of: u32| {
-        say(serde_json::json!({
-            "event": "progress", "phase": "benchmark", "done": done, "of": of, "message": "Running the benchmark",
+        counted.set((done, of));
+        (say.borrow_mut())(serde_json::json!({
+            "event": "progress", "phase": "benchmark", "done": done, "of": of, "message": RUNNING,
         }));
     };
-    match runner.bench_with_progress(stop, &mut places) {
+    // Where the game is and how fast it runs: a progress line with the count as it stands and the place in its message.
+    let mut live = |at: &BenchLive| {
+        let (done, of) = counted.get();
+        (say.borrow_mut())(serde_json::json!({
+            "event": "progress", "phase": "benchmark", "done": done, "of": of, "message": live_message(at),
+        }));
+    };
+    match runner.bench_live(stop, &mut places, &mut live) {
         Err(why) => {
-            finish(&mut say, "failed", 4, Some(&why));
+            finish(&mut *say.borrow_mut(), "failed", 4, Some(&why));
             (4, Some(why))
         }
         Ok(BenchEnd::Stopped) => {
             let why = "the benchmark was stopped";
-            finish(&mut say, "cancelled", 4, Some(why));
+            finish(&mut *say.borrow_mut(), "cancelled", 4, Some(why));
             (4, Some(why.to_owned()))
         }
         Ok(BenchEnd::Done(summary)) => {
             let result = BenchmarkResult::of(&summary, now());
-            say(serde_json::json!({ "event": "result", "result": result }));
-            finish(&mut say, "success", 0, None);
+            (say.borrow_mut())(serde_json::json!({ "event": "result", "result": result }));
+            finish(&mut *say.borrow_mut(), "success", 0, None);
             (0, None)
         }
     }
@@ -364,6 +459,7 @@ mod tests {
         fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
             match self {
                 Script::Done => Ok(BenchEnd::Done(BenchSummary {
+                    routes: Vec::new(),
                     name: "quick-1".into(),
                     avg_fps: 74.0,
                     low1_fps: 47.0,
@@ -373,10 +469,12 @@ mod tests {
                         BenchPlace {
                             place: "a".into(),
                             fps: 68.0,
+                            capped: None,
                         },
                         BenchPlace {
                             place: "b".into(),
                             fps: 71.0,
+                            capped: None,
                         },
                     ],
                 })),
@@ -494,12 +592,14 @@ mod tests {
 
     fn result(avg: f64) -> BenchmarkResult {
         BenchmarkResult {
+            routes: Vec::new(),
             at_secs: 1,
             avg_fps: avg,
             low1_fps: 1.0,
             frame_ms: 1.0,
             p99_ms: 1.0,
             samples: vec![],
+            capped: vec![],
         }
     }
 
@@ -581,6 +681,109 @@ mod tests {
         assert_eq!(none.runs.len(), 0);
     }
 
+    /// A runner that tells the places and the frame rate as the game goes, and one place under a cap.
+    struct Telling;
+
+    impl BenchRunner for Telling {
+        fn bench(&self, _: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
+            unreachable!("the job asks for the live run")
+        }
+
+        fn bench_live(
+            &self,
+            _: &(dyn Fn() -> bool + Sync),
+            progress: &mut dyn FnMut(u32, u32),
+            live: &mut dyn FnMut(&BenchLive),
+        ) -> Result<BenchEnd, String> {
+            progress(0, 3);
+            live(&BenchLive {
+                place: "docs-house".into(),
+                fps: 61.6,
+            });
+            progress(1, 3);
+            Ok(BenchEnd::Done(BenchSummary {
+                routes: Vec::new(),
+                name: "quick-1".into(),
+                avg_fps: 90.0,
+                low1_fps: 50.0,
+                frame_ms: 11.0,
+                p99_ms: 20.0,
+                places: vec![
+                    BenchPlace {
+                        place: "cutscene".into(),
+                        fps: 60.0,
+                        capped: Some("measured 60 fps is within 2% of the 60 fps cap value".into()),
+                    },
+                    BenchPlace {
+                        place: "novac".into(),
+                        fps: 90.0,
+                        capped: None,
+                    },
+                ],
+            }))
+        }
+    }
+
+    #[test]
+    fn the_run_tells_the_place_and_frame_rate_with_the_count_as_it_stands() {
+        let mut table = JobTable::default();
+        let spec = JobSpec::new(JobId(1), Action::Scene, Vec::new());
+        let mut at_live = None;
+        let out = crate::direct::run_direct(
+            &spec,
+            job(Arc::new(Telling), || 7),
+            &mut |e| {
+                table.apply(e);
+                if let Some(j) = table.get(JobId(1))
+                    && let Some(text) = live_text(&j.log_tail)
+                {
+                    at_live = Some((text.to_owned(), j.done, j.total));
+                }
+            },
+            &CancelHandle::new(),
+        );
+        assert_eq!(out.code, Some(0));
+        assert_eq!(
+            at_live,
+            Some(("Docs house · 62 fps".to_owned(), 0, Some(3))),
+            "the place is told with the count of the moment"
+        );
+        // The count line after it has the plain words again: nothing live is shown for it.
+        assert_eq!(live_text(&table.get(JobId(1)).unwrap().log_tail), None);
+        let r = parse_result(&out.stdout).unwrap();
+        assert_eq!(
+            r.capped,
+            ["cutscene"],
+            "the capped place is named in the result"
+        );
+        assert_eq!(r.samples, [60.0, 90.0]);
+    }
+
+    #[test]
+    fn a_result_saved_before_caps_were_flagged_has_none() {
+        let old = r#"{"at_secs":1,"avg_fps":70.0,"low1_fps":40.0,"frame_ms":14.0,"p99_ms":20.0,"samples":[1.0]}"#;
+        let r: BenchmarkResult = serde_json::from_str(old).unwrap();
+        assert!(r.capped.is_empty());
+    }
+
+    #[test]
+    fn a_place_is_named_in_words_and_only_a_line_with_a_rate_counts_as_live() {
+        let at = |place: &str, fps: f64| {
+            live_message(&BenchLive {
+                place: place.into(),
+                fps,
+            })
+        };
+        assert_eq!(at("goodsprings", 88.4), "Goodsprings · 88 fps");
+        assert_eq!(at("tops-casino-floor", 31.5), "Tops casino floor · 32 fps");
+        assert_eq!(live_text(&[RUNNING.to_owned()]), None);
+        assert_eq!(live_text(&[]), None);
+        assert_eq!(
+            live_text(&[RUNNING.to_owned(), "Novac · 70 fps".to_owned()]),
+            Some("Novac · 70 fps")
+        );
+    }
+
     #[test]
     fn the_engine_run_without_a_game_is_refused_and_the_clock_runs() {
         let runner = EngineBench::new(
@@ -588,9 +791,41 @@ mod tests {
             &BenchmarkRequest {
                 instance: None,
                 profile: Some("nope".into()),
+                window: Some(BenchWindow::Headless),
             },
         );
         assert!(runner.bench(&|| false).is_err());
         assert!(now_secs() > 1_700_000_000);
+    }
+
+    #[test]
+    fn a_result_keeps_the_routes_of_its_summary_and_names_the_places_as_people_do() {
+        let route = raul_cli::scene::BenchRoute {
+            place: "hoover-dam".into(),
+            points: vec![[0.0, 0.0], [5.0, 5.0]],
+            no_path: None,
+        };
+        let summary = BenchSummary {
+            routes: vec![route.clone()],
+            name: "route-1".into(),
+            avg_fps: 60.0,
+            low1_fps: 40.0,
+            frame_ms: 16.7,
+            p99_ms: 30.0,
+            places: Vec::new(),
+        };
+        let r = BenchmarkResult::of(&summary, 7);
+        assert_eq!(r.routes, [route]);
+        // A run kept before there were routes reads as one without them.
+        let old: BenchmarkResult = serde_json::from_str(
+            r#"{"at_secs":1,"avg_fps":1.0,"low1_fps":1.0,"frame_ms":1.0,"p99_ms":1.0,"samples":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(old.routes, Vec::new());
+        assert_eq!(place_name("hoover-dam"), "Hoover Dam");
+        assert_eq!(place_name("big-mt"), "Big MT");
+        assert_eq!(place_name("strip"), "The Strip");
+        assert_eq!(place_name("docs-house"), "Docs house");
+        assert_eq!(place_name(""), "");
     }
 }
