@@ -21,8 +21,8 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
-    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
-    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
+    CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH,
+    NO_BENCHMARK, RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -509,7 +509,23 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
     open_bench(&mut h);
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
     assert!(h.query_by_label(CHART_EMPTY).is_none());
+    // With no run the page already has its whole layout: the four tiles, the chart drawn empty and its legend.
+    for tile in [
+        "Average: \u{2014}",
+        "1 % low: \u{2014}",
+        "Frame time: \u{2014}, p99 \u{2014} ms",
+        "First run: \u{2014}",
+    ] {
+        assert!(h.query_by_label(tile).is_some(), "{tile}");
+    }
+    let chart = h.get_by_label(CHART_EMPTY_NOW).rect();
+    let note = h.get_by_label(NO_BENCHMARK).rect();
+    assert!(chart.height() >= 200.0, "the chart keeps its full height");
+    assert!(chart.top() > note.bottom(), "the chart is under the note");
+    assert!(h.query_by_label(CHART_LEGEND_AVERAGE).is_some());
+    assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
     run_benchmark(&mut h);
+    assert!(h.query_by_label(CHART_EMPTY_NOW).is_none());
     assert!(
         h.query_by_label(TILE_FIRST).is_some(),
         "the first run has nothing to compare with"
