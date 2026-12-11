@@ -164,7 +164,7 @@ pub(super) fn run_panel(
             ui.label(
                 RichText::new(stage).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
             );
-            ui.label(RichText::new(facts).color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(facts).color(t.muted.color()));
             ui.add_space(6.0);
             widgets::progress(ui, fraction.into());
         });

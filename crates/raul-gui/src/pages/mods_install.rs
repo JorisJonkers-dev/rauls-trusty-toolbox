@@ -1093,6 +1093,7 @@ impl Panel {
                         .alt_text(format!("Picture of {}", key.1))
                         .sense(egui::Sense::click()),
                 );
+                let response = widgets::hand(response);
                 open |= response.clicked();
                 ui.horizontal(|ui| {
                     ui.add_space(widgets::sizes::ROW_PADDING_X);
@@ -1103,6 +1104,7 @@ impl Panel {
                             egui::Label::new(RichText::new(FULL_SIZE).color(t.muted.color()))
                                 .sense(egui::Sense::click()),
                         );
+                        let link = widgets::hand(link);
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                         crate::icons::paint(ui.painter(), rect, Icon::Ext, t.muted.color());
@@ -1327,6 +1329,7 @@ fn archive_row(
             egui::Sense::click()
         },
     );
+    let response = widgets::hand(response);
     let label = if archive.installed {
         format!("{}, {sub}, {INSTALLED_TAG}", archive.name)
     } else {
@@ -1446,6 +1449,7 @@ fn option_card(
             egui::Sense::hover()
         },
     );
+    let response = widgets::hand(response);
     let role = if radio {
         egui::Role::RadioButton
     } else {

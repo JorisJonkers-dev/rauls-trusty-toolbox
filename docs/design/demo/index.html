@@ -27,6 +27,13 @@ body{background:#07080A;color:var(--text);font-family:var(--font);font-size:var(
 .tbar .tsp{flex:1}.tbi{display:inline-flex;color:var(--brand)}
 .wbtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:28px;border-radius:7px;color:var(--muted)}
 .wbtn:hover{background:var(--raise2);color:var(--text)}.wbtn.close:hover{background:#C4403A;color:#fff}
+/* One cursor rule (#987): chrome is the arrow and cannot be selected; clickable things are a pointing hand; text worth
+   copying (.copy: error details, paths, versions, commit ids, log lines, mod and file names, result numbers) is an
+   I-beam and can be selected. */
+body{cursor:default;user-select:none;-webkit-user-select:none}
+button,[role=button],.click,.logl,.sech.click,.r.click,.pcard,.opt,.pt,.hit,summary,a[href],select,label.sw,label.ck{cursor:pointer}
+.copy,.mono,.err-text,input,textarea{cursor:text;user-select:text;-webkit-user-select:text}
+button .copy,button .mono,.click .copy,.click .mono{cursor:pointer}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 button:disabled{cursor:not-allowed;opacity:.5}

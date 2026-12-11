@@ -1269,7 +1269,7 @@ impl Mods {
             cancel |= small_button(ui, ButtonKind::Ghost, GROUP_CANCEL).clicked();
         });
         if let Some(error) = edit.error {
-            ui.label(RichText::new(error).color(t.err.color()));
+            crate::widgets::copyable(ui, RichText::new(error).color(t.err.color()));
         }
         self.edit_done = confirm;
         if cancel {
@@ -1850,7 +1850,10 @@ impl Mods {
                             if r.changed() && on {
                                 adopt = Some(m.name.clone());
                             }
-                            ui.label(RichText::new(&m.name).color(t.muted.color()));
+                            crate::widgets::copyable(
+                                ui,
+                                RichText::new(&m.name).color(t.muted.color()),
+                            );
                             if !m.plugins.is_empty() {
                                 tag(ui, Tone::Warn, UNLISTED_PLUGINS)
                                     .on_hover_text(UNLISTED_PLUGINS_HOVER);
@@ -2106,9 +2109,9 @@ impl Mods {
                     ui.vertical(|ui| {
                         for line in lines {
                             if label == DETAIL_PLUGINS {
-                                ui.label(RichText::new(line).monospace());
+                                crate::widgets::copyable(ui, RichText::new(line).monospace());
                             } else {
-                                ui.add(egui::Label::new(line).wrap());
+                                ui.add(egui::Label::new(line).wrap().selectable(true));
                             }
                         }
                     });
@@ -2387,7 +2390,10 @@ fn ttw_row(
                     ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                 chevron(ui, rect.center(), open_row, t);
                 if let Some(v) = facts.and_then(|f| f.version.as_deref()) {
-                    ui.label(RichText::new(v).monospace().color(t.muted.color()));
+                    crate::widgets::copyable(
+                        ui,
+                        RichText::new(v).monospace().color(t.muted.color()),
+                    );
                 }
                 if !m.installed {
                     tag(ui, Tone::Warn, TAG_MISSING);
@@ -2450,7 +2456,10 @@ fn dlc_row(
             }
             row_text(ui, name, colour.color(), name_font(ui));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(file).monospace().color(t.muted.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(file).monospace().color(t.muted.color()),
+                );
                 if locked {
                     widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Lock), tag_text);
                 } else {
@@ -2546,7 +2555,7 @@ fn generated_facts(ui: &mut egui::Ui, t: &Tokens, m: &ModEntry, g: &Generated) {
         .show(ui, |ui| {
             for (label, text) in rows {
                 ui.label(RichText::new(label).color(t.muted.color()));
-                ui.add(egui::Label::new(text).wrap());
+                ui.add(egui::Label::new(text).wrap().selectable(true));
                 ui.end_row();
             }
         });
@@ -2570,6 +2579,7 @@ fn remove_button(ui: &mut egui::Ui, t: &Tokens, label: &str) -> egui::Response {
         widgets::sizes::SMALL_BUTTON_HEIGHT,
     );
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = widgets::hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), false, label)
     });
@@ -2619,11 +2629,11 @@ fn ttw_facts(ui: &mut egui::Ui, t: &Tokens, facts: Option<&ModFacts>) {
                     ui.end_row();
                 }
                 label(ui, DETAIL_SIZE);
-                ui.label(raul_ui_model::pages::mods::size_text(f.size));
+                crate::widgets::copyable(ui, raul_ui_model::pages::mods::size_text(f.size));
                 ui.end_row();
                 if let Some(ms) = f.installed_ms {
                     label(ui, DETAIL_INSTALLED);
-                    ui.label(raul_ui_model::pages::mods::date_text(ms));
+                    crate::widgets::copyable(ui, raul_ui_model::pages::mods::date_text(ms));
                     ui.end_row();
                 }
             }
@@ -2672,7 +2682,7 @@ fn mod_header(
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
         chevron(ui, rect.center(), open, t);
         if let Some(v) = shown.facts.and_then(|f| f.version.as_deref()) {
-            ui.label(RichText::new(v).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(v).monospace().color(t.muted.color()));
         }
         mod_tag(ui, m, shown);
         painted_name(
@@ -2718,7 +2728,7 @@ fn drag_label(ui: &egui::Ui, name: &str, t: &Tokens) {
                 .corner_radius(widgets::sizes::ROW_RADIUS)
                 .inner_margin(egui::Margin::symmetric(12, 6))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(name).color(t.text.color()));
+                    crate::widgets::copyable(ui, RichText::new(name).color(t.text.color()));
                 });
         });
 }
@@ -2750,7 +2760,7 @@ fn drag_id(name: &str) -> egui::Id {
 /// the pointer.
 fn grip(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     if ui.ctx().is_being_dragged(drag_id(name)) {
-        ui.label(RichText::new(name).color(t.text.color()));
+        crate::widgets::copyable(ui, RichText::new(name).color(t.text.color()));
         return;
     }
     let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::hover());
