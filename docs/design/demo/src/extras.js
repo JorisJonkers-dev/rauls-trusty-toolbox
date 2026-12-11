@@ -36,7 +36,7 @@ function copyDetails(a) {
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a });
+
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -71,6 +71,7 @@ function extraHooks(A, IN) {
   Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
+    openLog: () => toast('Opening the log'),
     bundleOpen: () => openDlg({ t: 'ml', k: 'bundle', step: 'form', hide: false }),
     bundleHide: () => { U.dlg.hide = !U.dlg.hide; U.focus = 'bundleHide:'; render(); },
     bundleGo: () => { const d = U.dlg; d.step = 'busy'; U.dlgFresh = true; render(); setTimeout(() => { if (U.dlg !== d) return; d.step = 'done'; U.dlgFresh = true; render(); }, 900); },

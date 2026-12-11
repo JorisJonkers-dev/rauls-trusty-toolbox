@@ -1998,20 +1998,28 @@ impl<P: Copy + PartialEq> Pending<P> {
     }
 }
 
-/// Why a command that ran did not succeed: the last line it wrote to standard error, or its exit code.
+/// How many of the last lines of standard error a failure shows.
+const STDERR_LINES: usize = 20;
+
+/// Why a command that ran did not succeed: the last lines it wrote to standard error (at most 20, each trimmed,
+/// blank ones left out), or its exit code when it wrote none.
 pub(crate) fn failure_of(out: &Output) -> String {
-    out.stderr
+    let mut lines: Vec<&str> = out
+        .stderr
         .lines()
         .rev()
         .map(str::trim)
-        .find(|l| !l.is_empty())
-        .map_or_else(
-            || match out.code {
-                Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
-                None => STOPPED.to_owned(),
-            },
-            str::to_owned,
-        )
+        .filter(|l| !l.is_empty())
+        .take(STDERR_LINES)
+        .collect();
+    lines.reverse();
+    if lines.is_empty() {
+        return match out.code {
+            Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
+            None => STOPPED.to_owned(),
+        };
+    }
+    lines.join("\n")
 }
 
 /// What a finished `raul config` command answered.
@@ -2332,6 +2340,32 @@ fn nexus_fixtures(config: &Config) -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
+        let stderr: String = (1..=30).map(|n| format!("  line {n}  \n\n")).collect();
+        let why = failure_of(&Output {
+            code: Some(1),
+            stdout: String::new(),
+            stderr,
+        });
+        let lines: Vec<&str> = why.lines().collect();
+        assert_eq!(lines.len(), 20, "{why}");
+        assert_eq!(lines[0], "line 11");
+        assert_eq!(lines[19], "line 30");
+    }
+
+    #[test]
+    fn a_failure_without_standard_error_names_the_exit_code_or_the_stop() {
+        let out = |code| Output {
+            code,
+            stdout: String::new(),
+            stderr: " \n".into(),
+        };
+        assert_eq!(failure_of(&out(Some(1))), "raul exited with code 1");
+        assert_eq!(failure_of(&out(None)), STOPPED);
+    }
+
     use crate::jobs::Jobs;
     use crate::shell::App;
     use egui_kittest::Harness;
