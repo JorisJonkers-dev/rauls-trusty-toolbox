@@ -224,16 +224,10 @@ const v = computed(() => {
     fps: j
       ? Math.round(55 + Math.sin(j.p * 20) * 9)
       : 0,
-    /* the run the tiles are about: its profile, version and day */
-    lastRun: last
-      ? `Last run · ${runName(p, last)} · ${G.fdate(last.t)}`
-      : '',
+    has: !!last,
     tiles,
     chart,
     marks,
-    chartTitle: runs.length > 1
-      ? `Average fps, last ${runs.length} runs`
-      : 'Average fps',
     hist,
     vopts: versionOptions(p),
     custom,
@@ -267,11 +261,9 @@ const v = computed(() => {
       <UiJobCard
         v-if="v.bar" kind="bolt" title="Running the benchmark route" :bar="v.bar" :note="`${v.fps} fps`"
       />
-      <template v-else-if="v.lastRun">
-        <UiSection :title="v.lastRun">
-          <UiStatTiles :tiles="v.tiles" />
-        </UiSection>
-        <UiSection :title="v.chartTitle" card>
+      <template v-else-if="v.has">
+        <UiStatTiles :tiles="v.tiles" />
+        <UiSection title="Average fps" card>
           <UiChart
             :runs="v.chart" :marks="v.marks" label="Average fps per run"
           />
