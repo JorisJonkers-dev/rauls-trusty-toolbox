@@ -30,8 +30,18 @@ const R = 24
 const T = 18
 const B = 42
 /* a label under a point keeps to its own slot: a long one is cut with an ellipsis, so two never run into each other */
-function fit(t: string): string {
-  const max = Math.max(4, Math.floor((W - L - R) / Math.max(1, p.runs.length - 1) / 6.5))
+/* the last label ends at the right edge of the chart, so it is not cut off there; the others sit under their point */
+function edge(i: number): { anchor: 'middle' | 'end'; x?: number } {
+  return i === p.runs.length - 1 && p.runs.length > 1
+    ? { anchor: 'end', x: W - 2 }
+    : { anchor: 'middle' }
+}
+function fit(t: string, i: number): string {
+  const slot = Math.floor((W - L - R) / Math.max(1, p.runs.length - 1) / 6.5)
+  /* the last label is drawn leftwards from the edge, so it and its neighbour share less room */
+  const max = Math.max(4, i >= p.runs.length - 2 && p.runs.length > 2
+    ? Math.floor(slot * 0.66)
+    : slot)
   return t.length > max
     ? `${t.slice(0, max - 1)}…`
     : t
@@ -104,8 +114,11 @@ const legend = computed(() => [
         />
       </g>
       <template v-for="(pt, i) in g.pts" :key="`l${i}`">
-        <text :x="pt.x" :y="H - 20" text-anchor="middle">{{ fit(pt.r.label.split(' ').slice(0, -1).join(' ')) }}</text>
-        <text :x="pt.x" :y="H - 6" text-anchor="middle">{{ fit(pt.r.label.split(' ').at(-1) ?? '') }}</text>
+        <!-- a cut label shows its whole text under the pointer -->
+        <g class="ui-chart-lbl" :data-tip="pt.r.label">
+          <text :x="edge(i).x ?? pt.x" :y="H - 20" :text-anchor="edge(i).anchor">{{ fit(pt.r.label.split(' ').slice(0, -1).join(' '), i) }}</text>
+          <text :x="edge(i).x ?? pt.x" :y="H - 6" :text-anchor="edge(i).anchor">{{ fit(pt.r.label.split(' ').at(-1) ?? '', i) }}</text>
+        </g>
       </template>
     </template>
   </svg>

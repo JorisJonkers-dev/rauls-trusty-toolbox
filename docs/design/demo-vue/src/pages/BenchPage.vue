@@ -26,7 +26,6 @@ import {
   UiSetRow,
   UiSetSection,
   UiSettings,
-  UiStateHero,
   UiStatTiles,
 } from '../ui'
 
@@ -150,6 +149,14 @@ const v = computed(() => {
   const tiles: StatTile[] = last
     ? [
         [
+          'Average',
+          `${last.avg} fps`,
+          delta !== null && delta < 0
+            ? 'warn'
+            : 'ok',
+          'bolt',
+        ],
+        [
           '1 % low',
           `${last.low} fps`,
           'muted',
@@ -217,15 +224,10 @@ const v = computed(() => {
     fps: j
       ? Math.round(55 + Math.sin(j.p * 20) * 9)
       : 0,
-    hero: last
-      ? {
-          tone: delta !== null && delta < 0
-            ? 'warn' as const
-            : 'ok' as const,
-          title: `${last.avg} fps`,
-          sub: `${runName(p, last)} · ${G.fdate(last.t)}`,
-        }
-      : null,
+    /* the run the tiles are about: its profile, version and day */
+    lastRun: last
+      ? `Last run · ${runName(p, last)} · ${G.fdate(last.t)}`
+      : '',
     tiles,
     chart,
     marks,
@@ -265,9 +267,10 @@ const v = computed(() => {
       <UiJobCard
         v-if="v.bar" kind="bolt" title="Running the benchmark route" :bar="v.bar" :note="`${v.fps} fps`"
       />
-      <template v-else-if="v.hero">
-        <UiStateHero icon="bolt" :tone="v.hero.tone" :title="v.hero.title" :sub="v.hero.sub" />
-        <UiStatTiles :tiles="v.tiles" />
+      <template v-else-if="v.lastRun">
+        <UiSection :title="v.lastRun">
+          <UiStatTiles :tiles="v.tiles" />
+        </UiSection>
         <UiSection :title="v.chartTitle" card>
           <UiChart
             :runs="v.chart" :marks="v.marks" label="Average fps per run"
