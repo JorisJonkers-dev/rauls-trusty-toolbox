@@ -1813,10 +1813,10 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label_contains("This version hasn't been tested yet");
+        h.get_by_label("Not now");
         assert!(h.query_by_label("About the list").is_none());
         let moves = h.get_by_label_contains("The 3 moves").rect().top();
-        let banner = h.get_by_label_contains("hasn't been tested").rect().top();
+        let banner = h.get_by_label("Not now").rect().top();
         assert!(moves < banner, "the banner follows the moves");
         assert_eq!(SORT, "Sort…");
     }

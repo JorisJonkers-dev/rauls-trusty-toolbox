@@ -219,7 +219,7 @@ Feature: Start: setup wizard, Home and Play
   # @wip gap (test world): the untested banner shows only once the Instance has a mod on, and the synthetic Instance has none, so it never shows. Needs a mod in the world's Instance.
   @US-START-10 @wip
   Scenario: Not now hides the stability banner until the version changes
-    Given Home shows "This version hasn't been tested yet."
+    Given Home shows "Not tested yet"
     When I press "Not now"
     Then the banner is hidden
     When I reload the page
@@ -232,7 +232,7 @@ Feature: Start: setup wizard, Home and Play
     When I press "Run stability test"
     Then the Stability tests page is shown
     When I go to Home
-    Then the banner reads "Stability test running · NN %" with "Show test"
+    Then the banner reads "Being tested · NN %" with "Show test"
     When the test passes
     Then the toast reads "Stability test passed. This setup is now Tested stable"
     And the banner is hidden

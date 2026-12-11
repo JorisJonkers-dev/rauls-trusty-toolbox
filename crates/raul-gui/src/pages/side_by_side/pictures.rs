@@ -505,6 +505,18 @@ impl PicturesTab {
             .inspect(|ctx| ctx.request_repaint());
     }
 
+    /// The run that takes pictures, while one goes and was not asked to stop.
+    pub fn running(&self) -> Option<JobId> {
+        self.job.filter(|_| !self.stopping)
+    }
+
+    /// Cancel on the snackbar of the job `id`.
+    pub fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.job == Some(id) {
+            self.cancel(cx);
+        }
+    }
+
     /// Cancel: the job ends at its next safe point.
     fn cancel(&mut self, cx: &mut PageCx<'_>) {
         if let Some(id) = self.job {

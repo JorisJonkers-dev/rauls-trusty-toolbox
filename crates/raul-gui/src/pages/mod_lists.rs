@@ -33,6 +33,7 @@ use raul_ui_service::collection_install::{download_missing, install_missing};
 use raul_ui_service::dto::SortReport;
 
 crate::texts!(TEXTS {
+    ML_INSTALL_JOB = "Installing the collection";
     ML_IMPORT = "Import collection…";
     ML_ADD_NEXUS = "Add from Nexus…";
     ML_EXPORT = "Export profile…";
@@ -3359,6 +3360,27 @@ fn fact_lines(row: &PlanRow, view: &RowView) -> Vec<(String, String)> {
 // ---- fixtures ----
 
 impl Page for ModLists {
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.install_job
+            .filter(|_| !self.stopping())
+            .map(|id| super::RunningJob {
+                id,
+                label: ML_INSTALL_JOB,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.install_job == Some(id) && !self.stopping() {
+            if cx.jobs.cancel(id).is_ok() {
+                self.stop_asked = Some(id);
+            } else {
+                self.problem = Some((ML_INSTALL_FAILED, ML_CANCEL.to_owned()));
+            }
+        }
+    }
+
     fn view(&self) -> View {
         View::Page(PageId::Collections)
     }
