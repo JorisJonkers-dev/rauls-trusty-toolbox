@@ -16,6 +16,7 @@ use eframe::egui;
 use raul_ui_model::pages::{PageId, View};
 
 crate::texts!(TEXTS {
+    PICS_JOB = "Taking pictures";
     SEARCH_PLACES = "Search places";
     PLACE_PICK = "Place";
     NO_PLACE_MATCH = "No place matches.";
@@ -77,6 +78,21 @@ impl Page for SideBySidePage {
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.pictures.follow(cx);
+    }
+
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.pictures
+            .running()
+            .map(|id| super::RunningJob {
+                id,
+                label: PICS_JOB,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        self.pictures.cancel_running(id, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {

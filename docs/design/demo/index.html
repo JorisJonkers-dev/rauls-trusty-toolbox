@@ -273,6 +273,9 @@ mark{background:rgba(61,214,198,.3);color:inherit;border-radius:3px}
 .toast{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:var(--sel);border-radius:14px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:pop .18s ease-out}
 .toast>span:first-child{flex:1;min-width:0}
 .toast .btn{height:32px;flex:none}
+.toast .jt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.nav .jspin{margin-left:auto;display:inline-flex;color:var(--accent)}
+.nav .jspin+.bdg{margin-left:8px}
 .toast .btn.icon{width:32px;height:32px}
 .pal{width:600px;padding:12px}
 .pal .srch{width:100%;margin-bottom:8px}
@@ -892,6 +895,13 @@ function tick() {
 }
 const jp = k => J[k] ? J[k].p : 0;
 
+/* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
+   Long jobs only: [key prefix, the page that shows it, the sidebar item that carries the spinner, the action that cancels it]. */
+const LONGJOBS = [['bench:', 'bench', 'bench', 'jobCancel'], ['stab:', 'stab', 'stab', 'jobCancel'], ['pics:', 'pics', 'pics', 'jobCancel'], ['far:', 'far', 'far', 'farCancel'], ['ttw', 'ttw', 'mods', 'jobCancel'], ['nxc', 'colls', 'colls', 'nxcCancel'], ['mlrun', 'colls', 'colls', 'mlCancel']];
+function runningJobs() {
+  return Object.keys(J).map(k => { const m = LONGJOBS.find(([pre]) => pre.endsWith(':') ? k.startsWith(pre) : k === pre); return m && { key: k, label: J[k].label || 'Working', p: J[k].p, page: m[1], nav: m[2], cancel: m[3] }; }).filter(Boolean);
+}
+
 /* ===== toasts ===== */
 function toast(text, withUndo = false) {
   const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
@@ -1167,7 +1177,8 @@ function sideHTML() {
   const p = P(), mm = missingMasters(p).length, ooo = outOfOrder(p), unt = stableNow(p) ? 0 : 1, fs = farState(p), att = p.mods.filter(m => modAttention(m, p)).length + (p.ttwOn && !S.g.ttwInstalled ? 1 : 0);
   const b = (n, k, t) => n ? `<span class="bdg ${k}" title="${t}" aria-label="${t}">${n}</span>` : '';
   const bdg = { load: b(mm + ooo + unt, mm ? 'err' : 'warn', [mm && plural(mm, 'missing master'), ooo && `${ooo} out of order`, unt && 'untested change'].filter(Boolean).join(', ')), far: fs === 'never' || fs.startsWith('stale') ? b(1, 'warn', fs === 'never' ? 'LOD not built' : 'LOD out of date') : '', mods: b(att, mm ? 'err' : 'warn', plural(att, 'mod') + (att === 1 ? ' needs' : ' need') + ' attention'), system: updAvail() ? `<span class="bdg" title="Update available">${ic('up', 13)}</span>` : '', doctor: doc ? `<span class="bdg ${doc[0]}" title="${doc[1]}">${doc[2]}</span>` : '' };
-  return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
+  const busyNav = new Set(runningJobs().map(j => j.nav));
+  return `<nav class="side" aria-label="Pages">${NAV.map(([h, items]) => `<div class="navh">${h}</div>${items.map(([id, t, icon]) => `<button type="button" class="nav ${U.page === id || (id === 'far' && U.page === 'farset') || (id === 'mods' && U.page === 'ttw') ? 'on' : ''}" data-act="nav" data-arg="${id}" data-k="nav:${id}" ${U.page === id ? 'aria-current="page"' : ''}>${ic(icon, 18)}<span>${t}</span>${busyNav.has(id) ? `<span class="jspin" role="img" aria-label="${t}: running" title="Running">${ic('refresh', 16, 'spin')}</span>` : ''}${bdg[id] || ''}</button>`).join('')}`).join('')}</nav>`;
 }
 function docSummary() { if (!S.g.docRun) return null; const L = checks(); const f = L.filter(c => c.st === 'fail').length, w = L.filter(c => c.st === 'warn').length; return f ? ['err', `${f} failed`, f] : w ? ['warn', `${w} warnings`, w] : null; }
 function footHTML() {
@@ -1671,7 +1682,7 @@ function overlays() {
   if (U.fzoom && U.dlg) h += zoomHTML();
   if (U.pal) h += `<div class="scrim" data-act="scrim" data-arg="" style="align-items:flex-start;padding-top:12vh">${palHTML()}</div>`;
   if (U.scen) h += scenHTML();
-  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
+  h += `<div class="toasts" aria-live="polite">${(U.dlg ? [] : runningJobs().filter(j => j.page !== U.page).map(j => `<div class="toast job" role="group" aria-live="off" aria-label="Running: ${esc(j.label)}" data-key="job:${esc(j.key)}"><div class="jt"><span>${esc(j.label)} · ${Math.round(j.p * 100)} %</span>${pbar(j.p)}</div>${btn('Cancel', { k: 'ghost', act: j.cancel, arg: j.cancel === 'jobCancel' ? j.key : '', key: 'jobcancel:' + j.key })}${btn('Go to', { k: 'sec', act: 'nav', arg: j.page, key: 'jobgo:' + j.key })}</div>`)).join('')}${(U.dlg ? [] : U.toasts).map(t => `<div class="toast" data-key="${t.id}"><span>${esc(t.text)}</span>${t.undo ? btn('Undo', { k: 'ghost', icon: 'undo', act: 'undo', arg: '', key: 'toastundo:' + t.id }) : ''}${btn('', { k: 'ghost', cls: 'icon', icon: 'x', act: 'toastX', arg: t.id, title: 'Dismiss' })}</div>`).join('')}</div>`;
   return h;
 }
 function menuHTML() {
@@ -3135,6 +3146,7 @@ A.farBuild = a => {
 A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
+A.jobCancel = a => { cancelJob(a); };
 
 /* tests */
 A.stabGo = a => {

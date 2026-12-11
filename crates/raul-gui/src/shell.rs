@@ -68,6 +68,8 @@ crate::texts!(TEXTS {
     CHANGES_FAILED = "The change did not go through: {why}";
     INSTANCE_UNREAD = "The Instance could not be read: {why}. Trying again in a moment.";
     JOB_MORE = "{n} more";
+    JOB_RUNNING = "Running";
+    JOB_GO_TO = "Go to";
 });
 
 /// The whole window.
@@ -1388,7 +1390,13 @@ impl App {
             .collect();
         let mut dismissed = None;
         let mut undone = None;
-        if !items.is_empty() {
+        // The job's own page has its progress and Cancel on it: the snackbar is for every other page.
+        let view = self.view;
+        let mut running = self.running();
+        running.retain(|r| r.view != view);
+        let mut cancel_job = None;
+        let mut go_to = None;
+        if !items.is_empty() || !running.is_empty() {
             egui::Area::new(egui::Id::unique("toasts"))
                 .order(egui::Order::Tooltip)
                 .anchor(
@@ -1398,60 +1406,57 @@ impl App {
                 .show(ctx, |ui| {
                     ui.set_width(440.0_f32.min(ctx.content_rect().width() - 32.0));
                     ui.spacing_mut().item_spacing.y = 8.0;
+                    for job in &running {
+                        job_snackbar(ui, &t, job, &mut cancel_job, &mut go_to);
+                    }
                     for (id, text, undo) in &items {
-                        egui::Frame::new()
-                            .fill(t.sel.color())
-                            .corner_radius(14)
-                            .inner_margin(egui::Margin {
-                                left: 16,
-                                right: 8,
-                                top: 8,
-                                bottom: 8,
-                            })
-                            .shadow(egui::Shadow {
-                                offset: [0, 8],
-                                blur: 24,
-                                spread: 0,
-                                color: egui::Color32::from_black_alpha(120),
-                            })
-                            .show(ui, |ui| {
-                                ui.set_min_height(36.0);
-                                ui.set_width(ui.available_width());
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui
-                                            .add(
-                                                egui::Button::new("×")
-                                                    .frame(false)
-                                                    .min_size(egui::vec2(32.0, 32.0)),
-                                            )
-                                            .on_hover_text("Dismiss")
-                                            .clicked()
-                                        {
-                                            dismissed = Some(*id);
-                                        }
-                                        if undo.is_some()
-                                            && widgets::small_button(
-                                                ui,
-                                                widgets::ButtonKind::Ghost,
-                                                "Undo",
-                                            )
-                                            .clicked()
-                                        {
-                                            undone = Some(*id);
-                                        }
-                                        ui.with_layout(
-                                            egui::Layout::left_to_right(egui::Align::Center),
-                                            |ui| {
-                                                ui.add(egui::Label::new(text).wrap());
-                                            },
-                                        );
-                                    },
-                                );
-                            });
+                        toast_frame(&t).show(ui, |ui| {
+                            ui.set_min_height(36.0);
+                            ui.set_width(ui.available_width());
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new("×")
+                                                .frame(false)
+                                                .min_size(egui::vec2(32.0, 32.0)),
+                                        )
+                                        .on_hover_text("Dismiss")
+                                        .clicked()
+                                    {
+                                        dismissed = Some(*id);
+                                    }
+                                    if undo.is_some()
+                                        && widgets::small_button(
+                                            ui,
+                                            widgets::ButtonKind::Ghost,
+                                            "Undo",
+                                        )
+                                        .clicked()
+                                    {
+                                        undone = Some(*id);
+                                    }
+                                    ui.with_layout(
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| {
+                                            ui.add(egui::Label::new(text).wrap());
+                                        },
+                                    );
+                                },
+                            );
+                        });
                     }
                 });
+        }
+        if let Some(id) = cancel_job {
+            self.cancel_running(ctx, id);
+        }
+        if let Some(view) = go_to {
+            self.shell.go_to = Some(view);
+        }
+        if !running.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
         if let Some(id) = dismissed {
             self.shell.toasts.dismiss(id);
@@ -1466,6 +1471,55 @@ impl App {
         }
         if dismissed.is_some() || undone.is_some() {
             ctx.request_repaint();
+        }
+    }
+
+    /// The long jobs that run now, whichever page runs them: the one source of the sidebar's spinners and of the
+    /// snackbars. A job whose Cancel was pressed, or that has ended, is not listed.
+    fn running(&self) -> Vec<Running> {
+        let mut all = Vec::new();
+        for page in &self.pages {
+            for job in page.running_jobs() {
+                let seen = self.jobs.table().get(job.id);
+                if self.jobs.is_over(job.id)
+                    || seen.is_some_and(|j| matches!(j.state, JobState::Cancelling))
+                {
+                    continue;
+                }
+                all.push(Running {
+                    id: job.id,
+                    label: job.label,
+                    view: page.view(),
+                    fraction: seen.and_then(|j| {
+                        j.total.filter(|total| *total > 1).map(|total| {
+                            #[allow(clippy::cast_precision_loss)]
+                            let share = j.done.min(total) as f32 / total as f32;
+                            share
+                        })
+                    }),
+                    phase: seen.map_or_else(String::new, |j| j.phase.trim().to_owned()),
+                });
+            }
+        }
+        all
+    }
+
+    /// Cancel on a snackbar: the page that runs the job stops it as its own Cancel does.
+    fn cancel_running(&mut self, ctx: &egui::Context, id: JobId) {
+        let tokens = self.tokens;
+        for page in &mut self.pages {
+            if page.running_jobs().iter().any(|j| j.id == id) {
+                let mut cx = PageCx {
+                    tokens: &tokens,
+                    shell: &mut self.shell,
+                    dialogs: &mut self.dialogs,
+                    jobs: &mut self.jobs,
+                    repaint: Some(ctx.clone()),
+                };
+                page.cancel_running(id, &mut cx);
+                ctx.request_repaint();
+                return;
+            }
         }
     }
 
@@ -1515,6 +1569,7 @@ impl App {
     fn nav(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let t = self.tokens;
         let facts = self.facts();
+        let busy: Vec<PageId> = self.running().iter().map(|r| header_icon(r.view)).collect();
         let draw = |ui: &mut egui::Ui, app: &mut App| {
             for group in [Group::Play, Group::Mods, Group::System] {
                 if !narrow {
@@ -1529,7 +1584,18 @@ impl App {
                         .and_then(|p| p.attention());
                     let badge = nav_badge(page, attention.as_ref(), &facts);
                     let title = page_title(page);
-                    if nav_entry(ui, &t, title, page, app.view == view, badge, !narrow).clicked() {
+                    let working = busy.contains(&page);
+                    if nav_entry(
+                        ui,
+                        &t,
+                        title,
+                        page,
+                        app.view == view,
+                        (badge, working),
+                        !narrow,
+                    )
+                    .clicked()
+                    {
                         app.view = view;
                     }
                 }
@@ -1884,6 +1950,68 @@ fn footer_line(jobs: &[JobView], lod: Option<JobId>) -> Option<String> {
         return Some(with_more(line, running.len() - 1));
     }
     Some(line)
+}
+
+/// A long job as the sidebar and the snackbar show it.
+struct Running {
+    id: JobId,
+    label: &'static str,
+    /// The page that runs it, which Go to opens.
+    view: View,
+    /// How far it is, when it has said.
+    fraction: Option<f32>,
+    /// What it is doing now, when it says.
+    phase: String,
+}
+
+/// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
+fn toast_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.sel.color())
+        .corner_radius(14)
+        .inner_margin(egui::Margin {
+            left: 16,
+            right: 8,
+            top: 8,
+            bottom: 8,
+        })
+        .shadow(egui::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: egui::Color32::from_black_alpha(120),
+        })
+}
+
+/// A snackbar for a running job: what it does, how far it is, Cancel and Go to its page.
+fn job_snackbar(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    job: &Running,
+    cancel: &mut Option<JobId>,
+    go_to: &mut Option<View>,
+) {
+    toast_frame(t).show(ui, |ui| {
+        ui.set_min_height(36.0);
+        ui.set_width(ui.available_width());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::small_button(ui, widgets::ButtonKind::Ghost, JOB_GO_TO).clicked() {
+                *go_to = Some(job.view);
+            }
+            if widgets::small_button(ui, widgets::ButtonKind::Quiet, msg::CANCEL).clicked() {
+                *cancel = Some(job.id);
+            }
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                let words = if job.phase.is_empty() {
+                    job.label.to_owned()
+                } else {
+                    format!("{} · {}", job.label, job.phase)
+                };
+                ui.add(egui::Label::new(words).wrap());
+                widgets::progress(ui, job.fraction);
+            });
+        });
+    });
 }
 
 /// The jobs that have not ended.
@@ -2245,7 +2373,7 @@ fn nav_entry(
     title: &str,
     page: PageId,
     current: bool,
-    badge: Option<NavBadge>,
+    (badge, working): (Option<NavBadge>, bool),
     full_width: bool,
 ) -> egui::Response {
     let base = theme::base(ui.ctx());
@@ -2261,7 +2389,7 @@ fn nav_entry(
     let size = if full_width {
         egui::vec2(ui.available_width(), NAV_HEIGHT)
     } else {
-        let badge = if badge.is_some() { 34.0 } else { 0.0 };
+        let badge = if badge.is_some() { 34.0 } else { 0.0 } + if working { 24.0 } else { 0.0 };
         egui::vec2(galley.size().x + 24.0 + badge, 34.0)
     };
     // An id of its own: the automatic one counts what is drawn before it, so a badge that appears above would change
@@ -2302,6 +2430,18 @@ fn nav_entry(
         galley,
         colour.color(),
     );
+    if working {
+        // The spinner of a long job that this page runs (the demo's `.jspin`), left of the badge.
+        let shift = if badge.is_some() { 34.0 } else { 0.0 };
+        let spot = egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 10.0 - shift - 8.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        );
+        ui.put(
+            spot,
+            egui::Spinner::new().size(16.0).color(t.accent.color()),
+        );
+    }
     if let Some(badge) = badge {
         let mut at = ui.new_child(
             egui::UiBuilder::new()
@@ -2317,6 +2457,9 @@ fn nav_entry(
         if badge == NavBadge::Update {
             return response.on_hover_text(msg::UPDATE_AVAILABLE);
         }
+    }
+    if working {
+        return response.on_hover_text(msg::JOB_RUNNING);
     }
     response
 }
