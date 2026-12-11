@@ -3,10 +3,11 @@
      game by itself when the step opens and names each place it looks, then says where it found the game (green) or that
      it did not (red, with Browse). A typed or browsed folder is checked the same way. -->
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFindBar, UiFolder, UiNextButton, UiWizNav } from '../ui'
+import { UiButton, UiFindBar, UiFolder, UiNextButton, UiPanel, UiWizNav } from '../ui'
 
+const tried = ref(false)
 /* the places the search goes through, in order */
 const PLACES = [
   'Steam library · C:\\Program Files (x86)\\Steam',
@@ -45,6 +46,8 @@ const v = computed(() => {
 watch(() => !v.value.game && v.value.p === null, (idle) => {
   if (idle) act('findFolder', 'wfnv')
 }, { immediate: true })
+/* Next pressed with no game in: the folder says Required */
+const blocked = computed(() => tried.value && !v.value.ok)
 function typed(path: string): void {
   const known = (G.FOLDERS.fnv ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
   G.S.wiz.game = path
@@ -59,8 +62,10 @@ function opened(): void {
 </script>
 
 <template>
+  <UiPanel>
   <UiFolder
-    id="wfnv" label="Fallout: New Vegas · Steam or GOG, any drive" :path="v.path" :state="v.state" find
+    id="wfnv" label="Fallout: New Vegas · Steam or GOG, any drive" :path="v.path" :state="blocked && v.state !== 'run' ? 'err' : v.state"
+    :why="blocked && v.state !== 'run' ? 'Required' : undefined" find
     @commit="typed" @browse="act('pickFolder', 'wfnv')" @find="act('findFolder', 'wfnv')" @open="opened"
   >
     <UiFindBar
@@ -68,8 +73,9 @@ function opened(): void {
       :fail="v.path ? 'No FalloutNV.exe in that folder. Pick the folder that holds it.' : 'Not found in Steam, GOG, Epic or on your drives. Browse for the folder.'"
     />
   </UiFolder>
+  </UiPanel>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiNextButton :ready="v.ok" @next="act('wizNext')" />
+    <UiNextButton :ready="v.ok" @next="act('wizNext')" @blocked="tried = true" />
   </UiWizNav>
 </template>
