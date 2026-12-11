@@ -133,16 +133,10 @@
 .ui-run-list .rows{display:grid;gap:6px;background:none}
 .ui-run-list .r{border-radius:6px!important;border:1px solid var(--line)!important;background:var(--raise2);min-height:44px}
 .ui-run-list .mrow.jnow .r{border-color:rgba(61,214,198,.45)!important}
-.ui-run-list .r .acts,.ui-run-list .r [class*=act]{display:flex;align-items:center;justify-content:flex-end;gap:4px}
 /* downloading: the download arrow drops and comes back, like a file coming in */
 @keyframes ui-dlmove{0%{transform:translateY(-3px);opacity:.35}45%{transform:none;opacity:1}100%{transform:translateY(2px);opacity:.35}}
 .ui-dlmove{animation:ui-dlmove 1s ease-in-out infinite}
-.ui-run-dl{display:inline-flex;align-items:center;gap:8px}.ui-run-dl .pb{width:70px;flex:none}
-/* the label after the bar keeps one width, so the bars of every row line up */
-.ui-run-dl>.stt{width:150px;flex:none}
 @media (prefers-reduced-motion:reduce){.ui-dlmove{animation:none}}
-/* a row without the Choose file button keeps its place, so the bars line up */
-.ui-run-dl:last-child{margin-right:34px}
 /* a finished step of the stepper is a button back to it */
 .wstp .ui-stp-go{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;position:relative;z-index:1}
 .wstp .ui-stp-go:hover .n{filter:brightness(1.12);box-shadow:0 0 0 3px rgba(61,214,198,.25)}
@@ -150,3 +144,10 @@
 .wstp .ui-stp-go:focus-visible{outline:none}.wstp .ui-stp-go:focus-visible .n{outline:2px solid var(--accent);outline-offset:2px}
 /* the stepper of a step's own stages, at the top of its card */
 .ui-panel>.stp.wstp{background:none;border-radius:0;margin:0;padding:2px 0 12px;border-bottom:1px solid var(--line)}
+/* every row of a run ends in the same three columns: bar, state, buttons */
+.ui-run-cols{display:grid;grid-template-columns:56px 132px 184px;column-gap:8px;align-items:center;width:100%}
+.ui-run-b .pb{width:100%}
+.ui-run-s{min-width:0;white-space:nowrap}
+.ui-run-a{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+/* in a card the run has no box of its own: card, then rows */
+.ui-panel>.jcard{background:none;padding:0;border:0;box-shadow:none;border-radius:0}
