@@ -23,7 +23,8 @@ function wizHTML() {
   <main class="main wizm" id="main" aria-label="Setup">${wizardShell({ stepper: s === 0 ? '' : stepper, body, key: 'wiz' + s })}${ABAR ? `<div class="abar" role="toolbar" aria-label="Setup actions">${ABAR}</div>` : ''}</main>
   <footer class="foot"><span class="sp"></span></footer>${overlays()}`;
 }
-const wbar = (next, o = {}) => abar(wizFoot(next, { ...o, back: S.wiz.step > 0 && !o.noBack }));
+/* no hint line beside Next: the step itself shows what is missing */
+const wbar = (next, o = {}) => abar(wizFoot(next, { ...o, why: '', back: S.wiz.step > 0 && !o.noBack }));
 /* one question per step: an icon, the question, at most one line under it */
 const wq = (icon, q, sub = '') => `<div class="wq"><span class="wqi">${ic(icon, 22)}</span><div><h2>${q}</h2>${sub ? `<p class="muted">${sub}</p>` : ''}</div></div>`;
 const wrow = (name, sub, end) => row({ name, sub, acts: end });
@@ -79,7 +80,7 @@ const WIZ = [
       return wq('archive', 'Where do the mods come from?', 'Pick a collection. Raul gets its mods and installs them in order.') + `${nxSettings()}${notice('info', `No collection yet`, { icon: 'archive', details: `Import a TOML file. Nothing changes until you choose.`, acts: `${btn('Import a collection…', { k: 'primary', icon: 'plus', act: 'wizImport', arg: '' })}`, style: 'margin-top:12px' })}`;
     }
     const x = mlPlanParts(p, L), left = wizModsLeft();
-    wbar(btn(left ? `Next: ${plural(left, 'mod')} missing` : 'Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (wizGetN(L) && !(UM.mw[L.id] && UM.mw[L.id].inline) ? btn(`Get ${plural(wizGetN(L), 'mod')}…`, { k: 'sec', icon: 'dl', act: 'wizGetMods', arg: '' }) : '') + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
+    wbar(btn('Next', { k: 'primary', act: 'wizNext', arg: '', dis: left > 0 || x.running, title: x.running ? 'The Mods are being put in.' : left ? 'Next waits until the Mods are in, or Skip for now.' : undefined }),{ why: left && !x.running ? 'Install the mods or skip' : '', busy: x.running, extra: btn('Skip for now', { k: 'ghost', act: 'wizModsLater', arg: '', dis: x.running }) + (x.running ? btn('Cancel', { k: 'ghost', act: 'mlCancel', arg: '' }) : (wizGetN(L) && !(UM.mw[L.id] && UM.mw[L.id].inline) ? btn(`Get ${plural(wizGetN(L), 'mod')}…`, { k: 'sec', icon: 'dl', act: 'wizGetMods', arg: '' }) : '') + btn(x.ready ? `Install ${plural(x.ready, 'mod')}…` : 'Install', { k: 'sec', icon: 'dl', act: 'mlInstall', arg: '', dis: !x.canGo })) });
     return wq('archive', `Get the mods of ${esc(L.name)}`, 'Installed in order. A Premium Nexus key downloads for you.') + `<div class="mscroll wzm">${nxSettings()}${x.top.split('<div class="notice').filter(b => !b.includes('Add your Nexus key')).join('<div class="notice')}${UM.mw[L.id] && UM.mw[L.id].inline ? '' : typeof nxStatus === 'function' ? nxStatus(L, x.c) : ''}${wizModsSummary(L, p, x)}${wizGetCard(L)}</div>`;
   },
   () => {
