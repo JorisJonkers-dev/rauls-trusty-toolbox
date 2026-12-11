@@ -17,7 +17,8 @@ export interface BarItem {
      pulses. A bar without a state is measured. */
   state?: 'todo' | 'now' | undefined
 }
-const p = defineProps<{ items: BarItem[]; label: string }>()
+/* caption: the label is also written under the bars, centred */
+const p = defineProps<{ items: BarItem[]; label: string; caption?: boolean | undefined }>()
 const emit = defineEmits<{ pick: [id: string] }>()
 function height(v: number): string {
   /* against the highest of all, measured or not, so a bar keeps its height while the others come in */
@@ -27,17 +28,31 @@ function height(v: number): string {
 </script>
 
 <template>
-  <div class="ui-bchart" role="list" :aria-label="label">
-    <button
-      v-for="i in items" :key="i.id" type="button" role="listitem" class="ui-bbar"
-      :class="[i.tone ? `ui-bbar-${i.tone}` : '', i.state ? `ui-bbar-${i.state}` : '', { 'ui-bbar-sel': i.selected }]"
-      :style="{ height: i.state === 'todo' ? '3px' : height(i.value) }" :disabled="i.state === 'todo'"
-      :aria-pressed="!!i.selected" :data-tip="i.tip" :aria-label="i.label" @click="emit('pick', i.id)"
-    />
-  </div>
+  <figure class="ui-bfig">
+    <div class="ui-bchart" role="list" :aria-label="label">
+      <button
+        v-for="i in items" :key="i.id" type="button" role="listitem" class="ui-bbar"
+        :class="[i.tone ? `ui-bbar-${i.tone}` : '', i.state ? `ui-bbar-${i.state}` : '', { 'ui-bbar-sel': i.selected }]"
+        :style="{ height: i.state === 'todo' ? '3px' : height(i.value) }" :disabled="i.state === 'todo'"
+        :aria-pressed="!!i.selected" :data-tip="i.tip" :aria-label="i.label" @click="emit('pick', i.id)"
+      />
+    </div>
+    <figcaption v-if="caption" class="ui-bcap">{{ label }}</figcaption>
+  </figure>
 </template>
 
 <style>
+.ui-bfig {
+  margin: 0;
+}
+
+.ui-bcap {
+  margin-top: var(--ui-gap-m);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .ui-bchart {
   display: flex;
   align-items: flex-end;

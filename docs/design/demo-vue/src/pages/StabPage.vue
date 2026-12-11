@@ -293,12 +293,6 @@ const v = computed(() => {
     pick: pk
       ? { n: pk.n, title: `${pk.n} · ${pk.s} s · ${hitchText(pk.h)}`, lines: pickLines }
       : null,
-    probs: probs.map((x) => ({
-      n: x.n,
-      why: x.issue
-        ? 'Slow location load or a warning in the log'
-        : `${x.h} hitches`,
-    })),
     count: pl.length,
     rows,
     log: shown.map(line),
@@ -332,20 +326,12 @@ const v = computed(() => {
       <UiJobCard v-if="v.bar" kind="shield" :title="`${v.runName} stability test`" :bar="v.bar" />
       <UiStateHero v-else :icon="v.tone" :tone="v.tone" :title="v.state" :sub="v.sub" />
       <UiStatTiles :tiles="v.tiles" />
-      <UiSection title="Load time per location" card>
-        <UiBarChart :items="v.bars" label="Load time per location" @pick="act('stabPick', $event)" />
+      <UiSection card>
+        <UiBarChart :items="v.bars" label="Load time per location" caption @pick="act('stabPick', $event)" />
         <UiLog
           v-if="v.pick" short closable :title="v.pick.title" :lines="v.pick.lines"
           :label="`Log of ${v.pick.n}`" @close="act('stabPick', v.pick.n)"
         />
-      </UiSection>
-      <UiSection title="Locations with problems">
-        <UiRows v-if="v.probs.length">
-          <UiRow v-for="x in v.probs" :key="x.n" :parts="{ lead: '24px', meta: ['320px'] }" :name="x.n" :meta="[x.why]">
-            <template #lead><UiStatus kind="warn" /></template>
-          </UiRow>
-        </UiRows>
-        <UiStatus v-else kind="ok" :label="`No problems in ${v.count} locations`" />
       </UiSection>
     </template>
 

@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- A titled part of a page: the heading, then its body. card puts the body in a raised card.
+<!-- A part of a page: the heading, then its body. card puts the body in a raised card. Without a title the body stands
+     alone: its content names itself (a chart with its caption).
      Use this for a part of an ordinary page or dialog; the rows of a settings page are UiSetSection. -->
 <script setup lang="ts">
-defineProps<{ title: string; card?: boolean | undefined }>()
+defineProps<{ title?: string | undefined; card?: boolean | undefined }>()
 </script>
 
 <template>
   <section class="ui-section">
-    <h3 class="ui-sh">{{ title }}</h3>
+    <h3 v-if="title" class="ui-sh">{{ title }}</h3>
     <div :class="card ? 'ui-sbody ui-card' : 'ui-sbody'"><slot /></div>
   </section>
 </template>
