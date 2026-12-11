@@ -6,7 +6,7 @@ import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
 import type { RouteMap } from '../ui/UiRouteMaps.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiMuted, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiTimeBar, UiWelcomeMark } from '../ui'
+import { UiBanner, UiBar, UiBarChart, UiButton, UiCatCard, UiCatGrid, UiChart, UiJobCard, UiJobList, UiLodHero, UiLog, UiLogBox, UiPair, UiPicture, UiRouteMaps, UiSection, UiSpark, UiStateHero, UiStatTiles, UiTag, UiText, UiTimeBar, UiWelcomeMark } from '../ui'
 import PageStage from './PageStage.vue'
 
 const runs: ChartRun[] = [68, 71, 70, 64, 66, 74, 73, 75].map((avg, i) => ({
@@ -210,9 +210,9 @@ const routes: RouteMap[] = [
         <UiPair one><UiPicture kind="dam" q="high" look label="Hoover Dam, zoomed" :zoom="2" :pan="{ x: -0.5, y: -0.3 }" caption="Zoomed 2x" /></UiPair>
         <UiLogBox text="error: scene: location novac was not reached within 120 s&#10;scene: goodsprings ready; picture kept" label="Log of the failed pictures" />
         <UiLodHero st="ok" q="high" head="LOD matches your mods" sub="Built 2 days ago, high quality." />
-        <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><UiMuted tag="p">3 mods changed.</UiMuted><UiButton verb="rebuild" /></UiLodHero>
+        <UiLodHero st="stale" q="balanced"><b>LOD is out of date</b><UiText tag="p">3 mods changed.</UiText><UiButton verb="rebuild" /></UiLodHero>
         <UiLodHero st="building" q="performance" head="Building distant land" />
-        <UiLodHero st="never" q="balanced"><b>No LOD yet</b><UiMuted tag="p">Far views show the plain game.</UiMuted><UiButton verb="run" label="Build LOD" kind="primary" /></UiLodHero>
+        <UiLodHero st="never" q="balanced"><b>No LOD yet</b><UiText tag="p">Far views show the plain game.</UiText><UiButton verb="run" label="Build LOD" kind="primary" /></UiLodHero>
         <UiChart :runs="runs" :marks="marks" label="Benchmark history" />
         <UiChart :runs="[]" label="Benchmark history: empty" />
         <UiChart :runs="runs.slice(0, 1)" label="Benchmark history: one run" />

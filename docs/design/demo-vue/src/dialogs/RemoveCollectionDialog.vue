@@ -16,7 +16,7 @@ const m = computed(() => {
 
 <template>
   <UiDialog v-if="m" :title="m.title" @close="act('dlgClose')">
-    <UiText text="The collection leaves My collections. Mods you installed from it stay installed." />
+    <UiText spacing="block" text="The collection leaves My collections. Mods you installed from it stay installed." />
     <template #actions>
       <UiButton kind="ghost" label="Cancel" act="dlgClose" />
       <UiButton kind="primary" danger label="Remove collection" act="mlRemoveOk" :arg="m.list" k="dlgok" />

@@ -22,7 +22,7 @@ const m = computed(() => {
       :details="m.result.details"
     />
     <template v-else>
-      <UiText text="Paste the key from your Nexus account. It stays on this computer and is never shown again." />
+      <UiText spacing="block" text="Paste the key from your Nexus account. It stays on this computer and is never shown again." />
       <UiField
         id="nxIn" k="nxkey" label="Nexus key" type="password" icon="key" hint="Paste the key from your account." reveal
         :model-value="m.draft" @update:model-value="inp('nxKey', $event ?? '')"

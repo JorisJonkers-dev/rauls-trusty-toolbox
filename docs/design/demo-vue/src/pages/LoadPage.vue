@@ -17,7 +17,6 @@ import {
   UiEmpty,
   UiGroup,
   UiHit,
-  UiNote,
   UiPage,
   UiPageBar,
   UiRow,
@@ -25,6 +24,7 @@ import {
   UiSeg,
   UiStatus,
   UiTag,
+  UiText,
 } from '../ui'
 
 const LIST: RowParts = {
@@ -241,7 +241,7 @@ const v = computed(() => {
       </UiRow>
       <UiRow v-if="!v.prev.moves.length" name="Every plugin is where LOOT’s sorting rules want it." />
     </UiGroup>
-    <UiNote v-if="v.prev" text="A restore point is made first, and Undo stays after." />
+    <UiText v-if="v.prev" spacing="note" text="A restore point is made first, and Undo stays after." />
 
     <RecSnack where="load" />
 

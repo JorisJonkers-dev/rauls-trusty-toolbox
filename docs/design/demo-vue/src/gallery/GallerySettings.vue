@@ -2,7 +2,7 @@
 <!-- Gallery: the game settings page, one scroll of sections, each row a label and one control. -->
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { UiButton, UiField, UiIni, UiLink, UiMuted, UiPageBar, UiSelect, UiSetGap, UiSetRow, UiSetSection, UiSettings, UiSlider, UiSwitch } from '../ui'
+import { UiButton, UiField, UiIni, UiLink, UiPageBar, UiSelect, UiSetGap, UiSetRow, UiSetSection, UiSettings, UiSlider, UiSwitch, UiText } from '../ui'
 import PageStage from './PageStage.vue'
 
 const vol: Record<string, number> = {
@@ -155,7 +155,7 @@ const edited = ref('')
         :mods="['NMCSky.ini']" none="No enabled mod adds an INI file." :ph="`Search ${ini.file}`"
         :sections="iniSections" empty="This file has no lines." @edit="(id, value) => edited = `${id}: ${value}`"
       />
-      <UiMuted tag="p">{{ edited }}</UiMuted>
+      <UiText tag="p">{{ edited }}</UiText>
     </div>
   </section>
 </template>

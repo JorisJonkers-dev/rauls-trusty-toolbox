@@ -12,7 +12,6 @@ import {
   UiBanner,
   UiButton,
   UiJobCard,
-  UiNote,
   UiPage,
   UiPageBar,
   UiRow,
@@ -20,6 +19,7 @@ import {
   UiSection,
   UiStateHero,
   UiStatus,
+  UiText,
   UiToast,
 } from '../ui'
 
@@ -300,7 +300,7 @@ const first = computed(() => v.value?.stop?.rows[0]?.fix ?? null)
       <UiRows>
         <UiRow v-for="s in v.sessions" :key="s.key" :parts="SESSIONS" :name="s.name" :meta="[s.day, s.time]" />
       </UiRows>
-      <UiNote :text="`${v.total} in all`" />
+      <UiText spacing="note" :text="`${v.total} in all`" />
     </UiSection>
   </UiPage>
 </template>

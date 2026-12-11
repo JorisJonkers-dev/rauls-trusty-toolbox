@@ -14,7 +14,7 @@ const m = computed(() => {
 
 <template>
   <UiDialog title="Install a collection" size="xl" closable @close="act('dlgClose')">
-    <UiText :text="m.intro" />
+    <UiText spacing="block" :text="m.intro" />
     <UiSection title="Bundled with the Toolbox">
       <UiCatGrid>
         <UiCatCard

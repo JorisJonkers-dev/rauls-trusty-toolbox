@@ -79,12 +79,12 @@ const patches = ref(['wmx'])
       :cur="0" @go="open = ''" @close="open = ''"
     />
     <UiFloat v-if="open === 'float'" title="Test situations" close-title="Close (Ctrl+Shift+D)" @close="open = ''">
-      <UiText text="A panel over the window, without a scrim: the page under it stays in use." />
+      <UiText spacing="block" text="A panel over the window, without a scrim: the page under it stays in use." />
       <template #actions><UiButton kind="ghost" sm label="Add play history" /><UiButton kind="ghost" sm label="TTW update" /></template>
     </UiFloat>
     <UiDialog v-if="open === 'name'" title="Rename the group" @close="open = ''">
       <UiField id="nameIn" v-model="name" label="Name" @enter="open = ''" />
-      <UiText text="Starts with every mod disabled. Your installed mods are shared." />
+      <UiText spacing="block" text="Starts with every mod disabled. Your installed mods are shared." />
       <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Rename" @click="open = ''" /></template>
     </UiDialog>
     <UiDialog v-if="open === 'key'" title="Nexus key" @close="open = ''">
@@ -106,7 +106,7 @@ const patches = ref(['wmx'])
       <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Continue" @click="open = ''" /></template>
     </UiDialog>
     <UiDialog v-if="open === 'options'" title="B42 Optics · install options" size="xl" @close="open = ''">
-      <UiText text="Page 1 of 2 · Scope style" tight />
+      <UiText text="Page 1 of 2 · Scope style" spacing="tight" />
       <UiBigPicture kind="town" look trees q="balanced" label="Real lens view" @zoom="open = 'zoom'" />
       <UiChoice
         v-model="scope" label="Scope style" :cols="2"

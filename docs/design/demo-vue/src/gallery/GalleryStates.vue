@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { PickItem } from '../ui'
 import { nextTick, onMounted, ref } from 'vue'
-import { UiButton, UiCheckbox, UiField, UiMuted, UiPickList, UiRow, UiRows, UiSearch, UiSelect, UiSwitch } from '../ui'
+import { UiButton, UiCheckbox, UiField, UiPickList, UiRow, UiRows, UiSearch, UiSelect, UiSwitch, UiText } from '../ui'
 import { forceStates, markStates } from './forceStates'
 import PageStage from './PageStage.vue'
 
@@ -43,36 +43,36 @@ const item: PickItem[] = [
         <span />
         <b v-for="[c] in COLS" :key="c">{{ c }}</b><b>Disabled</b>
         <template v-for="k in (['primary', 'sec', 'ghost'] as const)" :key="k">
-          <UiMuted>Button, {{ k }}</UiMuted>
+          <UiText>Button, {{ k }}</UiText>
           <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiButton :kind="k" label="Install" icon="dl" /></div>
           <div><UiButton :kind="k" label="Install" icon="dl" dis /></div>
         </template>
-        <UiMuted>Button, danger</UiMuted>
+        <UiText>Button, danger</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiButton kind="sec" danger label="Delete" icon="trash" /></div>
         <div><UiButton kind="sec" danger label="Delete" icon="trash" dis /></div>
-        <UiMuted>Icon button</UiMuted>
+        <UiText>Icon button</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiButton kind="ghost" icon="more" title="More" /></div>
         <div><UiButton kind="ghost" icon="more" title="More" dis /></div>
-        <UiMuted>Switch</UiMuted>
+        <UiText>Switch</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiSwitch v-model="on" label="Switch" /></div>
         <div><UiSwitch v-model="on" label="Switch" dis /></div>
-        <UiMuted>Checkbox</UiMuted>
+        <UiText>Checkbox</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiCheckbox v-model="tick" label="Checkbox" /></div>
         <div><UiCheckbox v-model="tick" label="Checkbox" dis /></div>
-        <UiMuted>Select</UiMuted>
+        <UiText>Select</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiSelect v-model="sel" :opts="['Low', 'High', 'Ultra']" label="Quality" /></div>
         <div><UiSelect v-model="sel" :opts="['Low', 'High', 'Ultra']" label="Quality" dis /></div>
       </div>
       <div class="pg jg-states wide">
         <span />
         <b v-for="[c] in COLS" :key="c">{{ c }}</b>
-        <UiMuted>Field</UiMuted>
+        <UiText>Field</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiField :id="`jgs-f${c}`" v-model="q" label="Profile name" /></div>
-        <UiMuted>Search</UiMuted>
+        <UiText>Search</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiSearch v-model="q" label="Search mods" ph="Search mods" /></div>
-        <UiMuted>Pick row</UiMuted>
+        <UiText>Pick row</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiPickList v-model="pick" :items="item" label="Folders" /></div>
-        <UiMuted>List row</UiMuted>
+        <UiText>List row</UiText>
         <div v-for="[c, cls] in COLS" :key="c" :class="cls"><UiRows><UiRow name="Copper Fix" :meta="['4 MB']" /></UiRows></div>
       </div>
     </PageStage>

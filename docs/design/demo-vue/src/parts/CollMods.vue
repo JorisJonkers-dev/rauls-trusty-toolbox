@@ -14,13 +14,13 @@ import {
   UiEmpty,
   UiGroup,
   UiHit,
-  UiNote,
   UiRow,
   UiSearch,
   UiSite,
   UiStatus,
   UiSwitch,
   UiTag,
+  UiText,
   UiToggle,
   UiToolbar,
 } from '../ui'
@@ -94,7 +94,7 @@ function sub(): string {
       <template v-if="v.tab === 'dl'">
         <UiButton v-if="v.all" kind="sec" sm icon="dl" :label="`Download all (${v.all})`" act="mlDl" arg="all" />
         <template v-if="v.nx">
-          <UiNote :text="v.nx" />
+          <UiText spacing="note" :text="v.nx" />
           <UiButton kind="sec" icon="stop" label="Pause" act="nxPause" />
         </template>
         <template v-else-if="v.nxStopped">

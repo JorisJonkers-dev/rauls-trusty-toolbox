@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { BarSeg, RowParts, RunItem } from '../ui'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { pageSlice, UiButton, UiChip, UiDialog, UiDownloadRun, UiFolder, UiGroup, UiHowSteps, UiJobCard, UiModPick, UiMuted, UiPager, UiPanel, UiQuestion, UiRow, UiSeg, UiStatus, UiStepper, UiTimeBar, UiWizNav } from '../ui'
+import { pageSlice, UiButton, UiChip, UiDialog, UiDownloadRun, UiFolder, UiGroup, UiHowSteps, UiJobCard, UiModPick, UiPager, UiPanel, UiQuestion, UiRow, UiSeg, UiStatus, UiStepper, UiText, UiTimeBar, UiWizNav } from '../ui'
 import PageStage from './PageStage.vue'
 
 type St = '' | 'waiting' | 'found' | 'wrong' | 'skipped'
@@ -212,7 +212,7 @@ function status(s: St): [string, string] {
         <UiFolder id="mdw-watch" label="Waiting for mods to appear in" path="C:\Users\Raul\Downloads" state="ok" />
         <UiSeg v-model="mode" :opts="[['one', 'One at a time'], ['5', '5 at a time'], ['10', '10 at a time']]" label="Open pages" />
         <UiGroup :title="`${mods.length} mods`" :foldable="false" :parts="INTRO">
-          <template #chip><UiMuted>{{ total }} MB in total</UiMuted></template>
+          <template #chip><UiText>{{ total }} MB in total</UiText></template>
           <UiRow v-for="m in pageSlice(mods, page, size)" :key="m.name" :name="m.name" :meta="[m.site, `${m.size} MB`]">
             <template #lead><UiStatus kind="hand" /></template>
           </UiRow>
@@ -235,7 +235,7 @@ function status(s: St): [string, string] {
               :label="unopened.length ? `Open ${unopened.length} pages` : 'Pages opened'"
               @click="unopened.forEach((m, k) => later(k * 300, () => openPage(m.i, m.i === 2)))"
             />
-            <UiMuted>Download each file; the batch moves on when every file is here.</UiMuted>
+            <UiText>Download each file; the batch moves on when every file is here.</UiText>
           </div>
           <UiGroup title="This batch" :foldable="false" :parts="BATCH">
             <UiRow v-for="m in batch" :key="m.name" :name="m.name" :meta="[`${m.site} · ${m.size} MB`, '']" :dim="st[m.i] === 'skipped'">

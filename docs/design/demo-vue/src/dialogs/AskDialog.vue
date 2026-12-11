@@ -18,7 +18,7 @@ const m = computed(() => {
 
 <template>
   <UiDialog v-if="m && m.step === 'prompt'" :title="m.title ?? ''" size="xl" @close="act('dlgClose')">
-    <UiText :text="m.line ?? ''" tight />
+    <UiText :text="m.line ?? ''" spacing="tight" />
     <UiNotice kind="info" inline icon="archive" text="From the collection" :details="m.msg" />
     <UiRows spaced>
       <UiRow

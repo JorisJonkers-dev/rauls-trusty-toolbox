@@ -16,7 +16,7 @@ const m = computed(() => {
 
 <template>
   <UiDialog v-if="m && m.step === 'link'" title="Install from Nexus" size="wide" @close="act('dlgClose')">
-    <UiText text="Paste the link of a collection from Nexus Mods." />
+    <UiText spacing="block" text="Paste the link of a collection from Nexus Mods." />
     <UiField
       id="nxcIn" k="nxclink" label="Collection link" icon="link" hint="nexusmods.com/games/newvegas/collections/…"
       :model-value="m.link" @update:model-value="inp('nxcLink', $event ?? '')"
@@ -31,7 +31,7 @@ const m = computed(() => {
   <UiDialog v-else-if="m && m.step === 'check'" title="Checking the link" size="wide" @close="act('dlgClose')">
     <UiStatus kind="run" label="Asking Nexus Mods" />
     <UiBar tone="ind" />
-    <UiText text="Nothing changes until you choose." />
+    <UiText spacing="block" text="Nothing changes until you choose." />
     <template #actions><UiButton kind="ghost" label="Cancel" act="dlgClose" /></template>
   </UiDialog>
   <UiDialog v-else-if="m" :title="m.name ?? ''" size="wide" @close="act('dlgClose')">
@@ -46,7 +46,7 @@ const m = computed(() => {
       v-if="m.mode === 'new'" id="nxcNm" k="nxcnm" label="Name of the profile" :max="60" :error="m.nerr"
       :model-value="m.nameVal" @update:model-value="inp('nxcNm', $event ?? '')"
     />
-    <UiText text="It downloads, installs, sorts the load order and builds the LOD with the default settings." />
+    <UiText spacing="block" text="It downloads, installs, sorts the load order and builds the LOD with the default settings." />
     <template #actions>
       <UiButton kind="ghost" label="Back" act="nxcBack" />
       <UiButton kind="primary" icon="plus" label="Install collection" act="nxcGo" :dis="!m.ok" k="dlgok" />

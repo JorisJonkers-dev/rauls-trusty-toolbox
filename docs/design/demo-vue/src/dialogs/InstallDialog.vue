@@ -35,7 +35,7 @@ const sel = computed(() => m.value?.sel === null || m.value?.sel === undefined
 
 <template>
   <UiDialog v-if="m && m.step === 'pick'" title="Install a mod" size="wide" @close="act('dlgClose')">
-    <UiText text="Archives in your download folder. Pick one." />
+    <UiText spacing="block" text="Archives in your download folder. Pick one." />
     <UiPickList
       :model-value="sel" label="Archives" :items="(m.items ?? []).map((i) => ({ ...i, icon: 'archive' }))"
       @update:model-value="act('archSel', $event ?? '')" @choose="act('instNext')"
@@ -63,7 +63,7 @@ const sel = computed(() => m.value?.sel === null || m.value?.sel === undefined
       </template>
     </UiKv>
     <UiNotice v-if="m.warn" kind="warn" inline :text="m.warn.text" :details="m.warn.details" />
-    <UiText text="Plugins go to the end of the load order. Sort puts them in location." />
+    <UiText spacing="block" text="Plugins go to the end of the load order. Sort puts them in location." />
     <template #actions>
       <UiButton kind="ghost" label="Back" act="instBack" />
       <UiButton kind="primary" icon="dl" label="Install" act="instGo" />
@@ -72,7 +72,7 @@ const sel = computed(() => m.value?.sel === null || m.value?.sel === undefined
   <UiDialog v-else-if="m && m.step === 'busy'" :title="m.title ?? ''" size="wide" @close="act('dlgClose')">
     <UiTimeBar v-if="job" v-bind="job" />
     <template v-else>
-      <UiText text="Finishing" />
+      <UiText spacing="block" text="Finishing" />
       <UiBar :p="1" />
     </template>
     <template #actions><UiButton kind="ghost" label="Cancel" act="instCancel" /></template>

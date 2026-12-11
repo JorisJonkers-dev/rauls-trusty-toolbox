@@ -57,7 +57,7 @@ const m = computed(() => {
   </UiDialog>
   <UiDialog v-else-if="m" title="Saved" size="wide" @close="act('dlgClose')">
     <UiNotice kind="ok" inline :text="m.file ?? ''" :details="m.details" />
-    <UiText v-if="m.byhand" :text="m.byhand" />
+    <UiText v-if="m.byhand" spacing="block" :text="m.byhand" />
     <template #actions>
       <UiButton kind="ghost" label="Add to My collections" act="mlExpKeep" />
       <UiButton kind="primary" label="Done" act="dlgClose" k="dlgok" />

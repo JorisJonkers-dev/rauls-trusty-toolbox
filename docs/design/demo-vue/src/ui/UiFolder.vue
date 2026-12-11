@@ -10,8 +10,8 @@ import { PLACE, toValue } from './context'
 import UiBar from './UiBar.vue'
 import UiButton from './UiButton.vue'
 import UiField from './UiField.vue'
-import UiMuted from './UiMuted.vue'
 import UiStatus from './UiStatus.vue'
+import UiText from './UiText.vue'
 
 const p = defineProps<{
   id: string
@@ -81,7 +81,7 @@ const parts = computed(() => {
         <span v-if="parts.known" class="ui-folder-key ui-folder-used">{{ parts.used }} GB used</span>
         <span class="ui-folder-key ui-folder-need">about {{ space.need }} GB needed</span>
         <span class="ui-folder-key ui-folder-free" :class="{ 'ui-folder-low': low }">{{ space.free }} GB free</span>
-        <UiMuted>{{ parts.known ? `of ${parts.total} GB on ${drive}` : `on ${drive}` }}</UiMuted>
+        <UiText>{{ parts.known ? `of ${parts.total} GB on ${drive}` : `on ${drive}` }}</UiText>
       </span>
     </div>
   </div>

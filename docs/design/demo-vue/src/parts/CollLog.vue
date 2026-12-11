@@ -13,11 +13,11 @@ import {
   UiEmpty,
   UiFilterBar,
   UiIcon,
-  UiNote,
   UiPager,
   UiRow,
   UiRows,
   UiSelect,
+  UiText,
 } from '../ui'
 import { legacyList, legacyPaging } from './lists'
 
@@ -97,7 +97,7 @@ const run = computed({
   <template v-else>
     <UiSelect v-if="v.sample" v-model="run" :opts="RUNS" label="Run" />
     <UiFilterBar v-model="list" ph="Search the run" label="Search the run" :chips="v.chips" />
-    <UiNote :text="v.when" />
+    <UiText spacing="note" :text="v.when" />
     <UiRows v-if="v.rows.length">
       <UiRow
         v-for="r in v.rows" :key="r.key" :parts="{ lead: '24px', meta: ['56px'], acts: '120px' }" :name="r.name" :sub="r.why"

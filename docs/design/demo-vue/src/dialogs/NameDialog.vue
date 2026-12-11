@@ -29,7 +29,7 @@ const d = computed(() => {
       id="nameIn" k="nameIn" :label="d.label" :model-value="d.v" :error="d.err" :max="40"
       @update:model-value="inp('dlgName', $event ?? '')"
     />
-    <UiText v-if="d.extra" :text="d.extra" />
+    <UiText v-if="d.extra" spacing="block" :text="d.extra" />
     <template #actions>
       <UiButton kind="ghost" label="Cancel" act="dlgClose" />
       <UiButton kind="primary" :label="d.ok" act="nameOk" :dis="!d.v.trim()" />

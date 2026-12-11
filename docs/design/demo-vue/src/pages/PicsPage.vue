@@ -15,13 +15,13 @@ import {
   UiChipStrip,
   UiJobCard,
   UiLogBox,
-  UiNote,
   UiPage,
   UiPageBar,
   UiPair,
   UiPicture,
   UiSeg,
   UiTag,
+  UiText,
 } from '../ui'
 
 const MENU_NOTE = 'Pictures are taken of the version the Profile has now, not of an older one.'
@@ -183,7 +183,7 @@ const v = computed(() => {
         <UiButton kind="ghost" sm icon="dl" label="Export log" act="picsExport" />
       </template>
     </UiBanner>
-    <UiNote v-if="v.why && v.fail" :text="`${v.fail.place}: ${v.fail.why}`" />
+    <UiText v-if="v.why && v.fail" spacing="note" :text="`${v.fail.place}: ${v.fail.why}`" />
     <UiLogBox v-if="v.why && v.fail && v.logOpen" :text="v.fail.log" label="Log of the failed pictures" />
     <UiJobCard v-if="v.job" kind="camera" :title="v.job.title" :bar="v.job.bar" note="The game starts and takes pictures of each location" />
     <UiPair v-if="!v.job" :one="v.one">

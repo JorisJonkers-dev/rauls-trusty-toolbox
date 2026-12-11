@@ -17,7 +17,7 @@ const m = computed(() => {
 
 <template>
   <UiDialog v-if="m" :title="m.title" @close="act('dlgClose')">
-    <UiText :text="m.text" />
+    <UiText spacing="block" :text="m.text" />
     <template #actions>
       <template v-if="m.copy">
         <UiButton kind="ghost" icon="copy" label="Copy details" act="copyDetails" :arg="m.copy" />

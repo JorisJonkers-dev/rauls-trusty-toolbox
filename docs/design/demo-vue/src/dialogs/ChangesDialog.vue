@@ -25,7 +25,7 @@ function say(from: string | undefined, to: string): string {
 
 <template>
   <UiDialog v-if="m && m.step === 'name'" title="Create new version" @close="act('dlgClose')">
-    <UiText :text="`The current mods and order are kept under this name. ${m.version} stays as it was.`" />
+    <UiText spacing="block" :text="`The current mods and order are kept under this name. ${m.version} stays as it was.`" />
     <UiField
       id="vcIn" k="vcIn" label="Name" :model-value="m.name" :error="m.err" :max="40"
       @update:model-value="inp('vcName', $event ?? '')"
@@ -36,7 +36,7 @@ function say(from: string | undefined, to: string): string {
     </template>
   </UiDialog>
   <UiDialog v-else-if="m" :title="`Changes to ${m.profile}`" size="wide" @close="act('dlgClose')">
-    <UiText v-if="!m.groups.length" text="No changes left." />
+    <UiText v-if="!m.groups.length" spacing="block" text="No changes left." />
     <UiGroup
       v-for="g in m.groups" :key="g.kind" :title="`${g.kind} (${g.lines.length})`" :open="g.open"
       @update:open="act('vcFold', g.kind)"

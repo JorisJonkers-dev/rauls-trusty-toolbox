@@ -7,7 +7,7 @@ import { UiButton, UiDialog, UiRow, UiRows, UiText } from '../ui'
 
 <template>
   <UiDialog title="Design notes: what this proposal changes" size="wide" @close="act('dlgClose')">
-    <UiText text="Each item is something that was asked for. Go to shows it." />
+    <UiText spacing="block" text="Each item is something that was asked for. Go to shows it." />
     <UiRows scroll tall>
       <UiRow v-for="([name, text], i) in G.CHANGED" :key="name" :name="name" :sub="text" acts>
         <template #acts><UiButton kind="sec" sm label="Go to" act="chgGo" :arg="String(i)" /></template>

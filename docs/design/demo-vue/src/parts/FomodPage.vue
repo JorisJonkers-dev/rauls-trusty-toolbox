@@ -31,7 +31,7 @@ function ticks(v: string[]): void {
 </script>
 
 <template>
-  <UiText :text="m.line" tight />
+  <UiText :text="m.line" spacing="tight" />
   <UiBigPicture v-bind="m.pic" @zoom="act('picZoom')" />
   <UiChoice
     :label="m.group" :multi="m.kind === 'many'" :cols="2" :marks="marks"

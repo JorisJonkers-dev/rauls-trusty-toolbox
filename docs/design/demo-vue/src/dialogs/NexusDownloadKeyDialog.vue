@@ -14,6 +14,7 @@ const draft = computed(() => {
 <template>
   <UiDialog title="Connect Nexus to download automatically" @close="act('dlgClose')">
     <UiText
+      spacing="block"
       text="With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time."
     />
     <UiField

@@ -17,9 +17,9 @@ const m = computed(() => {
 
 <template>
   <UiDialog v-if="m" :title="m.title" @close="act('dlgClose')">
-    <UiText v-if="m.text" :text="m.text" />
+    <UiText v-if="m.text" spacing="block" :text="m.text" />
     <template v-for="(part, i) in m.more" :key="i">
-      <UiText v-if="'p' in part" :text="part.p" tight />
+      <UiText v-if="'p' in part" :text="part.p" spacing="tight" />
       <UiRows v-else spaced :scroll="part.scroll" :label="part.label">
         <UiRow
           v-for="(r, j) in part.rows" :key="j" :name="r.name" :sub="r.sub" :meta="r.tag || r.note ? [r.note ?? ''] : []"

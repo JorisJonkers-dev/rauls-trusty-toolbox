@@ -21,7 +21,6 @@ import {
   UiEmpty,
   UiGroup,
   UiHit,
-  UiNote,
   UiPage,
   UiPageBar,
   UiRow,
@@ -30,6 +29,7 @@ import {
   UiStatus,
   UiSwitch,
   UiTag,
+  UiText,
 } from '../ui'
 
 const LIST: RowParts = {
@@ -367,7 +367,7 @@ const v = computed(() => {
     </template>
 
     <RecSnack where="mods" />
-    <UiNote v-if="v.intro" :text="`No mods of your own in ${v.name} yet. Install the first one from the top of the page.`" />
+    <UiText v-if="v.intro" spacing="note" :text="`No mods of your own in ${v.name} yet. Install the first one from the top of the page.`" />
 
     <UiGroup
       v-if="v.managed" title="Managed by the Toolbox" :parts="LIST" :open="v.managed.open"

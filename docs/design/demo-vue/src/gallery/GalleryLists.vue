@@ -18,7 +18,6 @@ import {
   UiHit,
   UiIcon,
   UiMore,
-  UiNote,
   UiOption,
   UiRow,
   UiRows,
@@ -29,6 +28,7 @@ import {
   UiTag,
   UiTaskCard,
   UiTaskCards,
+  UiText,
   UiToggle,
   UiToolbar,
 } from '../ui'
@@ -387,7 +387,7 @@ const lockedParts: RowParts = {
     <h2>Reorderable rows: handle, drop line, drag ghost, search match, note</h2>
     <PageStage>
       <div class="pg jg-col">
-        <UiNote text="A restore point is made first, and Undo stays after." />
+        <UiText spacing="note" text="A restore point is made first, and Undo stays after." />
         <UiGroup title="Your plugins" :parts="{ grip: true, num: true, tags: '200px' }" :foldable="false">
           <template #chip><UiChip :n="3" /></template>
           <UiRow

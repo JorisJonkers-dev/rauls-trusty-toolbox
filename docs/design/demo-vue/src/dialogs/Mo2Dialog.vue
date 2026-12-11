@@ -22,7 +22,7 @@ const bar = computed(() => m.value?.job && m.value.line
 
 <template>
   <UiDialog v-if="m && m.step === 'form'" title="Import from Mod Organizer 2" @close="act('dlgClose')">
-    <UiText text="Pick your Mod Organizer 2 folder. It is only read: nothing in it changes." />
+    <UiText spacing="block" text="Pick your Mod Organizer 2 folder. It is only read: nothing in it changes." />
     <UiPickList
       :model-value="m.sel ?? null" label="Mod Organizer 2 folders" scroll
       :items="(m.dirs ?? []).map((x) => ({ id: x.id, icon: 'folder', title: x.title, sub: x.sub, path: true }))"
@@ -52,7 +52,7 @@ const bar = computed(() => m.value?.job && m.value.line
   <UiDialog v-else-if="m && m.step === 'busy'" title="Importing from Mod Organizer 2" @close="act('dlgClose')">
     <UiStatus kind="run" :label="m.stage ?? ''" />
     <UiTimeBar v-if="bar" v-bind="bar" />
-    <UiText text="MO2 is only read. If a step fails, the new Instance is removed again." />
+    <UiText spacing="block" text="MO2 is only read. If a step fails, the new Instance is removed again." />
     <template #actions><UiButton kind="ghost" label="Cancel" act="mo2Cancel" /></template>
   </UiDialog>
   <UiDialog v-else-if="m && m.step === 'disagree'" title="The profile files disagree" @close="act('dlgClose')">
@@ -70,10 +70,10 @@ const bar = computed(() => m.value?.job && m.value.line
   <UiDialog v-else-if="m" :title="m.title ?? ''" @close="act('dlgClose')">
     <UiNotice kind="ok" icon="ok" inline :text="m.text ?? ''" :details="m.details" />
     <template v-if="m.left?.length">
-      <UiText text="Left out or not mapped" tight />
+      <UiText text="Left out or not mapped" spacing="tight" />
       <Mo2Finds :finds="m.left" />
     </template>
-    <UiText text="Setup continues with this profile. MO2 was not changed." />
+    <UiText spacing="block" text="Setup continues with this profile. MO2 was not changed." />
     <template #actions><UiButton kind="primary" icon="check" label="Use this profile" act="mo2Use" k="dlgok" /></template>
   </UiDialog>
 </template>
