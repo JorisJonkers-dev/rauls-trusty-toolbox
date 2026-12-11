@@ -169,6 +169,19 @@ pub fn error_card(
 /// A read or job on its way: a card with the turning refresh mark and `what`, and under it a progress bar when
 /// `progress` is `Some` (`Some(None)` is a bar of unknown length).
 pub fn working_card(ui: &mut egui::Ui, t: &Tokens, what: &str, progress: Option<Option<f32>>) {
+    working_card_timed(ui, t, what, progress, "", None);
+}
+
+/// [`working_card`] with the step line of the shared progress widget and, when the job names one, the seconds it
+/// still needs.
+pub fn working_card_timed(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    what: &str,
+    progress: Option<Option<f32>>,
+    step: &str,
+    left_hint: Option<f64>,
+) {
     let display = theme::display(ui.ctx());
     frame(ui, t, display.high_contrast, t.raise.color()).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -183,7 +196,7 @@ pub fn working_card(ui: &mut egui::Ui, t: &Tokens, what: &str, progress: Option<
         });
         if let Some(fraction) = progress {
             ui.add_space(8.0);
-            widgets::progress(ui, fraction);
+            widgets::job_progress_timed(ui, "card", fraction, step, left_hint);
         }
     });
 }

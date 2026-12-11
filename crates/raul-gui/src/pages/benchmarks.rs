@@ -33,8 +33,8 @@ crate::texts!(TEXTS {
     BENCHMARK_HOVER = "There is no Instance to test.";
     BENCHMARK_BUSY_HOVER = "Another test is running.";
     BENCHMARK_RUNNING = "Running the benchmark route";
-    BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places · {s} s";
-    BENCHMARK_PLACES_NOTE = "{n} of {m} places measured · {s} s";
+    BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places";
+    BENCHMARK_PLACES_NOTE = "{n} of {m} places measured";
     BENCH_DONE = "Benchmark done: {fps} fps average";
     COULD_NOT_BENCH = "The benchmark could not run";
     STOPPING_BENCH = "Stopping the benchmark";
@@ -338,6 +338,23 @@ impl Page for BenchmarksPage {
 
     fn holds_profile(&self) -> bool {
         self.running()
+    }
+
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.job
+            .filter(|_| !self.stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: BENCHMARK,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.job == Some(id) {
+            self.stop(cx);
+        }
     }
 
     fn background(&mut self, cx: &mut PageCx<'_>) {

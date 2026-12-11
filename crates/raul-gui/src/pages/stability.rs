@@ -543,6 +543,23 @@ impl Page for StabilityPage {
         self.running()
     }
 
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.job
+            .filter(|_| !self.stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: super::mods_test::STABILITY,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        if self.job == Some(id) {
+            self.stop_run(cx);
+        }
+    }
+
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let ctx = cx.repaint.clone();
         self.follow_run(ctx.as_ref(), cx);

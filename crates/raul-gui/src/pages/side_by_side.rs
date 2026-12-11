@@ -16,6 +16,7 @@ use eframe::egui;
 use raul_ui_model::pages::{PageId, View};
 
 crate::texts!(TEXTS {
+    PICS_JOB = "Taking pictures";
     SEARCH_PLACES = "Search places";
     PLACE_PICK = "Place";
     NO_PLACE_MATCH = "No place matches.";
@@ -31,7 +32,7 @@ crate::texts!(TEXTS {
     STOPPING_PICS = "Stopping the pictures";
     PICS_RUNNING = "Taking pictures";
     PICS_BUSY_TOAST = "Pictures are already being taken.";
-    PICS_RUNNING_NOTE = "The game starts and visits each place · {s} s";
+    PICS_RUNNING_NOTE = "The game starts and visits each place";
     TAKE_PICTURES = "Take pictures";
     TAKE_PICTURES_HOVER = "Another test is running.";
     TAKE_PICTURES_NO_INSTANCE = "There is no Instance to take pictures of.";
@@ -77,6 +78,21 @@ impl Page for SideBySidePage {
 
     fn background(&mut self, cx: &mut PageCx<'_>) {
         self.pictures.follow(cx);
+    }
+
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.pictures
+            .running()
+            .map(|id| super::RunningJob {
+                id,
+                label: PICS_JOB,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        self.pictures.cancel_running(id, cx);
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {

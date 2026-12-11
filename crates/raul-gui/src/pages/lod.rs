@@ -23,8 +23,8 @@ use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
 use raul_ui_model::pages::lod::{
     BlockStatus, Estimate, Outcome, Phase, Plan, Problem, Progress, STAGES, State, Written,
-    elapsed_words, estimate_command, generate_command, minutes_left_words, parse_estimate,
-    parse_plan, plan_command, read_result, stage_of,
+    estimate_command, generate_command, parse_estimate, parse_plan, plan_command, read_result,
+    stage_of,
 };
 use raul_ui_model::pages::lod_quality::{
     PRESETS, Preset, custom_texture, preset_commands, preset_of,
@@ -195,6 +195,8 @@ pub struct Lod {
     existing: Option<GeneratedRow>,
     /// When the running Generate started, for the time it has taken.
     started: Option<std::time::Instant>,
+    /// The smoothed prediction of how long the running Generate takes.
+    eta: std::cell::Cell<raul_ui_model::progress::Smoother>,
     /// The LOD settings of the Profile as last read: what the quality row shows.
     settings: Option<Doc>,
     /// The settings still to write for the preset being applied, in order.
@@ -315,6 +317,7 @@ impl Lod {
                     plugins: self.state.plan.as_ref().map(|p| p.plugins),
                 };
                 self.started = Some(std::time::Instant::now());
+                self.eta.set(raul_ui_model::progress::Smoother::new());
             }
             Job::Existing | Job::Settings | Job::Estimate | Job::Apply => {}
         }
@@ -896,6 +899,23 @@ impl Lod {
 }
 
 impl Page for Lod {
+    fn running_jobs(&self) -> Vec<super::RunningJob> {
+        self.generate
+            .filter(|_| self.state.phase != Phase::Stopping)
+            .map(|id| super::RunningJob {
+                id,
+                label: msg::BUILDING_LOD,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn cancel_running(&mut self, id: JobId, cx: &mut PageCx<'_>) {
+        if self.generate == Some(id) {
+            self.stop(cx);
+        }
+    }
+
     /// A plan, a build or a read in flight belongs to the profile it started on: the switch waits until it ends, so
     /// its answer never lands on the next profile's page (C8).
     fn holds_profile(&self) -> bool {
@@ -1216,6 +1236,32 @@ impl Lod {
         });
     }
 
+    /// What the shared progress widget shows for the running build: the step, the time taken and the smoothed time
+    /// left, which lodwright's own estimate feeds when it has one.
+    fn job_progress(&self) -> raul_ui_model::progress::JobProgress {
+        let p = &self.state.progress;
+        let seconds = self.started.map(|at| at.elapsed().as_secs_f64());
+        let fraction = overall_fraction(p);
+        let mut eta = self.eta.get();
+        if let Some(now) = seconds {
+            eta.observe(now, fraction);
+            if let Some(minutes) = p.minutes_left {
+                #[allow(clippy::cast_precision_loss)]
+                eta.observe_left(now, minutes as f64 * 60.0);
+            }
+            self.eta.set(eta);
+        }
+        raul_ui_model::progress::JobProgress {
+            fraction: fraction.or(Some(0.0)),
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            elapsed: seconds.map(|s| s as u64),
+            left: seconds.map_or(raul_ui_model::progress::Left::Estimating, |now| {
+                eta.left(now)
+            }),
+            step: step_line(p),
+        }
+    }
+
     fn status_text(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, state: FarState) {
         let s = &self.state;
         let stopping = s.phase == Phase::Stopping;
@@ -1229,12 +1275,12 @@ impl Lod {
         };
         ui.horizontal(|ui| {
             icon(ui, t, mark);
-            let mut text = title.to_owned();
-            if state == FarState::Building
-                && let Some(p) = s.progress.percent()
-            {
-                text = format!("{text} · {p} %");
-            }
+            // The title names what is built once; the step line under it only counts the steps.
+            let text = if state == FarState::Building && !stopping && !s.progress.phase.is_empty() {
+                step_text(&s.progress.phase)
+            } else {
+                title
+            };
             ui.label(
                 RichText::new(text)
                     .size(theme_base(ui) * 1.4)
@@ -1243,18 +1289,8 @@ impl Lod {
             );
         });
         if state == FarState::Building {
-            let elapsed = self.started.map(|at| elapsed_words(at.elapsed().as_secs()));
-            let what = if !s.progress.phase.is_empty() {
-                running_words(&s.progress, elapsed)
-            } else if stopping {
-                // The time keeps counting while the run is asked to end, also before it named a step.
-                elapsed.unwrap_or_else(|| PROGRESS_WAITING.to_owned())
-            } else {
-                PROGRESS_WAITING.to_owned()
-            };
-            ui.label(RichText::new(what).color(t.muted.color()));
-            ui.add_space(8.0);
-            widgets::progress(ui, s.progress.percent().map(|p| f32::from(p) / 100.0));
+            ui.add_space(4.0);
+            widgets::job_progress(ui, &self.job_progress());
             return;
         }
         let plugins = s.plan.as_ref().map(|p| p.plugins);
@@ -1691,18 +1727,25 @@ fn outcome(status: Status, up_to_date: bool, worlds: &[&str]) -> Outcome {
 
 /// The sub line of a running build, as the demo words it: the step, which one of five it is, the time left lodwright
 /// estimates (once it does), and the time the run has taken.
-fn running_words(progress: &Progress, elapsed: Option<String>) -> String {
-    let mut parts = vec![step_text(&progress.phase).to_owned()];
-    if let Some(stage) = stage_of(&progress.phase) {
-        parts.push(
-            STAGE_OF
-                .replace("{n}", &(stage + 1).to_string())
-                .replace("{m}", &STAGES.to_string()),
-        );
+fn step_line(progress: &Progress) -> String {
+    match stage_of(&progress.phase) {
+        Some(stage) => STAGE_OF
+            .replace("{n}", &(stage + 1).to_string())
+            .replace("{m}", &STAGES.to_string()),
+        None if progress.phase.is_empty() => PROGRESS_WAITING.to_owned(),
+        None => String::new(),
     }
-    parts.extend(progress.minutes_left.map(minutes_left_words));
-    parts.extend(elapsed);
-    parts.join(" · ")
+}
+
+/// How far a build is as a whole: the finished stages and the share of the one it is in, over the five stages. A
+/// phase of no stage has only its own share.
+#[allow(clippy::cast_precision_loss)]
+fn overall_fraction(progress: &Progress) -> Option<f32> {
+    let within = progress.percent().map(|p| f32::from(p) / 100.0);
+    match (stage_of(&progress.phase), within) {
+        (Some(stage), within) => Some((stage as f32 + within.unwrap_or(0.0)) / STAGES as f32),
+        (None, within) => within,
+    }
 }
 
 pub(crate) fn step_text(phase: &str) -> &'static str {
@@ -1986,34 +2029,26 @@ mod tests {
     }
 
     #[test]
-    fn a_running_build_names_its_step_of_five_the_minutes_left_and_the_time_taken() {
-        let at = |phase: &str, minutes_left| Progress {
+    fn a_running_build_counts_its_step_of_five_and_the_title_names_it_once() {
+        let at = |phase: &str, done| Progress {
             phase: phase.to_owned(),
-            done: 1,
+            done,
             total: Some(4),
-            minutes_left,
+            minutes_left: None,
         };
+        assert_eq!(step_line(&at("terrain", 1)), "step 2 of 5");
+        assert_eq!(step_line(&at("read_plugins", 1)), "step 1 of 5");
+        assert_eq!(step_line(&at("manifest", 1)), "step 5 of 5");
+        assert_eq!(step_line(&at("", 0)), "Starting");
         assert_eq!(
-            running_words(&at("terrain", Some(12)), Some("2 min 5 s".to_owned())),
-            "Building distant land · step 2 of 5 · about 12 min left · 2 min 5 s"
-        );
-        assert_eq!(
-            running_words(&at("read_plugins", None), None),
-            "Reading the plugins · step 1 of 5"
-        );
-        assert_eq!(
-            running_words(&at("pack", Some(0)), None),
-            "Packing the archive · step 5 of 5 · less than a minute left"
-        );
-        assert_eq!(
-            running_words(&at("manifest", None), None),
-            "Listing the files written · step 5 of 5"
-        );
-        assert_eq!(
-            running_words(&at("water_outline", Some(3)), None),
-            "Working · about 3 min left",
+            step_line(&at("water_outline", 1)),
+            "",
             "a phase this build does not know is named no step"
         );
+        // Stage 2 of 5 with a quarter of it done is a quarter of the whole build.
+        let whole = overall_fraction(&at("terrain", 1)).expect("a fraction");
+        assert!((whole - 0.25).abs() < 1e-6, "{whole}");
+        assert_eq!(overall_fraction(&at("water_outline", 2)), Some(0.5));
     }
 
     #[test]
@@ -3119,13 +3154,48 @@ mod tests {
         fixture.shell.instance = Some(INSTANCE.to_owned());
         let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 900.0]);
         h.run_steps(3);
-        assert!(h.query_by_label_contains("2 min ").is_some());
+        assert!(h.query_by_label("2:05").is_some());
         h.get_by_label(STOP_AGAIN).click();
         h.run_steps(3);
         assert_eq!(
             h.state_mut().shell_mut().status.as_deref(),
             Some(STATUS_STOPPING),
             "the second ask is answered"
+        );
+    }
+
+    #[test]
+    fn a_running_build_names_what_it_builds_once_and_keeps_the_percentage_out_of_the_title() {
+        let mut state = planned(&["NorthRidge"]);
+        state.generating();
+        state.progress = Progress {
+            phase: "terrain".to_owned(),
+            done: 1,
+            total: Some(4),
+            minutes_left: Some(9),
+        };
+        let mut page = Lod::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        });
+        page.started = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(87));
+        let mut fixture = Fixture::new("lod-running-title", page);
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        let mut h = window(fixture, std::sync::Arc::new(Held), [1280.0, 900.0]);
+        h.run_steps(3);
+        assert!(h.query_by_label("Building distant land").is_some());
+        assert!(h.query_by_label("step 2 of 5").is_some());
+        assert!(h.query_by_label("1:27").is_some(), "the time taken");
+        assert!(
+            h.query_by_label("estimating").is_none(),
+            "lodwright's own time left gives the estimate at once"
+        );
+        assert!(h.query_by_label_contains("25 %").is_some());
+        assert!(
+            h.query_by_label_contains("Building ·").is_none()
+                && h.query_by_label_contains("Building distant land ·")
+                    .is_none(),
+            "the title carries neither the percentage nor the step again"
         );
     }
 
