@@ -1,31 +1,58 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- A list of rows without a group around it: the same square rows with dividers that a UiGroup holds. scroll: a list
      that stops growing at 200px (tall: 56vh) and scrolls; spaced: room above and below, for a list between two sentences; label names
-     it for a screen reader. -->
+     it for a screen reader. Where it sits (a panel, a download run) is a place its parent provides: the rows are then boxes
+     with a gap between them. -->
 <script setup lang="ts">
+import { inject } from 'vue'
+import { PLACE, toValue } from './context'
+
 defineProps<{
   scroll?: boolean | undefined
   tall?: boolean | undefined
   spaced?: boolean | undefined
   label?: string | undefined
 }>()
+const where = inject(PLACE, undefined)
 </script>
 
 <template>
-  <div class="rows" :class="{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced }" :role="label ? 'list' : undefined" :aria-label="label"><slot /></div>
+  <div
+    class="rows ui-rows" :class="[{ 'ui-scroll': scroll, 'ui-tall': tall, 'ui-spaced': spaced }, toValue(where) && `ui-rows-in-${toValue(where)}`]"
+    :role="label ? 'list' : undefined" :aria-label="label"
+  >
+    <slot />
+  </div>
 </template>
 
 <style>
-.rows.ui-scroll {
-  max-height: 200px;
-  overflow: auto;
-}
+.ui-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 
-.rows.ui-scroll.ui-tall {
-  max-height: 56vh;
-}
+  &.ui-scroll {
+    max-height: 200px;
+    overflow: auto;
+  }
 
-.rows.ui-spaced {
-  margin: 10px 0;
+  &.ui-scroll.ui-tall {
+    max-height: 56vh;
+  }
+
+  &.ui-spaced {
+    margin: 10px 0;
+  }
+
+  /* the rows of a panel and of a download run are boxes with a gap between them */
+  &.ui-rows-in-panel {
+    display: grid;
+    gap: var(--ui-gap-m);
+  }
+
+  &.ui-rows-in-run {
+    display: grid;
+    gap: var(--ui-gap-s);
+  }
 }
 </style>

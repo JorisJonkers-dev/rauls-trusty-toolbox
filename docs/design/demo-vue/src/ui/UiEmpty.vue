@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The gallery's empty and loading states of a list: one centred line, with an action after it (#default slot) and an optional muted detail line under it. -->
 <script setup lang="ts">
+import { inject } from 'vue'
+import { PLACE, toValue } from './context'
 import UiIcon from './UiIcon.vue'
 
 defineProps<{
@@ -11,21 +13,36 @@ defineProps<{
   drop?: boolean | undefined
   over?: boolean | undefined
 }>()
+/* in a group the empty line has room around it */
+const where = inject(PLACE, undefined)
 </script>
 
 <template>
-  <div class="empty" :class="{ 'ui-loading': loading, 'ui-dslot': drop, 'ui-over': over }" :role="loading ? 'status' : undefined">
+  <div class="ui-empty" :class="{ 'ui-loading': loading, 'ui-dslot': drop, 'ui-over': over, 'ui-empty-in-group': toValue(where) === 'grouped' }" :role="loading ? 'status' : undefined">
     <UiIcon v-if="loading" name="refresh" :size="16" cls="spin" />{{ text }} <slot />
-    <div v-if="detail" class="muted ui-empty-d">{{ detail }}</div>
+    <div v-if="detail" class="ui-empty-d">{{ detail }}</div>
   </div>
 </template>
 
 <style>
-.empty > .ui-empty-d {
-  margin-top: 6px;
+.ui-empty {
+  padding: 22px;
+  border: 1px dashed var(--line);
+  border-radius: var(--ui-r-empty);
+  color: var(--muted);
+  text-align: center;
+
+  > .ui-empty-d {
+    margin-top: 6px;
+  }
+
+  &.ui-empty-in-group {
+    margin: var(--ui-gap-m);
+    border-radius: var(--ui-r-row);
+  }
 }
 
-.empty.ui-dslot {
+.ui-empty.ui-dslot {
   display: flex;
   align-items: center;
   justify-content: center;

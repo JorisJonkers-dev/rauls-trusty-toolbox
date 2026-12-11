@@ -74,7 +74,7 @@ const legend = computed(() => [
 </script>
 
 <template>
-  <div v-if="runs.length === 1" class="empty">Run the benchmark twice to see a history.</div>
+  <div v-if="runs.length === 1" class="ui-empty">Run the benchmark twice to see a history.</div>
   <svg v-else class="chart" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="label">
     <template v-if="!runs.length">
       <line v-for="i in 4" :key="i" :x1="L" :x2="W - R" :y1="T + (i - 1) * (H - T - B) / 3" :y2="T + (i - 1) * (H - T - B) / 3" stroke="var(--line)" />

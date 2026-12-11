@@ -51,7 +51,7 @@ const maps = computed(() => p.routes.map((r) => {
 <template>
   <div class="ui-rmaps" role="list" :aria-label="label">
     <figure v-for="m in maps" :key="m.name" class="ui-rmap" role="listitem">
-      <div v-if="!m.ends" class="ui-rmv empty" role="img" :aria-label="`${m.name}: ${m.why}`">{{ m.why }}</div>
+      <div v-if="!m.ends" class="ui-rmv ui-empty" role="img" :aria-label="`${m.name}: ${m.why}`">{{ m.why }}</div>
       <svg v-else class="ui-rmv" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="`${m.name}: route of ${m.ends.n} points`">
         <g class="ui-rgrid">
           <line v-for="g in 3" :key="`v${g}`" :x1="g * W / 4" y1="0" :x2="g * W / 4" :y2="H" />
@@ -92,7 +92,7 @@ const maps = computed(() => p.routes.map((r) => {
       background: var(--raise2);
       border: 1px solid var(--line);
 
-      &.empty {
+      &.ui-empty {
         display: flex;
         align-items: center;
         justify-content: center;

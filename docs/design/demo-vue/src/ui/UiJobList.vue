@@ -4,6 +4,7 @@
      one muted line (meta) and the right-hand column, which is the #end slot: a status, a bar or the row's buttons. -->
 <script setup lang="ts" generic="T extends JobItem">
 import { nextTick, onMounted, ref, watch } from 'vue'
+import { providePlace } from './context'
 import UiRow from './UiRow.vue'
 
 export interface JobItem { name: string; meta?: string | undefined }
@@ -14,6 +15,8 @@ const p = withDefaults(defineProps<{
   endWidth?: string | undefined
 }>(), { endWidth: '260px' })
 const box = ref<HTMLElement | null>(null)
+/* the rows of the job card are higher than a list row */
+providePlace('jobs')
 
 function follow(): void {
   const el = box.value?.children[p.cur]

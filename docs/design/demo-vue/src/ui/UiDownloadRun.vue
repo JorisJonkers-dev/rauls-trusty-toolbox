@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { computed, nextTick, ref, watch } from 'vue'
+import PlaceScope from './internal/PlaceScope.vue'
 import UiBar from './UiBar.vue'
 import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
@@ -75,6 +76,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
       :centre="`${Math.round(100 * done / Math.max(1, items.length))} %`" :right="note"
     />
     <div ref="box" class="ui-run-list" :class="fit && `ui-fit-${fit}`" tabindex="0" aria-label="Mods of this run">
+      <PlaceScope place="run">
       <UiRows>
         <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :note="x.why || x.meta">
           <template #acts>
@@ -109,6 +111,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
           </template>
         </UiRow>
       </UiRows>
+      </PlaceScope>
     </div>
   </div>
 </template>
@@ -146,16 +149,6 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     &.ui-fit-mid {
       max-height: 192px;
     }
-
-    .rows {
-      display: grid;
-      gap: var(--ui-gap-s);
-      background: none;
-    }
-
-    .r {
-      background: var(--raise2);
-    }
   }
 
   /* every row of a run ends in the same three columns: bar, state, buttons */
@@ -183,21 +176,4 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     gap: var(--ui-gap-s);
   }
 }
-
-/* compact rows of 34px: the list shows whole rows; the legacy list rules need !important to be beaten */
-/* stylelint-disable declaration-no-important -- the force layer exists to beat the legacy sheet's !important */
-@layer force {
-  .ui-run-list .r {
-    border-radius: var(--ui-r-row) !important;
-    border: 1px solid var(--line) !important;
-    min-height: var(--ui-row-h-compact) !important;
-    padding-top: 2px !important;
-    padding-bottom: 2px !important;
-  }
-
-  .ui-run-list .mrow.jnow .r {
-    border-color: var(--ui-tint-line) !important;
-  }
-}
-/* stylelint-enable declaration-no-important */
 </style>

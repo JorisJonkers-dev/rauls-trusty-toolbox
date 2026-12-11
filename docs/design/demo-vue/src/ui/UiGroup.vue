@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { computed, provide } from 'vue'
+import { providePlace } from './context'
 import { ROW_PARTS, rowGrid } from './grid'
 import PlaceScope from './internal/PlaceScope.vue'
 import UiIcon from './UiIcon.vue'
@@ -34,6 +35,8 @@ const parts = computed((): RowParts => ({
 }))
 /* without parts the rows keep their own grid, and the header only has its handle, name and fold */
 if (p.parts) provide(ROW_PARTS, () => parts.value)
+/* the rows of a group are drawn as the rows of a group; the header's own slots say where they sit (PlaceScope) */
+providePlace('grouped')
 const g = computed(() => rowGrid(parts.value))
 const nameFrom = computed(() => (g.value.col.grip ?? 0) + 1)
 const nameTo = computed(() => (g.value.col.name ?? 1) + 1)
@@ -64,10 +67,10 @@ function head(ev: MouseEvent): void {
 </script>
 
 <template>
-  <section class="sec grp ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted }">
+  <section class="ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted }">
     <div class="ui-gh" :class="{ 'click': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
       <span
-        class="grip" :class="{ fixed: grip === 'fixed', none: !grip }" :style="one(g.col.grip)"
+        class="ui-gg" :class="{ 'ui-fixed': grip === 'fixed', 'ui-none': !grip }" :style="one(g.col.grip)"
         :title="grip === 'fixed' ? 'Fixed position' : grip ? 'Drag to move the group' : undefined"
         :data-grip="grip === true ? reorder?.kind : undefined" :data-id="reorder?.id"
       ><UiIcon name="grip" :size="16" /></span>
@@ -85,14 +88,14 @@ function head(ev: MouseEvent): void {
       <span v-if="g.col.menu" class="ui-gctl" :style="one(g.col.menu)"><PlaceScope place="group"><slot name="menu" /></PlaceScope></span>
       <span v-if="g.col.chev" class="ui-gctl" :style="one(g.col.chev)">
         <button
-          v-if="foldable" type="button" class="fold" :class="{ on: open }" :aria-expanded="open"
+          v-if="foldable" type="button" class="ui-fold" :class="{ 'ui-on': open }" :aria-expanded="open"
           :aria-label="(open ? 'Fold ' : 'Unfold ') + title" @click.stop="fold"
         >
           <UiIcon name="chev" :size="16" />
         </button>
       </span>
     </div>
-    <div v-if="open" class="rows"><slot /></div>
+    <div v-if="open" class="rows ui-gbody"><slot /></div>
   </section>
 </template>
 
@@ -106,35 +109,13 @@ function head(ev: MouseEvent): void {
   margin: 0 0 var(--ui-pad-card);
   padding: 0;
 
-  > .rows {
+  > .ui-gbody {
     display: flex;
     flex-direction: column;
     gap: 0;
     margin: 0;
     padding: 0;
-
-    > .mrow {
-      background: var(--bg);
-      border-bottom: 1px solid var(--line);
-
-      &:last-child {
-        border-bottom: 0;
-      }
-
-      /* on an app page the rows of a group are transparent over the group (the gallery shows them on the page background) */
-      .mscroll & {
-        background: transparent;
-      }
-
-      &:hover {
-        background: var(--hover);
-      }
-    }
-
-    > .empty {
-      margin: var(--ui-gap-m);
-      border-radius: var(--ui-r-row);
-    }
+    animation: ui-group-open 0.15s ease;
   }
 
   > .ui-gh {
@@ -159,37 +140,49 @@ function head(ev: MouseEvent): void {
         outline: none;
       }
 
-      &:hover .fold {
+      &:hover .ui-fold {
         color: var(--text);
       }
     }
 
-    .grip {
+    .ui-gg {
       display: inline-flex;
       justify-content: center;
+      width: 22px;
       color: var(--muted);
+      cursor: grab;
+      touch-action: none;
       opacity: 0.5;
 
-      &.none {
+      &.ui-none {
         visibility: hidden;
       }
     }
 
-    &:hover .grip {
+    &:hover .ui-gg {
       opacity: 1;
     }
 
     /* a fixed handle stays dim, also under the pointer */
-    .grip.fixed {
+    .ui-gg.ui-fixed {
       opacity: 0.35;
       cursor: not-allowed;
     }
 
-    .fold {
+    .ui-fold {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 24px;
       height: 24px;
+      border-radius: 0;
       background: none;
       color: var(--muted);
+      transition: transform 0.15s ease, color 0.15s;
+
+      &.ui-on {
+        transform: rotate(90deg);
+      }
     }
   }
 
@@ -239,6 +232,26 @@ function head(ev: MouseEvent): void {
     display: flex;
     justify-content: center;
     align-items: center;
+  }
+}
+
+@keyframes ui-group-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-group > .ui-gbody,
+  .ui-group .ui-fold {
+    transition: none;
+    animation: none;
   }
 }
 </style>

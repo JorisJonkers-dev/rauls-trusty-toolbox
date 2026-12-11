@@ -10,7 +10,7 @@ const STATES: [RegExp, string][] = [
 ]
 /* the control in a wrapper: a list row, a pick row, a select, then the first field or button */
 const CONTROL = [
-  '.r',
+  '.ui-r',
   '.ui-pick-row',
   '.hsel',
   'input',

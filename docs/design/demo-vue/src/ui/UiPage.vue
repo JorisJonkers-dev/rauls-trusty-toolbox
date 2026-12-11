@@ -14,7 +14,7 @@ defineProps<{ id: string }>()
   flex-direction: column;
   gap: 10px;
 
-  > .sec {
+  > .ui-group {
     margin: 0;
   }
 }
