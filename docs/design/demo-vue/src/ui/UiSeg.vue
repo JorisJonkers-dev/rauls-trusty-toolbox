@@ -35,6 +35,9 @@ const where = inject(PLACE, undefined)
 /* the segmented control: a pill of buttons, the chosen one filled with the accent */
 .ui-seg {
   display: inline-flex;
+
+  /* as wide as its choices, also as a line of its own in a page */
+  align-self: flex-start;
   gap: 2px;
   padding: 2px;
   border-radius: var(--ui-r-row);
