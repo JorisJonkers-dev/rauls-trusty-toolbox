@@ -4,9 +4,11 @@
 import type { Component } from 'vue'
 import CollOnDialog from './CollOnDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import DesignNotesDialog from './DesignNotesDialog.vue'
 import FolderPicker from './FolderPicker.vue'
 import NameDialog from './NameDialog.vue'
 import ShortcutsDialog from './ShortcutsDialog.vue'
+import TechDialog from './TechDialog.vue'
 
 export const DIALOGS: Record<string, Component> = {
   folder: FolderPicker,
@@ -14,4 +16,6 @@ export const DIALOGS: Record<string, Component> = {
   name: NameDialog,
   shortcuts: ShortcutsDialog,
   collOn: CollOnDialog,
+  tech: TechDialog,
+  changed: DesignNotesDialog,
 }

@@ -5659,9 +5659,10 @@ function sysTabs(html) {
   const folders = `<div class="rows">${fr('fnv', 'Fallout: New Vegas', g.gamePath, g.gameOk ? 'ok' : 'fail', g.gameOk ? 'Found' : 'Not found')}${fr('fo3', 'Fallout 3', g.fo3Path, g.fo3Path ? 'ok' : 'warn', g.fo3Path ? 'Found' : 'Optional')}${fr('store', 'Toolbox storage', g.storePath, 'ok', `${g.storeFree} GB free`)}</div>`;
   return `<div class="pg" data-key="system">${ph.outerHTML}${top.map(k => k.outerHTML).join('')}${utabs('system', [['u', 'Updates', 0, first], ['f', 'Folders', 0, folders]])}</div>`;
 }
+/* the Technical info dialog as data: label and value pairs (the Vue app draws it, dialogs/TechDialog.vue) */
+function techModel() { const g = S.g; return [["Raul's Toolbox", TB().cur, 1], ['Engine', g.engine, 1], ['Engine builds', g.builds.join(', '), 1], ['Load order rules', `LOOT masterlist, ${ago(g.mlAt)}`, 0]]; }
 function techDlg(wrap) {
-  const g = S.g;
-  return wrap('Technical info', `<dl class="kv"><dt>Raul's Toolbox</dt><dd class="mono">${TB().cur}</dd><dt>Engine</dt><dd class="mono">${g.engine}</dd><dt>Engine builds</dt><dd class="mono">${g.builds.join(', ')}</dd><dt>Load order rules</dt><dd>LOOT masterlist, ${ago(g.mlAt)}</dd></dl>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
+  return wrap('Technical info', `<dl class="kv">${techModel().map(([l, v, m]) => `<dt>${esc(l)}</dt><dd${m ? ' class="mono"' : ''}>${esc(v)}</dd>`).join('')}</dl>`, btn('Close', { k: 'primary', act: 'dlgClose', arg: '' }));
 }
 A.sysTech = () => openDlg({ t: 'tech' });
 /* Stability: Overview / Locations / Log / History under the hero */

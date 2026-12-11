@@ -228,6 +228,8 @@ export interface Legacy {
   overlays: (skip?: { toasts?: boolean; menu?: boolean; dlg?: string[] }) => string
   menuModel: () => MenuModel
   confirmModel: (d: Dialog) => ConfirmModel
+  techModel: () => [label: string, value: string, mono: number][]
+  CHANGED: [title: string, text: string, go: () => void][]
   SHORTCUTS: [keys: string, what: string][]
   mlGet: (id: string) => { name: string }
   /* the toasts as data: the jobs running on other pages (key, label, icon, the button's text, its page, the text) and the notes */
