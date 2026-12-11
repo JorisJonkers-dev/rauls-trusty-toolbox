@@ -84,6 +84,7 @@ const view = computed(() => {
       <div class="wiz">
         <div class="inner">
           <UiStepper v-if="!view.welcome" :steps="view.steps" :cur="view.cur" />
+          <div :class="{ wizcard: !view.welcome }">
           <div class="pg wizpg" :data-key="view.key">
             <UiHero
               v-if="view.welcome" title="Let's get New Vegas ready."
@@ -96,6 +97,7 @@ const view = computed(() => {
             <LegacyHtml v-else :html="view.body" />
           </div>
           <UiWizNav v-if="view.abar"><LegacyHtml :html="view.abar" /></UiWizNav>
+          </div>
         </div>
       </div>
     </main>
