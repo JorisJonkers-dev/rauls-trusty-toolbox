@@ -35,7 +35,7 @@ const drives = [
   {
     id: 'o',
     icon: 'folderplus',
-    title: 'Other folder…',
+    title: 'Other location…',
     sub: 'Opens the system picker',
   },
 ]

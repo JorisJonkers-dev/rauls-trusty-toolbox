@@ -42,7 +42,7 @@ const items = computed((): PickItem[] => {
     {
       id: 'other',
       icon: 'folderplus',
-      title: isFile.value ? 'Other file…' : 'Other folder…',
+      title: isFile.value ? 'Other file…' : 'Other location…',
       sub: 'Opens the system picker',
     },
   ]
