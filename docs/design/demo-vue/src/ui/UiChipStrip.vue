@@ -4,14 +4,14 @@
      items: [id, label]; v-model is the chosen id. -->
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
 
 const p = defineProps<{ items: [id: string, label: string][]; label: string }>()
 
-provideButtonScope('strip')
+providePlace('strip')
 
-provideButtonScope('strip')
+providePlace('strip')
 
 const cur = defineModel<string>({ required: true })
 const strip = ref<HTMLElement | null>(null)

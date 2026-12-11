@@ -2,7 +2,7 @@
 <!-- The gallery's floating action bar. One component for every bar along the bottom: a page's actions, the unsaved-changes bar
      (note), and Setup's Back and Next. #lead sits on the left (Back), #default on the right; a note sits on the left with its icon. -->
 <script setup lang="ts">
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiIcon from './UiIcon.vue'
 
 const props = defineProps<{
@@ -14,7 +14,7 @@ const props = defineProps<{
   above?: boolean | undefined
 }>()
 
-provideButtonScope('bar')
+providePlace('bar')
 </script>
 
 <template>

@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { MenuItem } from './types'
 import { ref } from 'vue'
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
 import UiMenu from './UiMenu.vue'
 
@@ -18,7 +18,7 @@ withDefaults(defineProps<{
   title?: string | undefined
 }>(), { label: 'Run', icon: 'play', menuTitle: 'Settings of the run' })
 const emit = defineEmits<{ run: []; pick: [item: MenuItem] }>()
-provideButtonScope('split')
+providePlace('split')
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 function pick(it: MenuItem): void {

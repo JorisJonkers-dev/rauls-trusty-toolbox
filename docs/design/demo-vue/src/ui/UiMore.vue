@@ -4,15 +4,15 @@
 <script setup lang="ts">
 import type { MenuItem } from './types'
 import { inject, ref } from 'vue'
-import { BUTTON_SCOPE, provideButtonScope, toValue } from './context'
+import { PLACE, providePlace, toValue } from './context'
 import UiButton from './UiButton.vue'
 import UiMenu from './UiMenu.vue'
 
 withDefaults(defineProps<{ items: MenuItem[]; title: string; icon?: string | undefined; k?: string | undefined }>(), { icon: 'more' })
 const emit = defineEmits<{ pick: [item: MenuItem] }>()
 /* the ⋮ is wrapped, so the page bar's "direct child" rule (it keeps its size) does not reach it; every other scope does */
-const outer = inject(BUTTON_SCOPE, undefined)
-provideButtonScope(() => toValue(outer) === 'pbar'
+const outer = inject(PLACE, undefined)
+providePlace(() => toValue(outer) === 'pbar'
   ? undefined
   : toValue(outer))
 const open = ref(false)

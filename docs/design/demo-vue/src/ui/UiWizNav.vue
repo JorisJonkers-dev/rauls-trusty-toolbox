@@ -2,9 +2,9 @@
 <!-- The Setup wizard's Back and Next: right under the step, at the step's width, not in a bar at the bottom of the
      window. #back sits on the left, #default (Next, its main button 42px tall) on the right, with #extra before it. -->
 <script setup lang="ts">
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 
-provideButtonScope('wiznav')
+providePlace('wiznav')
 </script>
 
 <template>

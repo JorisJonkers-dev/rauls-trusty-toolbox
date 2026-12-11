@@ -20,8 +20,8 @@ defineProps<{
     <span v-if="setup" class="tchip still">Setup</span>
     <template v-else>
       <span class="hnav" role="group" aria-label="History">
-        <UiButton kind="ghost" scope="nav" icon="back" act="histBack" k="histback" title="Back (Alt+Left)" :dis="!canBack" />
-        <UiButton kind="ghost" scope="nav" icon="chev" act="histFwd" title="Forward (Alt+Right)" :dis="!canFwd" />
+        <UiButton kind="ghost" place="nav" icon="back" act="histBack" k="histback" title="Back (Alt+Left)" :dis="!canBack" />
+        <UiButton kind="ghost" place="nav" icon="chev" act="histFwd" title="Forward (Alt+Right)" :dis="!canFwd" />
       </span>
       <button
         type="button" class="tchip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu"

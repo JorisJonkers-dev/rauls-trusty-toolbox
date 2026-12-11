@@ -41,6 +41,14 @@
   --ui-focus: rgb(61 214 198 / 75%);
   --ui-mark: rgb(61 214 198 / 30%);
   --ui-r-mark: 3px;
+  --ui-r-tag: 13px;
+  --ui-r-check: 7px;
+  --ui-r-dash: 1px;
+  --ui-tint-ok: rgb(76 195 138 / 14%);
+  --ui-tint-warn: rgb(255 154 77 / 14%);
+  --ui-tint-err: rgb(255 122 122 / 14%);
+  --ui-tint-acc: rgb(61 214 198 / 14%);
+  --ui-tint-acc-strong: rgb(61 214 198 / 30%);
   --ui-accent-hover: #5DE3D5;
   --ui-shadow-press: inset 0 -3px 0 rgb(0 0 0 / 18%);
 

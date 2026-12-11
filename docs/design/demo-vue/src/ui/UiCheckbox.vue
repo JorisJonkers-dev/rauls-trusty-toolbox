@@ -9,9 +9,38 @@ const on = defineModel<boolean | 'mixed' | undefined>({ default: false })
 
 <template>
   <button
-    type="button" class="cb" :class="{ mixed: on === 'mixed' }" role="checkbox" :aria-checked="on === 'mixed' ? 'mixed' : on"
+    type="button" class="ui-check" :class="{ mixed: on === 'mixed' }" role="checkbox" :aria-checked="on === 'mixed' ? 'mixed' : on"
     :aria-label="label" :disabled="dis" @click="on = on !== true"
   >
-    <span v-if="on === 'mixed'" class="dash" /><UiIcon v-else-if="on" name="check" :size="15" />
+    <span v-if="on === 'mixed'" class="ui-check-dash" /><UiIcon v-else-if="on" name="check" :size="15" />
   </button>
 </template>
+
+<style>
+.ui-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ui-r-check);
+  border: 1.5px solid var(--ctl);
+  flex: none;
+  color: var(--on-accent);
+
+  &[aria-checked="true"],
+  &.mixed {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+.ui-check-dash {
+  display: block;
+  width: 10px;
+  height: 2px;
+  background: var(--on-accent);
+  margin: auto;
+  border-radius: var(--ui-r-dash);
+}
+</style>

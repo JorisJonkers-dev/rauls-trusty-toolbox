@@ -2,12 +2,12 @@
 <!-- One thing of a collection's overview as a card: its icon, a bold line with a muted line under it, and its one button
      (#default) at the end. Put several in UiTaskCards. -->
 <script setup lang="ts">
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiIcon from './UiIcon.vue'
 
 defineProps<{ icon: string; title: string; sub: string }>()
 
-provideButtonScope('task')
+providePlace('task')
 </script>
 
 <template>

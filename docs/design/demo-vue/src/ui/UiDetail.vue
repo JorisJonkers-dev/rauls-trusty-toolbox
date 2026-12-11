@@ -10,7 +10,7 @@ defineProps<{ items: KvItem[]; title?: string | undefined }>()
 <template>
   <div class="mdet">
     <div v-if="title" class="muted ui-det-t">{{ title }}</div>
-    <UiKv :items="items" />
+    <UiKv :items="items" narrow />
     <div v-if="$slots.acts" class="acts"><slot name="acts" /></div>
   </div>
 </template>

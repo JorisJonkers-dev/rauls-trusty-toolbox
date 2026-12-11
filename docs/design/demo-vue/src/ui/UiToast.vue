@@ -4,7 +4,7 @@
      the button to its page in #actions and no dismiss button. Toasts stack in UiToasts at the bottom of the window.
      tid: the toast's identity; the demo pauses the timer of the toast under the pointer by it. -->
 <script setup lang="ts">
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
 
@@ -20,7 +20,7 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-provideButtonScope('toast')
+providePlace('toast')
 </script>
 
 <template>

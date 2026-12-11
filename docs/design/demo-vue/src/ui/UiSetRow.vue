@@ -17,7 +17,7 @@ defineProps<{
 
 <template>
   <div class="grow">
-    <span class="gl" :title="title">{{ label }}<UiStatus v-if="need" kind="off" :label="need" /><span v-if="help" class="muted ui-help">{{ help }}</span><span v-if="err" class="ui-err"><UiStatus kind="err" :label="err" /></span></span>
+    <span class="gl" :title="title">{{ label }}<UiStatus v-if="need" kind="off" :label="need" inline /><span v-if="help" class="muted ui-help">{{ help }}</span><span v-if="err" class="ui-err"><UiStatus kind="err" :label="err" inline /></span></span>
     <span class="gc"><slot name="before" /><span v-if="state" class="swt">{{ state }}</span><slot /></span>
   </div>
 </template>

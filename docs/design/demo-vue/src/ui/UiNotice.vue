@@ -4,10 +4,11 @@
      inline: inside a dialog, the text sits under the sentence and there is no Details link. -->
 <script setup lang="ts">
 import { computed, ref, useSlots } from 'vue'
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 import UiIcon from './UiIcon.vue'
+import UiLink from './UiLink.vue'
 
 const p = defineProps<{
   kind: 'info' | 'ok' | 'warn' | 'err' | 'acc'
@@ -20,7 +21,7 @@ const p = defineProps<{
   spin?: boolean | undefined
 }>()
 
-provideButtonScope('notice')
+providePlace('notice')
 
 const ICON = {
   info: 'info',
@@ -46,7 +47,7 @@ const open = ref(false)
   <div v-else class="notice" :class="kind" :role="role">
     <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
     <span class="nt" :title="text">{{ text }}</span>
-    <button v-if="more" type="button" class="lnk" @click="open = true">Details</button>
+    <UiLink v-if="more" label="Details" in-notice @click="open = true" />
     <span v-if="$slots.action" class="na"><slot name="action" /></span>
     <Teleport v-if="open" to="body">
       <UiDialog :title="title ?? text.split(':')[0] ?? text" @close="open = false">

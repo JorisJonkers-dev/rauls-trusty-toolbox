@@ -9,7 +9,7 @@
 import type { RowParts } from './grid'
 import { computed, provide } from 'vue'
 import { ROW_PARTS, rowGrid } from './grid'
-import ButtonScope from './internal/ButtonScope.vue'
+import PlaceScope from './internal/PlaceScope.vue'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{
@@ -79,10 +79,10 @@ function head(ev: MouseEvent): void {
       </button>
       <span v-else class="ui-gt" :style="span(nameFrom, nameTo)">{{ title }}</span>
       <span v-if="midTo > nameTo" class="ui-gmid" :style="span(nameTo, midTo)">
-        <ButtonScope scope="group"><slot name="extra" /></ButtonScope><span class="ui-gchip"><ButtonScope scope="group"><slot name="chip" /></ButtonScope></span>
+        <PlaceScope place="group"><slot name="extra" /></PlaceScope><span class="ui-gchip"><PlaceScope place="group"><slot name="chip" /></PlaceScope></span>
       </span>
-      <span v-if="g.col.sw" class="ui-gctl" :style="one(g.col.sw)"><ButtonScope scope="group"><slot name="ctl" /></ButtonScope></span>
-      <span v-if="g.col.menu" class="ui-gctl" :style="one(g.col.menu)"><ButtonScope scope="group"><slot name="menu" /></ButtonScope></span>
+      <span v-if="g.col.sw" class="ui-gctl" :style="one(g.col.sw)"><PlaceScope place="group"><slot name="ctl" /></PlaceScope></span>
+      <span v-if="g.col.menu" class="ui-gctl" :style="one(g.col.menu)"><PlaceScope place="group"><slot name="menu" /></PlaceScope></span>
       <span v-if="g.col.chev" class="ui-gctl" :style="one(g.col.chev)">
         <button
           v-if="foldable" type="button" class="fold" :class="{ on: open }" :aria-expanded="open"

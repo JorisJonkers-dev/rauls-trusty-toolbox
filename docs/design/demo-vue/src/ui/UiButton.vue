@@ -4,10 +4,10 @@
      the default slot holds custom content (a key cap) in place of a label. -->
 <script setup lang="ts">
 import type { Verb } from './actions'
-import type { ButtonScope } from './context'
+import type { Place } from './context'
 import { computed, inject } from 'vue'
 import { ACTIONS } from './actions'
-import { BUTTON_SCOPE, toValue } from './context'
+import { PLACE, toValue } from './context'
 import UiIcon from './UiIcon.vue'
 
 const p = withDefaults(defineProps<{
@@ -32,11 +32,11 @@ const p = withDefaults(defineProps<{
   nudge?: boolean | undefined
   /* pressed: a toggle button that is on (Show advanced settings): the selected look and aria-pressed */
   pressed?: boolean | undefined
-  /* scope: where the button sits, when the parent cannot provide it (the history buttons of the top bar) */
-  scope?: ButtonScope | undefined
+  /* place: where the button sits, when the parent cannot provide it (the history buttons of the top bar) */
+  place?: Place | undefined
 }>(), { kind: 'sec', arg: '' })
-const inherited = inject(BUTTON_SCOPE, undefined)
-const where = computed(() => p.scope ?? toValue(inherited))
+const inherited = inject(PLACE, undefined)
+const where = computed(() => p.place ?? toValue(inherited))
 /* the legacy script finds the buttons of a dialog and of the footer by .btn, .primary and .danger: those stay on them as bare hooks */
 const hook = computed(() => where.value === 'dialog' || where.value === 'foot')
 /* a verb gives the icon, the label and the busy label */

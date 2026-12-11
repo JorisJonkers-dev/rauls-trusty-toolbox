@@ -3,6 +3,7 @@
      and a meta line under it (parts joined by a dot; a part may carry a tone: ok, warn or err). One is chosen (accent ring and tint, like the pick list). v-model is the chosen id. -->
 <script setup lang="ts">
 import UiIcon from './UiIcon.vue'
+import UiTag from './UiTag.vue'
 
 export interface PickCard {
   id: string
@@ -27,10 +28,10 @@ function choose(id: string): void {
       v-for="c in cards" :key="c.id" type="button" class="pcard" role="radio" :aria-checked="sel === c.id"
       :data-k="`wizProf:${c.id}`" @click="choose(c.id)"
     >
-      <span class="pt"><UiIcon :name="c.icon" :size="18" />{{ c.title }}<span v-if="c.tag" class="tag ok ui-pcard-tag"><UiIcon name="shield" :size="12" />{{ c.tag }}</span></span>
+      <span class="pt"><UiIcon :name="c.icon" :size="18" />{{ c.title }}<UiTag v-if="c.tag" :label="c.tag" tone="ok" icon="shield" :icon-size="12" class="ui-pcard-tag" /></span>
       <span class="pd">{{ c.text }}</span>
       <span v-if="c.meta?.length" class="muted ui-pcard-meta">
-        <template v-for="(m, i) in c.meta" :key="i"><template v-if="i"> · </template><span v-if="Array.isArray(m)" :class="`${m[1]}c`">{{ m[0] }}</span><template v-else>{{ m }}</template></template>
+        <template v-for="(m, i) in c.meta" :key="i"><template v-if="i"> · </template><span v-if="Array.isArray(m)" :class="`ui-pcard-m-${m[1]}`">{{ m[0] }}</span><template v-else>{{ m }}</template></template>
       </span>
     </button>
   </div>
@@ -79,5 +80,25 @@ function choose(id: string): void {
     white-space: nowrap;
     font-size: 0.75rem;
   }
+}
+
+.ui-pcard-m-ok {
+  color: var(--ok);
+}
+
+.ui-pcard-m-warn {
+  color: var(--warn);
+}
+
+.ui-pcard-m-err {
+  color: var(--err);
+}
+
+.ui-pcard-m-info {
+  color: var(--muted);
+}
+
+.ui-pcard-m-acc {
+  color: var(--accent);
 }
 </style>

@@ -5,28 +5,28 @@
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
 
-const p = withDefaults(defineProps<{ kind?: string | undefined; label?: string | undefined; title?: string | undefined; size?: number | undefined }>(), { kind: 'off', label: '', size: 16 })
+const p = withDefaults(defineProps<{ kind?: string | undefined; label?: string | undefined; title?: string | undefined; size?: number | undefined; inline?: boolean | undefined; fixed?: boolean | undefined }>(), { kind: 'off', label: '', size: 16 })
 const ST: Record<string, [string, string]> = {
-  ok: ['ok', 'okc'],
-  warn: ['warn', 'warnc'],
-  fail: ['err', 'errc'],
-  err: ['err', 'errc'],
-  info: ['info', 'infoc'],
-  off: ['off', 'muted'],
-  run: ['refresh', 'accc'],
-  wait: ['off', 'muted'],
-  lock: ['lock', 'muted'],
-  hand: ['hand', 'warnc'],
-  dl: ['dl', 'muted'],
-  dling: ['dl', 'accc'],
-  ready: ['box', 'accc'],
+  ok: ['ok', 'ok'],
+  warn: ['warn', 'warn'],
+  fail: ['err', 'err'],
+  err: ['err', 'err'],
+  info: ['info', 'info'],
+  off: ['off', 'off'],
+  run: ['refresh', 'acc'],
+  wait: ['off', 'off'],
+  lock: ['lock', 'off'],
+  hand: ['hand', 'warn'],
+  dl: ['dl', 'off'],
+  dling: ['dl', 'acc'],
+  ready: ['box', 'acc'],
 }
-const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
+const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'off'])
 </script>
 
 <template>
   <span
-    class="stt" :class="[look[1], { iconly: !label }]" :role="label ? undefined : 'img'"
+    class="ui-stt" :class="[`ui-stt-${look[1]}`, { 'iconly': !label, 'ui-stt-inline': inline, 'ui-stt-fixed': fixed }]" :role="label ? undefined : 'img'"
     :aria-label="label ? undefined : (title || kind)" :title="title"
   >
     <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : kind === 'dling' ? 'ui-dlmove' : ''" /><span v-if="label">{{ label }}</span>
@@ -34,6 +34,58 @@ const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
 </template>
 
 <style>
+.ui-stt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--btn-ig);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+
+  > svg {
+    flex: none;
+    display: block;
+  }
+
+  > span {
+    display: block;
+    line-height: 1;
+  }
+
+  /* after a label in a line of text */
+  &.ui-stt-inline {
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  /* in a header line it keeps its size */
+  &.ui-stt-fixed {
+    flex: none;
+  }
+
+  &.ui-stt-ok {
+    color: var(--ok);
+  }
+
+  &.ui-stt-warn {
+    color: var(--warn);
+  }
+
+  &.ui-stt-err {
+    color: var(--err);
+  }
+
+  &.ui-stt-acc {
+    color: var(--accent);
+  }
+
+  /* info is neutral, not blue */
+  &.ui-stt-info,
+  &.ui-stt-off {
+    color: var(--muted);
+  }
+}
+
 /* downloading: the arrow drops and comes back, like a file coming in */
 .ui-dlmove {
   animation: ui-dlmove 1s ease-in-out infinite;

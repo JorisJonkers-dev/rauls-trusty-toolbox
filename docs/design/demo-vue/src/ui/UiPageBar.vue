@@ -2,8 +2,9 @@
 <!-- The one page bar (approved B): icon, title, chips, status, actions on the right; then the tabs; then the list tools,
      search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
+import UiChip from './UiChip.vue'
 import UiDot from './UiDot.vue'
 import UiIcon from './UiIcon.vue'
 
@@ -22,7 +23,7 @@ defineProps<{
 
 const emit = defineEmits<{ back: [] }>()
 
-provideButtonScope('pbar')
+providePlace('pbar')
 
 const tab = defineModel<string>('tab')
 </script>
@@ -45,12 +46,12 @@ const tab = defineModel<string>('tab')
         v-for="[id, label, n, dot] in tabs" :key="id" type="button" role="tab" :aria-selected="id === tab"
         @click="tab = id"
       >
-        {{ label }}<i v-if="n !== undefined" class="cnt">{{ n }}</i><UiDot v-if="dot" :sev="dot.sev" :why="dot.why" />
+        {{ label }}<UiChip v-if="n !== undefined" :n="n" /><UiDot v-if="dot" :sev="dot.sev" :why="dot.why" />
       </button>
     </div>
     <div v-if="$slots.search || $slots.filters" class="pblist">
       <slot name="search" /><span class="pbsp" /><slot name="filters" />
-      <span v-if="count" class="fbn cnt" role="status">{{ count }}</span>
+      <UiChip v-if="count" :n="count" class="ui-pbcount" role="status" />
     </div>
   </div>
 </template>
@@ -60,5 +61,10 @@ const tab = defineModel<string>('tab')
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.ui-pbcount {
+  margin-left: 8px;
+  padding: 0 10px;
 }
 </style>

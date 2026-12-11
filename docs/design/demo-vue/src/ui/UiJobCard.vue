@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import type { TimeBar } from './types'
 import { computed } from 'vue'
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiIcon from './UiIcon.vue'
 import UiStatus from './UiStatus.vue'
 import UiTimeBar from './UiTimeBar.vue'
@@ -19,7 +19,7 @@ const p = withDefaults(defineProps<{
   note?: string | undefined
 }>(), { kind: 'box', state: 'running' })
 
-provideButtonScope('sunk')
+providePlace('sunk')
 
 const ST = {
   idle: ['wait', 'Waiting'],
@@ -35,7 +35,7 @@ const st = computed(() => ST[p.state])
   <div class="card sunk jcard" :class="`st-${state}`" role="status" :aria-label="`${title}: ${st[1]}`">
     <div class="jh">
       <span class="jk"><UiIcon :name="kind" /></span><b class="jt" :title="title">{{ title }}</b>
-      <UiStatus :kind="st[0]" :label="stateText || st[1]" />
+      <UiStatus :kind="st[0]" :label="stateText || st[1]" fixed />
       <span v-if="$slots.action" class="ja"><slot name="action" /></span>
     </div>
     <UiTimeBar v-bind="bar" />

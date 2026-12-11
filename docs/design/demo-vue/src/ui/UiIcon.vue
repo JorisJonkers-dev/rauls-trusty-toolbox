@@ -6,11 +6,55 @@ import { ICONS } from './icons'
 
 const p = withDefaults(defineProps<{ name: string; size?: number | undefined; cls?: string | undefined }>(), { size: 18, cls: '' })
 const inner = computed(() => ICONS[p.name] ?? '')
+/* spin is the turning icon of work that goes on; every other name is the caller's own class */
+const classes = computed(() => p.cls.split(' ').filter(Boolean).map((c) => c === 'spin'
+  ? 'ui-icon-spin'
+  : c))
 </script>
 
 <template>
   <svg
-    class="i" :class="cls" :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    class="ui-icon" :class="classes" :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="inner"
   />
 </template>
+
+<style>
+.ui-icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: -3px;
+}
+
+.ui-icon-spin {
+  animation: ui-icon-spin 1s linear infinite;
+}
+
+@keyframes ui-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-icon-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* no motion: the turning icon pulses instead */
+@media (prefers-reduced-motion: reduce) {
+  .ui-icon-spin {
+    animation: ui-icon-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+:root[data-motion="0"] .ui-icon-spin {
+  animation: ui-icon-pulse 1.6s ease-in-out infinite;
+}
+</style>

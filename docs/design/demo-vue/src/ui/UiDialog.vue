@@ -4,13 +4,13 @@
      Escape emit close; focus moves into the dialog when it opens and back when it closes. -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { provideButtonScope } from './context'
+import { providePlace } from './context'
 import UiButton from './UiButton.vue'
 
 withDefaults(defineProps<{ title: string; size?: '' | 'wide' | 'xl' | undefined; chip?: string | undefined; closable?: boolean | undefined }>(), { size: '' })
 const emit = defineEmits<{ close: [] }>()
 /* a dialog is its own place: the scope of whatever opened it does not reach its buttons */
-provideButtonScope('dialog')
+providePlace('dialog')
 const id = useId()
 const box = ref<HTMLElement | null>(null)
 const back = document.activeElement
