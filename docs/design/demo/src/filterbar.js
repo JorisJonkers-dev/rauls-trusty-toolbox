@@ -64,9 +64,12 @@ A.mlDl = a => {
 A.mlGrpDl = a => A.mlDl('g:' + a);
 A.dlConnect = () => { const n = nxState(), sc = (U.dlg || {}).scope || 'all'; n.key = true; n.check = nxOutcome(); n.user = 'Example account'; NX.draft = ''; U.dlg = null; commit(); A.mlDl(sc); };
 A.dlManual = () => { U.dlg = null; A.mdwOpen('nokey'); };
+/* the connect-Nexus dialog as data (demo-vue/src/dialogs/NexusDownloadKeyDialog.vue): the key typed so far */
+const nxDlKeyModel = () => ({ draft: NX.draft || '' });
 function mlDlKeyDlg(d, wrap) {
-  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: NX.draft || '', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
-    btn('Download manually', { k: 'sec', icon: 'hand', act: 'dlManual', arg: '' }) + btn('Set up the key', { k: 'primary', icon: 'key', act: 'dlConnect', arg: '', dis: !(NX.draft || '').trim(), key: 'dlgok' }));
+  const m = nxDlKeyModel();
+  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: m.draft, icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
+    btn('Download manually', { k: 'sec', icon: 'hand', act: 'dlManual', arg: '' }) + btn('Set up the key', { k: 'primary', icon: 'key', act: 'dlConnect', arg: '', dis: !m.draft.trim(), key: 'dlgok' }));
 }
 
 /* field trailing actions: show or hide a secret, clear the text */

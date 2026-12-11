@@ -4031,6 +4031,14 @@ function mlCatalogModel() {
 }
 /* the Remove dialog as data */
 const mlRemoveModel = d => ({ title: `Remove “${plain(d.name)}”?`, list: d.list });
+/* the Install dialog of a collection as data (demo-vue/src/dialogs/InstallListDialog.vue): the title, what it does as label and
+   value pairs, and, when some mods have recommended options, the two ways to treat them and the chosen one */
+function mlInstallModel(d) {
+  const p = P(), L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
+  return { title: `Install ${plural(ready, 'mod')} into ${p.name}?`, cur: UM.fm || 'rec',
+    kv: [['Adds', `${plural(ready, 'mod')}, in collection order`], ...(off ? [['Disabled', `${off}, as the collection says`]] : []), ['Stays as it is', 'Every mod the profile already has. Nothing is removed.'], ...(asks ? [['Install options', `${asks} mods have options the collection recommends.`]] : []), ['Afterwards', 'The plugins are sorted'], ['Not yet', `${plural(c.missing, 'mod')} still to download`]],
+    opts: asks ? [['rec', 'Use recommended for all', 'Every mod gets the options the collection recommends. One that no longer matches waits for you.'], ['ask', 'Ask me for each', 'Each mod waits for you, with the recommended options ticked.']] : null };
+}
 function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
@@ -4041,15 +4049,15 @@ function mlDlg(d, wrap) {
       <div class="gh2">Bundled with the Toolbox</div><div class="pcards">${cards}</div>
       <div class="gh2">From Nexus or a file</div><div class="pcards">${m.other.map(c => pc(c, btn(c.label, { verb: c.verb, k: 'sec', icon: c.verb ? undefined : c.btnIcon, act: c.act, arg: '' }))).join('')}</div></div>`;
   }
-  if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
-    return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Install options</dt><dd>${asks} mods have options the collection recommends.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>${asks ? `<div role="radiogroup" aria-label="Install options">${[['rec', 'Use recommended for all', 'Every mod gets the options the collection recommends. One that no longer matches waits for you.'], ['ask', 'Ask me for each', 'Each mod waits for you, with the recommended options ticked.']].map(([v, t, s]) => `<button type="button" class="opt" role="radio" aria-checked="${(UM.fm || 'rec') === v}" data-act="mlFm" data-arg="${v}" data-k="fm:${v}"><span class="rd"></span><span><b>${t}</b><div class="od">${s}</div></span></button>`).join('')}</div>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
+  if (d.k === 'install') { const m = mlInstallModel(d);
+    return wrap(esc(m.title), `<dl class="kv" style="margin-bottom:12px">${m.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${m.opts ? `<div role="radiogroup" aria-label="Install options">${m.opts.map(([v, t, x]) => `<button type="button" class="opt" role="radio" aria-checked="${m.cur === v}" data-act="mlFm" data-arg="${v}" data-k="fm:${v}"><span class="rd"></span><span><b>${t}</b><div class="od">${x}</div></span></button>`).join('')}</div>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
   if (d.k === 'ask') {
     const L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]), qs = mlQs(m), g = qs[d.page], left = d.ids.length - 1, rec = mlRec(m);
     if (d.step === 'prompt') return mlPrompt(d, m, wrap);
     return wrap(`${esc(m.name)} · install options`, `<p>Page ${d.page + 1} of ${qs.length} · ${g.t}${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}</p>${fomodBlock({ kind: g.kind, t: g.t }, g.opts.map(o => { const on = g.kind === 'one' ? d.ch[g.t] === o[0] : (d.ch[g.t] || []).includes(o[0]), why = mlLockOf(rec, g, o); return `<button type="button" class="opt" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${on}" ${why ? 'aria-disabled="true" style="opacity:.7;cursor:default"' : ''} data-act="${why ? 'noop' : 'mlOpt'}" data-arg="${g.t}:${o[0]}:${g.kind}" data-k="opt:${o[0]}">${g.kind === 'one' ? '<span class="rd"></span>' : `<span class="cb" aria-checked="${on}">${on ? ic('check', 14) : ''}</span>`}<span><b>${o[1]}</b><div class="od">${o[2]}</div>${why ? `<div class="od">${ic('lock', 14)} Locked by the collection: ${esc(why)}</div>` : rec.stale && o[1] === rec.stale ? '<div class="od">The collection recommends this one, but the installer no longer had it under this name.</div>' : ''}</span></button>`; }).join(''), fomodPicOf(d))}`,
       btn('Skip this mod', { k: 'ghost', act: 'mlAskSkip', arg: '' }) + (d.page ? btn('Back', { k: 'ghost', act: 'mlAskBack', arg: '' }) : '') + btn(d.page < qs.length - 1 ? 'Next' : 'Install', { k: 'primary', act: 'mlAskNext', arg: '' }), 'xl');
   }
-  if (d.k === 'remove') return wrap(`Remove “${esc(plain(d.name))}”?`, `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'danger', act: 'mlRemoveOk', arg: d.list, key: 'dlgok' }));
+  if (d.k === 'remove') { const m = mlRemoveModel(d); return wrap(esc(m.title), `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'danger', act: 'mlRemoveOk', arg: m.list, key: 'dlgok' })); }
   if (typeof mlDlgMore === 'function') return mlDlgMore(d, wrap);
   return '';
 }
@@ -4319,11 +4327,11 @@ function nxcModel(d) {
 function mlDlgMore(d, wrap) {
   if (d.k === 'dlkey') return mlDlKeyDlg(d, wrap);
   if (d.k === 'key') {
-    const n = nxState(), ph = NX.phase, ck = n.check, done = n.key && !ph && ck;
-    const body = ph ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus'}</b></div>${pbar(0, 'ind')}`
-      : done ? `${notice(ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info', `${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}`, { icon: ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', details: `${ck === 'premium' ? 'The Toolbox downloads for you.' : ck === 'free' ? 'You download manually. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download manually.' : 'No connection to Nexus. The key is kept.'}`, style: 'background:var(--raise2)', inline: true })}`
+    const m = nxKeyModel(), r = m.result;
+    const body = m.work ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${m.work}</b></div>${pbar(0, 'ind')}`
+      : r ? `${notice(r.kind, r.text, { icon: r.icon, details: r.details, style: 'background:var(--raise2)', inline: true })}`
         : `<p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', hint: 'Paste the key from your account.', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Get your key', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`;
-    return wrap('Nexus key', body, ph ? '' : done ? btn(ck === 'refused' || ck === 'offline' ? 'Close' : 'Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim(), key: 'dlgok' }));
+    return wrap('Nexus key', body, m.work ? '' : m.done ? btn(m.close, { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !m.draft.trim(), key: 'dlgok' }));
   }
   if (d.k === 'nxc') return nxcDlg(d, wrap);
   if (typeof mlDlgImport === 'function') return mlDlgImport(d, wrap);
@@ -4381,17 +4389,16 @@ function nxcCard() {
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div>${a.state === 'hand' ? `<div style="margin-top:10px">${mdwBar(L, mlCounts(L, p), 'nxcManual')}</div>` : ''}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
-  const p = P();
-  if (d.step === 'link') return wrap('Install from Nexus', `<p>Paste the link of a collection from Nexus Mods.</p>${field({ id: 'nxcIn', label: 'Collection link', value: d.link, icon: 'link', hint: 'nexusmods.com/games/newvegas/collections/…', attrs: `data-val="${esc(d.link)}" data-in="nxcLink" data-k="nxclink"` })}${d.err ? `${notice('err', `${esc(d.err)}`, { icon: 'err', style: 'background:var(--raise2);margin-top:10px', inline: true })}` : ''}<div style="margin-top:8px">${btn('Use an example link', { k: 'ghost', cls: 'sm', act: 'nxcSample', arg: '' })}</div>`,
-    btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !d.link.trim(), key: 'dlgok' }), true);
-  if (d.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-  const L = d.L, need = mlNeedsTtw(L, p);
-  return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'Manual. The Toolbox picks the files up.'}</dd></dl>
-    ${need ? `${notice('warn', `It requires Tale of Two Wastelands`, { icon: 'ttw', details: `${S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Install TTW first.'}`, style: 'background:var(--raise2)', inline: true })}` : ''}
-    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Install it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Install into ${esc(p.name)}`]], d.mode, 'nxcMode', 'Where it goes')}</div>
-    ${d.mode === 'new' ? `${field({ id: 'nxcNm', label: 'Name of the profile', value: d.name, error: d.nerr, cls: 'mt', attrs: `data-val="${esc(d.name)}" data-in="nxcNm" data-k="nxcnm" maxlength="60"` })}` : ''}
+  const m = nxcModel(d);
+  if (m.step === 'link') return wrap('Install from Nexus', `<p>Paste the link of a collection from Nexus Mods.</p>${field({ id: 'nxcIn', label: 'Collection link', value: m.link, icon: 'link', hint: 'nexusmods.com/games/newvegas/collections/…', attrs: `data-val="${esc(m.link)}" data-in="nxcLink" data-k="nxclink"` })}${m.err ? `${notice('err', `${esc(m.err)}`, { icon: 'err', style: 'background:var(--raise2);margin-top:10px', inline: true })}` : ''}<div style="margin-top:8px">${btn('Use an example link', { k: 'ghost', cls: 'sm', act: 'nxcSample', arg: '' })}</div>`,
+    btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !m.link.trim(), key: 'dlgok' }), true);
+  if (m.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+  return wrap(esc(m.name), `<dl class="kv" style="margin-bottom:12px">${m.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${m.need ? `${notice('warn', esc(m.need.text), { icon: 'ttw', details: esc(m.need.details), style: 'background:var(--raise2)', inline: true })}` : ''}
+    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Install it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Install into ${esc(m.pname)}`]], m.mode, 'nxcMode', 'Where it goes')}</div>
+    ${m.mode === 'new' ? `${field({ id: 'nxcNm', label: 'Name of the profile', value: m.nameVal, error: m.nerr, cls: 'mt', attrs: `data-val="${esc(m.nameVal)}" data-in="nxcNm" data-k="nxcnm" maxlength="60"` })}` : ''}
     <p>It downloads, installs, sorts the load order and builds the LOD with the default settings.</p>`,
-    btn('Back', { k: 'ghost', act: 'nxcBack', arg: '' }) + btn('Install collection', { k: 'primary', icon: 'plus', act: 'nxcGo', arg: '', dis: d.mode === 'new' && !d.name.trim() || need && !S.g.ttwInstalled, key: 'dlgok' }), true);
+    btn('Back', { k: 'ghost', act: 'nxcBack', arg: '' }) + btn('Install collection', { k: 'primary', icon: 'plus', act: 'nxcGo', arg: '', dis: !m.ok, key: 'dlgok' }), true);
 }
 function nxcHooks(A, IN) {
   IN.nxcLink = v => { U.dlg.link = v; U.dlg.err = ''; render(); };
@@ -4600,11 +4607,11 @@ function mlDlgImport(d, wrap) {
         btn('Back', { k: 'ghost', act: 'mlAgain', arg: '' }) + btn('Keep in My collections', { k: 'sec', act: 'mlKeep', arg: '' }) + btn('Install now…', { k: 'primary', act: 'mlKeep', arg: 'open', dis: !!m.need, title: m.need ? 'Requires Tale of Two Wastelands' : undefined, key: 'dlgok' }), true);
   }
   if (d.k === 'export') {
-    if (d.step === 'form') { const n = mlNoId(p).length;
-      return wrap(`Export ${esc(p.name)} as a collection`, `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Mods and order')}${tag('Which are enabled')}${tag('Plugin names')}${tag('Nexus ids')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Mod files', 'ok', 'lock')}${tag('Game files', 'ok', 'lock')}</span></div></div>${n ? `${notice('info', `${plural(n, 'mod')} without a Nexus id`, { icon: 'info', details: `${n === 1 ? 'It becomes' : 'They become'} “manually” with a note.`, style: 'background:var(--raise2)', inline: true })}` : ''}${field({ id: 'expName', label: 'Name of the collection', value: d.name, attrs: `data-val="${esc(d.name)}" data-in="mlExpName" data-k="expName" maxlength="60"` })}<div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Made for</span>${seg([['vanilla', 'New Vegas'], ['ttw', 'With TTW']], d.target, 'mlExpTarget', 'Made for')}</div><div class="rows" style="margin-top:12px"><div class="r"><span class="nm">Save to</span><span class="end"><span class="mono muted" style="max-width:300px;display:inline-flex">${pth(`Documents\\Collections\\${mlFromProfile(p, d.name || 'list', d.target).id}.toml`)}</span>${btn('Choose…', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'openLink', arg: 'browse:export' })}</span></div></div>`,
-        btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Export', { k: 'primary', icon: 'up', act: 'mlExpGo', arg: '', dis: !d.name.trim(), key: 'dlgok' }), true); }
-    if (d.step === 'busy') return wrap('Exporting', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Writing the collection</b></div>${pbar(0, 'ind')}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-    if (d.step === 'done') return wrap('Saved', `${notice('ok', `${esc(d.L.id)}.toml`, { icon: 'ok', details: `${plural(d.L.mods.length, 'mod')}. Only references are in it, never a mod file.`, style: 'background:var(--raise2)', inline: true })}${d.byhand ? `<p>${plural(d.byhand, 'mod')} ${d.byhand === 1 ? 'is' : 'are'} listed “manually”.</p>` : ''}`, btn('Add to My collections', { k: 'ghost', act: 'mlExpKeep', arg: '' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
+    const m = mlExportModel(d);
+    if (m.step === 'form') return wrap(esc(m.title), `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Mods and order')}${tag('Which are enabled')}${tag('Plugin names')}${tag('Nexus ids')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Mod files', 'ok', 'lock')}${tag('Game files', 'ok', 'lock')}</span></div></div>${m.n ? `${notice('info', `${plural(m.n, 'mod')} without a Nexus id`, { icon: 'info', details: `${m.n === 1 ? 'It becomes' : 'They become'} “manually” with a note.`, style: 'background:var(--raise2)', inline: true })}` : ''}${field({ id: 'expName', label: 'Name of the collection', value: m.name, attrs: `data-val="${esc(m.name)}" data-in="mlExpName" data-k="expName" maxlength="60"` })}<div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Made for</span>${seg([['vanilla', 'New Vegas'], ['ttw', 'With TTW']], m.target, 'mlExpTarget', 'Made for')}</div><div class="rows" style="margin-top:12px"><div class="r"><span class="nm">Save to</span><span class="end"><span class="mono muted" style="max-width:300px;display:inline-flex">${pth(m.path)}</span>${btn('Choose…', { k: 'ghost', cls: 'sm', icon: 'folder', act: 'openLink', arg: 'browse:export' })}</span></div></div>`,
+      btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Export', { k: 'primary', icon: 'up', act: 'mlExpGo', arg: '', dis: !m.name.trim(), key: 'dlgok' }), true);
+    if (m.step === 'busy') return wrap('Exporting', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Writing the collection</b></div>${pbar(0, 'ind')}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+    return wrap('Saved', `${notice('ok', esc(m.file), { icon: 'ok', details: esc(m.details), style: 'background:var(--raise2)', inline: true })}${m.byhand ? `<p>${esc(m.byhand)}</p>` : ''}`, btn('Add to My collections', { k: 'ghost', act: 'mlExpKeep', arg: '' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
   }
   return typeof mlDlgExtra === 'function' ? mlDlgExtra(d, wrap) : '';
 }
@@ -6110,9 +6117,12 @@ A.mlDl = a => {
 A.mlGrpDl = a => A.mlDl('g:' + a);
 A.dlConnect = () => { const n = nxState(), sc = (U.dlg || {}).scope || 'all'; n.key = true; n.check = nxOutcome(); n.user = 'Example account'; NX.draft = ''; U.dlg = null; commit(); A.mlDl(sc); };
 A.dlManual = () => { U.dlg = null; A.mdwOpen('nokey'); };
+/* the connect-Nexus dialog as data (demo-vue/src/dialogs/NexusDownloadKeyDialog.vue): the key typed so far */
+const nxDlKeyModel = () => ({ draft: NX.draft || '' });
 function mlDlKeyDlg(d, wrap) {
-  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: NX.draft || '', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
-    btn('Download manually', { k: 'sec', icon: 'hand', act: 'dlManual', arg: '' }) + btn('Set up the key', { k: 'primary', icon: 'key', act: 'dlConnect', arg: '', dis: !(NX.draft || '').trim(), key: 'dlgok' }));
+  const m = nxDlKeyModel();
+  return wrap('Connect Nexus to download automatically', `<p>With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through each mod's page, one at a time.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', value: m.draft, icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Where do I get a key?', { k: 'ghost', cls: 'sm', icon: 'link', act: 'openLink', arg: 'nxkeys' })}</div>`,
+    btn('Download manually', { k: 'sec', icon: 'hand', act: 'dlManual', arg: '' }) + btn('Set up the key', { k: 'primary', icon: 'key', act: 'dlConnect', arg: '', dis: !m.draft.trim(), key: 'dlgok' }));
 }
 
 /* field trailing actions: show or hide a secret, clear the text */

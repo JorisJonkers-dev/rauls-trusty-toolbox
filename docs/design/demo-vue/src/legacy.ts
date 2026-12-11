@@ -446,6 +446,8 @@ export interface Legacy {
     left?: Mo2Find[]
   }
   bundleModel: (d: Dialog) => { step: string; hide?: boolean; file?: string; details?: string }
+  nxDlKeyModel: () => { draft: string }
+  mlInstallModel: (d: Dialog) => { title: string; cur: string; kv: [string, string][]; opts: [string, string, string][] | null }
   mlRemoveModel: (d: Dialog) => { title: string; list: string }
   fomodModel: (d: Dialog) => FomodModel
   installModel: (d: Dialog) => {

@@ -7,7 +7,7 @@ import { UiButton, UiDialog, UiField, UiText } from '../ui'
 
 const draft = computed(() => {
   tick()
-  return G.NX.draft ?? ''
+  return G.nxDlKeyModel().draft
 })
 </script>
 

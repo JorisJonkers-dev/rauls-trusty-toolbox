@@ -13,6 +13,7 @@ import ExportDialog from './ExportDialog.vue'
 import FolderPicker from './FolderPicker.vue'
 import ImportDialog from './ImportDialog.vue'
 import InstallDialog from './InstallDialog.vue'
+import InstallListDialog from './InstallListDialog.vue'
 import ManualDialog from './ManualDialog.vue'
 import Mo2Dialog from './Mo2Dialog.vue'
 import NameDialog from './NameDialog.vue'
@@ -45,5 +46,6 @@ export const DIALOGS: Record<string, Component> = {
   'ml:export': ExportDialog,
   'ml:bundle': BundleDialog,
   'ml:import': ImportDialog,
+  'ml:install': InstallListDialog,
   'ml:mo2': Mo2Dialog,
 }

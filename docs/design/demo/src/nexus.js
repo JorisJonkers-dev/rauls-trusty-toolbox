@@ -182,11 +182,11 @@ function nxcModel(d) {
 function mlDlgMore(d, wrap) {
   if (d.k === 'dlkey') return mlDlKeyDlg(d, wrap);
   if (d.k === 'key') {
-    const n = nxState(), ph = NX.phase, ck = n.check, done = n.key && !ph && ck;
-    const body = ph ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus'}</b></div>${pbar(0, 'ind')}`
-      : done ? `${notice(ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info', `${ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked'}`, { icon: ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok', details: `${ck === 'premium' ? 'The Toolbox downloads for you.' : ck === 'free' ? 'You download manually. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download manually.' : 'No connection to Nexus. The key is kept.'}`, style: 'background:var(--raise2)', inline: true })}`
+    const m = nxKeyModel(), r = m.result;
+    const body = m.work ? `<div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px">${ic('refresh', 18, 'spin accc')}<b>${m.work}</b></div>${pbar(0, 'ind')}`
+      : r ? `${notice(r.kind, r.text, { icon: r.icon, details: r.details, style: 'background:var(--raise2)', inline: true })}`
         : `<p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p>${field({ id: 'nxIn', label: 'Nexus key', type: 'password', hint: 'Paste the key from your account.', icon: 'key', trail: fieldEye('nxIn'), attrs: 'data-in="nxKey" data-k="nxkey"' })}<div style="margin-top:8px">${btn('Get your key', { k: 'ghost', cls: 'sm', icon: 'ext', act: 'nxLink', arg: '' })}</div>`;
-    return wrap('Nexus key', body, ph ? '' : done ? btn(ck === 'refused' || ck === 'offline' ? 'Close' : 'Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !NX.draft.trim(), key: 'dlgok' }));
+    return wrap('Nexus key', body, m.work ? '' : m.done ? btn(m.close, { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }) : btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save', { k: 'primary', act: 'nxSave', arg: '', dis: !m.draft.trim(), key: 'dlgok' }));
   }
   if (d.k === 'nxc') return nxcDlg(d, wrap);
   if (typeof mlDlgImport === 'function') return mlDlgImport(d, wrap);
@@ -244,17 +244,16 @@ function nxcCard() {
   return `<div class="card sunk" role="status"><div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">${ic(a.state === 'running' ? 'refresh' : 'clock', 18, a.state === 'running' ? 'spin accc' : 'muted')}<b>Installing ${esc(L.name)}</b><span class="muted">to ${esc(p.name)}</span></div><div class="rows">${rows}</div>${a.state === 'hand' ? `<div style="margin-top:10px">${mdwBar(L, mlCounts(L, p), 'nxcManual')}</div>` : ''}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${acts}</div></div>`;
 }
 function nxcDlg(d, wrap) {
-  const p = P();
-  if (d.step === 'link') return wrap('Install from Nexus', `<p>Paste the link of a collection from Nexus Mods.</p>${field({ id: 'nxcIn', label: 'Collection link', value: d.link, icon: 'link', hint: 'nexusmods.com/games/newvegas/collections/…', attrs: `data-val="${esc(d.link)}" data-in="nxcLink" data-k="nxclink"` })}${d.err ? `${notice('err', `${esc(d.err)}`, { icon: 'err', style: 'background:var(--raise2);margin-top:10px', inline: true })}` : ''}<div style="margin-top:8px">${btn('Use an example link', { k: 'ghost', cls: 'sm', act: 'nxcSample', arg: '' })}</div>`,
-    btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !d.link.trim(), key: 'dlgok' }), true);
-  if (d.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-  const L = d.L, need = mlNeedsTtw(L, p);
-  return wrap(esc(L.name), `<dl class="kv" style="margin-bottom:12px"><dt>Curator</dt><dd>${esc(L.nexus.curator)}</dd><dt>Revision</dt><dd>${L.nexus.rev}</dd><dt>Mods</dt><dd>${L.mods.length} in ${plural(L.groups.length, 'group')}</dd><dt>Size</dt><dd>${mlSz(mlTotal(L))}</dd><dt>Downloads</dt><dd>${nxPremium() ? 'Automatic with your Premium account' : 'Manual. The Toolbox picks the files up.'}</dd></dl>
-    ${need ? `${notice('warn', `It requires Tale of Two Wastelands`, { icon: 'ttw', details: `${S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Install TTW first.'}`, style: 'background:var(--raise2)', inline: true })}` : ''}
-    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Install it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Install into ${esc(p.name)}`]], d.mode, 'nxcMode', 'Where it goes')}</div>
-    ${d.mode === 'new' ? `${field({ id: 'nxcNm', label: 'Name of the profile', value: d.name, error: d.nerr, cls: 'mt', attrs: `data-val="${esc(d.name)}" data-in="nxcNm" data-k="nxcnm" maxlength="60"` })}` : ''}
+  const m = nxcModel(d);
+  if (m.step === 'link') return wrap('Install from Nexus', `<p>Paste the link of a collection from Nexus Mods.</p>${field({ id: 'nxcIn', label: 'Collection link', value: m.link, icon: 'link', hint: 'nexusmods.com/games/newvegas/collections/…', attrs: `data-val="${esc(m.link)}" data-in="nxcLink" data-k="nxclink"` })}${m.err ? `${notice('err', `${esc(m.err)}`, { icon: 'err', style: 'background:var(--raise2);margin-top:10px', inline: true })}` : ''}<div style="margin-top:8px">${btn('Use an example link', { k: 'ghost', cls: 'sm', act: 'nxcSample', arg: '' })}</div>`,
+    btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Check', { k: 'primary', act: 'nxcCheck', arg: '', dis: !m.link.trim(), key: 'dlgok' }), true);
+  if (m.step === 'check') return wrap('Checking the link', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Asking Nexus Mods</b></div>${pbar(0, 'ind')}<p style="margin-top:12px">Nothing changes until you choose.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+  return wrap(esc(m.name), `<dl class="kv" style="margin-bottom:12px">${m.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${m.need ? `${notice('warn', esc(m.need.text), { icon: 'ttw', details: esc(m.need.details), style: 'background:var(--raise2)', inline: true })}` : ''}
+    <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px"><span class="muted">Install it as</span>${seg([['new', 'New profile with everything enabled'], ['here', `Install into ${esc(m.pname)}`]], m.mode, 'nxcMode', 'Where it goes')}</div>
+    ${m.mode === 'new' ? `${field({ id: 'nxcNm', label: 'Name of the profile', value: m.nameVal, error: m.nerr, cls: 'mt', attrs: `data-val="${esc(m.nameVal)}" data-in="nxcNm" data-k="nxcnm" maxlength="60"` })}` : ''}
     <p>It downloads, installs, sorts the load order and builds the LOD with the default settings.</p>`,
-    btn('Back', { k: 'ghost', act: 'nxcBack', arg: '' }) + btn('Install collection', { k: 'primary', icon: 'plus', act: 'nxcGo', arg: '', dis: d.mode === 'new' && !d.name.trim() || need && !S.g.ttwInstalled, key: 'dlgok' }), true);
+    btn('Back', { k: 'ghost', act: 'nxcBack', arg: '' }) + btn('Install collection', { k: 'primary', icon: 'plus', act: 'nxcGo', arg: '', dis: !m.ok, key: 'dlgok' }), true);
 }
 function nxcHooks(A, IN) {
   IN.nxcLink = v => { U.dlg.link = v; U.dlg.err = ''; render(); };

@@ -412,6 +412,14 @@ function mlCatalogModel() {
 }
 /* the Remove dialog as data */
 const mlRemoveModel = d => ({ title: `Remove “${plain(d.name)}”?`, list: d.list });
+/* the Install dialog of a collection as data (demo-vue/src/dialogs/InstallListDialog.vue): the title, what it does as label and
+   value pairs, and, when some mods have recommended options, the two ways to treat them and the chosen one */
+function mlInstallModel(d) {
+  const p = P(), L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
+  return { title: `Install ${plural(ready, 'mod')} into ${p.name}?`, cur: UM.fm || 'rec',
+    kv: [['Adds', `${plural(ready, 'mod')}, in collection order`], ...(off ? [['Disabled', `${off}, as the collection says`]] : []), ['Stays as it is', 'Every mod the profile already has. Nothing is removed.'], ...(asks ? [['Install options', `${asks} mods have options the collection recommends.`]] : []), ['Afterwards', 'The plugins are sorted'], ['Not yet', `${plural(c.missing, 'mod')} still to download`]],
+    opts: asks ? [['rec', 'Use recommended for all', 'Every mod gets the options the collection recommends. One that no longer matches waits for you.'], ['ask', 'Ask me for each', 'Each mod waits for you, with the recommended options ticked.']] : null };
+}
 function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {
@@ -422,15 +430,15 @@ function mlDlg(d, wrap) {
       <div class="gh2">Bundled with the Toolbox</div><div class="pcards">${cards}</div>
       <div class="gh2">From Nexus or a file</div><div class="pcards">${m.other.map(c => pc(c, btn(c.label, { verb: c.verb, k: 'sec', icon: c.verb ? undefined : c.btnIcon, act: c.act, arg: '' }))).join('')}</div></div>`;
   }
-  if (d.k === 'install') { const L = mlGet(d.list), c = mlCounts(L, p), ready = c.ready - c.failed - c.asks, off = L.mods.filter(m => !m.on && c.st.get(m.id) === 'ready').length, asks = L.mods.filter(m => c.st.get(m.id) === 'ready' && m.q).length;
-    return wrap(`Install ${plural(ready, 'mod')} into ${esc(p.name)}?`, `<dl class="kv" style="margin-bottom:12px"><dt>Adds</dt><dd>${plural(ready, 'mod')}, in collection order</dd>${off ? `<dt>Disabled</dt><dd>${off}, as the collection says</dd>` : ''}<dt>Stays as it is</dt><dd>Every mod the profile already has. Nothing is removed.</dd>${asks ? `<dt>Install options</dt><dd>${asks} mods have options the collection recommends.</dd>` : ''}<dt>Afterwards</dt><dd>The plugins are sorted</dd><dt>Not yet</dt><dd>${plural(c.missing, 'mod')} still to download</dd></dl>${asks ? `<div role="radiogroup" aria-label="Install options">${[['rec', 'Use recommended for all', 'Every mod gets the options the collection recommends. One that no longer matches waits for you.'], ['ask', 'Ask me for each', 'Each mod waits for you, with the recommended options ticked.']].map(([v, t, s]) => `<button type="button" class="opt" role="radio" aria-checked="${(UM.fm || 'rec') === v}" data-act="mlFm" data-arg="${v}" data-k="fm:${v}"><span class="rd"></span><span><b>${t}</b><div class="od">${s}</div></span></button>`).join('')}</div>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
+  if (d.k === 'install') { const m = mlInstallModel(d);
+    return wrap(esc(m.title), `<dl class="kv" style="margin-bottom:12px">${m.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${m.opts ? `<div role="radiogroup" aria-label="Install options">${m.opts.map(([v, t, x]) => `<button type="button" class="opt" role="radio" aria-checked="${m.cur === v}" data-act="mlFm" data-arg="${v}" data-k="fm:${v}"><span class="rd"></span><span><b>${t}</b><div class="od">${x}</div></span></button>`).join('')}</div>` : ''}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Install', { k: 'primary', icon: 'dl', act: 'mlGo', arg: '', key: 'dlgok' }), true); }
   if (d.k === 'ask') {
     const L = mlGet(d.list), m = L.mods.find(x => x.id === d.ids[0]), qs = mlQs(m), g = qs[d.page], left = d.ids.length - 1, rec = mlRec(m);
     if (d.step === 'prompt') return mlPrompt(d, m, wrap);
     return wrap(`${esc(m.name)} · install options`, `<p>Page ${d.page + 1} of ${qs.length} · ${g.t}${left ? ` · ${left} more mod${left === 1 ? '' : 's'} after this` : ''}</p>${fomodBlock({ kind: g.kind, t: g.t }, g.opts.map(o => { const on = g.kind === 'one' ? d.ch[g.t] === o[0] : (d.ch[g.t] || []).includes(o[0]), why = mlLockOf(rec, g, o); return `<button type="button" class="opt" role="${g.kind === 'one' ? 'radio' : 'checkbox'}" aria-checked="${on}" ${why ? 'aria-disabled="true" style="opacity:.7;cursor:default"' : ''} data-act="${why ? 'noop' : 'mlOpt'}" data-arg="${g.t}:${o[0]}:${g.kind}" data-k="opt:${o[0]}">${g.kind === 'one' ? '<span class="rd"></span>' : `<span class="cb" aria-checked="${on}">${on ? ic('check', 14) : ''}</span>`}<span><b>${o[1]}</b><div class="od">${o[2]}</div>${why ? `<div class="od">${ic('lock', 14)} Locked by the collection: ${esc(why)}</div>` : rec.stale && o[1] === rec.stale ? '<div class="od">The collection recommends this one, but the installer no longer had it under this name.</div>' : ''}</span></button>`; }).join(''), fomodPicOf(d))}`,
       btn('Skip this mod', { k: 'ghost', act: 'mlAskSkip', arg: '' }) + (d.page ? btn('Back', { k: 'ghost', act: 'mlAskBack', arg: '' }) : '') + btn(d.page < qs.length - 1 ? 'Next' : 'Install', { k: 'primary', act: 'mlAskNext', arg: '' }), 'xl');
   }
-  if (d.k === 'remove') return wrap(`Remove “${esc(plain(d.name))}”?`, `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'danger', act: 'mlRemoveOk', arg: d.list, key: 'dlgok' }));
+  if (d.k === 'remove') { const m = mlRemoveModel(d); return wrap(esc(m.title), `<p>The collection leaves My collections. Mods you installed from it stay installed.</p>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Remove collection', { k: 'danger', act: 'mlRemoveOk', arg: m.list, key: 'dlgok' })); }
   if (typeof mlDlgMore === 'function') return mlDlgMore(d, wrap);
   return '';
 }
