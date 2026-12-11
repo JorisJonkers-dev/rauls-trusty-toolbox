@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Setup, Engine: one row with the engine, its state and the Install engine button on the row itself. Next is never
-     greyed out: pressed before the engine is in, it turns red and shakes, the row says why, and Install engine pulses. -->
+<!-- Setup, Engine: the engine installs by itself when the step opens. One row with its state, and the progress bar
+     under it, which stays (full) when the install is done. Next is never greyed out: pressed before the engine is in,
+     it turns red and shakes and the row says Required. A failed download offers Try again on the row. -->
 <script setup lang="ts">
 import type { RowParts } from '../ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiNotice, UiQuestion, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
 
 const PARTS: RowParts = {
   lead: '24px',
@@ -14,6 +15,8 @@ const PARTS: RowParts = {
 }
 const STEPS = ['Downloading', 'Checking the download', 'Unpacking']
 const tried = ref(false)
+/* where the bar stood last, so a failed download keeps its place */
+const last = ref(0)
 const shake = ref(false)
 const v = computed(() => {
   tick()
@@ -27,12 +30,20 @@ const v = computed(() => {
     p,
     done,
     err,
-    step: p === null
-      ? 0
-      : Math.min(2, Math.floor(p * 3)),
+    step: Math.min(2, Math.floor((p ?? last.value) * 3)),
   }
 })
-const blocked = computed(() => tried.value && !v.value.done && v.value.p === null)
+watch(() => v.value.p, (p) => {
+  if (p !== null) last.value = p
+})
+/* starts by itself whenever the engine is neither in, nor installing, nor failed */
+watch(() => !v.value.done && v.value.p === null && !v.value.err, (idle) => {
+  if (idle) act('wizEngine')
+}, { immediate: true })
+const pct = computed(() => v.value.done
+  ? 100
+  : Math.round((v.value.p ?? last.value) * 100))
+const blocked = computed(() => tried.value && !v.value.done)
 function next(): void {
   if (v.value.done) {
     act('wizNext')
@@ -49,34 +60,33 @@ function install(): void {
 </script>
 
 <template>
-  <UiQuestion icon="bolt" q="Install the engine" sub="Runs the game, script extenders built in." />
+  <UiPanel>
   <UiRows>
-    <UiRow :parts="PARTS" name="Engine 0.24.0" sub="Runs the game · script extenders built in · 182 MB">
+    <UiRow :parts="PARTS" name="Engine 0.24.0" sub="Runs the game, script extenders built in · 182 MB">
       <template #lead><UiStatus :kind="v.done ? 'ok' : v.err || blocked ? 'fail' : v.p !== null ? 'run' : 'wait'" /></template>
       <template #meta0>
-        <UiStatus v-if="v.p !== null" kind="run" :label="`${Math.round(v.p * 100)} %`" />
-        <UiStatus v-else-if="v.done" kind="ok" label="Installed" />
+        <UiStatus v-if="v.done" kind="ok" label="Installed" />
         <UiStatus v-else-if="v.err" kind="fail" label="Download failed" />
-        <UiStatus v-else-if="blocked" kind="fail" label="Needed to go on" />
+        <UiStatus v-else-if="blocked" kind="fail" label="Required" />
+        <UiStatus v-else-if="v.p !== null" kind="run" label="Installing" />
         <UiStatus v-else kind="wait" label="Not installed" />
       </template>
       <template #acts>
-        <UiButton
-          v-if="!v.done && v.p === null" kind="sec" verb="download" :label="v.err ? 'Try again' : 'Install engine'"
-          :class="{ 'ui-nudge': blocked }" @click="install"
-        />
+        <UiButton v-if="v.err" kind="sec" verb="download" label="Try again" :class="{ 'ui-nudge': blocked }" @click="install" />
       </template>
     </UiRow>
   </UiRows>
   <UiTimeBar
-    v-if="v.p !== null" label="Installing the engine" :pct="Math.round(v.p * 100)" :total="1"
-    :left="`Step ${v.step + 1} of 3 · ${STEPS[v.step]}`"
+    :label="v.done ? 'Engine installed' : v.err ? 'The download stopped' : 'Installing the engine'"
+    :segs="[[v.err ? 'err' : 'ok', pct]]" :total="100" :centre="`${pct} %`"
+    :left="v.done ? undefined : `Step ${v.step + 1} of 3 · ${STEPS[v.step]}`"
   />
   <UiNotice v-if="v.err" kind="err" inline text="The download stopped. Check your connection, then try again." />
+  </UiPanel>
   <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
     <UiButton
-      kind="primary" label="Next" :danger="blocked" :busy="v.p !== null" :class="{ 'ui-shake': shake && blocked }"
+      kind="primary" label="Next" :danger="blocked" :class="{ 'ui-shake': shake && blocked }"
       @click="next" @animationend="shake = false"
     />
   </UiWizNav>

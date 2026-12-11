@@ -50,6 +50,7 @@ const low = computed(() => !!p.space && p.space.free < p.space.need * 1.5)
         <UiButton kind="ghost" sm icon="ext" title="Open the folder in the file manager" :dis="!path || state === 'err'" @click="emit('open')" />
       </template>
     </UiField>
+    <slot />
     <div v-if="space && path && (state === 'ok' || state === 'warn')" class="ui-folder-space">
       <UiBar :p="Math.min(1, space.need / Math.max(space.free, 1))" :tone="low ? 'warn' : undefined" />
       <span class="ui-folder-info">

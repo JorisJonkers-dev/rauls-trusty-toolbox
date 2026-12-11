@@ -1,34 +1,54 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Setup, Game: where Fallout: New Vegas is. The shared folder block: typed in, browsed for or found on the drives. -->
+<!-- Setup, Game: where Fallout: New Vegas is. The shared folder block; under the field a search bar that looks for the
+     game by itself when the step opens and names each place it looks, then says where it found the game (green) or that
+     it did not (red, with Browse). A typed or browsed folder is checked the same way. -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { act, G, tick } from '../bridge'
-import { UiButton, UiFolder, UiQuestion, UiWizNav } from '../ui'
+import { UiBar, UiButton, UiFolder, UiStatus, UiWizNav } from '../ui'
 
+/* the places the search goes through, in order */
+const PLACES = [
+  'Steam library · C:\\Program Files (x86)\\Steam',
+  'Steam library · D:\\SteamLibrary',
+  'GOG Galaxy · C:\\GOG Games',
+  'Epic Games · C:\\Program Files\\Epic Games',
+  'other folders on C:, D: and E:',
+]
+const tried = ref(false)
+const shake = ref(false)
 const v = computed(() => {
   tick()
-  const W = G.S.wiz
-  const looking = !!G.J['find:wfnv']
-  const game = W.game ?? null
+  const j = G.J['find:wfnv']
+  const p = typeof j === 'object' && j !== null && 'p' in j && typeof j.p === 'number'
+    ? j.p
+    : null
+  const game = G.S.wiz.game ?? null
   const ok = !!game?.ok
+  const path = game?.path ?? ''
   return {
-    looking,
+    p,
     ok,
-    path: game?.path ?? '',
-    state: looking
+    path,
+    game,
+    state: p !== null
       ? 'run' as const
       : ok
         ? 'ok' as const
         : game ? 'err' as const : 'off' as const,
-    why: looking
-      ? 'Looking for copies on your drives…'
-      : ok
-        ? 'Found'
-        : game
-          ? (game.path ? 'That folder has no FalloutNV.exe. Pick the folder that holds it.' : 'Not found. Pick the folder that holds FalloutNV.exe.')
-          : 'The folder that holds FalloutNV.exe, in your Steam or GOG library.',
+    place: PLACES[Math.min(PLACES.length - 1, Math.floor((p ?? 0) * PLACES.length))] ?? '',
+    where: path.includes('SteamLibrary') || path.includes('Steam')
+      ? 'your Steam library'
+      : path.includes('GOG')
+        ? 'GOG Galaxy'
+        : 'that folder',
   }
 })
+/* looks by itself when the step opens with no game picked and no search running */
+watch(() => !v.value.game && v.value.p === null, (idle) => {
+  if (idle) act('findFolder', 'wfnv')
+}, { immediate: true })
+const blocked = computed(() => tried.value && !v.value.ok)
 function typed(path: string): void {
   const known = (G.FOLDERS.fnv ?? []).find(([, p]) => p.toLowerCase() === path.toLowerCase())
   G.S.wiz.game = path
@@ -40,16 +60,38 @@ function opened(): void {
   G.toast(`Opened ${v.value.path} in the file manager`)
   G.commit()
 }
+function next(): void {
+  if (v.value.ok) {
+    act('wizNext')
+    return
+  }
+  tried.value = true
+  shake.value = false
+  requestAnimationFrame(() => (shake.value = true))
+}
 </script>
 
 <template>
-  <UiQuestion :icon="v.state === 'err' ? 'err' : 'game'" q="Where is Fallout: New Vegas?" :sub="v.ok ? '1.4.0.525 · all DLC found' : 'Steam or GOG, any drive.'" />
   <UiFolder
-    id="wfnv" label="Fallout: New Vegas" :path="v.path" :state="v.state" :why="v.why" find
+    id="wfnv" label="Fallout: New Vegas · Steam or GOG, any drive" :path="v.path" :state="v.state" find
     @commit="typed" @browse="act('pickFolder', 'wfnv')" @find="act('findFolder', 'wfnv')" @open="opened"
-  />
-  <UiWizNav :why="!v.ok && !v.looking ? 'Pick the game folder' : undefined">
+  >
+    <div class="ui-folder-space" role="status">
+      <UiBar v-if="v.ok && v.p === null" :segs="[['ok', 1]]" :total="1" />
+      <UiBar v-else :p="v.p ?? 1" :tone="v.p !== null ? undefined : 'err'" />
+      <span class="ui-folder-info">
+        <UiStatus v-if="v.p !== null" kind="run" :label="`Looking in ${v.place}`" />
+        <UiStatus v-else-if="v.ok" kind="ok" :label="`Found Fallout: New Vegas in ${v.where}`" />
+        <UiStatus v-else-if="v.path" kind="fail" label="No FalloutNV.exe in that folder. Pick the folder that holds it." />
+        <UiStatus v-else kind="fail" label="Not found in Steam, GOG, Epic or on your drives. Browse for the folder." />
+      </span>
+    </div>
+  </UiFolder>
+  <UiWizNav>
     <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
-    <UiButton kind="primary" label="Next" :dis="!v.ok || v.looking" @click="act('wizNext')" />
+    <UiButton
+      kind="primary" label="Next" :danger="blocked" :class="{ 'ui-shake': shake && blocked }"
+      @click="next" @animationend="shake = false"
+    />
   </UiWizNav>
 </template>
