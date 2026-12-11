@@ -23,8 +23,8 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
     <div v-if="left || centre || right" class="jpr">
       <span class="jpt jl">{{ left }}</span><b class="jpp">{{ centre }}</b><span class="jpt jr">{{ right }}</span>
     </div>
-    <div v-if="skipped || failed" class="xlg">
-      <span v-if="skipped"><i class="sw-warn" />skipped {{ skipped }}</span>
+    <div v-if="(skipped && skipLabel !== '') || failed" class="xlg">
+      <span v-if="skipped && skipLabel !== ''"><i class="sw-warn" />{{ skipLabel ?? 'skipped' }} {{ skipped }}</span>
       <span v-if="failed"><i class="sw-err" />failed {{ failed }}</span>
     </div>
     <div v-if="counts" class="jpn">

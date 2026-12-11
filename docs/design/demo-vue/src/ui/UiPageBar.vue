@@ -3,6 +3,7 @@
      search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
 import UiButton from './UiButton.vue'
+import UiDot from './UiDot.vue'
 import UiIcon from './UiIcon.vue'
 
 defineProps<{
@@ -13,6 +14,8 @@ defineProps<{
   note?: string | undefined
   back?: boolean | undefined
   tabs?: [string, string, number?][] | undefined
+  /* dots: the attention dot of a tab, by tab id */
+  dots?: Record<string, { sev: 'warn' | 'err'; why: string } | undefined> | undefined
 }>()
 const emit = defineEmits<{ back: [] }>()
 const tab = defineModel<string>('tab')
@@ -37,6 +40,7 @@ const tab = defineModel<string>('tab')
         @click="tab = id"
       >
         {{ label }}<i v-if="n !== undefined" class="cnt">{{ n }}</i>
+        <UiDot v-if="dots?.[id]" :sev="dots[id].sev" :why="dots[id].why" />
       </button>
     </div>
     <div v-if="$slots.search || $slots.filters" class="pblist">

@@ -59,6 +59,10 @@ export interface UiState {
   iniQ?: string
   hl?: string | null
   ttwFlow?: { step: number } | null
+  stabPick?: string | null
+  stabSuite?: string
+  logQ?: string
+  logWarnOnly?: boolean
 }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
 export interface Part { id: string; n: string; role: string; icon: string; cur: string; nw: string; v: [version: string, date: string, lines: [kind: 'feat' | 'fix', text: string][]][] }
@@ -115,6 +119,10 @@ export interface GsField {
 }
 /* a line of an INI file: set by an option (ui), edited as text (ini), a line with no option (raw), or a mod's (mod) */
 export interface GsLine { sec: string; key: string; val: string; own: 'ui' | 'ini' | 'raw' | 'mod'; f?: GsField | undefined; id?: string }
+/* a location of a stability test: its load time (s), its hitches, and whether the log warns about it */
+export interface StabPlace { n: string; reg: string; s: number; h: number; issue: boolean }
+/* a line of the stability log: k is info, warn or err */
+export interface StabLine { k: 'info' | 'warn' | 'err'; tm: string; t: string; d: string }
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
   U: UiState
@@ -131,7 +139,7 @@ export interface Legacy {
   A: Record<string, ((arg: string) => void) | undefined>
   IN: Record<string, ((value: string, el: HTMLElement) => void) | undefined>
   NAV: [string, [string, string, string][]][]
-  NOTES: () => { nav: string; sev: 'warn' | 'err'; text: string }[]
+  NOTES: () => { nav: string; sev: 'warn' | 'err'; text: string; tab?: string }[]
   runningJobs: () => { nav: string }[]
   HIST: { back: unknown[]; fwd: unknown[] }
   histTrack: () => void
@@ -196,6 +204,14 @@ export interface Legacy {
   docItems: (p: unknown) => Record<string, { n: string; st: string; t?: string; fix?: [label: string, act: string, arg: string] }>
   DOC: [title: string, ids: string[]][]
   plural: (n: number, word: string) => string
+  /* Stability: the places of the last run, the log lines of a run, the tested state, the two tests, a date and a version name */
+  stabPlaces: (p: unknown) => StabPlace[]
+  testLog: (p: unknown) => StabLine[]
+  stableNow: (p: unknown) => boolean
+  STAB_SUITES: Record<string, { name: string; places: number; mins: number; note: string }>
+  PLACES: [id: string, name: string, region: string, kind: string][]
+  fdate: (t: number) => string
+  vName: (v: unknown) => string
   /* TTW */
   TTW_STEPS: string[]
   ttwFileOk: () => boolean

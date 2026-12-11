@@ -2,11 +2,13 @@
 <!-- Gallery: progress in every kind, stat tiles and the legend; the drawings: location pictures, the LOD picture,
      the history chart, the sparkline and the welcome mark. -->
 <script setup lang="ts">
+import type { BarItem, LogLine } from '../ui'
 import type { ChartMark, ChartRun } from '../ui/UiChart.vue'
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   UiBanner,
   UiBar,
+  UiBarChart,
   UiButton,
   UiCatCard,
   UiCatGrid,
@@ -15,8 +17,11 @@ import {
   UiJobList,
   UiLegend,
   UiLodHero,
+  UiLog,
   UiPicture,
+  UiSection,
   UiSpark,
+  UiStateHero,
   UiStatTiles,
   UiTimeBar,
   UiWelcomeMark,
@@ -33,6 +38,47 @@ const marks: ChartMark[] = [
   { after: 2, kind: 'ev', tip: 'Version changed: added Ojo Bueno' },
   { after: 4, kind: 'ch', tip: 'Settings changed: shadows high' },
 ]
+const loads = [
+  2.3,
+  2.7,
+  2.1,
+  3.2,
+  1.8,
+  2.5,
+  3.0,
+  2.2,
+  2.9,
+  1.6,
+]
+const pickedBar = ref<string | null>('Freeside')
+const bars = computed((): BarItem[] => loads.map((s, i) => ({
+  id: `Place ${i + 1}`,
+  value: s,
+  label: `Place ${i + 1}, ${s} seconds`,
+  tip: `Place ${i + 1} · ${s} s`,
+  tone: i === 1 || i === 6
+    ? 'warn'
+    : undefined,
+  selected: pickedBar.value === `Place ${i + 1}`,
+})))
+const logLines: LogLine[] = [
+  { tm: '14:02:10', level: 'info', text: 'Loaded Goodsprings in 1.8 s (1 of 80)' },
+  {
+    tm: '14:03:12',
+    level: 'warn',
+    text: 'Primm: Missing texture in WFO.esp',
+    detail: 'A shrub near Primm uses a texture the mod does not ship.',
+  },
+  {
+    tm: '14:06:20',
+    level: 'err',
+    text: 'Crash in Freeside',
+    detail: 'Last place: Freeside. Crash log: crash/run.log.',
+  },
+]
+const logQ = ref('')
+const logOnly = ref(false)
+const logShown = computed(() => logLines.filter((l) => (!logOnly.value || l.level !== 'info') && l.text.toLowerCase().includes(logQ.value.toLowerCase())))
 const files = Array.from({ length: 40 }, (_, i) => ({ name: `File ${i + 1} · ${[
   'Frontier Signs',
   'NMC Texture Pack',
@@ -83,7 +129,26 @@ const places = [
         <UiBar :p="0.6" /><UiBar :segs="[['ok', 12, 'Installed'], ['ready', 5, 'Ready'], ['hitch', 2, 'Manual'], ['fail', 1, 'Failed']]" :total="30" />
         <UiLegend :items="[['ok', 12, 'Installed'], ['ready', 5, 'Not installed'], ['dl', 8, 'To download'], ['hand', 2, 'Manual'], ['fail', 1, 'Failed']]" />
         <UiStatTiles :tiles="[['Average', '74 fps', 'okc'], ['1 % low', '47 fps'], ['To download', 287, 'warnc'], ['Failed', 2, 'errc']]" />
+        <UiStatTiles :tiles="[['Locations loaded', '29 / 29', 'okc', 'ok'], ['Hitches', 2, 'warnc', 'warn'], ['Crashes', 0, 'okc', 'err'], ['Average load', '2.2 s', 'muted', 'clock']]" />
         <UiBanner kind="info" icon="info" title="LOD is out of date" text="3 mods changed since the last build."><UiButton verb="rebuild" sm /></UiBanner>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>State hero, bar chart and log</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-col">
+        <UiStateHero icon="ok" tone="ok" title="Stable" sub="9 Dec · Extended · 7 min · 2 hitches" />
+        <UiStateHero icon="warn" tone="warn" title="Stable with warnings" sub="9 Dec · Extended · 7 min · 3 locations with problems" />
+        <UiStateHero icon="warn" tone="off" title="Not tested" />
+        <UiSection title="Load time per location" card>
+          <UiBarChart :items="bars" label="Load time per location" @pick="pickedBar = pickedBar === $event ? null : $event" />
+          <UiLog v-if="pickedBar" short closable :title="`${pickedBar} · 2.7 s · 1 hitch`" :lines="logLines.slice(0, 2)" label="Log of the place" @close="pickedBar = null" />
+        </UiSection>
+        <UiSection title="Log, searchable">
+          <UiLog v-model:q="logQ" v-model:only="logOnly" search :lines="logShown" label="Full log" />
+        </UiSection>
       </div>
     </div>
   </section>

@@ -5,6 +5,7 @@ import DoctorPage from './DoctorPage.vue'
 import GamePage from './GamePage.vue'
 import LoadPage from './LoadPage.vue'
 import SettingsPage from './SettingsPage.vue'
+import StabPage from './StabPage.vue'
 import SystemPage from './SystemPage.vue'
 import TtwPage from './TtwPage.vue'
 
@@ -13,6 +14,7 @@ export const PAGES_VUE: Record<string, Component> = {
   game: GamePage,
   load: LoadPage,
   settings: SettingsPage,
+  stab: StabPage,
   system: SystemPage,
   ttw: TtwPage,
 }

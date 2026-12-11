@@ -31,6 +31,8 @@ export interface TimeBar {
   counts?: [icon: string, count: number, label: string, cls?: string][] | undefined
   incomplete?: boolean | undefined
   ind?: boolean | undefined
+  /* skipLabel: what the warn segment counts in the legend (default skipped); empty leaves it out, the counts say it */
+  skipLabel?: string | undefined
 }
 /* one choice of a drop-down: its text, a chip after it, a detail line under it, and the heading of its group */
 export interface SelectOpt { t: string; chip?: string | undefined; d?: string | undefined; g?: string | undefined }
