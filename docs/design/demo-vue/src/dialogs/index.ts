@@ -3,6 +3,7 @@
    overlay */
 import type { Component } from 'vue'
 import AskDialog from './AskDialog.vue'
+import BundleDialog from './BundleDialog.vue'
 import CatalogDialog from './CatalogDialog.vue'
 import ChangesDialog from './ChangesDialog.vue'
 import CollOnDialog from './CollOnDialog.vue'
@@ -42,6 +43,7 @@ export const DIALOGS: Record<string, Component> = {
   'ml:dlkey': NexusDownloadKeyDialog,
   'ml:nxc': NexusLinkDialog,
   'ml:export': ExportDialog,
+  'ml:bundle': BundleDialog,
   'ml:import': ImportDialog,
   'ml:mo2': Mo2Dialog,
 }
