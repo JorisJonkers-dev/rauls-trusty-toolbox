@@ -17,3 +17,5 @@
 .ui-body>.sec{margin:0!important}
 .mrow .act>.fldw{flex:1;min-width:0}
 .mrow .act>.fldw{margin:0}
+.ui-tip{display:inline-flex;position:relative}
+.ui-loading{display:flex;gap:8px;align-items:center;justify-content:center}

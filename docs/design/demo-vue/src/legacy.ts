@@ -22,16 +22,31 @@ export interface UiState {
   secs: Record<string, boolean | undefined>
   ptab?: Record<string, string>
   menu: { anchor: string } | null
+  run?: { start: number } | null
+  play?: { state: string; i?: number; list?: unknown[]; why?: string } | null
+  gsDraft?: unknown
+  vbarGone?: string | null
   pactItems?: MenuItem[]
 }
 export interface NexusState { check?: string | null; user?: string; left?: { h: number; d: number } }
 export interface Legacy {
-  S: { g: GameSettings; wiz: { done: boolean } }
+  S: { g: GameSettings; wiz: { done: boolean; step: number } }
   U: UiState
   J: Record<string, unknown>
   NX: { phase?: string | null; replacing?: boolean }
   PAGES: Record<string, () => string>
   ABAR: string
+  NAV: [string, [string, string, string][]][]
+  NOTES: () => { nav: string; sev: 'warn' | 'err'; text: string }[]
+  runningJobs: () => { nav: string }[]
+  HIST: { back: unknown[]; fwd: unknown[] }
+  histTrack: () => void
+  P: () => { name: string; pending?: string | null } | undefined
+  hm: (mins: number) => string
+  sinceMins: (t: number) => number
+  wizSteps: () => [string, number][]
+  WIZ: (() => string)[]
+  welcomeMark: () => string
   SIDE: string
   ic: (name: string, size?: number, cls?: string) => string
   status: (kind: string, label: string, o?: { title?: string }) => string

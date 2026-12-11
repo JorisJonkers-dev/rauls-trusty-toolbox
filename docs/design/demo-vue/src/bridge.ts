@@ -18,7 +18,8 @@ function call(name: '__legacyGet' | '__legacySet', ...args: unknown[]): unknown 
     : undefined
 }
 export const G: Legacy = new Proxy(Object.create(null), {
-  get: (_, k) => typeof k === 'string'
+  /* Vue probes objects for its own markers (__v_isRef and the like): those are never legacy globals */
+  get: (_, k) => typeof k === 'string' && !k.startsWith('__v')
     ? call('__legacyGet', k)
     : undefined,
   set: (_, k, v) => {
