@@ -16,18 +16,47 @@ const p = defineProps<SceneOpts & {
   pan?: { x: number; y: number } | undefined
 }>()
 
+const emit = defineEmits<{
+  /* zoom: the wheel turned over the picture, by this factor, at this point of the frame (fractions, 0 to 1) */
+  zoom: [by: number, x: number, y: number]
+  /* pan: the zoomed picture was dragged, by these fractions of the frame */
+  pan: [dx: number, dy: number]
+}>()
 const svg = computed(() => p.blank
   ? ''
   : scene(p))
 const move = computed(() => p.zoom && p.zoom !== 1
   ? { transform: `translate(${((p.pan?.x ?? 0) * 100).toFixed(3)}%,${((p.pan?.y ?? 0) * 100).toFixed(3)}%) scale(${p.zoom.toFixed(3)})` }
   : undefined)
+function wheel(ev: WheelEvent): void {
+  if (p.blank || !(ev.currentTarget instanceof HTMLElement)) return
+  ev.preventDefault()
+  const r = ev.currentTarget.getBoundingClientRect()
+  emit('zoom', ev.deltaY < 0
+    ? 1.25
+    : 0.8, (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height)
+}
+let last: { x: number; y: number } | null = null
+function down(ev: PointerEvent): void {
+  if (p.blank || (p.zoom ?? 1) <= 1 || !(ev.currentTarget instanceof HTMLElement)) return
+  last = { x: ev.clientX, y: ev.clientY }
+  ev.currentTarget.setPointerCapture(ev.pointerId)
+}
+function drag(ev: PointerEvent): void {
+  if (!last || !(ev.currentTarget instanceof HTMLElement)) return
+  const r = ev.currentTarget.getBoundingClientRect()
+  emit('pan', (ev.clientX - last.x) / r.width, (ev.clientY - last.y) / r.height)
+  last = { x: ev.clientX, y: ev.clientY }
+}
+function up(): void {
+  last = null
+}
 </script>
 
 <template>
   <figure class="ui-pic">
     <div v-if="$slots.head" class="ui-pic-head"><slot name="head" /></div>
-    <div class="ui-pic-art" :class="{ 'ui-blank': blank }">
+    <div class="ui-pic-art" :class="{ 'ui-blank': blank, 'ui-grab': !blank && (zoom ?? 1) > 1 }" @wheel="wheel" @pointerdown="down" @pointermove="drag" @pointerup="up" @pointercancel="up">
       <!-- eslint-disable-next-line vue/no-v-html -- the drawing is built from fixed shapes, no outside text but the escaped label -->
       <div v-if="!blank" class="ui-pic-scene" :style="move" v-html="svg" />
       <div v-else class="ui-pic-empty"><PlaceScope place="empty"><slot /></PlaceScope></div>
@@ -46,6 +75,12 @@ const move = computed(() => p.zoom && p.zoom !== 1
     aspect-ratio: 16 / 9;
     border-radius: var(--ui-r-row);
     overflow: hidden;
+
+    /* zoomed in: the picture can be dragged */
+    &.ui-grab {
+      cursor: grab;
+      touch-action: none;
+    }
 
     &.ui-blank {
       background: var(--sunk);

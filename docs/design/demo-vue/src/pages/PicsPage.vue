@@ -32,6 +32,29 @@ function qualOf(q: string): 'performance' | 'balanced' | 'high' {
     : 'balanced'
 }
 
+/* the wheel over a picture zooms both pictures at the pointer, a drag moves them: 1x to 8x, never past an edge */
+function clampPan(): void {
+  const { U } = G
+  const lim = 1 - U.zoom
+  U.pan.x = Math.min(0, Math.max(lim, U.pan.x))
+  U.pan.y = Math.min(0, Math.max(lim, U.pan.y))
+}
+function zoomBy(by: number, x: number, y: number): void {
+  const { U } = G
+  const z = Math.max(1, Math.min(8, U.zoom * by))
+  const k = z / U.zoom
+  U.pan.x = x - (x - U.pan.x) * k
+  U.pan.y = y - (y - U.pan.y) * k
+  U.zoom = z
+  clampPan()
+  G.render()
+}
+function panBy(dx: number, dy: number): void {
+  G.U.pan.x += dx
+  G.U.pan.y += dy
+  clampPan()
+  G.render()
+}
 const v = computed(() => {
   tick()
   const p = G.P()
@@ -192,7 +215,7 @@ const v = computed(() => {
       <UiPicture
         v-for="s in v.panes" :key="s.which" :kind="v.kind" :dc="v.dc" :q="s.scene?.q" :trees="s.scene?.trees"
         :look="s.scene?.look" :seed="s.scene?.seed" :label="s.scene?.label ?? ''" :blank="s.blank" :zoom="v.zoom"
-        :pan="v.pan" :caption="s.caption"
+        :pan="v.pan" :caption="s.caption" @zoom="zoomBy" @pan="panBy"
       >
         <template #head>
           <UiTag :label="s.which" tone="acc" />
