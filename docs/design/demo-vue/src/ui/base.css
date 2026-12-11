@@ -79,3 +79,24 @@
     border-radius: var(--ui-r-mark);
   }
 }
+
+/* Reduced motion, for the whole app at once: no animation or transition runs its course, whichever component declares
+   it. Icons are left out, because a spinner turns into a slow pulse instead (UiIcon, UiButton). This is the one place
+   that needs `!important`: it has to win over every component's own rule. */
+/* stylelint-disable declaration-no-important */
+@media (prefers-reduced-motion: reduce) {
+  *:not(svg),
+  *:not(svg)::before,
+  *:not(svg)::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:root[data-motion="0"] *:not(svg),
+:root[data-motion="0"] *:not(svg)::before,
+:root[data-motion="0"] *:not(svg)::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+/* stylelint-enable declaration-no-important */
