@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_cli::scene::{
-    BenchEnd, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
+    BenchEnd, BenchLive, BenchPlace, BenchSummary, EngineLine, SweepEnd, SweepList, SweepWhere,
 };
 use raul_core::context::Context;
 use raul_core::stability::{Setup, signature};
@@ -21,8 +21,10 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
     BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
-    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
-    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
+    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
+    CLOSE_SETTINGS, COULD_NOT_BENCH, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME, NO_BENCHMARK,
+    RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TILE_FIRST, WINDOW_FULL_SCREEN,
+    WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -132,6 +134,10 @@ enum Bench {
     Deaf(Arc<AtomicBool>, f64),
     /// Tells one of three places measured, then waits for the latch as [`Bench::Hold`] does.
     Places(Arc<AtomicBool>, f64),
+    /// Tells the place the game is at and its frame rate, then waits for the latch as [`Bench::Hold`] does.
+    Live(Arc<AtomicBool>, f64),
+    /// Ends at once with one place measured at a frame cap and one that was not.
+    Capped,
 }
 
 impl BenchRunner for Bench {
@@ -147,11 +153,50 @@ impl BenchRunner for Bench {
         self.bench(stop)
     }
 
+    fn bench_live(
+        &self,
+        stop: &(dyn Fn() -> bool + Sync),
+        progress: &mut dyn FnMut(u32, u32),
+        live: &mut dyn FnMut(&BenchLive),
+    ) -> Result<BenchEnd, String> {
+        if matches!(self, Bench::Live(..)) {
+            progress(1, 3);
+            live(&BenchLive {
+                place: "docs-house".into(),
+                fps: 62.0,
+            });
+        }
+        self.bench_with_progress(stop, progress)
+    }
+
     fn bench(&self, stop: &(dyn Fn() -> bool + Sync)) -> Result<BenchEnd, String> {
         let avg = match self {
             Bench::Fps(list) => list.lock().unwrap().remove(0),
             Bench::Refuse(why) => return Err((*why).to_owned()),
-            Bench::Hold(latch, avg) | Bench::Places(latch, avg) => {
+            Bench::Capped => {
+                return Ok(BenchEnd::Done(BenchSummary {
+                    name: "quick-1".into(),
+                    avg_fps: 90.0,
+                    low1_fps: 50.0,
+                    frame_ms: 11.0,
+                    p99_ms: 20.0,
+                    places: vec![
+                        BenchPlace {
+                            place: "cutscene".into(),
+                            fps: 60.0,
+                            capped: Some(
+                                "measured 60 fps is within 2% of the 60 fps cap value".into(),
+                            ),
+                        },
+                        BenchPlace {
+                            place: "novac".into(),
+                            fps: 90.0,
+                            capped: None,
+                        },
+                    ],
+                }));
+            }
+            Bench::Hold(latch, avg) | Bench::Places(latch, avg) | Bench::Live(latch, avg) => {
                 while !latch.load(Ordering::SeqCst) {
                     if stop() {
                         return Ok(BenchEnd::Stopped);
@@ -176,6 +221,7 @@ impl BenchRunner for Bench {
             places: vec![BenchPlace {
                 place: "a".into(),
                 fps: avg,
+                capped: None,
             }],
         }))
     }
@@ -699,6 +745,174 @@ fn the_benchmark_card_counts_the_places_measured() {
         until_shown(&mut h, &toast),
         "the run still ends with its result"
     );
+}
+
+/// While it runs the card names the place the game is at and its frame rate, with the count of places measured.
+#[test]
+fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Live(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    until(&mut h, "the place and frame rate", |h| {
+        h.query_by_label_contains("Docs house · 62 fps").is_some()
+    });
+    assert!(
+        h.query_by_label_contains("1 of 3 places measured")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(WINDOW_HEADLESS).is_none(),
+        "the window cannot be changed under a run"
+    );
+    latch.store(true, Ordering::SeqCst);
+    let toast = BENCH_DONE.replace("{fps}", "58");
+    assert!(until_shown(&mut h, &toast));
+    assert!(
+        h.query_by_label_contains("Docs house").is_none(),
+        "the live text goes with the run"
+    );
+}
+
+/// The Game window control offers the three modes, says what the chosen one does and keeps the choice for the next run.
+#[test]
+fn the_game_window_control_keeps_the_choice_and_says_what_it_does() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    assert!(
+        h.query_by_label_contains("starts minimized and silent")
+            .is_some(),
+        "minimized is the default"
+    );
+    h.get_by_label(WINDOW_FULL_SCREEN).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("frame rate counter").is_some());
+    h.get_by_label(WINDOW_HEADLESS).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("No window").is_some());
+    let kept = std::fs::read_to_string(f.path("config/settings.toml")).unwrap();
+    assert!(kept.contains("benchmark_window = \"headless\""), "{kept}");
+}
+
+/// The settings choice: the game settings by default, custom ones edited with the Game settings controls.
+#[test]
+fn the_settings_choice_is_the_game_settings_until_custom_is_chosen_and_edited_here() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    assert!(
+        h.query_by_label(EDIT_SETTINGS).is_none(),
+        "nothing to edit while the run takes the game settings"
+    );
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Custom, for the benchmark alone")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(EDITOR_NOTE).is_none(),
+        "closed until asked"
+    );
+    h.get_by_label(EDIT_SETTINGS).click();
+    settle(&mut h);
+    assert!(h.query_by_label(EDITOR_NOTE).is_some());
+    // The controls are the Game settings page's own: its cards, rows and choices.
+    assert!(h.query_all_by_label("Window mode").count() >= 1);
+    assert!(h.query_all_by_label("Resolution").count() >= 1);
+    h.get_by_label("Windowed").click();
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("Windowed \u{b7}").is_some(),
+        "the hint says the custom settings now"
+    );
+    // The choice and the settings are kept with the profile.
+    let kept = std::fs::read_to_string(f.path("state.json")).unwrap();
+    assert!(kept.contains("\"custom\": true"), "{kept}");
+    assert!(kept.contains("windowed"), "{kept}");
+    h.get_by_label(CLOSE_SETTINGS).click();
+    settle(&mut h);
+    assert!(h.query_by_label(EDITOR_NOTE).is_none());
+    // Back to the game settings: nothing of the editor stays open, and the custom ones are kept for later.
+    h.get_by_label(SETTINGS_SAME).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    assert!(h.query_by_label(EDIT_SETTINGS).is_none());
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Windowed \u{b7}").is_some());
+}
+
+/// Each result keeps the settings it ran with, and the list says when two results used different ones.
+#[test]
+fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[50.0, 60.0, 61.0]));
+    open_bench(&mut h);
+    h.get_by_label(SETTINGS_CUSTOM).click();
+    settle(&mut h);
+    run_benchmark(&mut h);
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Fullscreen")
+            .is_none(),
+        "the window mode is worded as the page words it"
+    );
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Full screen")
+            .is_some()
+    );
+    h.get_by_label(EDIT_SETTINGS).click();
+    settle(&mut h);
+    h.get_by_label("Windowed").click();
+    settle(&mut h);
+    h.get_by_label(CLOSE_SETTINGS).click();
+    settle(&mut h);
+    run_benchmark(&mut h);
+    assert!(
+        h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Windowed")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label(CHART_LEGEND_SETTINGS).is_some(),
+        "the two results used different settings"
+    );
+    assert!(
+        h.query_by_label("Different settings: Window mode Full screen to Windowed")
+            .is_some(),
+        "the marker says what differed"
+    );
+    // Two runs with the same settings between them add no mark: the third run is like the second.
+    run_benchmark(&mut h);
+    assert_eq!(
+        h.query_all_by_label("Different settings: Window mode Full screen to Windowed")
+            .count(),
+        1,
+        "one marker, between the first two runs"
+    );
+    let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
+    assert!(
+        points[1]
+            .accesskit_node()
+            .label()
+            .unwrap()
+            .contains("Before it: Different settings"),
+        "a point says what differed before it"
+    );
+}
+
+/// A place measured under a frame cap is named under the result as left out of the numbers.
+#[test]
+fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, Bench::Capped);
+    run_benchmark(&mut h);
+    until(&mut h, "the note", |h| {
+        h.query_by_label_contains("measured at a frame cap: cutscene")
+            .is_some()
+    });
 }
 
 #[test]

@@ -7,16 +7,18 @@
 //! here makes up a run: no run, no chart.
 
 use super::{
-    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, RUN_MODS,
-    RUN_MODS_MORE, RUN_MODS_NONE, RUN_PROFILE, TILE_AGAINST, TILE_AVERAGE, TILE_FIRST, TILE_FRAME,
-    TILE_LOW, TILE_P99,
+    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW,
+    CHART_LEGEND_SETTINGS, RUN_MODS, RUN_MODS_MORE, RUN_MODS_NONE, RUN_PROFILE, TILE_AGAINST,
+    TILE_AVERAGE, TILE_FIRST, TILE_FRAME, TILE_LOW, TILE_P99, run_text,
 };
 use crate::theme::Tokens;
 use crate::widgets::{self, Tone, tag};
 use eframe::egui::{self, RichText};
 use raul_ui_model::pages::mods_test::chart::{CHART_RUNS, Scale, point_text, step_focus};
 use raul_ui_model::pages::mods_test::short_date;
-use raul_ui_service::benchmark::{BenchmarkRecord, BenchmarkResult, BenchmarkRun, SetupChange};
+use raul_ui_service::benchmark::{
+    BenchmarkRecord, BenchmarkResult, BenchmarkRun, SettingsChange, SetupChange,
+};
 
 /// The mods a hover lists before it says how many more there are.
 const MODS_SHOWN: usize = 8;
@@ -79,6 +81,9 @@ fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun)
         run.result.avg_fps,
         run.result.low1_fps
     )));
+    if let Some(settings) = &run.settings {
+        ui.label(RichText::new(run_text(settings)).color(t.muted.color()));
+    }
     if run.signature.is_empty() {
         ui.label(RichText::new(RUN_MODS_NONE).color(t.muted.color()));
         return;
@@ -95,6 +100,27 @@ fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun)
             RichText::new(RUN_MODS_MORE.replace("{n}", &more.to_string())).color(t.muted.color()),
         );
     }
+}
+
+/// What changed before the run at `i` of the chart (the history from `first`): the setup, and the game settings.
+fn before(
+    setup: &[SetupChange],
+    settings: &[SettingsChange],
+    first: usize,
+    i: usize,
+) -> Option<String> {
+    let parts: Vec<String> = setup
+        .iter()
+        .filter(|c| c.at - first == i)
+        .map(SetupChange::text)
+        .chain(
+            settings
+                .iter()
+                .filter(|c| c.at - first == i)
+                .map(SettingsChange::text),
+        )
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(". "))
 }
 
 /// The four stat tiles.
@@ -226,6 +252,11 @@ fn history(
         .into_iter()
         .filter(|c| c.at > first)
         .collect();
+    let settings_changes: Vec<SettingsChange> = record
+        .settings_changes()
+        .into_iter()
+        .filter(|c| c.at > first)
+        .collect();
     let Some(scale) = Scale::of(
         runs.iter()
             .flat_map(|r| [r.result.avg_fps, r.result.low1_fps]),
@@ -279,34 +310,47 @@ fn history(
             );
         }
     }
-    // The markers where the setup changed, between the two runs it changed.
+    // The markers where the setup or the game settings changed, between the two runs it changed.
     let mut marker_hit: Option<String> = None;
-    for change in &changes {
-        let i = change.at - first;
-        let x = f32::midpoint(plot.x(i - 1), plot.x(i));
+    let marks = changes
+        .iter()
+        .map(|c| {
+            (
+                c.at,
+                format!("Setup changed: {}", c.text()),
+                t.info.color(),
+                0.0,
+                "setup-change",
+            )
+        })
+        .chain(
+            settings_changes
+                .iter()
+                .map(|c| (c.at, c.text(), t.warn.color(), 8.0, "settings-change")),
+        );
+    for (at, text, color, shift, key) in marks {
+        let i = at - first;
+        let x = f32::midpoint(plot.x(i - 1), plot.x(i)) + shift;
         painter.add(egui::Shape::dashed_line(
             &[
                 egui::pos2(x, plot.area.top() - 4.0),
                 egui::pos2(x, plot.area.bottom()),
             ],
-            egui::Stroke::new(1.0, t.info.color()),
+            egui::Stroke::new(1.0, color),
             3.0,
             4.0,
         ));
         let spot = egui::pos2(x, plot.area.top() - 6.0);
-        painter.circle_filled(spot, 4.5, t.info.color());
-        let text = change.text();
+        painter.circle_filled(spot, 4.5, color);
         // A marker says what changed; it does nothing when pressed, so it is not announced as a button.
         let response = ui.interact(
             egui::Rect::from_center_size(spot, egui::vec2(24.0, 24.0)),
-            ui.scope_id().with(("setup-change", change.at)),
+            ui.scope_id().with((key, at)),
             egui::Sense::hover(),
         );
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Label, true, format!("Setup changed: {text}"))
-        });
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
         if response.hovered() {
-            marker_hit = Some(format!("Setup changed: {text}"));
+            marker_hit = Some(text.clone());
             painter.circle_stroke(spot, 8.0, egui::Stroke::new(1.5, t.text.color()));
         }
     }
@@ -342,11 +386,7 @@ fn history(
             run.result.avg_fps,
             run.result.low1_fps,
             &labels[i],
-            changes
-                .iter()
-                .find(|c| c.at - first == i)
-                .map(SetupChange::text)
-                .as_deref(),
+            before(&changes, &settings_changes, first, i).as_deref(),
         );
         let response = ui
             .interact(
@@ -409,6 +449,9 @@ fn history(
         if !changes.is_empty() {
             tag(ui, Tone::Info, CHART_LEGEND_CHANGES);
         }
+        if !settings_changes.is_empty() {
+            tag(ui, Tone::Warn, CHART_LEGEND_SETTINGS);
+        }
     });
     ui.add_space(4.0);
     let shown = pointed
@@ -421,11 +464,7 @@ fn history(
             run.result.avg_fps,
             run.result.low1_fps,
             &labels[shown],
-            changes
-                .iter()
-                .find(|c| c.at - first == shown)
-                .map(SetupChange::text)
-                .as_deref(),
+            before(&changes, &settings_changes, first, shown).as_deref(),
         )
     });
     ui.add(egui::Label::new(RichText::new(reading).color(t.muted.color())).wrap());

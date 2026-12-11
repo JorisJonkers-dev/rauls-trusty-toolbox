@@ -200,6 +200,21 @@ impl GameSettings {
             .unwrap_or_default()
     }
 
+    /// An editor of `values` that is not the page's own: the Options cards over a set the caller keeps (the Benchmarks
+    /// page edits its custom settings with the same controls). Nothing is read or written; see [`GameSettings::edit_cards`].
+    pub fn editor(values: Values) -> GameSettings {
+        GameSettings::with(values, None)
+    }
+
+    /// Draws the Options cards of the editor and returns the set they show after this frame's edits.
+    pub fn edit_cards(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) -> Values {
+        self.take_hand_off(cx);
+        let t = *cx.tokens;
+        let current = self.current();
+        self.cards(ui, cx, &t, &current, false);
+        self.current()
+    }
+
     /// Whether changes wait for "Save changes".
     pub fn unsaved(&self) -> bool {
         model::unsaved(self.draft.as_ref())
@@ -341,6 +356,11 @@ impl Page for GameSettings {
 
     fn capture(&self, state: &mut crate::store::AppState) {
         state.shared.game.clone_from(&self.saved);
+    }
+
+    fn background(&mut self, cx: &mut PageCx<'_>) {
+        // The saved set, for the pages that say what a run used (the Benchmarks page).
+        cx.shell.game_settings.clone_from(&self.saved);
     }
 
     fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
@@ -1823,5 +1843,47 @@ mod tests {
             Some(2),
             "the answer of the read that is gone is not applied"
         );
+    }
+    #[test]
+    fn the_saved_set_is_published_for_the_pages_that_say_what_a_run_used() {
+        let mut jobs = crate::jobs::Jobs::new(Arc::new(raul_ui_service::InProcessExec::new()));
+        let mut shell = ShellState::default();
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let tokens = crate::theme::DARK;
+        let mut cx = PageCx {
+            tokens: &tokens,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        let mut page = GameSettings::default();
+        page.background(&mut cx);
+        assert_eq!(
+            cx.shell.game_settings, None,
+            "nothing is known before the read"
+        );
+        let saved = Values {
+            width: 2560,
+            ..Values::default()
+        };
+        let mut page = GameSettings::with(saved.clone(), None);
+        page.edit(|d| d.width = 800);
+        page.background(&mut cx);
+        assert_eq!(
+            cx.shell.game_settings,
+            Some(saved),
+            "the draft is not the saved set"
+        );
+    }
+
+    #[test]
+    fn an_editor_holds_its_own_set_and_the_page_keeps_nothing_of_it() {
+        let editor = GameSettings::editor(Values {
+            height: 720,
+            ..Values::default()
+        });
+        assert_eq!(editor.current().height, 720);
+        assert!(!editor.unsaved());
     }
 }

@@ -301,6 +301,7 @@ mod tests {
             frame_ms: 18.0,
             p99_ms: 25.0,
             samples: vec![avg],
+            capped: Vec::new(),
         }
     }
 

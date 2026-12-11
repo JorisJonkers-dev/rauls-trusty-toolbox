@@ -181,8 +181,8 @@ A.stabGo = a => {
     { label: 'Stability test', failAt: fail ? 0.55 : null, fail: () => { const pp = prof(pid); pp.stab.push({ vid, t: Date.now(), ok: false, cells: 22, crashes: 1, hitches: 3, mins: 11, where: 'Freeside' }); toast('Stability test crashed in Freeside. See the log'); U.secs.fulllog = true; U.logF = 'err'; commit(); } });
 };
 A.benchGo = a => {
-  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur;
-  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1) }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
+  const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
+  job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), set: setNow }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
 A.picsGo = a => { const [ap, av] = String(a || '').split(':'), p = (ap && prof(ap)) || P(), pid = p.id, vid = av || p.cur; if (J['pics:' + pid]) { U.picsWhy = 'Pictures are already being taken.'; render(); return; } U.picsWhy = ''; job('pics:' + pid, 5000, () => { const pp = prof(pid), v = pp.versions.find(x => x.id === vid) || pp.versions[pp.versions.length - 1], on = id => v.snap.mods.some(m => m.id === id && m.on); pp.pics.push({ id: uid(), t: Date.now(), q: pp.far.q, trees: on('wfo'), look: on('nsk') ? 1 : 0, vid: v.id }); toast(`New pictures of ${pp.name} · ${vName(v)}`); U.picsWhy = ''; commit(); }, { label: 'Taking pictures', end: () => { U.picsWhy = ''; } }); };
 IN.logQ = v => { U.logQ = v; render(); };
@@ -274,6 +274,7 @@ A.docRun = () => { S.g.docRun = Date.now(); job('doctor', 11 * 320, () => { comm
 IN.gfx = (v, el) => { if (el.dataset.id === 'cap') { if (v === 'Custom…') { const n = +gsG().cap; U.capEdit = true; U.capErr = ''; U.capDraft = n >= 20 ? String(n) : '144'; return render(); } U.capEdit = false; U.capErr = ''; } const g = gsW(); g[el.dataset.id] = v; if (el.dataset.id === 'display' && !gsSizes().includes(g.res)) g.res = gsSizes()[gsSizes().length - 1]; gsDone(); };
 A.gfxSeg = a => { const [k, v] = a.split(':'); gsW()[k] = v; gsDone(); };
 A.gfxVsync = () => { const g = gsW(); g.vsync = !gsVal(null, { id: 'vsync', def: true }); gsDone(); };
+A.benchWin = a => { S.g.benchWin = a; commit(); };
 A.engChan = a => { S.g.engChan = a; commit(); };
 A.gset = a => { if (a === 'motion') S.g.motion = !S.g.motion; else S.g[a] = !S.g[a]; commit(); };
 A.resetAll = () => confirmDlg('Start setup again?', 'Raul’s Toolbox forgets every choice, profile change and test result, then runs setup from the start. Your game folder is not touched.', 'Start setup again', 'doReset', '', true);
