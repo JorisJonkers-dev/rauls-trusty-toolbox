@@ -132,6 +132,7 @@ function head(ev: MouseEvent): void {
     padding: 0 var(--ui-gap-m);
     min-height: var(--ui-head-h);
     background: var(--raise);
+    transition: background 0.12s ease;
 
     > * {
       grid-row: 1;
@@ -141,6 +142,11 @@ function head(ev: MouseEvent): void {
     &.ui-foldable {
       cursor: pointer;
       user-select: none;
+
+      /* under the pointer the head lights up a little: it says the whole bar opens and closes the group */
+      &:hover {
+        background: color-mix(in srgb, var(--text) 5%, var(--raise));
+      }
 
       &:focus-within {
         outline: none;
