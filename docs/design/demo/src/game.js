@@ -20,7 +20,7 @@ const GS_FIELDS = [
   { id: 'vol', card: 'Audio', label: 'Master volume', type: 'range', min: 0, max: 100, def: 80, unit: ' %', keys: [['FalloutPrefs.ini', 'Audio', 'fAudioMasterVolume']], ini: v => [(v / 100).toFixed(2)] },
   { id: 'music', card: 'Audio', label: 'Music', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Audio', 'bMusicEnabled']], ini: v => [v ? '1' : '0'] },
   { id: 'sens', card: 'Controls', label: 'Mouse sensitivity', type: 'range', min: 1, max: 10, step: 0.1, def: 5, keys: [['FalloutPrefs.ini', 'Controls', 'fMouseHeadingSensitivity']], ini: v => [(v * 0.0007).toFixed(4)] },
-  { id: 'accel', card: 'Controls', label: 'Mouse acceleration', type: 'sw', def: true, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseAcceleration']], ini: v => [v ? '1' : '0'] },
+  { id: 'accel', card: 'Controls', label: 'Mouse acceleration', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseAcceleration']], ini: v => [v ? '1' : '0'] },
   { id: 'vsame', card: 'Controls', label: 'Vertical = horizontal', help: 'Same speed up and down', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bMouseVerticalMatch']], ini: v => [v ? '1' : '0'] },
   { id: 'invy', card: 'Controls', label: 'Invert mouse Y', type: 'sw', def: false, keys: [['FalloutPrefs.ini', 'Controls', 'bInvertYValues']], ini: v => [v ? '1' : '0'] }
 ];
