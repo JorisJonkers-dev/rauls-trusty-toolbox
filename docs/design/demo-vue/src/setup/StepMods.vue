@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Setup, Mods: getting the mods of the chosen profile, in the card every step uses. Nexus Mods (the key that makes
-     downloads automatic), what TTW the list requires, then one boxed row per kind of mod (installed, automatic, manual,
-     waiting for answers, ready to install) with its count and status at the end, and the bar of the whole list. While the mods are being got, the run (UiDownloadRun) takes their place and Next shows it is busy. Next does
-     the work left (gets the mods, then installs them) and goes on when every mod is in; Skip goes on without them. -->
+<!-- Setup, Mods: getting the mods of the chosen profile, in the card every step uses. The work has stages, shown at the
+     top of the card and open to go back to: Set up (the Nexus key, TTW, and how many mods come each way), Automatic
+     (Nexus Premium downloads), Manual (pages the person opens), Install. Back and Next move through the stages first,
+     then through Setup. Next does the stage's work: Set up starts the downloads, Install installs, and once every mod
+     is in it goes on. Skip goes on without them. -->
 <script setup lang="ts">
-import type { RowParts } from '../ui'
-import { computed, ref } from 'vue'
+import type { RowParts, RunItem } from '../ui'
+import { computed, ref, watch } from 'vue'
 import { act, G, inp, tick } from '../bridge'
-import { UiButton, UiDownloadRun, UiField, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiTimeBar, UiWizNav } from '../ui'
+import { UiButton, UiDownloadRun, UiField, UiNextButton, UiNotice, UiPanel, UiRow, UiRows, UiStatus, UiStepper, UiTimeBar, UiWizNav } from '../ui'
+
+interface Stage { id: string; label: string; state: 'done' | 'run' | 'todo'; n?: string | undefined; dis?: boolean | undefined }
 
 const PARTS: RowParts = {
   lead: '24px',
@@ -45,6 +48,7 @@ const v = computed(() => {
       ? run.i / Math.max(1, run.queue.length)
       : null,
     hasKey: G.nxHas(),
+    replacing: !!G.NX.replacing,
     plan: n.check === 'premium'
       ? 'Premium'
       : n.check === 'free'
@@ -53,15 +57,134 @@ const v = computed(() => {
     run: G.wizGetModel(L),
   }
 })
-const canGo = computed(() => !!v.value && !v.value.need && !v.value.running)
+/* Change key starts from an empty field */
+watch(() => v.value?.replacing, (r) => {
+  if (r) key.value = ''
+})
+const stage = ref('setup')
+/* a download stage stays once it was there, also after its mods are in */
+const had = ref({ auto: false, manual: false })
+const settled = (x: RunItem): boolean => x.st === 'done' || x.st === 'skipped'
+const part = computed(() => {
+  const items = v.value?.run?.items ?? []
+  const of = (auto: boolean): RunItem[] => items.filter((x) => !!x.auto === auto)
+  return {
+    auto: of(true),
+    manual: of(false),
+  }
+})
+watch(() => [
+  v.value?.auto ?? 0,
+  v.value?.hand ?? 0,
+  part.value.auto.length,
+  part.value.manual.length,
+], ([a, h, ra, rm]) => {
+  if (a || ra) had.value.auto = true
+  if (h || rm) had.value.manual = true
+}, { immediate: true })
+function dlStage(id: 'auto' | 'manual', label: string): Stage {
+  const xs = part.value[id]
+  const n = xs.filter(settled).length
+  const run = xs.some((x) => x.st === 'running' || x.st === 'waiting')
+  const left = id === 'auto'
+    ? (v.value?.auto ?? 0)
+    : (v.value?.hand ?? 0)
+  return {
+    id,
+    label,
+    state: xs.length
+      ? (n === xs.length
+          ? 'done'
+          : run ? 'run' : 'todo')
+      : left ? 'todo' : 'done',
+    n: xs.length
+      ? `${n} of ${xs.length}`
+      : left
+        ? String(left)
+        : undefined,
+    dis: !xs.length && !!left,
+  }
+}
+const stages = computed<Stage[]>(() => {
+  const x = v.value
+  if (!x) return []
+  return [
+    {
+      id: 'setup',
+      label: 'Set up',
+      state: x.need ? 'todo' : 'done',
+    },
+    ...(had.value.auto
+      ? [
+          dlStage('auto', 'Automatic'),
+        ]
+      : []),
+    ...(had.value.manual
+      ? [
+          dlStage('manual', 'Manual'),
+        ]
+      : []),
+    {
+      id: 'install',
+      label: 'Install',
+      state: !x.left
+        ? 'done'
+        : x.running ? 'run' : 'todo',
+      n: x.ready
+        ? `${x.ready} ready`
+        : undefined,
+    },
+  ]
+})
+const at = computed(() => Math.max(0, stages.value.findIndex((s) => s.id === stage.value)))
+/* when the downloads start, their stage opens */
+watch(() => !!v.value?.run, (r, was) => {
+  if (r && !was && stage.value === 'setup') stage.value = stages.value.find((s) => s.id === 'auto' || s.id === 'manual')?.id ?? 'install'
+})
+const run = computed(() => {
+  const r = v.value?.run
+  const id = stage.value
+  if (!r || (id !== 'auto' && id !== 'manual')) return null
+  const items = part.value[id]
+  const done = items.filter(settled).length
+  return {
+    title: id === 'auto'
+      ? 'Automatic downloads'
+      : 'Manual downloads',
+    all: done === items.length,
+    skipped: items.filter((x) => x.st === 'skipped').length,
+    done,
+    total: items.length,
+    right: id === 'auto'
+      ? 'From Nexus, with Premium'
+      : 'You open each page, the file is picked up',
+    items,
+  }
+})
+const canGo = computed(() => !!v.value && (stage.value === 'setup'
+  ? !v.value.need
+  : stage.value === 'install'
+    ? !v.value.running
+    : true))
 function next(): void {
   const x = v.value
-  if (!x || !x.left) {
-    act('wizNext')
+  if (!x) return
+  const nxt = stages.value[at.value + 1]
+  if (stage.value === 'setup' && x.get && !x.run) {
+    act('wizGetMods')
     return
   }
-  if (x.get) act('wizGetMods')
+  if (nxt) {
+    stage.value = nxt.id
+    return
+  }
+  if (!x.left) act('wizNext')
   else act('mlInstall')
+}
+function back(): void {
+  const prev = stages.value[at.value - 1]
+  if (prev) stage.value = prev.id
+  else act('wizBack')
 }
 /* TTW on for the profile Setup builds (not the app's active one) */
 function enableTtw(): void {
@@ -83,12 +206,15 @@ function typed(value: string | undefined): void {
 
 <template>
   <UiPanel v-if="v">
+    <UiStepper :steps="stages.map((x) => x.label)" :cur="at" label="Getting the mods" @go="stage = stages[$event]?.id ?? stage" />
+    <template v-if="stage === 'setup'">
     <UiRows>
-      <UiRow :parts="{ lead: '24px', acts: '260px' }" name="Nexus Mods" :sub="v.hasKey ? `${v.plan} · ${v.plan === 'Premium' ? 'downloads by itself' : 'you download, the file is picked up'}` : 'A Premium key downloads every mod by itself'">
+      <UiRow :parts="{ lead: '24px', acts: '330px' }" name="Nexus Mods" :sub="v.hasKey ? `${v.plan} · ${v.plan === 'Premium' ? 'downloads by itself' : 'you download, the file is picked up'}` : 'A Premium key downloads every mod by itself'">
         <template #lead><UiStatus :kind="v.plan === 'Premium' ? 'ok' : v.hasKey ? 'wait' : 'off'" /></template>
         <template #acts>
-          <UiField v-if="!v.hasKey" id="wnxkey" compact :model-value="key" label="Paste your Nexus key" type="password" icon="key" @update:model-value="typed" />
-          <UiButton v-else kind="ghost" sm label="Change key" @click="act('nxReplace', 'yes')" />
+          <UiField v-if="!v.hasKey || v.replacing" id="wnxkey" compact :model-value="key" label="Paste your Nexus key" type="password" icon="key" @update:model-value="typed" />
+          <UiButton v-if="v.hasKey && v.replacing" kind="ghost" sm label="Cancel" @click="act('nxReplace', 'no')" />
+          <UiButton v-else-if="v.hasKey" kind="ghost" sm label="Change key" @click="act('nxReplace', 'yes')" />
         </template>
       </UiRow>
     </UiRows>
@@ -101,12 +227,7 @@ function typed(value: string | undefined): void {
         <UiButton v-else kind="sec" icon="back" label="Install TTW" @click="toTtw" />
       </template>
     </UiNotice>
-    <template v-if="!v.run">
     <UiRows>
-      <UiRow :parts="PARTS" name="Installed" sub="In the profile already" :meta="[String(v.c.present)]">
-        <template #lead><UiStatus kind="ok" /></template>
-        <template #meta1><UiStatus kind="ok" label="Done" /></template>
-      </UiRow>
       <UiRow v-if="v.auto" :parts="PARTS" name="Automatic" sub="From Nexus, with Premium" :meta="[String(v.auto)]">
         <template #lead><UiStatus kind="dl" /></template>
         <template #meta1><UiStatus kind="ok" label="Automatic" /></template>
@@ -118,23 +239,39 @@ function typed(value: string | undefined): void {
         <template #lead><UiStatus kind="hand" /></template>
         <template #meta1><UiStatus kind="warn" label="Needs you" /></template>
       </UiRow>
-      <UiRow v-if="v.c.asks" :parts="PARTS" name="Waiting for your answers" sub="Install options to choose" :meta="[String(v.c.asks)]">
-        <template #lead><UiStatus kind="warn" /></template>
-        <template #meta1><UiButton kind="sec" sm label="Answer…" @click="act('mlAsk')" /></template>
-      </UiRow>
-      <UiRow :parts="PARTS" name="Ready to install" sub="Downloaded, waiting to go in" :meta="[String(v.ready)]">
-        <template #lead><UiStatus kind="ready" /></template>
-        <template #meta1><UiStatus :kind="v.ready ? 'wait' : 'ok'" :label="v.ready ? 'Waiting' : 'None'" /></template>
+      <UiRow v-if="!v.auto && !v.hand" :parts="PARTS" name="Nothing to download" sub="Every mod is here already" :meta="['0']">
+        <template #lead><UiStatus kind="ok" /></template>
+        <template #meta1><UiStatus kind="ok" label="Done" /></template>
       </UiRow>
     </UiRows>
-    <UiTimeBar
-      :segs="[['ok', v.c.present], ['ready', v.ready], ['hand', v.hand]]" :total="Math.max(1, v.c.all - v.c.off)"
-      :left="`${v.c.present} of ${v.c.all - v.c.off} installed`" :centre="`${Math.round(100 * v.c.present / Math.max(1, v.c.all - v.c.off))} %`"
-      :right="v.running ? 'Installing…' : v.left ? `${v.left} to go` : 'All in'"
-    />
     </template>
+    <template v-else-if="stage === 'install'">
+      <UiRows>
+        <UiRow :parts="PARTS" name="Installed" sub="In the profile already" :meta="[String(v.c.present)]">
+          <template #lead><UiStatus kind="ok" /></template>
+          <template #meta1><UiStatus kind="ok" label="Done" /></template>
+        </UiRow>
+        <UiRow v-if="v.c.asks" :parts="PARTS" name="Waiting for your answers" sub="Install options to choose" :meta="[String(v.c.asks)]">
+          <template #lead><UiStatus kind="warn" /></template>
+          <template #meta1><UiButton kind="sec" sm label="Answer…" @click="act('mlAsk')" /></template>
+        </UiRow>
+        <UiRow :parts="PARTS" name="Ready to install" sub="Downloaded, installs on Next" :meta="[String(v.ready)]">
+          <template #lead><UiStatus kind="ready" /></template>
+          <template #meta1><UiStatus :kind="v.running ? 'run' : v.ready ? 'wait' : 'ok'" :label="v.running ? 'Installing' : v.ready ? 'Waiting' : 'None'" /></template>
+        </UiRow>
+      </UiRows>
+      <UiTimeBar
+        :segs="[['ok', v.c.present], ['ready', v.ready]]" :total="Math.max(1, v.c.all - v.c.off)"
+        :left="`${v.c.present} of ${v.c.all - v.c.off} installed`" :centre="`${Math.round(100 * v.c.present / Math.max(1, v.c.all - v.c.off))} %`"
+        :right="v.running ? 'Installing…' : v.left ? `${v.left} to go` : 'All in'"
+      />
+    </template>
+    <UiNotice
+      v-else-if="!run" kind="info" inline icon="info"
+      :text="stages[at]?.state === 'done' ? 'All of these are in.' : 'These download once Set up is done: press Next there.'"
+    />
     <UiDownloadRun
-      v-if="v.run" v-bind="v.run" @open="act('mdwOpenPage', $event)" @choose="act('mdwChoose', $event)"
+      v-else v-bind="run" @open="act('mdwOpenPage', $event)" @choose="act('mdwChoose', $event)"
       @skip="act('mdwSkip', $event)" @stop="act('wizGetStop')"
     />
   </UiPanel>
@@ -142,11 +279,11 @@ function typed(value: string | undefined): void {
     <UiNotice kind="info" inline icon="archive" text="No collection yet. Import one, or skip and add mods later." />
   </UiPanel>
   <UiWizNav>
-    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="act('wizBack')" /></template>
+    <template #back><UiButton kind="ghost" icon="back" label="Back" @click="back" /></template>
     <UiButton v-if="!v || v.left" kind="ghost" label="Skip" @click="act('wizModsLater')" />
     <UiButton v-if="!v" kind="sec" icon="plus" label="Import a collection…" @click="act('wizImport')" />
     <UiNextButton
-      v-else :ready="canGo" :busy="v.running || (!!v.run && !v.run.all)" :label="v.running ? 'Installing' : v.run && !v.run.all ? 'Getting mods' : 'Next'"
+      v-else :ready="canGo" :busy="v.running" :label="v.running ? 'Installing' : stage === 'install' && v.left ? 'Install' : 'Next'"
       @next="next" @blocked="tried = true"
     />
   </UiWizNav>

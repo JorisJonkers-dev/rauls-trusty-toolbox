@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The gallery's status (approved B): one icon per meaning plus a label. No label: the icon alone (leading status icon),
-     and the title says it. kind: ok | warn | err | fail | info | off | run | wait | lock | hand | dl | ready. -->
+     and the title says it. kind: ok | warn | err | fail | info | off | run | wait | lock | hand | dl | dling (downloading: the arrow moves) | ready. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import UiIcon from './UiIcon.vue'
@@ -18,6 +18,7 @@ const ST: Record<string, [string, string]> = {
   lock: ['lock', 'muted'],
   hand: ['hand', 'warnc'],
   dl: ['dl', 'muted'],
+  dling: ['dl', 'accc'],
   ready: ['box', 'accc'],
 }
 const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
@@ -28,6 +29,6 @@ const look = computed((): [string, string] => ST[p.kind] ?? ['off', 'muted'])
     class="stt" :class="[look[1], { iconly: !label }]" :role="label ? undefined : 'img'"
     :aria-label="label ? undefined : (title || kind)" :title="title"
   >
-    <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : ''" /><span v-if="label">{{ label }}</span>
+    <UiIcon :name="look[0]" :size="size" :cls="kind === 'run' ? 'spin' : kind === 'dling' ? 'ui-dlmove' : ''" /><span v-if="label">{{ label }}</span>
   </span>
 </template>

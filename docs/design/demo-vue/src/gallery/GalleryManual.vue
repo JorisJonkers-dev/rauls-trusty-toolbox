@@ -40,6 +40,13 @@ const RUN: RunItem[] = [
     id: 'b',
     name: 'Ridge Sounds',
     meta: 'Nexus · 48 MB',
+    st: 'running',
+    p: 0.42,
+  },
+  {
+    id: 'b2',
+    name: 'Copper Ambience',
+    meta: 'example.org · 64 MB',
     st: 'waiting',
     p: null,
   },
@@ -192,7 +199,7 @@ function status(s: St): [string, string] {
     <h2>Download run (Setup, Mods)</h2>
     <div class="jg-stage">
       <div class="pg jg-col">
-        <UiDownloadRun title="Getting the mods of Beautiful" :all="false" :skipped="0" :done="1" :total="5" right="Manual 1 of 5" :items="RUN" />
+        <UiDownloadRun title="Getting the mods of Beautiful" :all="false" :skipped="0" :done="1" :total="6" right="Automatic 1 of 2 · Manual 0 of 4" :items="RUN" />
       </div>
     </div>
   </section>

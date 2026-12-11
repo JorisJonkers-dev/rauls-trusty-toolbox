@@ -40,6 +40,7 @@ const view = computed(() => {
       body,
       key: `wiz${s}`,
       steps: steps.map(([t]) => t),
+      stepIds: steps.map(([, i]) => i),
       cur: steps.findIndex(([, i]) => i === s),
       vue,
       abar: s === 0 || vue
@@ -84,6 +85,16 @@ const view = computed(() => {
     overlays: G.overlays(),
   }
 })
+/* a finished Setup step from the stepper: back to it */
+function goStep(i: number): void {
+  const v = view.value
+  const id = v.mode === 'setup'
+    ? v.stepIds[i]
+    : undefined
+  if (id === undefined) return
+  G.S.wiz.step = id
+  G.commit()
+}
 </script>
 
 <template>
@@ -94,7 +105,7 @@ const view = computed(() => {
     <main id="main" class="main wizm" aria-label="Setup">
       <div class="wiz">
         <div class="inner">
-          <UiStepper v-if="!view.welcome" :steps="view.steps" :cur="view.cur" />
+          <UiStepper v-if="!view.welcome" :steps="view.steps" :cur="view.cur" @go="goStep" />
           <div :class="{ wizcard: !view.welcome }">
           <div class="pg wizpg" :data-key="view.key">
             <UiHero

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- A download run in one job card: the bar of the run, then every mod in it. Automatic ones download by themselves; the
-     one that needs the person now has Open page, Choose file and Skip in its row, and the list scrolls to it. Waiting
-     for the file and wrong version say so with what to do. Emits open, choose and skip with the mod's id, and stop. -->
+     one that needs the person now has Open page, Choose file and Skip in its row, and the list scrolls to it. Each mod
+     coming in shows Downloading with a moving arrow (with its share when Raul downloads it); wrong version says what to do. Emits open, choose and skip with the mod's id, and stop. -->
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { nextTick, ref, watch } from 'vue'
@@ -18,6 +18,8 @@ export interface RunItem {
   meta: string
   st: 'done' | 'running' | 'queued' | 'paused' | 'now' | 'needs' | 'waiting' | 'wrong' | 'skipped'
   p: number | null
+  /* downloaded by Raul (Nexus Premium), not by the person */
+  auto?: boolean | undefined
 }
 const p = defineProps<{
   title: string
@@ -51,11 +53,13 @@ watch(() => p.items.findIndex((x) => x.st === 'now' || x.st === 'running'), (i) 
         <UiRow v-for="x in items" :key="x.id" :parts="PARTS" :name="x.name" :meta="[x.meta]" :cls="x.st === 'now' ? 'jnow' : undefined">
           <template #acts>
             <UiStatus v-if="x.st === 'done'" kind="ok" label="Downloaded" />
-            <UiBar v-else-if="x.st === 'running'" :p="x.p ?? 0" />
+            <span v-else-if="x.st === 'running'" class="ui-run-dl">
+              <UiBar :p="x.p ?? 0" /><UiStatus kind="dling" :label="`Downloading ${Math.round(100 * (x.p ?? 0))} %`" />
+            </span>
             <UiStatus v-else-if="x.st === 'queued' || x.st === 'paused'" kind="wait" :label="x.st === 'paused' ? 'Paused' : 'Queued'" />
             <UiStatus v-else-if="x.st === 'skipped'" kind="off" label="Skipped" />
             <template v-else-if="x.st === 'waiting'">
-              <UiStatus kind="run" label="Waiting for the file" /><UiButton kind="ghost" sm icon="folder" title="Choose the file" @click="emit('choose', x.id)" />
+              <span class="ui-run-dl"><UiBar tone="ind" /><UiStatus kind="dling" label="In your browser" /></span><UiButton kind="ghost" sm icon="folder" title="Choose the file" @click="emit('choose', x.id)" />
             </template>
             <template v-else-if="x.st === 'wrong'">
               <UiStatus kind="warn" label="Wrong version" /><UiButton kind="sec" sm icon="ext" label="Open page" @click="emit('open', x.id)" />
