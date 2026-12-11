@@ -5,6 +5,7 @@
 import type { SceneOpts } from './art'
 import { computed } from 'vue'
 import { scene } from './art'
+import ButtonScope from './internal/ButtonScope.vue'
 
 const p = defineProps<SceneOpts & {
   caption?: string | undefined
@@ -14,6 +15,7 @@ const p = defineProps<SceneOpts & {
   zoom?: number | undefined
   pan?: { x: number; y: number } | undefined
 }>()
+
 const svg = computed(() => p.blank
   ? ''
   : scene(p))
@@ -28,7 +30,7 @@ const move = computed(() => p.zoom && p.zoom !== 1
     <div class="ui-pic-art" :class="{ 'ui-blank': blank }">
       <!-- eslint-disable-next-line vue/no-v-html -- the drawing is built from fixed shapes, no outside text but the escaped label -->
       <div v-if="!blank" class="ui-pic-scene" :style="move" v-html="svg" />
-      <div v-else class="ui-pic-empty"><slot /></div>
+      <div v-else class="ui-pic-empty"><ButtonScope scope="empty"><slot /></ButtonScope></div>
     </div>
     <figcaption v-if="caption" class="muted">{{ caption }}</figcaption>
   </figure>
@@ -83,12 +85,6 @@ const move = computed(() => p.zoom && p.zoom !== 1
     padding: var(--ui-gap-m);
     text-align: center;
     color: var(--muted);
-
-    > .btn {
-      flex: none;
-      width: max-content;
-      max-width: 100%;
-    }
   }
 }
 </style>

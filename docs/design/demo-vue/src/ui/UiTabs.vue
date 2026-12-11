@@ -2,10 +2,14 @@
 <!-- The tab bar (utabs): tabs with an optional count and the shared attention dot, then the tab's action on the right
      (#action, a button and a ⋮ at most). v-model is the current tab id. -->
 <script setup lang="ts">
+import { provideButtonScope } from './context'
 import UiDot from './UiDot.vue'
 
-export interface Tab { id: string; label: string; n?: number | undefined; dot?: { sev: 'warn' | 'err'; why: string } | undefined }
 defineProps<{ tabs: Tab[] }>()
+
+provideButtonScope('tabs')
+
+export interface Tab { id: string; label: string; n?: number | undefined; dot?: { sev: 'warn' | 'err'; why: string } | undefined }
 const cur = defineModel<string>({ required: true })
 </script>
 

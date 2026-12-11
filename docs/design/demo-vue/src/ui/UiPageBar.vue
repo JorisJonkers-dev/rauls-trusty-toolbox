@@ -2,6 +2,7 @@
 <!-- The one page bar (approved B): icon, title, chips, status, actions on the right; then the tabs; then the list tools,
      search on the left and filters floating right. The status is a text, or the #status slot (UiStatus), and an optional muted note after it. tabs: [id, label, count?]; v-model:tab is the current tab id; back shows the Back button, which emits back. -->
 <script setup lang="ts">
+import { provideButtonScope } from './context'
 import UiButton from './UiButton.vue'
 import UiDot from './UiDot.vue'
 import UiIcon from './UiIcon.vue'
@@ -18,7 +19,11 @@ defineProps<{
   /* count: the result count of the list tools, after the filters (3 versions, 2 of 5) */
   count?: string | undefined
 }>()
+
 const emit = defineEmits<{ back: [] }>()
+
+provideButtonScope('pbar')
+
 const tab = defineModel<string>('tab')
 </script>
 

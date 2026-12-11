@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type { RowParts } from './grid'
 import { computed, inject, useSlots } from 'vue'
+import { provideButtonScope } from './context'
 import { ROW_PARTS, rowGrid } from './grid'
 import UiIcon from './UiIcon.vue'
 
@@ -56,6 +57,8 @@ const p = withDefaults(defineProps<{
   chev: false,
 })
 const emit = defineEmits<{ open: [] }>()
+/* the buttons of a row are tonal; in an open row they sit on the open row's own fill */
+provideButtonScope(() => p.open ? 'row-open' : 'row')
 const slots = useSlots()
 const fromGroup = inject(ROW_PARTS, null)
 type Slot = 'lead' | 'tags' | 'bar' | 'acts' | 'sw' | 'menu'

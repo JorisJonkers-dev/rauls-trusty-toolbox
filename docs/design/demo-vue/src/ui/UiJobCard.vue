@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import type { TimeBar } from './types'
 import { computed } from 'vue'
+import { provideButtonScope } from './context'
 import UiIcon from './UiIcon.vue'
 import UiStatus from './UiStatus.vue'
 import UiTimeBar from './UiTimeBar.vue'
@@ -17,6 +18,9 @@ const p = withDefaults(defineProps<{
   /* note: a muted line under the bar */
   note?: string | undefined
 }>(), { kind: 'box', state: 'running' })
+
+provideButtonScope('sunk')
+
 const ST = {
   idle: ['wait', 'Waiting'],
   running: ['run', 'Running'],

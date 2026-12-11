@@ -4,6 +4,7 @@
      inline: inside a dialog, the text sits under the sentence and there is no Details link. -->
 <script setup lang="ts">
 import { computed, ref, useSlots } from 'vue'
+import { provideButtonScope } from './context'
 import UiButton from './UiButton.vue'
 import UiDialog from './UiDialog.vue'
 import UiIcon from './UiIcon.vue'
@@ -18,6 +19,9 @@ const p = defineProps<{
   /* spin: the icon turns, for a notice about work that is going on (kind acc) */
   spin?: boolean | undefined
 }>()
+
+provideButtonScope('notice')
+
 const ICON = {
   info: 'info',
   ok: 'ok',

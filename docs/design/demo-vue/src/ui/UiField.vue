@@ -4,6 +4,7 @@
      v-model holds the text; Enter emits enter; reveal adds the eye that shows a password. -->
 <script setup lang="ts">
 import { ref } from 'vue'
+import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
 
 withDefaults(defineProps<{
@@ -55,7 +56,7 @@ function typed(ev: Event): void {
       <span v-if="$slots.trail || reveal || unit" class="ft">
         <span v-if="unit" class="muted ui-unit">{{ unit }}</span>
         <slot name="trail" />
-        <button v-if="reveal" type="button" class="btn ghost icon sm" title="Show or hide the key" @click="shown = !shown"><UiIcon name="eye" /></button>
+        <UiButton v-if="reveal" kind="ghost" sm icon="eye" title="Show or hide the key" @click="shown = !shown" />
       </span>
     </div>
     <div v-if="hint || error" :id="`${id}-h`" class="fh" :class="{ err: !!error }" :role="error ? 'alert' : undefined">{{ error || hint }}</div>

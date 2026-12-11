@@ -1,6 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The Setup wizard's Back and Next: right under the step, at the step's width, not in a bar at the bottom of the
      window. #back sits on the left, #default (Next, its main button 42px tall) on the right, with #extra before it. -->
+<script setup lang="ts">
+import { provideButtonScope } from './context'
+
+provideButtonScope('wiznav')
+</script>
+
 <template>
   <nav class="wiznav" aria-label="Setup actions">
     <template v-if="$slots.back"><slot name="back" /><span class="wsp" /></template>
@@ -18,12 +24,6 @@
 
   .wsp {
     flex: 1;
-  }
-
-  .btn.primary:last-child {
-    height: 42px;
-    padding: 0 26px;
-    font-size: 0.95rem;
   }
 
   /* in the actions of a dialog it fills the row */

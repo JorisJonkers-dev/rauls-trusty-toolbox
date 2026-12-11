@@ -3,12 +3,18 @@
      the button) or a press outside closes it. Each pick emits pick with the item, and runs the item's run() when it has one. -->
 <script setup lang="ts">
 import type { MenuItem } from './types'
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
+import { BUTTON_SCOPE, provideButtonScope, toValue } from './context'
 import UiButton from './UiButton.vue'
 import UiMenu from './UiMenu.vue'
 
 withDefaults(defineProps<{ items: MenuItem[]; title: string; icon?: string | undefined; k?: string | undefined }>(), { icon: 'more' })
 const emit = defineEmits<{ pick: [item: MenuItem] }>()
+/* the ⋮ is wrapped, so the page bar's "direct child" rule (it keeps its size) does not reach it; every other scope does */
+const outer = inject(BUTTON_SCOPE, undefined)
+provideButtonScope(() => toValue(outer) === 'pbar'
+  ? undefined
+  : toValue(outer))
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 function pick(it: MenuItem): void {

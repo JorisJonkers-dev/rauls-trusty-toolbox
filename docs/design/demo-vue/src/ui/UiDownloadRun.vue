@@ -153,10 +153,6 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
       background: none;
     }
 
-    .btn.sm {
-      height: 28px;
-    }
-
     .r {
       background: var(--raise2);
     }

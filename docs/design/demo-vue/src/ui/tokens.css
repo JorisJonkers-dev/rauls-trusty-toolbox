@@ -41,6 +41,8 @@
   --ui-focus: rgb(61 214 198 / 75%);
   --ui-mark: rgb(61 214 198 / 30%);
   --ui-r-mark: 3px;
+  --ui-accent-hover: #5DE3D5;
+  --ui-shadow-press: inset 0 -3px 0 rgb(0 0 0 / 18%);
 
   color-scheme: dark;
 

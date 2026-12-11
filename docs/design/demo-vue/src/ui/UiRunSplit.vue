@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import type { MenuItem } from './types'
 import { ref } from 'vue'
+import { provideButtonScope } from './context'
 import UiButton from './UiButton.vue'
 import UiMenu from './UiMenu.vue'
 
@@ -17,6 +18,7 @@ withDefaults(defineProps<{
   title?: string | undefined
 }>(), { label: 'Run', icon: 'play', menuTitle: 'Settings of the run' })
 const emit = defineEmits<{ run: []; pick: [item: MenuItem] }>()
+provideButtonScope('split')
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 function pick(it: MenuItem): void {
@@ -26,7 +28,7 @@ function pick(it: MenuItem): void {
 }
 function close(why: string): void {
   open.value = false
-  if (why === 'escape') root.value?.querySelector<HTMLElement>('.btn:last-child')?.focus()
+  if (why === 'escape') root.value?.querySelector<HTMLElement>('.ui-btn:last-child')?.focus()
 }
 </script>
 
