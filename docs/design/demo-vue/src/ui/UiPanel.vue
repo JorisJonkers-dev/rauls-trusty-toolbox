@@ -22,7 +22,7 @@ providePlace('panel')
   background: var(--raise);
 
   /* a notice brings no margin of its own */
-  > .notice {
+  > .ui-notice {
     margin: 0;
   }
 

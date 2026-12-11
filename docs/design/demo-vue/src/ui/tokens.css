@@ -59,6 +59,12 @@
   --ui-r-hero: 20px;
   --ui-r-empty: 12px;
   --ui-underline: rgb(255 255 255 / 22%);
+  --ui-r-banner: 16px;
+  --ui-r-toast: 14px;
+  --ui-scrim: rgb(0 0 0 / 55%);
+  --ui-shadow-dlg: 0 20px 60px rgb(0 0 0 / 60%);
+  --ui-shadow-toast: 0 10px 30px rgb(0 0 0 / 50%);
+  --ui-shadow-tip: 0 4px 14px rgb(0 0 0 / 35%);
   --ui-pad-card: 14px;
   --ui-gap-l: 12px;
   --ui-gap-m: 8px;

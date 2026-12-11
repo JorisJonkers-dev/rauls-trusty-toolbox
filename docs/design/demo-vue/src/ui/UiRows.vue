@@ -54,5 +54,10 @@ const where = inject(PLACE, undefined)
     display: grid;
     gap: var(--ui-gap-s);
   }
+
+  /* in a dialog the rows keep their own height */
+  &.ui-rows-in-dialog > * {
+    flex: none;
+  }
 }
 </style>

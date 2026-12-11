@@ -3,23 +3,6 @@
    the rules that restyle legacy classes the not yet ported pages still draw, and the Setup layout (until it is a component).
    The legacy sheet is in the layer `legacy` (vite.config.ts), so these rules win over it without long selectors. */
 
-/* an inline notice stacks its sentence over the details: the sentence keeps its own height */
-.notice.inl {
-  .nt {
-    flex: none;
-  }
-
-  &:not(:has(.nd)) {
-    align-items: center;
-    padding-top: 6px;
-    padding-bottom: 6px;
-
-    > svg {
-      margin-top: 0;
-    }
-  }
-}
-
 /* a bar part for what is here but not in yet: grey, between the accent (in) and the striped rest (not here) */
 .pb.seg .s-got {
   background: var(--muted);

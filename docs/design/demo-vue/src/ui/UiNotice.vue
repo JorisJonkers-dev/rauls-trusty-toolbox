@@ -39,19 +39,19 @@ const open = ref(false)
 </script>
 
 <template>
-  <div v-if="inline" class="notice inl" :class="kind" :role="role">
+  <div v-if="inline" class="ui-notice ui-inl" :class="`ui-n-${kind}`" :role="role">
     <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
-    <span class="nb"><span class="nt">{{ text }}</span><span v-if="details || $slots.details" class="nd"><slot name="details">{{ details }}</slot></span></span>
-    <span v-if="$slots.action" class="na"><slot name="action" /></span>
+    <span class="ui-nb"><span class="ui-nt">{{ text }}</span><span v-if="details || $slots.details" class="ui-nd"><slot name="details">{{ details }}</slot></span></span>
+    <span v-if="$slots.action" class="ui-na"><slot name="action" /></span>
   </div>
-  <div v-else class="notice" :class="kind" :role="role">
+  <div v-else class="ui-notice" :class="`ui-n-${kind}`" :role="role">
     <UiIcon :name="icon ?? ICON[kind]" :cls="spin ? 'spin' : ''" />
-    <span class="nt" :title="text">{{ text }}</span>
+    <span class="ui-nt" :title="text">{{ text }}</span>
     <UiLink v-if="more" label="Details" in-notice @click="open = true" />
-    <span v-if="$slots.action" class="na"><slot name="action" /></span>
+    <span v-if="$slots.action" class="ui-na"><slot name="action" /></span>
     <Teleport v-if="open" to="body">
       <UiDialog :title="title ?? text.split(':')[0] ?? text" @close="open = false">
-        <div class="ndet"><slot name="details">{{ details }}</slot></div>
+        <div class="ui-ndet"><slot name="details">{{ details }}</slot></div>
         <template #actions>
           <slot name="more" />
           <UiButton :kind="$slots.more ? 'ghost' : 'primary'" label="Close" @click="open = false" />
@@ -60,3 +60,122 @@ const open = ref(false)
     </Teleport>
   </div>
 </template>
+
+<style>
+/* the notice: a card with a coloured edge, an icon, one sentence and at most one action */
+.ui-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  margin-bottom: var(--ui-gap-l);
+  padding: 6px var(--ui-gap-m) 6px var(--ui-pad-card);
+  border-left: 3px solid var(--line);
+  border-radius: var(--ui-r-card);
+  background: var(--raise);
+
+  > svg {
+    flex: none;
+  }
+
+  &.ui-n-info {
+    border-left-color: var(--info);
+
+    > svg {
+      color: var(--info);
+    }
+  }
+
+  &.ui-n-warn {
+    border-left-color: var(--warn);
+
+    > svg {
+      color: var(--warn);
+    }
+  }
+
+  &.ui-n-err {
+    border-left-color: var(--err);
+
+    > svg {
+      color: var(--err);
+    }
+  }
+
+  &.ui-n-ok {
+    border-left-color: var(--ok);
+
+    > svg {
+      color: var(--ok);
+    }
+  }
+
+  &.ui-n-acc {
+    border-left-color: var(--accent);
+
+    > svg {
+      color: var(--accent);
+    }
+  }
+}
+
+.ui-nt {
+  flex: 1 1 0;
+  min-width: 10ch;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-na {
+  display: flex;
+  flex: none;
+}
+
+/* inside a dialog: the text sits under the sentence, which keeps its own height; with no text the line is centred */
+.ui-notice.ui-inl {
+  align-items: flex-start;
+  padding-top: 10px;
+  padding-bottom: 10px;
+
+  > svg {
+    margin-top: 2px;
+  }
+
+  &:not(:has(.ui-nd)) {
+    align-items: center;
+    padding-top: 6px;
+    padding-bottom: 6px;
+
+    > svg {
+      margin-top: 0;
+    }
+  }
+
+  .ui-nb {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ui-nt {
+    flex: none;
+    white-space: normal;
+  }
+
+  .ui-nd {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+}
+
+.ui-ndet {
+  color: var(--muted);
+  line-height: 1.5;
+  user-select: text;
+}
+</style>
