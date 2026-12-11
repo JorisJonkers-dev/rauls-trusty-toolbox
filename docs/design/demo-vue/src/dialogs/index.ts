@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import DesignNotesDialog from './DesignNotesDialog.vue'
 import FolderPicker from './FolderPicker.vue'
 import NameDialog from './NameDialog.vue'
+import NoticeDialog from './NoticeDialog.vue'
 import ShortcutsDialog from './ShortcutsDialog.vue'
 import TechDialog from './TechDialog.vue'
 
@@ -20,4 +21,5 @@ export const DIALOGS: Record<string, Component> = {
   tech: TechDialog,
   changed: DesignNotesDialog,
   changes: ChangesDialog,
+  notice: NoticeDialog,
 }

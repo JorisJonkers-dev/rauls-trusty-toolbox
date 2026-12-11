@@ -37,14 +37,30 @@ const banner = (kind, icon, title, text = '', actions = '') => `<div class="bann
 /* notice(kind, text, { act, details, dlgActs }): the one-line banner. Secondary actions (dlgActs) sit in the Details dialog. An icon, one short sentence (an ellipsis, the full text on hover), at most one
    action, and a "Details" link when there is more to say: the details open in a dialog with Copy details and Open log. kind: info | warn | err | ok */
 const NOTICE_IC = { info: 'info', warn: 'warn', err: 'err', ok: 'ok', acc: 'refresh' };
+/* NOTICES: the Details dialog of each notice, as data: { title, text, copy, acts: [{ label, k, icon, act, arg, key }] }. The legacy dialog and the
+   Vue dialog (demo-vue/src/dialogs/NoticeDialog.vue) both draw from noticeModel(). */
 const NOTICES = {};
+const plainText = h => String(h == null ? '' : h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+/* the buttons of a piece of button HTML (btn(...)) as data, in order */
+function btnsData(html) {
+  const norm = h => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.innerHTML = h; return e.innerHTML; };
+  const t = document.createElement('template'); t.innerHTML = html || '';
+  return [...t.content.querySelectorAll('button')].map(b => {
+    const svg = b.querySelector('svg'), inner = svg ? svg.innerHTML : '', k = ['primary', 'danger', 'ghost', 'sec'].find(c => b.classList.contains(c)) || 'sec';
+    return { label: (b.textContent || '').trim(), k, icon: svg ? Object.keys(I).find(n => norm(I[n]) === inner) || '' : '', act: b.dataset.act || '', arg: b.dataset.arg || '', key: b.dataset.k || '' };
+  });
+}
+function noticeModel(d) {
+  const n = NOTICES[d.id] || { title: 'Details', text: '', copy: undefined, acts: [] };
+  return { title: plainText(n.title), text: n.text, copy: n.copy || '', acts: n.acts };
+}
 function notice(kind, text, o = {}) {
   /* acts: any number of buttons; the primary one (else the last) stays on the line, the others move into the Details dialog. A segmented control stays whole. */
   if (o.acts) { const bs = /class="seg\b/.test(o.acts) ? null : o.acts.match(/<button\b[\s\S]*?<\/button>/g); if (!bs || bs.length < 2) o.act = o.act || o.acts; else { const k = bs.findIndex(x => /class="btn primary\b/.test(x)), i = k < 0 ? bs.length - 1 : k; o.act = bs[i]; o.dlgActs = (o.dlgActs || '') + bs.filter((_, n) => n !== i).join(''); } }
   if (o.dlgActs && !o.details) o.details = ' ';
   /* inside a dialog the dialog is already the details: the text stays under the sentence, and there is no Details link */
   if (o.inline) return `<div class="notice inl ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nb"><span class="nt">${text}</span>${o.details && o.details.trim() ? `<span class="nd">${o.details}</span>` : ''}</span>${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
-  const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], body: o.details, copy: o.copy, acts: o.dlgActs || '' };
+  const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], text: plainText(o.details), copy: o.copy, acts: btnsData(o.dlgActs) };
   return `<div class="notice ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
 }
 /* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */

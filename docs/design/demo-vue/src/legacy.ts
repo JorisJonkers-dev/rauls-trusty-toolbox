@@ -362,6 +362,7 @@ export interface Legacy {
     version: string
     groups: { kind: string; open: boolean; lines: { name: string; from?: string; to: string; undo?: string }[] }[]
   }
+  noticeModel: (d: Dialog) => { title: string; text: string; copy: string; acts: { label: string; k: 'primary' | 'sec' | 'ghost' | 'danger'; icon: string; act: string; arg: string; key: string }[] }
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]
   SHORTCUTS: [keys: string, what: string][]
