@@ -20,9 +20,9 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_BUSY_HOVER, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY,
-    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK,
-    RUN_BENCHMARK, STOPPING_BENCH, TILE_FIRST,
+    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_LEGEND_AVERAGE,
+    CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, COULD_NOT_BENCH, NO_BENCHMARK, RUN_BENCHMARK,
+    STOPPING_BENCH, TILE_FIRST,
 };
 use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
@@ -835,7 +835,7 @@ fn a_palette_benchmark_while_one_runs_says_why_and_starts_no_second() {
         "the palette start says the benchmark cannot run"
     );
     assert!(
-        h.query_by_label(BENCHMARK_BUSY_HOVER).is_some(),
+        h.query_by_label("A benchmark is running.").is_some(),
         "and gives the reason"
     );
     latch.store(true, Ordering::SeqCst);
@@ -1281,6 +1281,42 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
     let mut h = f.pictures_app(Pics::Write(vec!["goodsprings", "novac"]));
     assert!(h.query_by_label("No pictures yet.").is_some());
     assert!(!is_disabled(&h, "Take pictures"));
+    // With no picture the page already has its layout: the place and version controls and a tile that says what it will show.
+    let place_menu = h
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .rect();
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Current version")
+            .is_some(),
+        "the version control is there"
+    );
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Profile of the picture")
+            .is_some(),
+        "the profile control is there"
+    );
+    let tile = h
+        .get_all_by_label_contains("has been taken yet")
+        .next()
+        .unwrap()
+        .rect();
+    let said = "No picture of Goodsprings in";
+    assert!(
+        h.query_all_by_label_contains(said).count() >= 1,
+        "the tile names the place"
+    );
+    assert!(
+        h.query_all_by_label_contains("Current version").count() >= 2,
+        "the tile names the version"
+    );
+    assert!(
+        tile.top() > place_menu.bottom(),
+        "the tile is under the controls"
+    );
+    assert!(
+        tile.width() > 300.0 && tile.height() > 100.0,
+        "a tile with room, not a line of text"
+    );
     h.get_by_label("Take pictures").click();
     settle(&mut h);
     for _ in 0..100 {
@@ -1291,6 +1327,18 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(h.query_by_label("No pictures yet.").is_none());
+    // The picture takes the place of the tile, and the controls stay where they were.
+    assert_eq!(
+        h.query_all_by_label_contains("has been taken yet").count(),
+        0
+    );
+    let after = h
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .rect();
+    assert!(
+        (after.top() - place_menu.top()).abs() < 1.0,
+        "the controls did not move"
+    );
     assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
     assert!(
         h.query_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
@@ -2169,4 +2217,149 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
     assert!(!is_disabled(&h, RUN_BENCHMARK));
     open_stability(&mut h);
     assert!(!is_disabled(&h, RUN_STABILITY));
+}
+
+#[test]
+fn take_pictures_waits_only_for_a_run_of_the_game_and_names_which() {
+    // A benchmark in flight: pictures cannot start, and the hover says the benchmark is why.
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.app(Script::Pass, Bench::Hold(latch.clone(), 58.0));
+    open_bench(&mut h);
+    h.get_by_label(RUN_BENCHMARK).click();
+    h.run_steps(6);
+    open_side_by_side_now(&mut h);
+    assert!(is_disabled(&h, "Take pictures"));
+    h.get_by_label("Take pictures").hover();
+    let mut said = false;
+    for _ in 0..300 {
+        h.run_steps(1);
+        if h.query_by_label("A benchmark is running.").is_some() {
+            said = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(said, "the hover names the benchmark");
+    latch.store(true, Ordering::SeqCst);
+    settle(&mut h);
+    // Nothing of the game runs now, and the button is back, though the window has had other jobs in flight meanwhile.
+    open_side_by_side(&mut h);
+    assert!(!is_disabled(&h, "Take pictures"));
+}
+
+/// The rect of the picture holder (the placeholder or the picture): the one image on the page.
+fn holder_rect(h: &Harness<'static, App>) -> egui::Rect {
+    let found: Vec<_> = h.query_all_by_role(egui::accesskit::Role::Image).collect();
+    assert_eq!(found.len(), 1, "one holder: {}", found.len());
+    found[0].rect()
+}
+
+#[test]
+fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_picture() {
+    let sizes = [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)];
+    let mut holders = Vec::new();
+    for size in sizes {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        h.set_size(size);
+        h.run_steps(6);
+        let empty = holder_rect(&h);
+        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
+        // and the caption.
+        assert!(
+            (empty.bottom() - size.y).abs() < 160.0,
+            "{empty:?} in {size:?}"
+        );
+        assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
+        h.get_by_label("Take pictures").click();
+        settle(&mut h);
+        for _ in 0..300 {
+            h.run_steps(2);
+            let loading = named(&h, egui::accesskit::Role::Image, "Picture")
+                .iter()
+                .any(|n| {
+                    n.accesskit_node()
+                        .label()
+                        .is_some_and(|l| l.contains("loading"))
+                });
+            if h.query_by_label("No pictures yet.").is_none() && !loading {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let full = holder_rect(&h);
+        assert!(
+            (full.min - empty.min).abs().max_elem() < 1.0
+                && (full.size() - empty.size()).abs().max_elem() < 1.0,
+            "{full:?} against {empty:?}"
+        );
+        holders.push((size, full));
+    }
+    // The holder ends the same distance from the bottom and right edge at both sizes: it takes all the room left, however
+    // the controls above it wrap.
+    let (a, b) = (holders[0], holders[1]);
+    assert!(
+        ((a.0.y - a.1.bottom()) - (b.0.y - b.1.bottom())).abs() < 1.0,
+        "{holders:?}"
+    );
+    assert!(
+        ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
+        "{holders:?}"
+    );
+}
+
+#[test]
+fn the_holder_does_not_grow_frame_after_frame_and_the_page_does_not_scroll_when_the_window_is_tall_enough()
+ {
+    for with_picture in [false, true] {
+        let f = Fixture::new();
+        let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
+        let size = egui::vec2(1100.0, 800.0);
+        h.set_size(size);
+        h.run_steps(4);
+        if with_picture {
+            h.get_by_label("Take pictures").click();
+            settle(&mut h);
+            for _ in 0..300 {
+                h.run_steps(2);
+                if h.query_by_label("No pictures yet.").is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.run_steps(1);
+            seen.push(holder_rect(&h));
+        }
+        for r in &seen[2..] {
+            assert_eq!(
+                *r, seen[2],
+                "the holder is the same on every frame (picture: {with_picture})"
+            );
+        }
+        // The holder and what is under it end above the room kept at the page's end: nothing is left to scroll.
+        let last = seen[seen.len() - 1];
+        assert!(
+            last.bottom() + 1.0 < size.y,
+            "{last:?} in {size:?}, picture: {with_picture}"
+        );
+        // A page scrolled by the user does not change the holder either.
+        h.hover_at(egui::pos2(500.0, 400.0));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(10);
+        assert_eq!(
+            holder_rect(&h).size(),
+            seen[2].size(),
+            "scrolled, picture: {with_picture}"
+        );
+    }
 }

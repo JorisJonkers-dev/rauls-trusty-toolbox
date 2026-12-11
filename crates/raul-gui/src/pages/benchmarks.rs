@@ -98,16 +98,14 @@ impl BenchmarksPage {
         setup: Option<&Setup>,
         read: super::ModRead,
         has_instance: bool,
-        idle: bool,
+        busy: Option<&'static str>,
     ) -> Option<&'static str> {
         if !has_instance {
             Some(BENCHMARK_HOVER)
         } else if let Some(why) = super::mods_test::setup_refusal(setup, read) {
             Some(why)
-        } else if !idle {
-            Some(BENCHMARK_BUSY_HOVER)
         } else {
-            None
+            busy
         }
     }
 
@@ -119,8 +117,12 @@ impl BenchmarksPage {
         setup: Setup,
         request: &BenchmarkRequest,
     ) {
-        if self.running() || cx.jobs.in_flight() > 0 {
+        if self.running() {
             self.state.error = Some(BENCHMARK_BUSY_HOVER.to_owned());
+            return;
+        }
+        if let Some(why) = super::mods_test::game_busy(cx.jobs, cx.shell) {
+            self.state.error = Some(why.to_owned());
             return;
         }
         match cx.jobs.start_benchmark(request) {
@@ -308,8 +310,8 @@ impl Page for BenchmarksPage {
         });
         // Until the Mods page has read its list there is no setup to measure, and the refusal says which (A59).
         let setup = cx.shell.mod_setup.clone();
-        let idle = cx.jobs.in_flight() == 0;
-        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), idle);
+        let busy = super::mods_test::game_busy(cx.jobs, cx.shell);
+        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
         let mut click = self.card(ui, &t, &profile, refuse);
         if std::mem::take(&mut self.autostart) {
             click = Click::Run;
