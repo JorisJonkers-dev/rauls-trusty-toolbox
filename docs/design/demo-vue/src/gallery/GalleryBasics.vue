@@ -1,0 +1,173 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Gallery: the small parts. Action buttons per verb, status and tags, chips and dots, inputs in every state,
+     the tab bar, choice cards, slider, key caps and label/value lists. -->
+<script setup lang="ts">
+import type { Verb } from '../ui'
+import { ref } from 'vue'
+import {
+  ACTIONS,
+  UiButton,
+  UiCheckbox,
+  UiChip,
+  UiChoice,
+  UiDot,
+  UiField,
+  UiKbd,
+  UiKv,
+  UiLink,
+  UiLocRow,
+  UiMore,
+  UiRows,
+  UiRunSplit,
+  UiSelect,
+  UiSlider,
+  UiStatus,
+  UiSwitch,
+  UiTabs,
+  UiTag,
+  UiTip,
+} from '../ui'
+
+const verbs = Object.keys(ACTIONS).filter((v): v is Verb => v in ACTIONS)
+const f = ref({
+  empty: '',
+  filled: 'Beautiful',
+  hint: '',
+  err: 'Beautiful',
+  dis: 'Beautiful',
+  ro: 'C:\\Games\\FNV',
+  key: 'abcd1234',
+})
+const t3 = ref('res')
+const t5 = ref('res')
+const choice = ref('auto')
+const sw = ref(true)
+const cb = ref<boolean | 'mixed' | undefined>('mixed')
+const dist = ref(6)
+const fps = ref(60)
+const ver = ref('Version 24 (current)')
+const versions = Array.from({ length: 24 }, (_, i) => ({
+  t: `Version ${24 - i}${i ? '' : ' (current)'}`,
+  d: i % 3
+    ? `Saved ${i + 1} days ago`
+    : `Tested stable · ${70 - i} fps`,
+  g: i < 3
+    ? 'This week'
+    : 'Older',
+  chip: i ? undefined : 'Stable',
+}))
+const tabs3 = [
+  { id: 'res', label: 'Results' },
+  { id: 'set', label: 'Settings' },
+  { id: 'log', label: 'Log' },
+]
+</script>
+
+<template>
+  <section class="jg-item">
+    <h2>Action buttons: one icon per verb, busy says what it does</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-flex">
+        <UiButton v-for="v in verbs" :key="v" :verb="v" :kind="v === 'install' || v === 'run' ? 'primary' : 'ghost'" :danger="v === 'delete'" />
+      </div>
+      <div class="pg jg-flex">
+        <UiButton verb="install" kind="primary" /><UiButton verb="install" kind="primary" busy /><UiButton verb="install" kind="primary" dis />
+        <UiButton verb="rebuild" /><UiButton verb="rebuild" busy /><UiButton verb="download" label="Download (86)" sm />
+        <UiButton verb="download" busy />
+      </div>
+      <div class="pg jg-flex">
+        <UiRunSplit menu-title="Window and settings of the run" :items="[{ head: 'Game window' }, { label: 'Minimized', icon: 'check' }, { label: 'Full screen', icon: 'off' }]" />
+        <UiRunSplit busy menu-title="Settings of the run" :items="[]" />
+        <UiRunSplit dis menu-title="Settings of the run" :items="[]" />
+        <UiMore title="More actions" :items="[{ label: 'Rename', icon: 'edit' }, { label: 'Duplicate', icon: 'copy' }, { sep: true }, { label: 'Delete', icon: 'trash', danger: true }]" />
+        <UiLink label="Open the log" />
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Status: icon and text, tags, chips, dots</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-flex">
+        <UiStatus kind="ok" label="Found" /><UiStatus kind="warn" label="Out of date" /><UiStatus kind="fail" label="Failed" />
+        <UiStatus kind="info" label="Update available" /><UiStatus kind="off" label="Off" /><UiStatus kind="run" label="Running" />
+        <UiStatus kind="wait" label="Waiting" /><UiStatus kind="lock" label="Built in" /><UiStatus kind="hand" label="Manual" />
+        <UiStatus kind="dl" label="To download" /><UiStatus kind="ready" label="Not installed" />
+      </div>
+      <div class="pg jg-flex">
+        <UiTag label="neutral" /><UiTag label="acc" tone="acc" /><UiTag label="Bundle" icon="box" />
+        <UiStatus kind="warn" label="Requires TTW" /><UiStatus kind="ok" label="Premium" />
+      </div>
+      <div class="pg jg-flex">
+        <UiChip label="142 GB free" /><UiChip :n="12" />
+        <UiChip :x="12" :of="30" verb="downloaded" /><UiChip :x="8" :of="12" verb="enabled" warn />
+        <UiChip :x="3" :of="12" verb="installed" err /><UiChip :x="12" :of="12" verb="installed" /><UiChip :x="2" :of="5" verb="manual" warn />
+      </div>
+      <div class="pg jg-flex">
+        <UiDot sev="warn" why="1 warning: A warning" /><UiDot sev="err" why="1 problem: A problem" />
+        <span class="muted">(none renders nothing)</span>
+        <UiKbd>Ctrl K</UiKbd><UiKbd>Alt ←</UiKbd>
+        <UiTip tip="A tooltip, kept inside the window at the edges"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>
+        <UiTip tip="A tooltip at the left edge" edge="l"><UiButton kind="ghost" icon="info" title="Help" /></UiTip>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Fields: every state</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-grid2">
+        <UiField id="gf1" v-model="f.empty" label="Empty" />
+        <UiField id="gf2" v-model="f.filled" label="Filled" />
+        <UiField id="gf3" v-model="f.hint" label="With a hint" hint="Up to 40 letters." />
+        <UiField id="gf4" v-model="f.err" label="With an error" error="A profile with this name exists." />
+        <UiField id="gf5" v-model="f.dis" label="Disabled" dis />
+        <UiField id="gf6" v-model="f.ro" label="Read-only" ro mono />
+        <UiField id="gf7" v-model="f.key" label="Nexus key" icon="key" type="password" reveal />
+        <UiField id="gf8" v-model="f.empty" label="Search the catalog" icon="search">
+          <template #trail><UiButton kind="ghost" sm icon="x" title="Clear" /></template>
+        </UiField>
+      </div>
+      <div class="pg jg-flex">
+        <UiSelect v-model="ver" :opts="versions" label="Version" />
+        <UiSwitch v-model="sw" label="Enabled" /><UiSwitch :model-value="false" label="Off" dis />
+        <UiCheckbox v-model="cb" label="Some" />
+        <UiSlider v-model="dist" :min="0" :max="10" label="View distance" />
+        <UiSlider v-model="fps" :min="30" :max="144" label="Frame rate" unit=" fps" />
+      </div>
+      <div class="pg">
+      <UiRows>
+        <UiLocRow name="Fallout: New Vegas" path="C:\Games\Steam\steamapps\common\Fallout New Vegas" state="ok" why="Found" />
+        <UiLocRow name="Fallout 3" state="err" why="Not found" pick />
+        <UiLocRow name="Storage" path="D:\Raul" state="run" why="Looking" />
+      </UiRows>
+      </div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Tab bar, choice cards, label and value</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg"><UiTabs v-model="t3" :tabs="tabs3" /></div>
+      <div class="pg">
+        <UiTabs
+          v-model="t5"
+          :tabs="[{ id: 'res', label: 'Results', n: 12 }, ...tabs3.slice(1), { id: 'rt', label: 'Routes' }, { id: 'h', label: 'History', n: 3 }]"
+        />
+      </div>
+      <div class="pg"><UiTabs v-model="t3" :tabs="[...tabs3.slice(0, 2), { id: 'log', label: 'Log', dot: { sev: 'warn', why: '1 warning: The log has warnings' } }]" /></div>
+      <div class="pg">
+        <UiTabs v-model="t3" :tabs="tabs3">
+          <template #action><UiButton kind="primary" verb="update" label="Update all" /><UiMore title="More actions" :items="[{ label: 'Check now', icon: 'refresh' }]" /></template>
+        </UiTabs>
+      </div>
+      <div class="pg">
+        <UiChoice
+          v-model="choice" label="How to download"
+          :opts="[['auto', 'Automatic', 'With a Premium key the Toolbox downloads every file itself.'], ['man', 'Manual', 'A guide takes you through each mod page, one at a time.']]"
+        />
+        <UiKv :items="[['Version', '24'], ['Saved', '3 days ago'], ['Size', '12.4 GB'], ['Average', '74 fps']]" />
+      </div>
+    </div>
+  </section>
+</template>

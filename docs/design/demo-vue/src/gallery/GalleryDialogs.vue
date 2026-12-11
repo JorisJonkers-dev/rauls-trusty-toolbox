@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Gallery: the dialogs built from UiDialog. Name, Nexus key, Connect Nexus to download, the catalog (xl), and the
+     persistent note (snack). -->
+<script setup lang="ts">
+import { ref } from 'vue'
+import { UiButton, UiCatCard, UiCatGrid, UiChoice, UiDialog, UiField, UiNotice, UiToast } from '../ui'
+
+const open = ref<'' | 'name' | 'key' | 'connect' | 'catalog'>('')
+const name = ref('Fixes')
+const key = ref('')
+const how = ref('auto')
+</script>
+
+<template>
+  <section class="jg-item">
+    <h2>Dialogs</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg jg-flex">
+        <UiButton label="Name dialog" @click="open = 'name'" />
+        <UiButton label="Nexus key" @click="open = 'key'" />
+        <UiButton label="Connect Nexus to download" @click="open = 'connect'" />
+        <UiButton label="Catalog (xl)" @click="open = 'catalog'" />
+      </div>
+      <div class="pg">
+        <UiToast snack text="Not tested yet: run a stability test before you play a long session.">
+          <template #actions><UiButton kind="sec" sm label="Run a test" /><UiButton kind="ghost" sm label="Later" /></template>
+        </UiToast>
+      </div>
+    </div>
+    <UiDialog v-if="open === 'name'" title="Rename the group" @close="open = ''">
+      <UiField id="nameIn" v-model="name" label="Name" @enter="open = ''" />
+      <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Rename" @click="open = ''" /></template>
+    </UiDialog>
+    <UiDialog v-if="open === 'key'" title="Nexus key" @close="open = ''">
+      <p>Paste the key from your Nexus account. It stays on this computer and is never shown again.</p>
+      <UiField id="nxIn" v-model="key" label="Nexus key" icon="key" type="password" reveal hint="Nexus: Site preferences, API keys." />
+      <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Save key" :dis="!key" @click="open = ''" /></template>
+    </UiDialog>
+    <UiDialog v-if="open === 'connect'" title="Connect Nexus to download automatically" @close="open = ''">
+      <p>
+        With a Premium key the Toolbox downloads every file itself. Without one, a guide takes you through
+        each mod's page, one at a time.
+      </p>
+      <UiChoice
+        v-model="how" label="How to download"
+        :opts="[['auto', 'Automatic', 'Paste a Premium key below.'], ['man', 'Manual', 'Download 18 mods yourself, guided.']]"
+      />
+      <UiField v-if="how === 'auto'" id="nxIn2" v-model="key" label="Nexus key" icon="key" type="password" reveal />
+      <UiNotice v-else kind="info" inline text="The guide opens each mod's page and waits for the file." />
+      <template #actions><UiButton kind="ghost" label="Cancel" @click="open = ''" /><UiButton kind="primary" label="Continue" @click="open = ''" /></template>
+    </UiDialog>
+    <UiDialog v-if="open === 'catalog'" title="Add a collection" size="xl" @close="open = ''">
+      <UiCatGrid>
+        <UiCatCard v-for="n in 6" :key="n" icon="mods" :title="`Collection ${n}`" desc="A starting setup with its mods and its load order." :meta="`${n * 40} mods`" :done="n === 1">
+          <UiButton verb="add" sm :dis="n === 1" />
+        </UiCatCard>
+      </UiCatGrid>
+    </UiDialog>
+  </section>
+</template>

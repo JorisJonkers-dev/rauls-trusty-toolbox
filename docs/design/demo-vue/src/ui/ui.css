@@ -57,3 +57,6 @@
 .mrow>.r.rc>*{grid-row:1}
 .mrow>.r.rc .ui-menuc,.mrow>.r.rc .ui-chevc{display:flex;justify-content:center;align-items:center}
 .mrow>.r.rc .grip.fixed{opacity:.35;cursor:not-allowed}
+.ui-slider{display:inline-flex;align-items:center;gap:10px}
+.win.ui-win-inline{position:relative;left:auto;top:auto;transform:none;width:100%;height:auto}
+.ui-pic{margin:0;display:grid;gap:6px}.ui-pic-art{aspect-ratio:16/9;border-radius:6px;overflow:hidden}.ui-pic-art svg{width:100%;height:100%;display:block}

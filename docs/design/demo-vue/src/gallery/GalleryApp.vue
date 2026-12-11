@@ -31,7 +31,11 @@ import {
   UiToast,
   UiToasts,
 } from '../ui'
+import GalleryArt from './GalleryArt.vue'
+import GalleryBasics from './GalleryBasics.vue'
+import GalleryDialogs from './GalleryDialogs.vue'
 import GalleryLists from './GalleryLists.vue'
+import GalleryShell from './GalleryShell.vue'
 
 const sel = ref('Medium')
 const big = ref('Mod 1')
@@ -116,7 +120,11 @@ const segs: BarSeg[] = [
 </div>
     </section>
 
+    <GalleryBasics />
     <GalleryLists />
+    <GalleryArt />
+    <GalleryShell />
+    <GalleryDialogs />
 
     <section class="jg-item">
       <h2>Filter bar, column header, list, paginator</h2>

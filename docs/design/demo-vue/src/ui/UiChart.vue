@@ -1,0 +1,104 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- The history chart: the average line, the 1 % low dashed, and markers between runs (version changed: blue,
+     settings changed: amber), each with its tooltip; the legend under it when there are markers. Clicking a point emits pick. -->
+<script setup lang="ts">
+import { computed } from 'vue'
+import { niceTicks } from './chart'
+
+export interface ChartRun {
+  avg: number
+  low: number
+  tip: string
+  label: string
+  cur?: boolean | undefined
+}
+export interface ChartMark { after: number; kind: 'ev' | 'ch'; tip: string }
+const p = defineProps<{
+  runs: ChartRun[]
+  marks?: ChartMark[] | undefined
+  label: string
+  empty?: string | undefined
+}>()
+const emit = defineEmits<{ pick: [index: number] }>()
+const W = 680
+const H = 200
+const L = 34
+const R = 24
+const T = 18
+const B = 42
+const g = computed(() => {
+  const vals = p.runs.flatMap((r) => [r.avg, r.low])
+  const ticks = vals.length
+    ? niceTicks(Math.min(...vals), Math.max(...vals), 6)
+    : [0, 1]
+  const lo = ticks[0] ?? 0
+  const hi = ticks.at(-1) ?? 1
+  const x = (i: number): number => L + i * (W - L - R) / Math.max(1, p.runs.length - 1)
+  const y = (v: number): number => T + (hi - v) * (H - T - B) / (hi - lo || 1)
+  return {
+    ticks: ticks.map((v) => ({
+      v,
+      y: y(v),
+    })),
+    low: p.runs.map((r, i) => `${x(i)},${y(r.low)}`).join(' '),
+    avg: p.runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' '),
+    pts: p.runs.map((r, i) => ({
+      x: x(i),
+      y: y(r.avg),
+      r,
+    })),
+    marks: (p.marks ?? []).map((m) => ({
+      ...m,
+      x: (x(m.after) + x(m.after + 1)) / 2,
+      c: m.kind === 'ev'
+        ? 'var(--info)'
+        : 'var(--warn)',
+    })),
+  }
+})
+const legend = computed(() => [
+  ['run', 'Run: average fps', 1],
+  ['low', '1 % low', 1],
+  ['ev', 'Version changed', g.value.marks.filter((m) => m.kind === 'ev').length],
+  ['ch', 'Settings changed', g.value.marks.filter((m) => m.kind === 'ch').length],
+] as const)
+</script>
+
+<template>
+  <div v-if="runs.length === 1" class="empty">Run the benchmark twice to see a history.</div>
+  <svg v-else class="chart" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="label">
+    <template v-if="!runs.length">
+      <line v-for="i in 4" :key="i" :x1="L" :x2="W - R" :y1="T + (i - 1) * (H - T - B) / 3" :y2="T + (i - 1) * (H - T - B) / 3" stroke="var(--line)" />
+      <text :x="W / 2" :y="(T + H - B) / 2 + 4" text-anchor="middle">{{ empty ?? 'Run a benchmark to fill this in.' }}</text>
+    </template>
+    <template v-else>
+      <template v-for="t in g.ticks" :key="t.v">
+        <line :x1="L" :x2="W - R" :y1="t.y" :y2="t.y" stroke="var(--line)" /><text :x="L - 8" :y="t.y + 4" text-anchor="end">{{ t.v }}</text>
+      </template>
+      <g v-for="(m, i) in g.marks" :key="`m${i}`" class="mk" :class="m.kind" tabindex="0" role="img" :data-tip="m.tip" :aria-label="m.tip">
+        <rect :x="m.x - 7" :y="T - 10" width="14" :height="H - B - T + 10" fill="transparent" />
+        <line :x1="m.x" :x2="m.x" :y1="T - 6" :y2="H - B" :stroke="m.c" stroke-dasharray="3 4" />
+        <circle :cx="m.x" :cy="T - 6" r="4" :fill="m.c" />
+      </g>
+      <polyline fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 5" :points="g.low" />
+      <polyline fill="none" stroke="var(--accent)" stroke-width="2.4" :points="g.avg" />
+      <g
+        v-for="(pt, i) in g.pts" :key="`p${i}`" class="pt" role="button" tabindex="0" :data-tip="pt.r.tip" :aria-label="pt.r.tip"
+        @click="emit('pick', i)" @keydown.enter="emit('pick', i)"
+      >
+        <circle :cx="pt.x" :cy="pt.y" r="12" fill="transparent" />
+        <circle
+          :cx="pt.x" :cy="pt.y" :r="pt.r.cur ? 6 : 4.5" fill="var(--accent)" :stroke="pt.r.cur ? 'var(--text)' : undefined"
+          :stroke-width="pt.r.cur ? 2 : undefined"
+        />
+      </g>
+      <template v-for="(pt, i) in g.pts" :key="`l${i}`">
+        <text :x="pt.x" :y="H - 20" text-anchor="middle">{{ pt.r.label.split(' ').slice(0, -1).join(' ') }}</text>
+        <text :x="pt.x" :y="H - 6" text-anchor="middle">{{ pt.r.label.split(' ').at(-1) }}</text>
+      </template>
+    </template>
+  </svg>
+  <div v-if="g.marks.length" class="clegend" aria-label="Legend">
+    <template v-for="[k, t, n] in legend" :key="k"><span v-if="n" class="lg" :class="k"><i />{{ t }}</span></template>
+  </div>
+</template>

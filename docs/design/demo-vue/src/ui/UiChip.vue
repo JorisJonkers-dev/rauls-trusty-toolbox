@@ -11,6 +11,8 @@ const p = defineProps<{
   warn?: boolean | undefined
   err?: boolean | undefined
   title?: string | undefined
+  /* label: a quiet pill with free text (142 GB free) */
+  label?: string | undefined
 }>()
 const tone = computed(() => p.of === undefined
   ? ''
@@ -27,5 +29,6 @@ const text = computed(() => p.of === undefined
 </script>
 
 <template>
-<span class="cnt" :class="tone" :title="title">{{ text }}</span>
+<span v-if="label" class="chip" :title="title">{{ label }}</span>
+<span v-else class="cnt" :class="tone" :title="title">{{ text }}</span>
 </template>

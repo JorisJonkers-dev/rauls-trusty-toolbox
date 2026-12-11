@@ -1,0 +1,118 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Gallery: the app shell. The window, the top bar in each state of Play, the sidebar with its dots and spinner,
+     the page bars, the floating bars and the footer. -->
+<script setup lang="ts">
+import type { NavGroup } from '../ui'
+import { ref } from 'vue'
+import { UiActionBar, UiButton, UiFooter, UiPageBar, UiSidebar, UiStatus, UiTopBar, UiWindow } from '../ui'
+
+const nav: NavGroup[] = [
+  {
+    head: 'PLAY',
+    items: [
+      { id: 'home', label: 'Home', icon: 'home' },
+      {
+        id: 'bench',
+        label: 'Benchmarks',
+        icon: 'bolt',
+        dot: { sev: 'warn', why: '1 warning: A warning' },
+      },
+      {
+        id: 'stab',
+        label: 'Stability tests',
+        icon: 'shield',
+        dot: { sev: 'err', why: '1 problem: A problem' },
+      },
+      { id: 'game', label: 'Game settings', icon: 'sliders' },
+    ],
+  },
+  {
+    head: 'MODS',
+    items: [
+      {
+        id: 'mods',
+        label: 'Mods',
+        icon: 'box',
+        busy: true,
+      },
+      { id: 'coll', label: 'Collections', icon: 'mods' },
+      { id: 'long', label: 'Benchmarks and stability history', icon: 'clock' },
+    ],
+  },
+]
+const plays = [
+  { label: 'Play', kind: 'primary' as const, icon: 'play' },
+  {
+    label: 'Checking 3/12',
+    kind: 'primary' as const,
+    icon: 'play',
+    busy: true,
+    dis: true,
+  },
+  {
+    label: 'Starting…',
+    kind: 'primary' as const,
+    icon: 'play',
+    busy: true,
+    dis: true,
+  },
+  { label: 'Play anyway', kind: 'primary' as const, icon: 'play' },
+  { label: 'Stop · 0:42', kind: 'sec' as const, icon: 'stop' },
+]
+const tab = ref('a')
+</script>
+
+<template>
+  <section class="jg-item">
+    <h2>Window and top bar</h2>
+    <div class="jg-stage">
+      <UiWindow inline>
+        <UiTopBar profile="Beautiful"><template #play><UiButton kind="primary" icon="play" label="Play" /></template></UiTopBar>
+      </UiWindow>
+      <UiTopBar setup />
+      <UiTopBar profile="Beautiful" can-back can-fwd><template #play><UiButton kind="primary" icon="play" label="Play" /></template></UiTopBar>
+      <UiTopBar v-for="pl in plays.slice(1)" :key="pl.label" profile="Beautiful" can-back>
+        <template #play><UiButton v-bind="pl" /></template>
+      </UiTopBar>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Sidebar: dots, a job's spinner, a long label</h2>
+    <div class="jg-stage jg-side"><UiSidebar :groups="nav" cur="game" /></div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Page bars</h2>
+    <div class="jg-stage mscroll">
+      <div class="pg"><UiPageBar icon="box" title="Collections" status="1 collection" /></div>
+      <div class="pg">
+        <UiPageBar icon="mods" title="Versions of Beautiful">
+          <template #chips><UiStatus kind="ok" label="Tested stable" /></template>
+          <template #actions><UiButton verb="add" label="Create version…" /></template>
+        </UiPageBar>
+      </div>
+      <div class="pg"><UiPageBar icon="doctor" title="Doctor"><template #actions><UiButton kind="primary" icon="refresh" label="Run all checks" /></template></UiPageBar></div>
+      <div class="pg"><UiPageBar title="Beautiful" back /></div>
+      <div class="pg"><UiPageBar v-model:tab="tab" icon="bolt" title="Benchmarks" :tabs="[['a', 'Results', 12], ['b', 'Settings'], ['c', 'Log']]" /></div>
+    </div>
+  </section>
+
+  <section class="jg-item">
+    <h2>Floating bars and footer</h2>
+    <div class="jg-stage">
+      <div class="main jg-bar">
+        <UiActionBar label="Changes" note="Unsaved changes" note-icon="edit" version>
+          <UiButton kind="ghost" label="Discard" /><UiButton kind="primary" label="View changes" /><UiButton kind="ghost" icon="x" title="Dismiss" />
+        </UiActionBar>
+      </div>
+      <div class="main wizm jg-bar">
+        <UiActionBar label="Setup actions">
+          <template #lead><UiButton kind="ghost" icon="back" label="Back" /></template>
+          <UiButton kind="primary" lg label="Next" />
+        </UiActionBar>
+      </div>
+      <UiFooter><span class="muted">Engine 0.20.0 · Toolbox 1.4.0</span></UiFooter>
+    </div>
+  </section>
+</template>
