@@ -311,7 +311,7 @@ export interface Legacy {
   J: Record<string, unknown>
   /* the TTW installer file: found, where, and whether Downloads is being watched for it */
   UT: { found: boolean; path: string; watch: boolean }
-  NX: { phase?: string | null; replacing?: boolean }
+  NX: { phase?: string | null; replacing?: boolean; draft?: string }
   PAGES: Record<string, () => string>
   ABAR: string
   driveSize: (path: string) => number
@@ -379,6 +379,38 @@ export interface Legacy {
     bundled: { id: string; icon: string; title: string; desc: string; meta: string; done: boolean }[]
     other: { id: string; icon: string; title: string; desc: string; meta: string; label: string; verb: string; btnIcon: string; act: string }[]
   }
+  nxKeyModel: () => {
+    work: string
+    done: boolean
+    draft: string
+    close: string
+    result: { kind: 'ok' | 'err' | 'warn' | 'info'; icon: string; text: string; details: string } | null
+  }
+  nxcModel: (d: Dialog) => {
+    step: string
+    link: string
+    err: string
+    name?: string
+    pname?: string
+    mode?: string
+    nameVal?: string
+    nerr?: string
+    kv?: [string, string][]
+    need?: { text: string; details: string } | null
+    ok?: boolean
+  }
+  mlExportModel: (d: Dialog) => {
+    step: string
+    title?: string
+    n?: number
+    name?: string
+    target?: string
+    path?: string
+    file?: string
+    details?: string
+    byhand?: string
+  }
+  mlRemoveModel: (d: Dialog) => { title: string; list: string }
   zoomModel: () => { kind: string; q: 'performance' | 'balanced' | 'high'; trees: boolean; look: boolean; seed: string; label: string } | null
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]

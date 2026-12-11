@@ -403,6 +403,8 @@ function mlCatalogModel() {
     other: [{ id: 'nxc', icon: 'link', title: 'From Nexus', desc: 'Paste the link of a collection from Nexus Mods.', meta: 'Link or slug', label: 'Install…', verb: 'install', btnIcon: '', act: 'nxcOpen', done: false },
       { id: 'file', icon: 'archive', title: 'From a file', desc: 'A collection file you were given. Can be reviewed before applying.', meta: 'TOML file', label: 'Choose file…', verb: '', btnIcon: 'folder', act: 'mlImport', done: false }] };
 }
+/* the Remove dialog as data */
+const mlRemoveModel = d => ({ title: `Remove “${plain(d.name)}”?`, list: d.list });
 function mlDlg(d, wrap) {
   const p = P();
   if (d.k === 'catalog') {

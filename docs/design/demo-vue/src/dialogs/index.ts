@@ -7,10 +7,15 @@ import ChangesDialog from './ChangesDialog.vue'
 import CollOnDialog from './CollOnDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DesignNotesDialog from './DesignNotesDialog.vue'
+import ExportDialog from './ExportDialog.vue'
 import FolderPicker from './FolderPicker.vue'
 import ManualDialog from './ManualDialog.vue'
 import NameDialog from './NameDialog.vue'
+import NexusDownloadKeyDialog from './NexusDownloadKeyDialog.vue'
+import NexusKeyDialog from './NexusKeyDialog.vue'
+import NexusLinkDialog from './NexusLinkDialog.vue'
 import NoticeDialog from './NoticeDialog.vue'
+import RemoveCollectionDialog from './RemoveCollectionDialog.vue'
 import ShortcutsDialog from './ShortcutsDialog.vue'
 import TechDialog from './TechDialog.vue'
 
@@ -26,4 +31,9 @@ export const DIALOGS: Record<string, Component> = {
   'notice': NoticeDialog,
   'mdw': ManualDialog,
   'ml:catalog': CatalogDialog,
+  'ml:remove': RemoveCollectionDialog,
+  'ml:key': NexusKeyDialog,
+  'ml:dlkey': NexusDownloadKeyDialog,
+  'ml:nxc': NexusLinkDialog,
+  'ml:export': ExportDialog,
 }

@@ -132,6 +132,13 @@ function mlFromProfile(p, name, target) {
   return { id: slug, name, desc: `Exported from ${plain(p.name)}.`, ttw: target === 'ttw', groups: p.groups.filter(g => p.mods.some(m => m.g === g.id)).map(g => ({ id: g.id, title: g.name })), mods: modsInOrder(p).map((m, i) => ({ id: m.id.replace(/[^a-z0-9-]/g, '-'), name: CAT[m.id].name, g: m.g, on: m.on, why: m.on ? '' : 'Disabled in the profile', src: mlNoId(p).includes(m) ? 'manual' : 'nexus', ver: CAT[m.id].ver, size: CAT[m.id].size, file: '', note: mlNoId(p).includes(m) ? 'No Nexus id: find the file manually.' : '', q: 0, pos: i + 1 })), at: Date.now() };
 }
 
+/* the Export dialog as data (demo-vue/src/dialogs/ExportDialog.vue), by step */
+function mlExportModel(d) {
+  const p = P();
+  if (d.step === 'form') return { step: 'form', title: `Export ${p.name} as a collection`, n: mlNoId(p).length, name: d.name, target: d.target, path: `Documents\\Collections\\${mlFromProfile(p, d.name || 'list', d.target).id}.toml` };
+  if (d.step === 'busy') return { step: 'busy' };
+  return { step: 'done', file: `${d.L.id}.toml`, details: `${plural(d.L.mods.length, 'mod')}. Only references are in it, never a mod file.`, byhand: d.byhand ? `${plural(d.byhand, 'mod')} ${d.byhand === 1 ? 'is' : 'are'} listed “manually”.` : '' };
+}
 function mlDlgImport(d, wrap) {
   const p = P();
   if (d.k === 'import') {

@@ -162,6 +162,23 @@ function nxHooks(A, IN) {
     nxCancel: () => { nxState().run = null; nxStop(); U.focus = 'histback'; commit(); }
   });
 }
+/* the Nexus key dialog as data (demo-vue/src/dialogs/NexusKeyDialog.vue): the work in progress, the result once it is known, the text typed so far */
+function nxKeyModel() {
+  const n = nxState(), ph = NX.phase, ck = n.check, done = !!(n.key && !ph && ck);
+  return { work: ph ? (ph === 'saving' ? 'Saving the key' : 'Checking it with Nexus') : '', done, draft: NX.draft || '', close: ck === 'refused' || ck === 'offline' ? 'Close' : 'Done',
+    result: done ? { kind: ck === 'premium' ? 'ok' : ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'info', icon: ck === 'refused' ? 'err' : ck === 'offline' ? 'warn' : 'ok',
+      text: ck === 'premium' ? 'Premium account' : ck === 'free' ? 'Free account' : ck === 'refused' ? 'Nexus refused this key' : 'Saved, but not checked',
+      details: ck === 'premium' ? 'The Toolbox downloads for you.' : ck === 'free' ? 'You download manually. The Toolbox picks the file up.' : ck === 'refused' ? 'Copy the whole key again, or download manually.' : 'No connection to Nexus. The key is kept.' } : null };
+}
+/* the Install from Nexus dialog as data (demo-vue/src/dialogs/NexusLinkDialog.vue), by step */
+function nxcModel(d) {
+  if (d.step !== 'preview') return { step: d.step, link: d.link || '', err: d.err || '' };
+  const p = P(), L = d.L, need = mlNeedsTtw(L, p);
+  return { step: 'preview', link: '', err: '', name: L.name, pname: p.name, mode: d.mode, nameVal: d.name, nerr: d.nerr || '',
+    kv: [['Curator', L.nexus.curator], ['Revision', String(L.nexus.rev)], ['Mods', `${L.mods.length} in ${plural(L.groups.length, 'group')}`], ['Size', mlSz(mlTotal(L))], ['Downloads', nxPremium() ? 'Automatic with your Premium account' : 'Manual. The Toolbox picks the files up.']],
+    need: need ? { text: 'It requires Tale of Two Wastelands', details: S.g.ttwInstalled ? 'It is enabled for the new profile.' : 'Install TTW first.' } : null,
+    ok: !(d.mode === 'new' && !d.name.trim() || need && !S.g.ttwInstalled) };
+}
 function mlDlgMore(d, wrap) {
   if (d.k === 'dlkey') return mlDlKeyDlg(d, wrap);
   if (d.k === 'key') {
