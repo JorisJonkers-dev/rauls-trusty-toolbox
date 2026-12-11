@@ -41,6 +41,8 @@ const p = withDefaults(defineProps<{
   /* reorder: the row can be moved by dragging its handle or with Alt+Up and Alt+Down on its name; kind and id tell the
      page what moves, k is the focus key the name gets */
   reorder?: { kind: string; id: string; k: string } | undefined
+  /* icon: a small icon in front of the name (the engine, a bundle) */
+  icon?: string | undefined
   /* tall: a higher row whose line under the name may wrap (an account, a key) */
   tall?: boolean | undefined
 }>(), {
@@ -121,7 +123,7 @@ v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidde
           class="nm" :class="{ dim, mono }" :tabindex="reorder ? 0 : undefined" :data-move="reorder?.kind"
           :data-id="reorder?.id" :data-k="reorder?.k"
         >
-          <slot name="name">{{ name }}</slot><span v-if="note" class="muted ui-note"> · {{ note }}</span>
+          <UiIcon v-if="icon" :name="icon" :size="18" cls="ui-nic" /><slot name="name">{{ name }}</slot><span v-if="note" class="muted ui-note"> · {{ note }}</span>
         </span>
         <div v-if="sub || $slots.sub" class="sub"><slot name="sub">{{ sub }}</slot></div>
         <slot name="extra" />
@@ -147,6 +149,11 @@ v-if="grid.col.grip" class="grip" :class="{ 'fixed': grip === 'fixed', 'ui-hidde
 
 <style>
 .ui-row {
+  .ui-nic {
+    margin-right: var(--ui-gap-m);
+    vertical-align: -4px;
+  }
+
   .ui-note {
     font-weight: 400;
   }

@@ -8,6 +8,7 @@ import type { RowParts } from '../ui'
 import { computed } from 'vue'
 import { act, G, inp, tick } from '../bridge'
 import PageActs from '../parts/PageActs.vue'
+import RecSnack from '../parts/RecSnack.vue'
 import {
   UiButton,
   UiChip,
@@ -24,7 +25,6 @@ import {
   UiSeg,
   UiStatus,
   UiTag,
-  UiToast,
 } from '../ui'
 
 const LIST: RowParts = {
@@ -175,7 +175,6 @@ const v = computed(() => {
         ['all', 'All', vis.length],
         ['ooo', 'Out of order', ooo],
       ]
-  const running = !!G.J[`stab:${p.id}`]
   return {
     prev,
     counts: `${G.plural(fixed + vis.length, 'plugin')} · ${active.length} enabled${plain}${status.length
@@ -189,8 +188,6 @@ const v = computed(() => {
     q,
     filt,
     chips,
-    snack: !G.stableNow(p) && !p.dismissed.includes(G.sig(p)) && !running,
-    revert: !!G.lastStable(p),
     total: vis.length,
     rows,
     end: !!D && D.to === order.length - 1,
@@ -246,16 +243,7 @@ const v = computed(() => {
     </UiGroup>
     <UiNote v-if="v.prev" text="A restore point is made first, and Undo stays after." />
 
-    <UiToast v-if="v.snack" snack icon="flask" text="Not tested yet" @close="act('recDismiss', 'load')">
-      <template #actions>
-        <UiButton kind="ghost" sm label="Not now" act="recDismiss" arg="load" />
-        <UiButton v-if="v.revert" sm icon="undo" label="Revert to last stable version" act="vRevertStable" />
-        <UiButton
-          kind="primary" sm icon="play" label="Run stability test" act="stabGo" arg="load"
-          title="A 20-minute test checks these mods in this order."
-        />
-      </template>
-    </UiToast>
+    <RecSnack where="load" />
 
     <UiGroup title="Your plugins" :parts="LIST" :foldable="false">
       <template #chip><UiChip :n="v.total" /></template>

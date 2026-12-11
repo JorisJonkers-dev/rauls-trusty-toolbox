@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { act, G, inp, tick } from '../bridge'
 import { legacyList, legacyPaging } from '../parts/lists'
 import PageActs from '../parts/PageActs.vue'
+import RecSnack from '../parts/RecSnack.vue'
 import {
   hit,
   pageSlice,
@@ -27,7 +28,6 @@ import {
   UiStatus,
   UiTag,
   UiTip,
-  UiToast,
 } from '../ui'
 
 const LIST: RowParts = {
@@ -94,7 +94,6 @@ const v = computed(() => {
       menu,
     }
   })
-  const running = !!G.J[`stab:${p.id}`]
   const stable = p.mods.some((m) => m.on)
     ? G.stableNow(p)
     : null
@@ -108,8 +107,6 @@ const v = computed(() => {
       ? G.plural(p.versions.length, 'version')
       : `${shown.length} of ${p.versions.length}`,
     rows,
-    snack: stable === false && !p.dismissed.includes(G.sig(p)) && !running,
-    revert: !!G.lastStable(p),
   }
 })
 function pickStatus(label: string): void {
@@ -146,16 +143,7 @@ function pickStatus(label: string): void {
       </UiPageBar>
     </template>
 
-    <UiToast v-if="v.snack" snack icon="flask" text="Not tested yet" @close="act('recDismiss', 'mods')">
-      <template #actions>
-        <UiButton kind="ghost" sm label="Not now" act="recDismiss" arg="mods" />
-        <UiButton v-if="v.revert" sm icon="undo" label="Revert to last stable version" act="vRevertStable" />
-        <UiButton
-          kind="primary" sm icon="play" label="Run stability test" act="stabGo" arg="mods"
-          title="A 20-minute test checks these mods in this order."
-        />
-      </template>
-    </UiToast>
+    <RecSnack where="mods" />
 
     <UiGroup title="Versions" :parts="LIST" :foldable="false">
       <UiColumns

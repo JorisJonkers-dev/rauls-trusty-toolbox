@@ -8,6 +8,7 @@ import FarsetPage from './FarsetPage.vue'
 import GamePage from './GamePage.vue'
 import HomePage from './HomePage.vue'
 import LoadPage from './LoadPage.vue'
+import ModsPage from './ModsPage.vue'
 import PicsPage from './PicsPage.vue'
 import SettingsPage from './SettingsPage.vue'
 import StabPage from './StabPage.vue'
@@ -23,6 +24,7 @@ export const PAGES_VUE: Record<string, Component> = {
   game: GamePage,
   home: HomePage,
   load: LoadPage,
+  mods: ModsPage,
   pics: PicsPage,
   settings: SettingsPage,
   stab: StabPage,

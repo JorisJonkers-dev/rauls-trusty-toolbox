@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- The detail under an open row (#detail of UiRow): an optional muted title, label and value pairs, then the row's actions (#acts). -->
 <script setup lang="ts">
+import type { KvItem } from './UiKv.vue'
 import UiKv from './UiKv.vue'
 
-defineProps<{ items: [label: string, value: string][]; title?: string | undefined }>()
+defineProps<{ items: KvItem[]; title?: string | undefined }>()
 </script>
 
 <template>

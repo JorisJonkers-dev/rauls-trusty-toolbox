@@ -59,6 +59,10 @@ export interface UiState {
   quit?: boolean
   focus: string | null
   scrollTop?: boolean
+  /* Installed: the search, the filter and the open rows */
+  q: string
+  filt: string
+  open: Record<string, boolean | undefined>
   secs: Record<string, boolean | undefined>
   ptab?: Record<string, string | undefined>
   menu: { anchor: string; id: string } | null
@@ -132,7 +136,9 @@ export interface Profile {
   pending?: string | null
   plugins: Plugin[]
   dismissed: string[]
-  mods: { id: string; on: boolean }[]
+  mods: Mod[]
+  groups: Group[]
+  ttwParts?: Record<string, boolean | undefined>
   versions: Version[]
   cur: string
   bench: { vid: string; avg: number }[]
@@ -140,10 +146,23 @@ export interface Profile {
   far: FarState
   ttwOn?: boolean
 }
+/* a mod of a profile: its group, when it was installed and the options it was installed with */
+export interface Mod { id: string; on: boolean; g: string; at: number; ver?: string; opts?: string[] }
+export interface Group { id: string; name: string; open?: boolean }
+/* a mod of the catalogue: its plugins are [file, rank, masters, note] */
+export interface CatMod {
+  name: string
+  ver?: string
+  kind?: string
+  size?: number
+  plugins?: [file: string, rank: number, masters: string[], note: string][]
+  what?: string
+  addon?: boolean
+}
 /* the LOD of a profile: its quality, the fine-tune values, what was built, the advanced settings and the restore point */
 export interface FarFine { tex: number; dist: number; trees: string; plants: boolean }
 export interface FarBuilt { t: number; size: number; q: string; n: number }
-export interface FarState { q: string; fine: FarFine | null; built: FarBuilt | null; adv?: Record<string, string | boolean | undefined>; rp?: unknown }
+export interface FarState { genOff?: boolean; q: string; fine: FarFine | null; built: FarBuilt | null; adv?: Record<string, string | boolean | undefined>; rp?: unknown }
 /* an advanced LOD setting: id, label, help, kind, default and a default text */
 export type AdvSetting = [id: string, label: string, help: string, kind: 'sw' | 'num' | 'names', def?: boolean | null, defText?: string]
 /* one kind of LOD in the build: how many of it are made, and what is missing */
@@ -153,7 +172,17 @@ export interface Version { id: string; t: number; name?: string; snap: { mods: {
 /* the sorting preview of Load order: the files in the order Sort would put them, and what moves (positive: up) */
 export interface SortPreview { pid: string; sorted: string[]; moves: [file: string, by: number][] }
 /* the drag of a row in progress */
-export interface Drag { kind: string; id: string; x: number; y: number; moved: boolean; to?: number | null }
+export interface Drag {
+  kind: string
+  id: string
+  x: number
+  y: number
+  moved: boolean
+  to?: number | null
+  /* a mod: the group it would land in and its place there */
+  toG?: string
+  toI?: number
+}
 /* Game settings: one option with its control and the INI keys it writes */
 export interface GsField {
   id: string
@@ -319,7 +348,7 @@ export interface Legacy {
   jobEta: (j: Job) => { el: number; left: number | null }
   /* Load order */
   BASE: string[]
-  CAT: Record<string, { name: string } | undefined>
+  CAT: Record<string, CatMod | undefined>
   pinfo: (f: string) => { f: string; mod: string | null; rank: number; masters: string[]; note: string }
   visPlugins: (p: Profile) => Plugin[]
   allActiveFiles: (p: Profile) => string[]
@@ -349,6 +378,14 @@ export interface Legacy {
   gsMatch: () => { cm: number; val: number; clamped: boolean } | null
   gsFile: (p: unknown, file: string) => GsLine[]
   gsModFiles: (p: unknown) => Legacy['GS_MODINIS']
+  /* Installed: the mods in group order, the search and filter, and what a mod needs */
+  modsInOrder: (p: Profile) => Mod[]
+  modMatches: (m: Mod, q: string, filt: string, p: Profile) => boolean
+  modAttention: (m: Mod, p: Profile) => string
+  BUILTIN: [name: string, kind: string, ver: string][]
+  CONFLICTS: [a: string, b: string, files: number][]
+  genState: (p: Profile) => 'ok' | 'must' | 'may' | null
+  ftime: (t: number) => string
   /* Versions */
   GB: (x: number) => string
   vName: (v: { id: string; t: number; name?: string }) => string

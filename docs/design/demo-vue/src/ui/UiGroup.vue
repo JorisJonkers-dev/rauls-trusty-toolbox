@@ -16,6 +16,12 @@ const p = withDefaults(defineProps<{
   parts?: RowParts | undefined
   foldable?: boolean | undefined
   grip?: boolean | 'fixed' | undefined
+  /* reorder: the group can be moved by dragging its handle or with Alt+Up and Alt+Down on its title; kind and id tell the
+     page what moves, k is the focus key the title gets */
+  reorder?: { kind: string; id: string; k: string } | undefined
+  /* lifted: this group is the one being dragged; drop: a dragged mod would land in this (folded) group */
+  lifted?: boolean | undefined
+  drop?: boolean | undefined
 }>(), { foldable: true, grip: false })
 const open = defineModel<boolean | undefined>('open', { default: true })
 /* the list's grid: the header always has a handle slot, and a fold column when it folds */
@@ -47,24 +53,34 @@ function one(c: number | undefined): { gridColumn: string } | undefined {
 function fold(): void {
   if (p.foldable) open.value = !open.value
 }
+/* a click on the header folds the group, except on its own controls: those do what they do, and a legacy action on
+   them (a menu) still gets the click */
+function head(ev: MouseEvent): void {
+  if (ev.target instanceof Element && ev.target.closest('.ui-gmid, .ui-gctl')) return
+  fold()
+}
 </script>
 
 <template>
-  <section class="sec grp ui-group" :class="{ shut: !open }">
-    <div class="ui-gh" :class="{ click: foldable }" :style="{ '--rc': g.template }" @click="fold">
+  <section class="sec grp ui-group" :class="{ 'shut': !open, 'ui-lifted': lifted }">
+    <div class="ui-gh" :class="{ 'click': foldable, 'ui-drop': drop }" :style="{ '--rc': g.template }" @click="head">
       <span
         class="grip" :class="{ fixed: grip === 'fixed', none: !grip }" :style="one(g.col.grip)"
         :title="grip === 'fixed' ? 'Fixed position' : grip ? 'Drag to move the group' : undefined"
+        :data-grip="grip === true ? reorder?.kind : undefined" :data-id="reorder?.id"
       ><UiIcon name="grip" :size="16" /></span>
-      <button v-if="foldable" type="button" class="ui-gt" :style="span(nameFrom, nameTo)" :aria-expanded="open" @click.stop="fold">
+      <button
+        v-if="foldable" type="button" class="ui-gt" :style="span(nameFrom, nameTo)" :aria-expanded="open"
+        :data-move="reorder?.kind" :data-id="reorder?.id" :data-k="reorder?.k" @click.stop="fold"
+      >
         {{ title }}
       </button>
       <span v-else class="ui-gt" :style="span(nameFrom, nameTo)">{{ title }}</span>
-      <span v-if="midTo > nameTo" class="ui-gmid" :style="span(nameTo, midTo)" @click.stop>
+      <span v-if="midTo > nameTo" class="ui-gmid" :style="span(nameTo, midTo)">
         <slot name="extra" /><span class="ui-gchip"><slot name="chip" /></span>
       </span>
-      <span v-if="g.col.sw" class="ui-gctl" :style="one(g.col.sw)" @click.stop><slot name="ctl" /></span>
-      <span v-if="g.col.menu" class="ui-gctl" :style="one(g.col.menu)" @click.stop><slot name="menu" /></span>
+      <span v-if="g.col.sw" class="ui-gctl" :style="one(g.col.sw)"><slot name="ctl" /></span>
+      <span v-if="g.col.menu" class="ui-gctl" :style="one(g.col.menu)"><slot name="menu" /></span>
       <span v-if="g.col.chev" class="ui-gctl" :style="one(g.col.chev)">
         <button
           v-if="foldable" type="button" class="fold" :class="{ on: open }" :aria-expanded="open"
@@ -182,6 +198,16 @@ function fold(): void {
 
   &:not(.shut) > .ui-gh {
     border-bottom: 1px solid var(--line);
+  }
+  /* being dragged: dim; a folded group a mod would drop into: outlined */
+  &.ui-lifted {
+    opacity: 0.35;
+  }
+
+  > .ui-gh.ui-drop {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    background: var(--ui-tint);
   }
 
   .ui-gt {

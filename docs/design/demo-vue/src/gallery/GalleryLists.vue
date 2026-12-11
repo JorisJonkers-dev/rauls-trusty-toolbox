@@ -5,6 +5,7 @@
 import type { BarSeg, MenuItem, RowParts } from '../ui'
 import { reactive, ref } from 'vue'
 import {
+  UiAddRow,
   UiBar,
   UiButton,
   UiChangelog,
@@ -352,6 +353,22 @@ const lockedParts: RowParts = {
         <UiButton kind="ghost" sm label="Clear filters" />
       </UiEmpty>
       <UiEmpty text="Loading…" loading />
+      <UiGroup title="A group being dragged" grip lifted>
+        <template #chip><UiChip :x="0" :of="0" verb="enabled" /></template>
+        <UiEmpty text="Mods without a group land here." drop />
+      </UiGroup>
+      <UiGroup title="A folded group a mod is dragged over" grip drop :open="false">
+        <template #chip><UiChip :x="2" :of="3" verb="enabled" warn /></template>
+      </UiGroup>
+      <UiGroup title="The empty group under the pointer" grip>
+        <template #chip><UiChip :x="0" :of="0" verb="enabled" /></template>
+        <UiEmpty text="Drop here" drop over />
+      </UiGroup>
+      <UiGroup title="A row with an icon in front of its name" :parts="{ grip: true, num: true, tags: '200px', meta: ['120px'] }">
+        <UiRow icon="chip" grip="off" num="" name="Engine" :meta="['12 plugins built in']" />
+        <UiRow icon="lod" grip="off" num="" name="LOD · Beautiful" :meta="['3 Dec 12:40 · Balanced']" />
+      </UiGroup>
+      <UiAddRow label="New group" />
     </div>
 </div>
   </section>

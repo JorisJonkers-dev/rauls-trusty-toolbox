@@ -276,7 +276,7 @@ const list: MenuItem[] = [
           v-model="choice" label="How to download"
           :opts="[['auto', 'Automatic', 'With a Premium key the Toolbox downloads every file itself.'], ['man', 'Manual', 'A guide takes you through each mod page, one at a time.']]"
         />
-        <UiKv :items="[['Version', '24'], ['Saved', '3 days ago'], ['Size', '12.4 GB'], ['Average', '74 fps']]" />
+        <UiKv :items="[['Version', '24'], ['Saved', '3 days ago'], ['Size', '12.4 GB'], ['Average', '74 fps'], ['Plugins', ['One.esp', 'Two.esm'], true]]" />
       </div>
     </div>
   </section>
