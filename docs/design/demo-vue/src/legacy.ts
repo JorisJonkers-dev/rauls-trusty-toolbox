@@ -146,6 +146,10 @@ export interface Legacy {
   segbar: (parts: [string, number][], total: number) => string
   fbar: (id: string, o: Record<string, unknown>) => string
   fbGet: (id: string) => { s?: string; d?: string; q?: string; f?: string }
+  /* Doctor: the checks as items by id, in groups; plural(2, 'problem') is '2 problems' */
+  docItems: (p: unknown) => Record<string, { n: string; st: string; t?: string; fix?: [label: string, act: string, arg: string] }>
+  DOC: [title: string, ids: string[]][]
+  plural: (n: number, word: string) => string
   /* System */
   isDev: () => boolean
   updAvail: () => boolean

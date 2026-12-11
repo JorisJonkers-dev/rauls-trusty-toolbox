@@ -155,6 +155,7 @@ const segs: BarSeg[] = [
         </UiGroup>
         <UiPager v-model:page="page" v-model:size="size" :total="shown.length" />
         <UiEmpty text="Loading…" loading />
+        <UiEmpty text="Run the checks to see how your setup is doing" detail="Game folder · Engine · Load order" />
       </div>
 </div>
     </section>
