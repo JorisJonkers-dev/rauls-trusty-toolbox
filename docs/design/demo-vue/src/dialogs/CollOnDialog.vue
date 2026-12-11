@@ -10,7 +10,7 @@ const v = computed(() => {
   const d = G.U.dlg
   return {
     name: d?.id
-      ? G.mlGet(d.id).name
+      ? G.mlGet(d.id)?.name ?? ''
       : '',
     mode: d?.mode ?? 'only',
   }

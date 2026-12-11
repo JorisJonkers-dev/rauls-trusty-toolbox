@@ -365,7 +365,6 @@ export interface Legacy {
   techModel: () => [label: string, value: string, mono: number][]
   CHANGED: [title: string, text: string, go: () => void][]
   SHORTCUTS: [keys: string, what: string][]
-  mlGet: (id: string) => { name: string }
   /* the toasts as data: the jobs running on other pages (key, label, icon, the button's text, its page, the text) and the notes */
   toastModel: () => {
     jobs: { key: string; label: string; icon: string; go: string; page: string; text: string }[]

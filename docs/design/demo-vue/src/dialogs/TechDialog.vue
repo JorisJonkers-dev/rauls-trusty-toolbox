@@ -9,15 +9,14 @@ const v = computed(() => {
   tick()
   const rows = G.techModel()
   return {
-    items: rows.map(([l, x]): [string, string] => [l, x]),
-    mono: rows.filter((r) => r[2]).map((r) => r[0]),
+    items: rows.map(([l, x, m]): [string, string, boolean] => [l, x, !!m]),
   }
 })
 </script>
 
 <template>
   <UiDialog title="Technical info" @close="act('dlgClose')">
-    <UiKv :items="v.items" :mono="v.mono" />
+    <UiKv :items="v.items" />
     <template #actions><UiButton kind="primary" label="Close" act="dlgClose" /></template>
   </UiDialog>
 </template>
