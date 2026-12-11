@@ -28,6 +28,8 @@ const p = withDefaults(defineProps<{
   trail?: string | undefined
   /* nudge: an accent ring that pulses three times, on the control that unblocks a step */
   nudge?: boolean | undefined
+  /* pressed: a toggle button that is on (Show advanced settings): the selected look and aria-pressed */
+  pressed?: boolean | undefined
 }>(), { kind: 'sec', arg: '' })
 /* a verb gives the icon, the label and the busy label */
 const ico = computed(() => p.icon ?? (p.verb ? ACTIONS[p.verb][0] : undefined))
@@ -40,9 +42,11 @@ const text = computed(() => p.verb
 
 <template>
   <button
-    type="button" class="btn" :class="[kind, { sm, lg, danger, 'icon': !text, busy, 'ui-nudge': nudge }]" :data-act="act" :data-arg="arg"
+    type="button" class="btn" :data-act="act" :data-arg="arg"
+    :class="[kind, { sm, lg, danger, 'icon': !text, busy, 'ui-nudge': nudge, 'ui-on': pressed }]"
     :data-k="k || (act ? `${act}:${arg}` : undefined)" :disabled="dis || busy" :title="title"
-    :aria-label="text ? undefined : title" :aria-haspopup="pop" :aria-expanded="pop ? exp : undefined"
+    :aria-label="text ? undefined : title" :aria-pressed="pressed" :aria-haspopup="pop"
+    :aria-expanded="pop ? exp : undefined"
   >
     <UiIcon v-if="ico" :name="busy ? 'refresh' : ico" />
     <slot />
@@ -67,6 +71,13 @@ const text = computed(() => p.verb
     border-color: var(--err);
     color: var(--ui-on-danger);
   }
+}
+
+/* a toggle button that is on */
+.btn.ui-on {
+  background: var(--sel);
+  box-shadow: none;
+  color: var(--text);
 }
 
 /* attention: the control that unblocks a step pulses an accent ring */

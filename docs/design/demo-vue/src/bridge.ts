@@ -64,7 +64,10 @@ export function act(name: string, arg = ''): void {
   G.A[name]?.(arg)
 }
 
-/* hand a typed value to a legacy input handler by name, until the store holds it */
-export function inp(name: string, value: string): void {
-  G.IN[name]?.(value, document.createElement('input'))
+/* hand a typed value to a legacy input handler by name, until the store holds it; data is what the handler reads from
+   the element's data attributes (data-id) */
+export function inp(name: string, value: string, data: Record<string, string> = {}): void {
+  const el = document.createElement('input')
+  Object.assign(el.dataset, data)
+  G.IN[name]?.(value, el)
 }

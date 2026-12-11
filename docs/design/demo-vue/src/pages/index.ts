@@ -2,12 +2,14 @@
 /* the pages ported to Vue; every other page still renders through the legacy HTML */
 import type { Component } from 'vue'
 import DoctorPage from './DoctorPage.vue'
+import GamePage from './GamePage.vue'
 import SettingsPage from './SettingsPage.vue'
 import SystemPage from './SystemPage.vue'
 import TtwPage from './TtwPage.vue'
 
 export const PAGES_VUE: Record<string, Component> = {
   doctor: DoctorPage,
+  game: GamePage,
   settings: SettingsPage,
   system: SystemPage,
   ttw: TtwPage,

@@ -19,27 +19,39 @@ withDefaults(defineProps<{
   reveal?: boolean | undefined
   /* compact: 36px high, in a row; the label shows as the placeholder */
   compact?: boolean | undefined
+  /* narrow: a compact short field for a number (120px wide), with unit as a muted word after it; min and step are those of a number field */
+  narrow?: boolean | undefined
+  unit?: string | undefined
+  min?: number | undefined
+  /* k: the focus key a page can ask to focus after it renders (data-k) */
+  k?: string | undefined
+  step?: number | undefined
 }>(), { type: 'text' })
 const emit = defineEmits<{ enter: []; blur: [] }>()
 const value = defineModel<string | undefined>({ default: '' })
 const shown = ref(false)
+/* the text as typed, always a string: a number field does not turn it into a number */
+function typed(ev: Event): void {
+  if (ev.target instanceof HTMLInputElement) value.value = ev.target.value
+}
 </script>
 
 <template>
-  <div class="fldw" :class="{ nxf: compact }">
-    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon || !!$slots.lead, hast: !!$slots.trail || reveal }">
+  <div class="fldw" :class="{ 'nxf': compact || narrow, 'ui-narrow': narrow }">
+    <div class="fld" :class="{ bad: !!error, dis, hasi: !!icon || !!$slots.lead, hast: !!$slots.trail || reveal || !!unit }">
       <span v-if="icon || $slots.lead" class="fi"><slot name="lead"><UiIcon v-if="icon" :name="icon" /></slot></span>
       <div class="fb">
         <input
-          :id="id" v-model="value" class="fin" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type"
-          :placeholder="compact ? label : ' '" autocomplete="off"
-          spellcheck="false" :disabled="dis" :readonly="ro" :aria-invalid="error ? true : undefined"
-          :aria-describedby="hint || error ? `${id}-h` : undefined" @keydown.enter="emit('enter')"
+          :id="id" :value="value" class="fin" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type"
+          :placeholder="compact || narrow ? label : ' '" autocomplete="off"
+          spellcheck="false" :disabled="dis" :readonly="ro" :min="min" :step="step" :data-k="k" :aria-invalid="error ? true : undefined"
+          :aria-describedby="hint || error ? `${id}-h` : undefined" @input="typed" @keydown.enter="emit('enter')"
           @blur="emit('blur')"
         >
         <label :for="id">{{ label }}</label>
       </div>
-      <span v-if="$slots.trail || reveal" class="ft">
+      <span v-if="$slots.trail || reveal || unit" class="ft">
+        <span v-if="unit" class="muted ui-unit">{{ unit }}</span>
         <slot name="trail" />
         <button v-if="reveal" type="button" class="btn ghost icon sm" title="Show or hide the key" @click="shown = !shown"><UiIcon name="eye" /></button>
       </span>
@@ -47,3 +59,15 @@ const shown = ref(false)
     <div v-if="hint || error" :id="`${id}-h`" class="fh" :class="{ err: !!error }" :role="error ? 'alert' : undefined">{{ error || hint }}</div>
   </div>
 </template>
+
+<style>
+/* a short number field: the label is the placeholder, the unit follows the digits */
+.fldw.ui-narrow {
+  width: 120px;
+}
+
+.ui-unit {
+  padding-right: var(--ui-gap-m);
+  white-space: nowrap;
+}
+</style>

@@ -49,6 +49,10 @@ export interface UiState {
   justUpdated?: boolean
   vopen?: string | null
   doc?: unknown
+  gadv?: boolean
+  iniFile?: string
+  iniQ?: string
+  hl?: string | null
   ttwFlow?: { step: number } | null
 }
 /* one part of the System page: the Toolbox or the engine, with the releases it knows */
@@ -71,6 +75,27 @@ export interface WizState {
   far?: 'built' | 'later' | null
   q?: 'performance' | 'balanced' | 'high'
 }
+/* Game settings: one option with its control and the INI keys it writes */
+export interface GsField {
+  id: string
+  card: string
+  label: string
+  type: 'select' | 'seg' | 'sw' | 'range' | 'sel'
+  def: string | number | boolean
+  opts?: string[]
+  help?: string
+  locked?: boolean
+  pending?: boolean
+  test?: boolean
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  names?: string[]
+  keys: [file: string, section: string, key: string][]
+}
+/* a line of an INI file: set by an option (ui), edited as text (ini), a line with no option (raw), or a mod's (mod) */
+export interface GsLine { sec: string; key: string; val: string; own: 'ui' | 'ini' | 'raw' | 'mod'; f?: GsField | undefined; id?: string }
 export interface Legacy {
   S: { g: GameSettings; wiz: WizState }
   U: UiState
@@ -170,5 +195,19 @@ export interface Legacy {
   engShown: (v: string) => string
   DEV_WHY: string
   jobEta: (j: Job) => { el: number; left: number | null }
+  /* Game settings */
+  GS_FIELDS: GsField[]
+  GS_FILES: string[]
+  GS_GROUPS: Record<string, [string, string[]][] | undefined>
+  GS_GAMES: [id: string, name: string, deg: number][]
+  GS_MODINIS: [id: string, file: string, lines: [section: string, key: string, value: string][]][]
+  gsVal: (p: unknown, f: { id: string; def: string | number | boolean; type?: string }) => string | number | boolean
+  gsRaw: (p: unknown, f: GsField) => string[] | undefined
+  gsPreset: (p: unknown) => string
+  gsSizes: () => string[]
+  gsSens: () => { game: string; sens: string; dpi: string; applied: string | null }
+  gsMatch: () => { cm: number; val: number; clamped: boolean } | null
+  gsFile: (p: unknown, file: string) => GsLine[]
+  gsModFiles: (p: unknown) => Legacy['GS_MODINIS']
   pager: (id: string, total: number) => { a: number; b: number; html: string; pages: number }
 }

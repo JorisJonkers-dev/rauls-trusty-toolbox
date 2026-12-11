@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Gallery: the game settings page, one scroll of sections, each row a label and one control. -->
 <script setup lang="ts">
-import { reactive } from 'vue'
-import { UiButton, UiLink, UiPageBar, UiSelect, UiSetGap, UiSetRow, UiSetSection, UiSettings, UiSlider, UiSwitch } from '../ui'
+import { reactive, ref } from 'vue'
+import { UiButton, UiField, UiIni, UiLink, UiPageBar, UiSelect, UiSetGap, UiSetRow, UiSetSection, UiSettings, UiSlider, UiSwitch } from '../ui'
 
 const vol: Record<string, number> = {
   Master: 80,
@@ -39,6 +39,49 @@ const v = reactive({
   markers: true,
   diff: 'Normal',
 })
+const ini = reactive({
+  sens: '1',
+  dpi: '800',
+  file: 'Fallout.ini',
+  q: '',
+  edit: '5',
+})
+const iniSections = [
+  {
+    name: 'Display',
+    lines: [
+      {
+        id: 'a',
+        key: 'iFrameLimit',
+        value: '60',
+        link: 'cap',
+        linkTitle: 'Set in Options → Display',
+      },
+      {
+        id: 'b',
+        key: 'fShadowDistance',
+        value: '3000',
+        tag: 'Overridden by Shadow distance',
+        link: 'shadow',
+        linkTitle: 'Set in Options → Graphics',
+      },
+    ],
+  },
+  {
+    name: 'General',
+    lines: [
+      {
+        id: 'c',
+        key: 'uGridsToLoad',
+        value: '5',
+        edit: true,
+        tag: 'Edited here',
+        hl: true,
+      },
+    ],
+  },
+]
+const edited = ref('')
 </script>
 
 <template>
@@ -47,7 +90,7 @@ const v = reactive({
     <div class="jg-stage mscroll">
       <div class="pg">
         <UiPageBar icon="sliders" title="Game settings">
-          <template #actions><UiButton kind="ghost" icon="sliders" label="Show advanced settings" sm /></template>
+          <template #actions><UiButton kind="ghost" icon="check" label="Show advanced settings" sm pressed /></template>
         </UiPageBar>
         <UiSettings>
           <UiSetSection id="gs-Display" title="Display">
@@ -87,7 +130,11 @@ const v = reactive({
             <UiSetRow label="Vertical = horizontal" :state="v.same ? 'On' : 'Off'"><UiSwitch v-model="v.same" label="Vertical = horizontal" /></UiSetRow>
             <UiSetRow label="Invert mouse Y" :state="v.inv ? 'On' : 'Off'"><UiSwitch v-model="v.inv" label="Invert mouse Y" /></UiSetRow>
             <UiSetGap />
-            <UiSetRow label="Match sensitivity from"><UiSelect v-model="v.from" :opts="['CS2', 'Valorant', 'Apex Legends']" label="Match sensitivity from" /></UiSetRow>
+            <UiSetRow label="Match sensitivity from">
+              <UiSelect v-model="v.from" :opts="['CS2', 'Valorant', 'Apex Legends']" label="Game" />
+              <UiField id="gal-sens" v-model="ini.sens" type="number" label="Its sensitivity" unit="sens." narrow />
+              <UiField id="gal-dpi" v-model="ini.dpi" type="number" label="Mouse dpi" unit="dpi" narrow />
+            </UiSetRow>
             <UiSetRow label="Result" state="52.0 cm per turn → 4.0"><UiButton kind="ghost" sm label="Use this" @click="v.sens = 4" /></UiSetRow>
           </UiSetSection>
           <UiSetSection id="gs-Gameplay" title="Gameplay">
@@ -97,6 +144,17 @@ const v = reactive({
           </UiSetSection>
         </UiSettings>
       </div>
+    </div>
+  </section>
+  <section class="jg-item">
+    <h2>INI files: the files, the lines of the open one, fixed or to edit</h2>
+    <div class="jg-stage">
+      <UiIni
+        v-model:file="ini.file" v-model:q="ini.q" :files="['Fallout.ini', 'FalloutPrefs.ini', 'FalloutCustom.ini']"
+        :mods="['NMCSky.ini']" none="No enabled mod adds an INI file." :ph="`Search ${ini.file}`"
+        :sections="iniSections" empty="This file has no lines." @edit="(id, value) => edited = `${id}: ${value}`"
+      />
+      <p class="muted">{{ edited }}</p>
     </div>
   </section>
 </template>
