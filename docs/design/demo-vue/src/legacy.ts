@@ -326,8 +326,6 @@ export interface Legacy {
   /* the TTW installer file: found, where, and whether Downloads is being watched for it */
   UT: { found: boolean; path: string; watch: boolean }
   NX: { phase?: string | null; replacing?: boolean; draft?: string }
-  PAGES: Record<string, () => string>
-  ABAR: string
   driveSize: (path: string) => number
   FOLDERS: Record<string, [name: string, path: string, ok: boolean, free?: number][]>
   commit: () => void
@@ -343,9 +341,7 @@ export interface Legacy {
   hm: (mins: number) => string
   sinceMins: (t: number) => number
   wizSteps: () => [string, number][]
-  WIZ: (() => string)[]
   welcomeMark: () => string
-  SIDE: string
   ic: (name: string, size?: number, cls?: string) => string
   status: (kind: string, label: string, o?: { title?: string }) => string
   cntOf: (x: number, y: number, verb: string, o?: { warn?: boolean; err?: boolean; title?: string }) => string
@@ -356,15 +352,7 @@ export interface Legacy {
   morph: (a: Element, b: Element) => void
   placeMenu: () => void
   placeBars: () => void
-  wizHTML: () => string
-  PROP: () => boolean
-  headActions: (html: string) => string
-  pageBarApply: (html: string) => string
   pageTitle: () => string
-  topHTML: () => string
-  sideHTML: () => string
-  versionBar: () => string
-  footHTML: () => string
   /* skip: what the Vue app draws itself */
   overlays: (skip?: { toasts?: boolean; menu?: boolean; pal?: boolean; zoom?: boolean; dlg?: string[] }) => string
   palModel: () => { q: string; i: number; items: { icon: string; label: string; kind: string }[] }

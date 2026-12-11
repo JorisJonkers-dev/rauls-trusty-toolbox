@@ -14,7 +14,7 @@ import MenuLayer from './parts/MenuLayer.vue'
 import ToastLayer from './parts/ToastLayer.vue'
 import { STEPS_VUE } from './setup'
 import { changesBar, navGroups, playButton } from './shell'
-import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar, UiWizNav } from './ui'
+import { UiActionBar, UiButton, UiFooter, UiHero, UiSetupLayout, UiSidebar, UiStepper, UiTipLayer, UiTopBar } from './ui'
 import LegacyHtml from './ui/LegacyHtml.vue'
 
 /* the open dialog, when Vue draws it; the legacy overlay draws the others */
@@ -30,12 +30,8 @@ const view = computed(() => {
   const { S, U } = G
   if (U.quit) return { mode: 'quit' as const }
   if (!S.wiz.done) {
-    G.ABAR = ''
     const s = S.wiz.step
     const vue: Component | null = STEPS_VUE[s] ?? null
-    const body = vue
-      ? ''
-      : (G.WIZ[s] ?? (() => ''))()
     const steps = G.wizSteps().filter(([, i]) => i > 0)
     return {
       mode: 'setup' as const,
@@ -43,15 +39,11 @@ const view = computed(() => {
       mark: s === 0
         ? G.welcomeMark()
         : '',
-      body,
       key: `wiz${s}`,
       steps: steps.map(([t]) => t),
       stepIds: steps.map(([, i]) => i),
       cur: steps.findIndex(([, i]) => i === s),
       vue,
-      abar: s === 0 || vue
-        ? ''
-        : G.ABAR,
       overlays: G.overlays({
         toasts: true,
         menu: true,
@@ -61,26 +53,11 @@ const view = computed(() => {
     }
   }
   const page: Component | null = PAGES_VUE[U.page] ?? null
-  G.ABAR = ''
-  G.SIDE = ''
-  let pageHtml = ''
-  if (!page) {
-    const build = G.PAGES[U.page] ?? G.PAGES.home
-    pageHtml = build
-      ? build()
-      : ''
-    if (G.PROP()) {
-      if (G.ABAR) pageHtml = pageHtml.replace('</div>', `${G.headActions(G.ABAR)}</div>`)
-      G.ABAR = ''
-    }
-    pageHtml = G.pageBarApply(pageHtml)
-  }
   G.histTrack()
   const p = G.P()
   return {
     mode: 'app' as const,
     page,
-    pageHtml,
     title: G.pageTitle(),
     key: U.page,
     profile: p?.name ?? '',
@@ -90,8 +67,6 @@ const view = computed(() => {
     play: playButton(),
     nav: navGroups(),
     cur: U.page,
-    side: G.SIDE,
-    abar: G.ABAR,
     changes: changesBar(),
     overlays: G.overlays({
       toasts: true,
@@ -138,10 +113,6 @@ function goStep(i: number): void {
           <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
         </UiHero>
         <component :is="view.vue" v-else-if="view.vue" />
-        <LegacyHtml v-else :html="view.body" />
-        <template v-if="view.abar" #nav>
-          <UiWizNav><LegacyHtml :html="view.abar" /></UiWizNav>
-        </template>
       </UiSetupLayout>
     </main>
     <UiFooter />
@@ -165,24 +136,18 @@ function goStep(i: number): void {
     </UiTopBar>
     <UiSidebar :groups="view.nav" :cur="view.cur" />
     <main id="main" class="main" :aria-label="view.title">
-      <div class="mscroll" :class="{ withbar: !!view.abar }">
+      <div class="mscroll">
         <component :is="view.page" v-if="view.page" :key="view.key" />
-        <LegacyHtml v-else :html="view.pageHtml" />
       </div>
-      <LegacyHtml v-if="view.side" :html="view.side" />
       <UiActionBar v-if="view.changes === 'game'" label="Unsaved settings" note="Unsaved settings" version class="gbar">
         <UiButton kind="ghost" label="Revert" act="gsDiscard" />
         <UiButton kind="primary" icon="check" label="Apply" act="gsSave" />
       </UiActionBar>
-      <UiActionBar
-        v-else-if="view.changes === 'profile'" label="Changes" note="Unsaved changes" version
-        :above="!!view.abar"
-      >
+      <UiActionBar v-else-if="view.changes === 'profile'" label="Changes" note="Unsaved changes" version>
         <UiButton kind="ghost" label="Discard" act="vDiscard" />
         <UiButton kind="primary" label="View changes" act="vChanges" />
         <UiButton kind="ghost" icon="x" act="vbarX" title="Dismiss" />
       </UiActionBar>
-      <UiActionBar v-if="view.abar" label="Page actions"><LegacyHtml :html="view.abar" /></UiActionBar>
     </main>
     <UiFooter />
     <LegacyHtml :html="view.overlays" />
