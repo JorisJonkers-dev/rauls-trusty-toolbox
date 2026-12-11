@@ -3,7 +3,6 @@
    stylesheet; this file only holds what the Vue wrappers add, and the corner rule:
    the outer container of a group is rounded 6px; its header and its rows are square, with dividers between rows.
    Buttons, fields, chips and cards are rounded 6px. */
-.ui-ic{display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ui-html,.ui-more{display:contents}
 .ui-note{font-weight:400}
 .ui-ico{display:inline-flex}
