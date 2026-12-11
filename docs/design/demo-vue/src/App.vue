@@ -32,7 +32,9 @@ const view = computed(() => {
       key: `wiz${s}`,
       steps: steps.map(([t]) => t),
       cur: steps.findIndex(([, i]) => i === s),
-      abar: G.ABAR,
+      abar: s === 0
+        ? ''
+        : G.ABAR,
       overlays: G.overlays(),
     }
   }
@@ -89,6 +91,7 @@ const view = computed(() => {
               note="About 5 minutes, plus the LOD build if you want it now."
             >
               <template #mark><LegacyHtml :html="view.mark" /></template>
+              <template #action><UiButton kind="primary" lg label="Start" act="wizNext" /></template>
             </UiHero>
             <LegacyHtml v-else :html="view.body" />
           </div>

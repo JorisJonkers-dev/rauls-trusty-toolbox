@@ -13,6 +13,7 @@ withDefaults(defineProps<{
   k?: string | undefined
   dis?: boolean | undefined
   sm?: boolean | undefined
+  lg?: boolean | undefined
   danger?: boolean | undefined
   title?: string | undefined
   pop?: 'menu' | 'listbox' | 'dialog' | undefined
@@ -23,7 +24,7 @@ withDefaults(defineProps<{
 
 <template>
   <button
-    type="button" class="btn" :class="[kind, { sm, danger, icon: !label, busy }]" :data-act="act" :data-arg="arg"
+    type="button" class="btn" :class="[kind, { sm, lg, danger, icon: !label, busy }]" :data-act="act" :data-arg="arg"
     :data-k="k || (act ? `${act}:${arg}` : undefined)" :disabled="dis || busy" :title="title"
     :aria-label="label ? undefined : title" :aria-haspopup="pop" :aria-expanded="pop ? exp : undefined"
   >
