@@ -687,9 +687,9 @@ impl Settings {
                     selected: false,
                 }
                 .show(ui, |ui| {
-                    install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
                     let t = theme::display(ui.ctx()).tokens();
-                    super::home::mark(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+                    status_cell(ui, &t, Mark::Unset, MARK_NOT_INSTALLED);
+                    install = widgets::small_button(ui, ButtonKind::Ghost, INSTALL_TTW).clicked();
                 });
                 if install {
                     cx.shell.go_to = Some(View::Flow(Flow::Ttw));
@@ -705,11 +705,11 @@ impl Settings {
                 .show(ui, |ui| {
                     let t = theme::display(ui.ctx()).tokens();
                     if reading {
-                        super::home::mark(ui, &t, Mark::Working, MARK_TTW_READING);
+                        status_cell(ui, &t, Mark::Working, MARK_TTW_READING);
                     } else {
+                        status_cell(ui, &t, Mark::Warning, MARK_TTW_UNKNOWN);
                         again =
                             widgets::small_button(ui, ButtonKind::Ghost, TTW_READ_AGAIN).clicked();
-                        super::home::mark(ui, &t, Mark::Warning, MARK_TTW_UNKNOWN);
                     }
                 });
                 if again {
@@ -1240,6 +1240,15 @@ enum Free {
 /// Free space under this many GB is low (the same line the setup wizard draws).
 const LOW_SPACE_GB: u64 = 20;
 
+/// The room the row's label and hint keep on the left of a path row; the path field fills the rest, so its left edge
+/// and its right edge are the same in every row.
+const PATH_LABEL_ROOM: f32 = 200.0;
+
+/// The id of a path row's field, so a test can find where it was drawn.
+fn path_field_id(label: &str) -> egui::Id {
+    egui::Id::NULL.with("settings-path-field").with(label)
+}
+
 /// One path row: label and hint, the path in a monospace field, and its state as a tag. Saving, the refusal and
 /// what leaving the field does are as before. Returns true when the field was left with a change to save.
 fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -> PathAction {
@@ -1287,7 +1296,8 @@ fn path_row(ui: &mut egui::Ui, f: &mut Field, row: &PathRow<'_>, dialog: bool) -
         let saving = f.save == Save::Saving;
         let response = crate::widgets::TextField::new(&mut f.draft, MARK_NOT_SET)
             .path()
-            .width((ui.available_width() - 200.0).clamp(80.0, 340.0))
+            .id(path_field_id(row.label))
+            .width((ui.available_width() - PATH_LABEL_ROOM).max(80.0))
             .enabled(!saving)
             .show(ui)
             .accessible_name(row.label);
@@ -1353,9 +1363,9 @@ fn ttw_mod_row(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         selected: false,
     }
     .show(ui, |ui| {
-        show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
         let t = theme::display(ui.ctx()).tokens();
-        super::home::mark(ui, &t, Mark::Ok, MARK_INSTALLED);
+        status_cell(ui, &t, Mark::Ok, MARK_INSTALLED);
+        show = widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_MODS).clicked();
     });
     if show {
         // The Mods page opens with the Tale of Two Wastelands row selected.
@@ -3551,6 +3561,49 @@ mod tests {
         let before = spaces(&exec);
         h.get_by_label(RETRY).click();
         until(&mut h, |_| spaces(&exec) > before);
+    }
+
+    /// Where a game row's path field was drawn, as its box and its text.
+    fn path_field(h: &Harness<'static, App>, label: &str) -> crate::widgets::FieldGeometry {
+        h.ctx
+            .data(|d| d.get_temp(path_field_id(label)))
+            .expect("the path field was drawn")
+    }
+
+    #[test]
+    fn the_game_rows_line_up_on_the_right_and_the_path_field_fills_the_row() {
+        use egui_kittest::kittest::NodeT;
+        let h = window("partial");
+        let fnv = path_field(&h, LABEL_NEW_VEGAS);
+        let fo3 = path_field(&h, LABEL_FALLOUT3);
+        // The fields share both edges, and fill the row up to the label (not a fixed 340 wide).
+        assert!((fnv.field.min.x - fo3.field.min.x).abs() < 0.5);
+        assert!((fnv.field.max.x - fo3.field.max.x).abs() < 0.5);
+        assert!(fnv.field.width() > 400.0, "width {}", fnv.field.width());
+        // The row's controls end at the same x in every row: Browse, and the status column of the TTW row too.
+        let bounds = |label: &str| {
+            h.get_all_by_label(label)
+                .find_map(|n| n.accesskit_node().raw_bounds())
+                .unwrap_or_else(|| panic!("{label} is drawn"))
+        };
+        let right = |label: &str| bounds(label).x1;
+        // The status words start where their column starts, which is the same x when the columns end together.
+        let found = bounds(MARK_FOUND).x0;
+        let ttw = bounds(MARK_NOT_INSTALLED).x0;
+        assert!(
+            (found - ttw).abs() < 1.0,
+            "status columns: {found} and {ttw}"
+        );
+        // The buttons before the status line up with the Find button of the rows above.
+        let find = right(FIND);
+        let install = right(INSTALL_TTW);
+        assert!(
+            (find - install).abs() < 1.0,
+            "Find ends at {find}, Install at {install}"
+        );
+        // The text keeps its padding from the field's edges.
+        assert!(fnv.text.min.x >= fnv.field.min.x + 8.0, "{fnv:?}");
+        assert!(fnv.text.max.x <= fnv.field.max.x - 8.0 + 0.5, "{fnv:?}");
     }
 
     #[test]
