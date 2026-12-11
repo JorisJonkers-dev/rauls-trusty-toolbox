@@ -6,7 +6,8 @@
       only shrinks: an entry that is used, or gone, must be taken off;
    3. the legacy sheet does not grow: new styling goes into components (the count only goes down, see BUDGET). */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import process from 'node:process'
 
 const ROOT = new URL('..', import.meta.url).pathname
 /* lines of docs/design/demo/src/style.css; lower it when a legacy page is ported, never raise it */
@@ -17,26 +18,47 @@ const NOT_SHOWN = new Set(['LegacyHtml'])
 const NOT_SHOWN_YET = new Set(['UiMenu', 'UiPage', 'UiPath'])
 /* built ahead of the legacy page that will use them: take a name off when a page uses it */
 const WAITING = new Set([
-  'UiBanner', 'UiCatGrid', 'UiChart', 'UiCheckbox', 'UiChoice', 'UiDetail', 'UiFilterBar', 'UiHowSteps', 'UiLegend',
-  'UiModPick', 'UiPager', 'UiPicture', 'UiRunSplit', 'UiSettings', 'UiSlider', 'UiSpark', 'UiStatTiles', 'UiTabs',
-  'UiTip', 'UiToast', 'UiWelcomeMark', 'UiWindow',
+  'UiBanner',
+  'UiCatGrid',
+  'UiChart',
+  'UiCheckbox',
+  'UiChoice',
+  'UiDetail',
+  'UiFilterBar',
+  'UiHowSteps',
+  'UiLegend',
+  'UiModPick',
+  'UiPager',
+  'UiPicture',
+  'UiRunSplit',
+  'UiSettings',
+  'UiSlider',
+  'UiSpark',
+  'UiStatTiles',
+  'UiTabs',
+  'UiTip',
+  'UiToast',
+  'UiWelcomeMark',
+  'UiWindow',
 ])
 
-function walk(dir) {
+function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n)
-    return statSync(p).isDirectory() ? walk(p) : [p]
+    return statSync(p).isDirectory()
+      ? walk(p)
+      : [p]
   })
 }
-const read = (p) => readFileSync(p, 'utf8')
-const src = walk(join(ROOT, 'src')).filter((p) => /\.(vue|ts)$/.test(p))
-const ui = src.filter((p) => /\/src\/ui\/[A-Z]\w+\.vue$/.test(p)).map((p) => p.match(/(\w+)\.vue$/)[1])
+const read = (p: string): string => readFileSync(p, 'utf8')
+const src = walk(join(ROOT, 'src')).filter((p) => /\.(?:vue|ts)$/.test(p))
+const ui = src.filter((p) => /\/src\/ui\/[A-Z]\w+\.vue$/.test(p)).map((p) => basename(p, '.vue'))
 const index = read(join(ROOT, 'src/ui/index.ts'))
 const gallery = src.filter((p) => p.includes('/src/gallery/')).map(read).join('\n')
 const app = src.filter((p) => !p.includes('/src/gallery/') && !p.includes('/src/ui/index.ts'))
-const uses = (name, text) => new RegExp(`\\b${name}\\b`).test(text)
+const uses = (name: string, text: string): boolean => new RegExp(`\\b${name}\\b`).test(text)
 
-const errors = []
+const errors: string[] = []
 for (const name of ui) {
   if (!NOT_SHOWN.has(name) && !uses(name, index)) errors.push(`${name}: not exported from src/ui/index.ts`)
   const shown = uses(name, gallery)
@@ -46,7 +68,10 @@ for (const name of ui) {
   if (!used && !WAITING.has(name)) errors.push(`${name}: used nowhere in the app; use it, remove it, or list it as WAITING`)
   if (used && WAITING.has(name)) errors.push(`${name}: is used now, take it off WAITING`)
 }
-for (const name of [...WAITING, ...NOT_SHOWN_YET]) {
+for (const name of [
+  ...WAITING,
+  ...NOT_SHOWN_YET,
+]) {
   if (!ui.includes(name)) errors.push(`${name}: listed in this check but there is no such component`)
 }
 const lines = read(join(ROOT, '../demo/src/style.css')).split('\n').length - 1
@@ -57,4 +82,4 @@ if (errors.length) {
   console.error(`\n${errors.length} problem(s)`)
   process.exit(1)
 }
-console.log(`components: ${ui.length} shared, all exported, shown and used; legacy sheet ${lines}/${BUDGET} lines`)
+process.stdout.write(`components: ${ui.length} shared, all exported, shown and used; legacy sheet ${lines}/${BUDGET} lines\n`)

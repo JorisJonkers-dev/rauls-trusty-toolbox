@@ -15,7 +15,7 @@
     "typecheck": "vue-tsc --noEmit",
     "verify": "pnpm lint && pnpm typecheck && pnpm build",
     "lint:css": "stylelint \"src/**/*.{css,vue}\" --max-warnings 0",
-    "check": "node scripts/check-components.mjs"
+    "check": "node scripts/check-components.ts"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
@@ -31,6 +31,5 @@
     "vite": "^8.4.1",
     "vue": "^3.5.47",
     "vue-tsc": "^3.3.14"
-  },
-  "packageManager": "pnpm@12.26.0"
+  }
 }

@@ -4,7 +4,14 @@
    away page by page. */
 
 /* sizes that must come from a token: a literal here is how two cards end up with different corners */
-const TOKEN_ONLY = ['/^var\\(--/', '0', '50%', '999px', 'inherit', 'none']
+const TOKEN_ONLY = [
+  '/^var\\(--/',
+  '0',
+  '50%',
+  '999px',
+  'inherit',
+  'none',
+]
 
 export default {
   extends: ['stylelint-config-standard', 'stylelint-config-recommended-vue'],
