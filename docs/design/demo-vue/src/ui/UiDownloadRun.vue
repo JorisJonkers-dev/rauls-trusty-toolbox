@@ -10,6 +10,7 @@ import type { RowParts } from './grid'
 import { computed, nextTick, ref, watch } from 'vue'
 import UiBar from './UiBar.vue'
 import UiButton from './UiButton.vue'
+import UiIcon from './UiIcon.vue'
 import UiRow from './UiRow.vue'
 import UiRows from './UiRows.vue'
 import UiStatus from './UiStatus.vue'
@@ -19,20 +20,29 @@ export interface RunItem {
   id: string
   name: string
   meta: string
-  st: 'done' | 'running' | 'queued' | 'paused' | 'now' | 'needs' | 'waiting' | 'wrong' | 'skipped'
+  st: 'done' | 'idle' | 'running' | 'queued' | 'paused' | 'now' | 'needs' | 'waiting' | 'wrong' | 'skipped'
   p: number | null
   /* downloaded by Raul (Nexus Premium), not by the person */
   auto?: boolean | undefined
 }
 /* plain: only the bar, no line of text under it; the caller shows the count elsewhere (a card short of height) */
-const p = defineProps<{ items: RunItem[]; note?: string | undefined; plain?: boolean | undefined }>()
-const emit = defineEmits<{ open: [id: string, behind: boolean]; choose: [id: string] }>()
+const p = defineProps<{
+  items: RunItem[]
+  note?: string | undefined
+  plain?: boolean | undefined
+  /* a head row over the bar: what this list is, with its buttons (slot acts) on the right */
+  title?: string | undefined
+  sub?: string | undefined
+  icon?: string | undefined
+}>()
+const emit = defineEmits<{ open: [id: string, behind: boolean]; choose: [id: string]; get: [id: string] }>()
 function open(id: string, e: MouseEvent): void {
   if (e.button > 1) return
   emit('open', id, e.ctrlKey || e.metaKey || e.button === 1)
 }
 const done = computed(() => p.items.filter((x) => x.st === 'done' || x.st === 'skipped').length)
 const PARTS: RowParts = { acts: '344px' }
+const HEAD: RowParts = { lead: '24px', acts: 'max-content' }
 const box = ref<HTMLElement | null>(null)
 /* the row that needs the person scrolls into view */
 watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
@@ -42,6 +52,13 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
 
 <template>
   <div class="ui-run">
+    <UiRows v-if="title">
+      <UiRow :parts="HEAD" :name="title" :sub="sub">
+        <template #lead><UiIcon :name="icon ?? 'dl'" :size="18" /></template>
+        <template #acts><slot name="acts" /></template>
+      </UiRow>
+    </UiRows>
+    <slot />
     <UiBar v-if="plain" :segs="[['ok', done]]" :total="Math.max(1, items.length)" />
     <UiTimeBar
       v-else :segs="[['ok', done]]" :total="Math.max(1, items.length)" :left="`${done} of ${items.length} downloaded`"
@@ -61,12 +78,16 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
                 <UiStatus v-else-if="x.st === 'running'" kind="dling" :label="`Downloading ${Math.round(100 * (x.p ?? 0))} %`" />
                 <UiStatus v-else-if="x.st === 'waiting'" kind="dling" label="In your browser" />
                 <UiStatus v-else-if="x.st === 'queued'" kind="wait" label="Queued" />
+                <UiStatus v-else-if="x.st === 'idle'" kind="off" label="Not downloaded" />
                 <UiStatus v-else-if="x.st === 'paused'" kind="wait" label="Paused" />
                 <UiStatus v-else-if="x.st === 'skipped'" kind="off" label="Skipped" />
                 <UiStatus v-else-if="x.st === 'wrong'" kind="warn" label="Wrong version" />
                 <UiStatus v-else kind="hand" label="Needs you" />
               </span>
-              <span v-if="!x.auto && x.st !== 'done'" class="ui-run-a">
+              <span v-if="x.auto && x.st === 'idle'" class="ui-run-a">
+                <UiButton kind="sec" sm icon="dl" label="Download" title="Download this mod now" @click="emit('get', x.id)" />
+              </span>
+              <span v-else-if="!x.auto && x.st !== 'done'" class="ui-run-a">
                 <UiButton
                   kind="sec" sm icon="ext" :label="x.st === 'waiting' ? 'Open again' : 'Open page'"
                   title="Ctrl click or middle click opens it behind, so you stay here"
@@ -86,6 +107,12 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
 .ui-run {
   display: grid;
   gap: var(--ui-gap-m);
+
+  /* a folder between the head and the bar is a field of the run, with no block of its own */
+  > .ui-folder {
+    padding: 0;
+    background: none;
+  }
 
   /* a run's mod list scrolls by itself; rows boxed like every row in a card */
   .ui-run-list {

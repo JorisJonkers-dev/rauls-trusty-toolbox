@@ -6198,6 +6198,20 @@ A.wizGetMods = () => {
   const r = nxState().run; if (auto.length && !(r && r.list === L.id && (r.state === 'running' || r.state === 'done'))) A.nxGoDl('');
   render();
 };
+/* Setup's download stages without a run: the manual list is made, nothing downloads yet. Download all and a row's own
+   Download start the automated ones; Pause stops only those, the manual list stays. */
+A.wizPrepare = () => {
+  const L = wizListOf(S.wiz); if (!L) return null; UM.open = L.id;
+  const prem = typeof nxPremium === 'function' && nxPremium(), w = mdwModel(L, prem ? 'rest' : 'nokey');
+  w.inline = true; if (w.step === 'intro' && w.ids.length) mdwFirst(L);
+  render(); return L;
+};
+A.wizDlAll = () => {
+  const L = A.wizPrepare(); if (!L) return; const r = nxState().run, mine = r && r.list === L.id;
+  if (mine && r.state === 'running') return;
+  if (mine && (r.state === 'paused' || r.state === 'stopped' || r.state === 'limit')) A.nxResume(''); else A.nxGoDl('');
+};
+A.wizDlOne = id => { if (A.wizPrepare()) A.nxOne(id); };
 /* Setup's Manual downloads: any mod's page can be opened, several at once; each file is picked up on its own */
 A.wizOpenPage = arg => {
   const bg = String(arg).endsWith('|bg'), a = bg ? String(arg).slice(0, -3) : arg;

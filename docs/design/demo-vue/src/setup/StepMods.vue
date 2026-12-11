@@ -6,23 +6,20 @@
      and Install has its action there. The Setup buttons under the card stay apart: Back, Skip, and a Next that is greyed
      out until every mod is in. -->
 <script setup lang="ts">
-import type { RowParts } from '../ui'
-import { computed, ref, watch } from 'vue'
+import type { RowParts, RunItem } from '../ui'
+import { computed, ref } from 'vue'
 import { act, G, tick } from '../bridge'
 import NexusRow from '../parts/NexusRow.vue'
 import {
   UiButton,
   UiDownloadRun,
   UiFolder,
-  UiNextButton,
   UiNotice,
   UiPanel,
   UiRow,
   UiRows,
-  UiStageNav,
   UiStatus,
   UiStepNav,
-  UiStepper,
   UiTimeBar,
 } from '../ui'
 import { useRequired } from './required'
@@ -33,12 +30,6 @@ const IDS: StageId[] = [
   'auto',
   'manual',
   'install',
-]
-const NAMES = [
-  'Overview',
-  'Automated downloads',
-  'Manual downloads',
-  'Install',
 ]
 const PARTS: RowParts = {
   lead: '24px',
@@ -75,7 +66,9 @@ const v = computed(() => {
     run: !!run,
     folder: run?.folder ?? '',
     /* every mod Premium brings in, also those from before this run; the run gives the live state of its own */
-    auto: G.wizAutoList(L).map((b) => items.find((x) => x.auto && x.id === b.id) ?? b),
+    auto: G.wizAutoList(L).map((b): RunItem => items.find((x) => x.auto && x.id === b.id) ?? (b.st === 'queued'
+      ? { ...b, st: 'idle' }
+      : b)),
     manual: items.filter((x) => !x.auto),
   }
 })
@@ -84,14 +77,6 @@ const { blocked, press, reset } = useRequired(() => !v.value?.need)
 const at = computed(() => IDS.indexOf(stage.value))
 /* Automatic has nothing to do without Premium: Back and Next pass it, the stepper still opens it */
 const noAuto = computed(() => !!v.value && !v.value.auto.length && !(v.value.prem && v.value.nexus))
-/* once the downloads run, or when there is nothing to download, every stage can be opened */
-/* every stage opens once the downloads run, when nothing is left to download, or when some came in before */
-const reach = computed(() => {
-  const x = v.value
-  return x && (x.run || !x.get || x.auto.some((m) => m.st === 'done'))
-    ? 3
-    : 0
-})
 function step(d: 1 | -1): StageId | undefined {
   const to = IDS[at.value + d]
   return to === 'auto' && noAuto.value
@@ -100,36 +85,38 @@ function step(d: 1 | -1): StageId | undefined {
 }
 const prev = computed(() => step(-1))
 const next = computed(() => step(1))
-/* when the downloads start, the first stage with work opens */
-watch(() => !!v.value?.run, (r, was) => {
-  if (r && !was && stage.value === 'overview') stage.value = v.value?.auto.length ? 'auto' : 'manual'
-})
 const items = computed(() => stage.value === 'auto'
   ? (v.value?.auto ?? [])
   : (v.value?.manual ?? []))
-/* the count of a download stage, beside its buttons: the list keeps the height */
 /* what the downloads of this stage do now: under their bar, on the right */
-const begun = computed(() => items.value.some((x) => x.st === 'done'))
+const now = computed(() => items.value.find((x) => x.st === 'running'))
+const going = computed(() => !!now.value || items.value.some((x) => x.st === 'queued'))
+const paused = computed(() => items.value.some((x) => x.st === 'paused'))
+const todo = computed(() => items.value.filter((x) => x.st !== 'done' && x.st !== 'skipped').length)
 const doing = computed(() => {
   const open = items.value.filter((x) => x.st === 'waiting').length
+  if (!todo.value) return 'All downloaded'
   if (stage.value === 'manual') {
-    if (open) return `${open} in your browser`
-    return items.value.some((x) => x.st !== 'done' && x.st !== 'skipped')
-      ? 'Open a page to download its mod'
-      : 'All downloaded'
+    return open
+      ? `${open} in your browser`
+      : 'Open a page to download its mod'
   }
-  const now = items.value.find((x) => x.st === 'running')
-  if (now) return `Downloading ${now.name}`
-  if (items.value.some((x) => x.st === 'paused')) return 'Paused'
-  if (!v.value?.get) return 'All downloaded'
-  return begun.value
-    ? 'Paused'
+  if (now.value) return `Downloading ${now.value.name}`
+  if (paused.value) return 'Paused'
+  return going.value
+    ? 'Starting'
     : 'Not started'
 })
+/* Setup's own Back and Next walk the stages; past the last one they leave the step */
+function back(): void {
+  if (prev.value) stage.value = prev.value
+  else act('wizBack')
+}
 function onward(): void {
-  /* leaving the overview makes the lists of both download stages; the automated ones start with it */
-  if (stage.value === 'overview' && v.value?.get && !v.value.run) act('wizGetMods')
-  else if (next.value) stage.value = next.value
+  if (!next.value) return act('wizNext')
+  /* leaving the overview makes the list of the manual downloads; nothing downloads before its button is pressed */
+  if (stage.value === 'overview') act('wizPrepare')
+  stage.value = next.value
 }
 /* TTW on for the profile Setup builds (not the app's active one) */
 function enableTtw(): void {
@@ -147,10 +134,6 @@ function toTtw(): void {
 
 <template>
   <UiPanel v-if="v">
-    <UiStepper
-      :steps="NAMES" :cur="at" :skipped="noAuto ? [1] : []" :reach="reach"
-      label="Stages of getting the mods" @go="stage = IDS[$event] ?? stage"
-    />
     <template v-if="stage === 'overview'">
       <UiRows>
         <NexusRow />
@@ -193,10 +176,12 @@ function toTtw(): void {
         <UiRow :parts="PARTS" name="Ready to install" sub="Downloaded, not in the profile yet" :meta="[String(v.ready)]">
           <template #lead><UiStatus kind="ready" /></template>
           <template #meta1>
-            <UiStatus :kind="v.installing ? 'run' : v.ready ? 'wait' : 'ok'" :label="v.installing ? 'Installing' : v.ready ? 'Waiting' : 'None'" />
+            <UiButton v-if="v.installing" kind="primary" sm busy label="Installing" />
+            <UiButton v-else-if="v.ready" kind="primary" sm icon="dl" label="Install" @click="act('mlInstall')" />
+            <UiStatus v-else kind="ok" label="None" />
           </template>
         </UiRow>
-        <UiRow :parts="PARTS" name="Still to download" sub="Not here yet: see the two download stages" :meta="[String(v.get)]">
+        <UiRow :parts="PARTS" name="Still to download" sub="Not here yet: go back to the downloads" :meta="[String(v.get)]">
           <template #lead><UiStatus kind="dl" /></template>
           <template #meta1><UiStatus :kind="v.get ? 'wait' : 'ok'" :label="v.get ? 'Not yet' : 'None'" /></template>
         </UiRow>
@@ -208,47 +193,40 @@ function toTtw(): void {
       />
     </template>
     <template v-else-if="items.length">
-      <UiFolder
-        v-if="stage === 'manual'" id="wdl" label="Downloads folder · the Toolbox picks the files up here" :path="v.folder"
-        state="ok" @commit="act('mdwFolder')" @browse="act('mdwFolder')" @open="act('mdwFolder')"
-      />
       <UiDownloadRun
-:note="doing" :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
-        @choose="act('mdwChoose', $event)"
-      />
+        :title="stage === 'auto' ? 'Automated downloads' : 'Manual downloads'" :icon="stage === 'auto' ? 'dl' : 'hand'"
+        :sub="stage === 'auto' ? 'From Nexus Mods, with your Premium account' : 'Open a page, download the mod, the Toolbox picks it up'"
+        :note="doing" :items="items" @open="(id, behind) => act('wizOpenPage', behind ? `${id}|bg` : id)"
+        @choose="act('mdwChoose', $event)" @get="act('wizDlOne', $event)"
+      >
+        <UiFolder
+          v-if="stage === 'manual'" id="wdl" label="Downloads folder · the Toolbox picks the files up here" :path="v.folder"
+          state="ok" @commit="act('mdwFolder')" @browse="act('mdwFolder')" @open="act('mdwFolder')"
+        />
+        <template v-if="stage === 'auto' && todo" #acts>
+          <UiButton v-if="going" kind="sec" sm icon="stop" label="Pause" @click="act('nxPause')" />
+          <UiButton
+            v-else kind="primary" sm icon="dl" :label="paused ? 'Continue downloads' : `Download all ${todo}`"
+            @click="act('wizDlAll')"
+          />
+        </template>
+      </UiDownloadRun>
     </template>
     <UiNotice
-      v-else-if="stage === 'auto' && noAuto" kind="info" inline icon="info"
+      v-else-if="stage === 'auto'" kind="info" inline icon="info"
       text="Needs a Nexus Premium account. Without one every mod is a manual download."
     />
-    <UiNotice v-else-if="v.run || !v.get" kind="ok" inline icon="ok" text="Nothing left to download here." />
-    <UiNotice v-else kind="info" inline icon="info" text="The downloads are not running.">
-      <template #action><UiButton kind="sec" icon="dl" label="Download" @click="act('wizGetMods')" /></template>
-    </UiNotice>
-    <UiStageNav label="Stages of getting the mods">
-      <template v-if="prev" #back><UiButton kind="ghost" icon="back" label="Back" @click="stage = prev" /></template>
-      <template v-if="items.length && (stage === 'auto' || stage === 'manual')">
-        <UiButton v-if="v.run" kind="ghost" label="Pause" @click="act('wizGetStop')" />
-        <UiButton
-          v-else-if="v.get" :kind="begun ? 'sec' : 'primary'" icon="dl" :label="begun ? 'Continue downloads' : 'Start downloads'"
-          @click="act('wizGetMods')"
-        />
-      </template>
-      <template v-if="stage === 'install'">
-        <UiStatus v-if="!v.left" kind="ok" label="All in" />
-        <UiButton v-else-if="v.installing" kind="primary" busy label="Installing" />
-        <UiButton v-else-if="v.ready" kind="primary" icon="dl" :label="`Install ${v.ready} mods`" @click="act('mlInstall')" />
-        <UiStatus v-else kind="wait" label="Nothing to install yet" />
-      </template>
-      <UiNextButton v-else :ready="stage !== 'overview' || !v.need" @next="onward" @blocked="press" />
-    </UiStageNav>
+    <UiNotice v-else kind="ok" inline icon="ok" text="Nothing to download by hand." />
   </UiPanel>
   <UiPanel v-else>
     <UiNotice kind="info" inline icon="archive" text="No collection yet. Import one, or skip and add mods later." />
   </UiPanel>
   <UiStepNav
-    :ready="!!v && !v.left" :skip="!v || !!v.left" :hold="v ? !!v.left : undefined" hold-title="Install the mods first, or press Skip"
-    :alt="v ? undefined : 'Import a collection…'" @back="act('wizBack')" @skip="act('wizModsLater')" @next="act('wizNext')"
+    v-if="v" :ready="stage !== 'overview' || !v.need" :skip="!!v.left" :hold="stage === 'install' ? !!v.left : undefined"
+    hold-title="Install the mods first, or press Skip" @back="back" @skip="act('wizModsLater')" @next="onward" @blocked="press"
+  />
+  <UiStepNav
+    v-else ready skip alt="Import a collection…" @back="act('wizBack')" @skip="act('wizModsLater')" @next="act('wizNext')"
     @alt="act('wizImport')"
   />
 </template>
