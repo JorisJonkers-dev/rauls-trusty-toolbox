@@ -440,6 +440,10 @@ function key(ev: KeyboardEvent): void {
     min-height: 44px;
   }
 
+  &.ui-jnow .ui-nm {
+    color: var(--text);
+  }
+
   .ui-rbar {
     display: flex;
     align-items: center;

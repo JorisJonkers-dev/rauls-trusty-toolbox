@@ -34,28 +34,5 @@ providePlace('panel')
     padding-top: var(--ui-pad-card);
     border-top: 1px solid var(--line);
   }
-
-  /* the stepper of a step's own stages, at the top of its card: Setup's stepper, one size smaller */
-  > .stp.wstp {
-    background: none;
-    border-radius: 0;
-    margin: 0;
-    padding: 0 0 var(--ui-gap-l);
-    border-bottom: 1px solid var(--line);
-
-    .n {
-      width: 24px;
-      height: 24px;
-      font-size: 0.8rem;
-    }
-
-    .s::after {
-      top: 10px;
-    }
-
-    .ui-stp-go {
-      gap: 6px;
-    }
-  }
 }
 </style>

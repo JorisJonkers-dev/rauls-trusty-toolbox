@@ -7,28 +7,30 @@ import { computed } from 'vue'
 import UiBar from './UiBar.vue'
 import UiIcon from './UiIcon.vue'
 
-const p = defineProps<TimeBar>()
+const p = defineProps<TimeBar & { done?: 'err' | 'muted' | undefined }>()
+/* the counts name their tone as the page utilities do (okc, warnc, errc) or by its own word */
+const TONE: Record<string, string> = { okc: 'ok', warnc: 'warn', errc: 'err' }
 const T = computed(() => Math.max(1, p.total ?? 100))
 const segs = computed(() => p.segs ?? [])
-const done = computed(() => segs.value.filter((s) => s[0] !== 'miss').reduce((a, s) => a + s[1], 0))
-const centre = computed(() => p.centre ?? `${p.pct ?? Math.round(done.value / T.value * 100)} %`)
+const got = computed(() => segs.value.filter((s) => s[0] !== 'miss').reduce((a, s) => a + s[1], 0))
+const centre = computed(() => p.centre ?? `${p.pct ?? Math.round(got.value / T.value * 100)} %`)
 const skipped = computed(() => segs.value.find((s) => s[0] === 'skip' || s[0] === 'hitch')?.[1] ?? 0)
 const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
 </script>
 
 <template>
-  <div class="jp xbar">
-    <div v-if="label" class="jps">{{ label }}</div>
-    <UiBar :segs="segs" :total="T" :incomplete="incomplete" :tone="ind ? 'ind' : ''" />
-    <div v-if="left || centre || right" class="jpr">
-      <span class="jpt jl">{{ left }}</span><b class="jpp">{{ centre }}</b><span class="jpt jr">{{ right }}</span>
+  <div class="ui-tbar">
+    <div v-if="label" class="ui-tbar-lbl">{{ label }}</div>
+    <UiBar :segs="segs" :total="T" :incomplete="incomplete" :tone="ind ? 'ind' : ''" :done="done" />
+    <div v-if="left || centre || right" class="ui-tbar-row">
+      <span class="ui-tbar-t ui-tbar-l">{{ left }}</span><b class="ui-tbar-p">{{ centre }}</b><span class="ui-tbar-t ui-tbar-r">{{ right }}</span>
     </div>
-    <div v-if="(skipped && skipLabel !== '') || failed" class="xlg">
-      <span v-if="skipped && skipLabel !== ''"><i class="sw-warn" />{{ skipLabel ?? 'skipped' }} {{ skipped }}</span>
-      <span v-if="failed"><i class="sw-err" />failed {{ failed }}</span>
+    <div v-if="(skipped && skipLabel !== '') || failed" class="ui-tbar-lg">
+      <span v-if="skipped && skipLabel !== ''"><i class="ui-sw-warn" />{{ skipLabel ?? 'skipped' }} {{ skipped }}</span>
+      <span v-if="failed"><i class="ui-sw-err" />failed {{ failed }}</span>
     </div>
-    <div v-if="counts" class="jpn">
-      <span v-for="([i, c, l, k], n) in counts" :key="n" :class="k">
+    <div v-if="counts" class="ui-tbar-n">
+      <span v-for="([i, c, l, k], n) in counts" :key="n" :class="k && `ui-n-${TONE[k] ?? k}`">
         <UiIcon :name="i" :size="14" /> <b>{{ c }}</b> {{ l }}
       </span>
     </div>
@@ -36,13 +38,122 @@ const failed = computed(() => segs.value.find((s) => s[0] === 'fail')?.[1] ?? 0)
 </template>
 
 <style>
-.xlg {
-  .sw-warn {
+/* the time bar: a label, the bar, one line under it, a legend, the counts */
+.ui-tbar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+
+  .ui-bar {
+    height: 10px;
+  }
+}
+
+.ui-tbar-lbl {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+
+  b {
+    color: var(--text);
+    font-weight: 600;
+  }
+}
+
+.ui-tbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--ui-gap-l);
+  align-items: center;
+}
+
+.ui-tbar-l {
+  text-align: left;
+}
+
+.ui-tbar-t {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-tbar-r {
+  text-align: right;
+}
+
+.ui-tbar-p {
+  min-width: 3ch;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ui-tbar-lg {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.78rem;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .ui-sw-warn {
     background: var(--warn);
   }
 
-  .sw-err {
+  .ui-sw-err {
     background: var(--err);
+  }
+}
+
+.ui-tbar-n {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .ui-n-ok {
+    color: var(--ok);
+  }
+
+  .ui-n-warn {
+    color: var(--warn);
+  }
+
+  .ui-n-err {
+    color: var(--err);
+  }
+
+  .ui-n-rd {
+    color: var(--accent);
+  }
+
+  .ui-n-dlc {
+    color: var(--muted);
   }
 }
 </style>

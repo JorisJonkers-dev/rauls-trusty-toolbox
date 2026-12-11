@@ -154,7 +154,7 @@ watch(() => p.items.findIndex((x) => x.st === 'running'), (i) => {
     width: 100%;
   }
 
-  .ui-run-b .pb {
+  .ui-run-b .ui-bar {
     width: 100%;
   }
 

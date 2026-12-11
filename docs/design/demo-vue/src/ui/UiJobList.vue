@@ -28,12 +28,27 @@ watch(() => p.cur, () => nextTick(follow))
 </script>
 
 <template>
-  <div ref="box" class="rows jq jscroll" tabindex="0" :aria-label="label">
+  <div ref="box" class="rows ui-joblist" tabindex="0" :aria-label="label">
     <UiRow
       v-for="(it, i) in items" :key="i" :name="it.name" :meta="[it.meta ?? '']" :mw="['220px']" bar :bw="endWidth"
-      :cls="i === cur ? 'jnow' : ''"
+      :cls="i === cur ? 'ui-jnow' : ''"
     >
       <template #bar><slot name="end" :item="it" :index="i" /></template>
     </UiRow>
   </div>
 </template>
+
+<style>
+/* the list scrolls inside the card: five rows high, smooth to the running one */
+.ui-joblist {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: calc(5 * 44px);
+  margin: 8px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+</style>

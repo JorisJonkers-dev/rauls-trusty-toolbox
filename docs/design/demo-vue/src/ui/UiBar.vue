@@ -11,6 +11,8 @@ const p = withDefaults(defineProps<{
   segs?: BarSeg[] | undefined
   total?: number | undefined
   incomplete?: boolean | undefined
+  /* done: the colour of the done part when it is not the ok green (a job that failed or is paused) */
+  done?: 'err' | 'muted' | undefined
 }>(), { p: 0, tone: '' })
 const KIND: Record<string, string> = { skip: 'hitch', done: 'ok' }
 const model = computed(() => {
@@ -37,7 +39,7 @@ const model = computed(() => {
   }
 })
 const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v, l]) => ({
-  cls: `s-${KIND[k] ?? k}`,
+  cls: `ui-s-${KIND[k] ?? k}`,
   width: `${Math.max(v / model.value.T * 100, 0.6).toFixed(2)}%`,
   title: l
     ? `${l}: ${v}`
@@ -47,7 +49,7 @@ const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v
 
 <template>
   <div
-    class="pb seg" :class="{ incomplete, ind: tone === 'ind' }" role="progressbar" aria-valuemin="0"
+    class="ui-bar" :class="[{ 'ui-incomplete': incomplete, 'ui-ind': tone === 'ind' }, done && `ui-done-${done}`]" role="progressbar" aria-valuemin="0"
     :aria-valuemax="model.T" :aria-valuenow="model.n"
   >
     <i v-if="tone === 'ind'" />
@@ -56,3 +58,98 @@ const parts = computed(() => model.value.segs.filter((s) => s[1] > 0).map(([k, v
     </template>
   </div>
 </template>
+
+<style>
+/* the bar: parts side by side in a striped track; a part is as wide as its share. The look of every part is its kind. */
+.ui-bar {
+  position: relative;
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--ui-r-bar);
+  background: repeating-linear-gradient(135deg, var(--sel) 0 6px, var(--raise2) 6px 12px);
+  box-shadow: inset 0 0 0 1px var(--line);
+
+  > i {
+    display: block;
+    flex: none;
+    min-width: 0;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.35s ease;
+  }
+
+  > .ui-s-ok {
+    background: var(--ok);
+  }
+
+  > .ui-s-ready {
+    background: var(--accent);
+  }
+
+  > .ui-s-hand,
+  > .ui-s-hitch {
+    background: var(--warn);
+  }
+
+  > .ui-s-fail {
+    background: var(--err);
+  }
+
+  > .ui-s-there {
+    background: var(--info);
+  }
+
+  /* what is here but not in yet: between the accent (in) and the striped rest */
+  > .ui-s-got {
+    background: var(--muted);
+  }
+
+  &.ui-done-err > .ui-s-ok {
+    background: var(--err);
+  }
+
+  &.ui-done-muted > .ui-s-ok {
+    background: var(--muted);
+  }
+
+  /* some parts are not counted: the track is warm */
+  &.ui-incomplete {
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--warn) 55%, transparent) 0 5px,
+      color-mix(in srgb, var(--warn) 18%, transparent) 5px 10px
+    );
+  }
+
+  /* not knowing how long: a block runs along the track */
+  &.ui-ind > i {
+    position: absolute;
+    width: 30%;
+    transition: none;
+    animation: ui-bar-slide 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes ui-bar-slide {
+  from {
+    left: -30%;
+  }
+
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-bar.ui-ind > i {
+    left: 35%;
+    animation: none;
+  }
+}
+
+:root[data-motion="0"] .ui-bar.ui-ind > i {
+  left: 35%;
+  animation: none;
+}
+</style>

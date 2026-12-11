@@ -217,7 +217,7 @@ function head(ev: MouseEvent): void {
     justify-content: flex-end;
     gap: 10px;
 
-    > .pb {
+    > .ui-bar {
       flex: 1;
       min-width: 0;
     }

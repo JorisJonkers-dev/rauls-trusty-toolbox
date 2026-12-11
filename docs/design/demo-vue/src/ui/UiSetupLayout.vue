@@ -3,13 +3,15 @@
      Next (#nav, for a step whose own buttons are not part of its body) in one card under the stepper. The welcome screen
      has no stepper and no card. The legacy classes wiz, inner and wizpg stay: the legacy sheet sizes the screen with them. -->
 <script setup lang="ts">
+import PlaceScope from './internal/PlaceScope.vue'
+
 defineProps<{ welcome?: boolean | undefined; pageKey?: string | undefined }>()
 </script>
 
 <template>
   <div class="wiz ui-setup">
     <div class="inner">
-      <slot name="stepper" />
+      <PlaceScope place="setup"><slot name="stepper" /></PlaceScope>
       <div :class="welcome ? undefined : 'wizcard ui-setup-card'">
         <div class="pg wizpg ui-setup-pg" :data-key="pageKey"><slot /></div>
         <slot name="nav" />
