@@ -208,6 +208,10 @@ fn lib_start(s: &Start) -> tool::Start {
             .push(("uGridsToLoad".to_owned(), s.grids.to_string()));
     }
     start.game_lock.clone_from(&s.lock);
+    // LOCAL TRIAL (mod-stage set 3): the profile's INIs as the user-data template (nvmod #275).
+    if let Some(t) = std::env::var_os("RAUL_SCENE_USERDATA") {
+        start.userdata = Some(std::path::PathBuf::from(t));
+    }
     if let Some(root) = &s.gpu_sysfs {
         start.gpu_sysfs.clone_from(root);
     }
@@ -411,8 +415,14 @@ pub fn resolve(
         Vec::new()
     };
     let mut overlays = Vec::new();
+    // LOCAL TRIAL (mod-stage set 3): the profile's own Staging tree, the tree `raul run` plays, as the one overlay.
+    let tree = instance.staging_dir(profile).join("data");
+    let use_tree = !without_lod && tree.is_dir() && std::env::var_os("RAUL_SCENE_STAGING_TREE").is_some();
+    if use_tree {
+        overlays.push(tree);
+    }
     // The first line wins a conflict, so the lowest priority goes down first.
-    for e in list.entries.iter().rev() {
+    for e in list.entries.iter().rev().filter(|_| !use_tree) {
         if e.state != nvmod_formats::ModState::Enabled
             || e.kind != nvmod_formats::EntryKind::Mod
             || skip.iter().any(|s| s == &e.name)
