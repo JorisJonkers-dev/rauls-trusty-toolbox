@@ -3,7 +3,7 @@
      quality; the caption under it. No game art. -->
 <script setup lang="ts">
 import type { SceneOpts } from './art'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { scene } from './art'
 import PlaceScope from './internal/PlaceScope.vue'
 
@@ -38,12 +38,14 @@ function wheel(ev: WheelEvent): void {
     : ev.deltaMode === 2
       ? 400
       : 1)
-  emit('zoom', Math.exp(-Math.max(-200, Math.min(200, px)) * 0.002), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height)
+  emit('zoom', Math.exp(-Math.max(-200, Math.min(200, px)) * 0.0012), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height)
 }
 let last: { x: number; y: number } | null = null
+const held = ref(false)
 function down(ev: PointerEvent): void {
   if (p.blank || (p.zoom ?? 1) <= 1 || !(ev.currentTarget instanceof HTMLElement)) return
   last = { x: ev.clientX, y: ev.clientY }
+  held.value = true
   ev.currentTarget.setPointerCapture(ev.pointerId)
 }
 function drag(ev: PointerEvent): void {
@@ -54,6 +56,7 @@ function drag(ev: PointerEvent): void {
 }
 function up(): void {
   last = null
+  held.value = false
 }
 </script>
 
@@ -62,7 +65,7 @@ function up(): void {
     <div v-if="$slots.head" class="ui-pic-head"><slot name="head" /></div>
     <div class="ui-pic-art" :class="{ 'ui-blank': blank, 'ui-grab': !blank && (zoom ?? 1) > 1 }" @wheel="wheel" @pointerdown="down" @pointermove="drag" @pointerup="up" @pointercancel="up">
       <!-- eslint-disable-next-line vue/no-v-html -- the drawing is built from fixed shapes, no outside text but the escaped label -->
-      <div v-if="!blank" class="ui-pic-scene" :style="move" v-html="svg" />
+      <div v-if="!blank" class="ui-pic-scene" :class="{ 'ui-held': held }" :style="move" v-html="svg" />
       <div v-else class="ui-pic-empty"><PlaceScope place="empty"><slot /></PlaceScope></div>
     </div>
     <figcaption v-if="caption" class="ui-pic-cap">{{ caption }}</figcaption>
@@ -95,6 +98,14 @@ function up(): void {
       width: 100%;
       height: 100%;
       transform-origin: 0 0;
+
+      /* a zoom step glides to its place; a drag follows the pointer at once */
+      transition: transform 0.18s ease-out;
+      will-change: transform;
+
+      &.ui-held {
+        transition: none;
+      }
 
       > svg {
         width: 100%;
