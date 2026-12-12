@@ -12,11 +12,11 @@
 
 use super::home::Mark;
 use super::mods_test::{
-    BUSY_REASON, CANCEL_RUN, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED,
-    FINISHED_PASSED, FORGET, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
+    BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
+    FORGET, INTERRUPTED, INTERRUPTED_WHY, KNOWN_NONE, KNOWN_PASSED, KNOWN_STABLE, MATCHES_NOW,
     NO_INSTANCE_HOVER, NOT_STABLE, PASSED, REASON_UNKNOWN, RUN_STABILITY, SHOW_IN_LOG, STABILITY,
     STABILITY_BUSY_HOVER, STABILITY_HOVER, STABLE_NOW, STARTED, STOPPED_IN, STOPPING_TEST,
-    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, run_panel,
+    TESTING_NOW, TEXTS, card_header, count, fold_title, now_secs, refused_reason, running_section,
 };
 use super::{Page, PageCx, StabilityPass, Task, Untested};
 use crate::icons::Icon;
@@ -24,6 +24,7 @@ use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone, tag};
 use eframe::egui::{self, RichText};
 use raul_core::stability::{Setup, Stability, signature};
+use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
 use raul_ui_model::pages::mods_test::{
     Chip, Level, LogLine, State, clock, place_count, short_date,
@@ -44,6 +45,8 @@ pub struct StabilityPage {
     job: Option<JobId>,
     /// When the run started.
     started: Option<Instant>,
+    /// The time left, estimated from how fast the places load (the estimate every progress bar uses).
+    eta: Eta,
     /// The setup the run tests: the one at its start, whatever the lists become while it runs.
     run_setup: Option<Setup>,
     /// The Profile the run tests, as the window showed it at the start; `None`: the Instance's own.
@@ -159,6 +162,7 @@ impl StabilityPage {
                 self.job = Some(id);
                 self.refused = None;
                 self.started = Some(Instant::now());
+                self.eta = Eta::new();
                 self.run_setup = Some(setup.clone());
                 self.run_profile = profile;
                 self.stopping = false;
@@ -198,6 +202,7 @@ impl StabilityPage {
         let Some(id) = self.job else {
             return;
         };
+        let elapsed_f = self.started.map_or(0.0, |at| at.elapsed().as_secs_f64());
         let elapsed = self.started.map_or(0, |at| at.elapsed().as_secs());
         let minutes = u32::try_from(elapsed / 60).unwrap_or(u32::MAX);
         if let Some(job) = cx.jobs.table().get(id) {
@@ -207,6 +212,9 @@ impl StabilityPage {
             // The job reports the place and the time, never the hitches: what the run counted stays, and a run that
             // counted none does not have "hitches 0" put in its mouth.
             self.state.advance_place(place, minutes);
+            if let Some(p) = self.state.running {
+                self.eta.sample(elapsed_f, p.fraction());
+            }
         }
         if !cx.jobs.is_over(id) {
             if let Some(ctx) = ctx {
@@ -339,75 +347,73 @@ impl StabilityPage {
             });
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
             if let Some(p) = self.state.running {
-                run_panel(ui, t, &p.stage_line(), &p.facts_line(), Some(p.fraction()));
+                // The run is one progress section; the known stable versions and the plan note come back with the result.
+                let left = self.eta.minutes_left();
+                if running_section(ui, t, &p.stage_line(), &p.facts_line(left), p.fraction()) {
+                    click = Click::Cancel;
+                }
+                return;
+            }
+            let line = if chip == Some(Chip::TestedStable) {
+                STABLE_NOW
             } else {
-                let line = if chip == Some(Chip::TestedStable) {
-                    STABLE_NOW
-                } else {
-                    NOT_STABLE
-                };
-                Row {
-                    title: line,
-                    sub: None,
-                    selected: false,
-                }
-                .show(ui, |_| {});
-                if let Some(last) = &self.state.last {
-                    let passed = last.passed();
-                    let line = last.line();
-                    widgets::row_frame(ui, false, |ui| {
-                        ui.horizontal(|ui| {
-                            let (tone, word) = if passed {
-                                (Tone::Ok, PASSED)
-                            } else {
-                                (Tone::Err, CRASHED)
-                            };
-                            widgets::status_text(ui, tone, word);
-                            ui.label(RichText::new(&line).color(t.muted.color()));
-                            if !passed {
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
-                                            .clicked()
-                                        {
-                                            show_in_log = true;
-                                        }
-                                    },
-                                );
-                            }
-                        });
+                NOT_STABLE
+            };
+            Row {
+                title: line,
+                sub: None,
+                selected: false,
+            }
+            .show(ui, |_| {});
+            if let Some(last) = &self.state.last {
+                let passed = last.passed();
+                let line = last.line();
+                widgets::row_frame(ui, false, |ui| {
+                    ui.horizontal(|ui| {
+                        let (tone, word) = if passed {
+                            (Tone::Ok, PASSED)
+                        } else {
+                            (Tone::Err, CRASHED)
+                        };
+                        widgets::status_text(ui, tone, word);
+                        ui.label(RichText::new(&line).color(t.muted.color()));
+                        if !passed {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
+                                        .clicked()
+                                    {
+                                        show_in_log = true;
+                                    }
+                                },
+                            );
+                        }
                     });
-                }
+                });
             }
             self.known_stable(ui, t, setup);
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(self.state.note(setup.ttw)).color(t.muted.color()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.state.running.is_some() {
-                        if widgets::button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
-                            click = Click::Cancel;
-                        }
+                    let kind = if chip == Some(Chip::TestedStable) {
+                        ButtonKind::Ghost
                     } else {
-                        let kind = if chip == Some(Chip::TestedStable) {
-                            ButtonKind::Ghost
-                        } else {
-                            ButtonKind::Primary
-                        };
-                        let hover = match refuse {
-                            Some(BUSY_REASON) => STABILITY_BUSY_HOVER,
-                            Some(why) => why,
-                            None => STABILITY_HOVER,
-                        };
-                        let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
-                            widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
-                        });
-                        let clicked = button.inner.clicked();
-                        button.response.on_disabled_hover_text(hover);
-                        if refuse.is_none() && clicked {
-                            click = Click::Run;
-                        }
+                        ButtonKind::Primary
+                    };
+                    let hover = match refuse {
+                        Some(BUSY_REASON) => STABILITY_BUSY_HOVER,
+                        Some(why) => why,
+                        None => STABILITY_HOVER,
+                    };
+                    let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
+                        widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
+                    });
+                    let clicked = button.inner.clicked();
+                    button.response.on_disabled_hover_text(hover);
+                    if refuse.is_none() && clicked {
+                        click = Click::Run;
                     }
                 });
             });
@@ -531,6 +537,7 @@ impl Page for StabilityPage {
     fn restore(&mut self, saved: &crate::store::AppState) {
         self.stability = saved.stability();
         self.state.log = saved.test_log();
+        close_open_runs(&mut self.state.log);
         self.state.revision += 1;
         self.state.opened = None;
     }
@@ -559,6 +566,42 @@ impl Page for StabilityPage {
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
         TEXTS
+    }
+}
+
+/// Whether `line` ends a run: the log keeps no start without an end.
+fn ends_a_run(line: &LogLine) -> bool {
+    let stopped = STOPPED_IN.strip_suffix("{place}").unwrap_or(STOPPED_IN);
+    line.text == FINISHED
+        || line.text == COULD_NOT_RUN
+        || line.text == CANCELLED
+        || line.text == INTERRUPTED
+        || line.text.starts_with(stopped)
+}
+
+/// Gives every run of the saved `log` that has a start and no end an end: a run that was cut off by closing the Toolbox
+/// leaves its start behind, and the next runs would then stack "Stability test started" lines with nothing between them.
+fn close_open_runs(log: &mut Vec<LogLine>) {
+    let mut at = 0;
+    while at < log.len() {
+        if log[at].text != STARTED {
+            at += 1;
+            continue;
+        }
+        let next = log[at + 1..]
+            .iter()
+            .position(|l| l.text == STARTED)
+            .map_or(log.len(), |p| at + 1 + p);
+        if log[at + 1..next].iter().any(ends_a_run) {
+            at = next;
+        } else {
+            let time = log[next - 1].time.clone();
+            log.insert(
+                next,
+                LogLine::new(Level::Info, &time, INTERRUPTED, INTERRUPTED_WHY),
+            );
+            at = next + 1;
+        }
     }
 }
 
@@ -612,6 +655,11 @@ pub fn fixtures() -> Vec<super::Fixture> {
     let mut running = StabilityPage::with(open());
     running.state.start(place_count(false));
     running.state.advance(23, 12, 1);
+    // Two samples a minute apart give the estimate the card shows.
+    running.eta.sample(0.0, 0.0);
+    running
+        .eta
+        .sample(60.0, running.state.running.map_or(0.0, |p| p.fraction()));
 
     let mut passed = StabilityPage::with(open());
     passed.state.start(place_count(false));
@@ -648,4 +696,65 @@ pub fn fixtures() -> Vec<super::Fixture> {
         with_setup("crashed", crashed),
         with_setup("log", full_log),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str) -> LogLine {
+        LogLine::new(Level::Info, "00:00", text, "")
+    }
+
+    fn texts(log: &[LogLine]) -> Vec<&str> {
+        log.iter().map(|l| l.text.as_str()).collect()
+    }
+
+    /// Runs cut off by closing the Toolbox leave their start; the log ends each of them, so no start stands alone.
+    #[test]
+    fn a_saved_start_without_an_end_gets_one() {
+        let mut log = vec![
+            line(STARTED),
+            line(STARTED),
+            line(STARTED),
+            line(CANCELLED),
+            line(STARTED),
+        ];
+        close_open_runs(&mut log);
+        assert_eq!(
+            texts(&log),
+            [
+                STARTED,
+                INTERRUPTED,
+                STARTED,
+                INTERRUPTED,
+                STARTED,
+                CANCELLED,
+                STARTED,
+                INTERRUPTED
+            ]
+        );
+        let before = log.clone();
+        close_open_runs(&mut log);
+        assert_eq!(log, before, "a log that is closed stays as it is");
+    }
+
+    #[test]
+    fn every_way_a_run_ends_closes_it() {
+        let stopped = STOPPED_IN.replace("{place}", "Freeside");
+        let mut log = vec![
+            line(STARTED),
+            line(FINISHED),
+            line(STARTED),
+            line(COULD_NOT_RUN),
+            line(STARTED),
+            line(&stopped),
+        ];
+        let before = log.clone();
+        close_open_runs(&mut log);
+        assert_eq!(log, before);
+        let mut empty = Vec::new();
+        close_open_runs(&mut empty);
+        assert_eq!(empty, Vec::<LogLine>::new());
+    }
 }
