@@ -7,9 +7,9 @@
 //! here makes up a run: no run, no chart.
 
 use super::{
-    CHART_EMPTY, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, RUN_MODS,
-    RUN_MODS_MORE, RUN_MODS_NONE, RUN_PROFILE, TILE_AGAINST, TILE_AVERAGE, TILE_FIRST, TILE_FRAME,
-    TILE_LOW, TILE_P99,
+    CHART_EMPTY, CHART_EMPTY_NOW, CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW,
+    RUN_MODS, RUN_MODS_MORE, RUN_MODS_NONE, RUN_PROFILE, TILE_AGAINST, TILE_AVERAGE, TILE_FIRST,
+    TILE_FRAME, TILE_LOW, TILE_P99,
 };
 use crate::theme::Tokens;
 use crate::widgets::{self, Tone, tag};
@@ -67,6 +67,58 @@ pub fn result_view(
     history(ui, t, record, state, profile);
 }
 
+/// The card before any run: the four tiles without numbers and the history chart drawn empty, so the page already
+/// shows what a run fills in.
+pub fn empty_view(ui: &mut egui::Ui, t: &Tokens) {
+    let dash = || "\u{2014}".to_owned();
+    let tiles = [
+        (TILE_AVERAGE, dash(), None, None),
+        (TILE_LOW, dash(), None, None),
+        (
+            TILE_FRAME,
+            dash(),
+            None,
+            Some(TILE_P99.replace("{ms}", "\u{2014}")),
+        ),
+        (TILE_FIRST, dash(), None, None),
+    ];
+    tile_rows(ui, t, &tiles);
+    ui.add_space(crate::layout::CARD_GAP);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 214.0),
+        egui::Sense::hover(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CHART_EMPTY_NOW));
+    let area = egui::Rect::from_min_max(
+        rect.min + egui::vec2(44.0, 20.0),
+        rect.max - egui::vec2(24.0, 44.0),
+    );
+    let painter = ui.painter_at(rect);
+    for i in 0..4_u8 {
+        let at = area.top() + area.height() * f32::from(i) / 3.0;
+        painter.hline(area.x_range(), at, egui::Stroke::new(1.0, t.line.color()));
+    }
+    painter.text(
+        area.center(),
+        egui::Align2::CENTER_CENTER,
+        CHART_EMPTY_NOW,
+        egui::FontId::proportional(13.0),
+        t.muted.color(),
+    );
+    legend(ui, false);
+}
+
+/// The legend under the chart; the marker for a change to the setup only where the chart has one.
+fn legend(ui: &mut egui::Ui, changes: bool) {
+    ui.horizontal_wrapped(|ui| {
+        tag(ui, Tone::Accent, CHART_LEGEND_AVERAGE);
+        tag(ui, Tone::Neutral, CHART_LEGEND_LOW);
+        if changes {
+            tag(ui, Tone::Info, CHART_LEGEND_CHANGES);
+        }
+    });
+}
+
 /// What a point says on hover: the profile the run used, its numbers, and the mods that were on for it.
 fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun) {
     ui.label(
@@ -98,18 +150,9 @@ fn run_details(ui: &mut egui::Ui, t: &Tokens, profile: &str, run: &BenchmarkRun)
 }
 
 /// The four stat tiles.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &BenchmarkRecord) {
     let against = record.against_percent();
     let when = record.previous().map(|p| short_date(p.at_secs));
-    let gap = crate::layout::BAR_GAP;
-    // Four tiles in a row, two by two in a narrow window.
-    let columns: f32 = if ui.available_width() >= 560.0 {
-        4.0
-    } else {
-        2.0
-    };
-    let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
     let (value, color) = match against {
         Some(p) => (
             format!("{p:+.0} %"),
@@ -134,6 +177,22 @@ fn tiles(ui: &mut egui::Ui, t: &Tokens, last: &BenchmarkResult, record: &Benchma
         (TILE_FRAME, frame, None, Some(p99)),
         (title.as_str(), value, color, None),
     ];
+    tile_rows(ui, t, &tiles);
+}
+
+/// What a tile shows: its label, its value, the colour of the value and a small line under it.
+type TileSpec<'a> = (&'a str, String, Option<egui::Color32>, Option<String>);
+
+/// The tiles in rows: four in a row, two by two in a narrow window.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn tile_rows(ui: &mut egui::Ui, t: &Tokens, tiles: &[TileSpec<'_>]) {
+    let gap = crate::layout::BAR_GAP;
+    let columns: f32 = if ui.available_width() >= 560.0 {
+        4.0
+    } else {
+        2.0
+    };
+    let width = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor();
     for row in tiles.chunks(columns as usize) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
@@ -403,13 +462,7 @@ fn history(
         ui.memory_mut(|m| m.request_focus(ids[to]));
     }
     // The legend, and the line that reads the point.
-    ui.horizontal_wrapped(|ui| {
-        tag(ui, Tone::Accent, CHART_LEGEND_AVERAGE);
-        tag(ui, Tone::Neutral, CHART_LEGEND_LOW);
-        if !changes.is_empty() {
-            tag(ui, Tone::Info, CHART_LEGEND_CHANGES);
-        }
-    });
+    legend(ui, !changes.is_empty());
     ui.add_space(4.0);
     let shown = pointed
         .or_else(|| state.chosen.and_then(|c| c.checked_sub(first)))

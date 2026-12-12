@@ -52,7 +52,11 @@ function scene(place, o) {
 
 /* benchmark history: average line, 1% low dashed, change markers between runs */
 function benchChart(p) {
-  const runs = p.bench.slice(-8); if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
+  const runs = p.bench.slice(-8);
+  if (!runs.length) { const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42; let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: empty, run a benchmark to fill this in">`;
+    for (let i = 0; i < 4; i++) { const yy = T + i * (H - T - B) / 3; s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`; }
+    return s + `<text x="${W / 2}" y="${(T + H - B) / 2 + 4}" text-anchor="middle">Run a benchmark to fill this in.</text></svg>`; }
+  if (runs.length < 2) return `<div class="empty">Run the benchmark twice to see a history.</div>`;
   const W = 680, H = 200, L = 34, R = 24, T = 18, B = 42;
   const vals = runs.flatMap(r => [r.avg, r.low]); const lo = Math.floor((Math.min(...vals) - 6) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 6) / 10) * 10;
   const x = i => L + i * (W - L - R) / (runs.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
