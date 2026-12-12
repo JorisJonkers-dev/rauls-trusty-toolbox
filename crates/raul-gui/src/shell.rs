@@ -13,6 +13,7 @@ use crate::icons::{self, Icon};
 use crate::jobs::Jobs;
 use crate::overlays::Overlays;
 use crate::pages::{self, NavFacts, Page, PageCx, SetupOffer, ShellState, Task, Untested};
+use crate::play_state::PlayState;
 use crate::store::{AppState, DEFAULT_PROFILE, ProfileData, Store};
 use crate::theme::{self, Tokens};
 use crate::widgets;
@@ -366,6 +367,11 @@ impl App {
     ) -> Result<JobId, raul_ui_model::job::JobError> {
         self.jobs
             .start(command.action, command.args(rest), command.writes)
+    }
+
+    /// The jobs of the window, so a test starts the one it needs (a benchmark that holds the game).
+    pub fn jobs_mut(&mut self) -> &mut Jobs {
+        &mut self.jobs
     }
 
     /// Waits until every job started so far has ended, as tests do before they look.
@@ -1050,46 +1056,89 @@ impl App {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let blocked = self.play_block();
-            if let Some(since) = self.shell.playing_since {
-                // The demo's Stop with the minutes played, from the time Home started the game.
-                let label = format!(
-                    "{} · {}",
-                    msg::STOP,
-                    raul_core::playtime::duration_text(since.elapsed().as_secs())
-                );
-                if widgets::button_icon(ui, widgets::ButtonKind::Ghost, Some(Icon::Stop), &label)
+            let facts = crate::play_state::PlayFacts {
+                playing: self.shell.playing_since.is_some(),
+                starting: self.shell.starting_game,
+                job: crate::play_state::game_job(self.jobs.table()),
+                blocked,
+            };
+            match crate::play_state::play_state(&facts) {
+                PlayState::Playing => {
+                    // The demo's Stop with the minutes played, from the time Home started the game.
+                    let since = self
+                        .shell
+                        .playing_since
+                        .map_or(0, |s| s.elapsed().as_secs());
+                    let label = format!(
+                        "{} · {}",
+                        msg::STOP,
+                        raul_core::playtime::duration_text(since)
+                    );
+                    if widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        &label,
+                    )
                     .clicked()
-                {
-                    self.shell.stop_requested = true;
+                    {
+                        self.shell.stop_requested = true;
+                    }
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_secs(1));
                 }
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs(1));
-            } else if self.shell.starting_game {
-                // `raul run` is on its way: Play would do nothing, so it says it is starting and cannot be pressed
-                // (UI-RULES G3: a press is never a silent no-op).
-                let playing = ui.add_enabled_ui(false, |ui| {
-                    widgets::button_icon(
+                PlayState::Held(job) => {
+                    // A job holds the game: Play would do nothing, so the bar shows the job and the way to it.
+                    let label = format!("{} ({})", job.label(), msg::GO_TO);
+                    let held = widgets::button_icon(
+                        ui,
+                        widgets::ButtonKind::Ghost,
+                        Some(Icon::Stop),
+                        &label,
+                    )
+                    .on_hover_text(msg::PLAY_HELD_HOVER);
+                    if held.clicked() {
+                        self.view = View::Page(job.page());
+                    }
+                }
+                PlayState::Starting => {
+                    // `raul run` is on its way: Play would do nothing, so it says it is starting and cannot be
+                    // pressed (UI-RULES G3: a press is never a silent no-op).
+                    let playing = ui.add_enabled_ui(false, |ui| {
+                        widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            Some(Icon::Play),
+                            crate::pages::home::PLAY_STARTING,
+                        )
+                    });
+                    playing
+                        .response
+                        .on_disabled_hover_text(crate::pages::home::LINE_STARTING);
+                }
+                PlayState::Blocked(why) => {
+                    // The game cannot start: Play is off and says why, so it never offers a press that does nothing.
+                    let off = ui.add_enabled_ui(false, |ui| {
+                        widgets::button_icon(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            Some(Icon::Play),
+                            msg::PLAY,
+                        )
+                    });
+                    off.response
+                        .on_disabled_hover_text(format!("{} {}", why.what, why.detail));
+                }
+                PlayState::Ready => {
+                    let play = widgets::button_icon(
                         ui,
                         widgets::ButtonKind::Primary,
                         Some(Icon::Play),
-                        crate::pages::home::PLAY_STARTING,
-                    )
-                });
-                playing
-                    .response
-                    .on_disabled_hover_text(crate::pages::home::LINE_STARTING);
-            } else {
-                let mut play = widgets::button_icon(
-                    ui,
-                    widgets::ButtonKind::Primary,
-                    Some(Icon::Play),
-                    msg::PLAY,
-                );
-                if let Some(why) = blocked {
-                    play = play.on_hover_text(why.what);
-                }
-                if play.clicked() {
-                    self.play(blocked);
+                        msg::PLAY,
+                    );
+                    if play.clicked() {
+                        self.play(None);
+                    }
                 }
             }
             if width >= 1000.0 && search_pill(ui, &t).clicked() {

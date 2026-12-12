@@ -243,7 +243,7 @@ mod through_the_runner {
             "echo 'curl: (22) The requested URL returned error: 403' >&2\nexit 22",
         );
         let e = check(&runner(), &curl, "0.1.0").unwrap_err();
-        assert!(e.contains("exit code 22") && e.contains("403"), "{e}");
+        assert!(e.contains("HTTP 403") && e.contains(RELEASES_URL), "{e}");
     }
 
     #[test]
@@ -271,6 +271,19 @@ mod through_the_runner {
         };
         let e = check(&small, &curl, "0.1.0").unwrap_err();
         assert!(e.contains("cap"), "{e}");
+    }
+
+    #[test]
+    fn a_403_from_github_names_the_address_and_the_wait_not_the_curl_code() {
+        let dir = nvmod_testkit::TempDir::new("raul-update-403");
+        let curl = fake_curl(
+            &dir,
+            "echo 'curl: (56) The requested URL returned error: 403' >&2\nexit 56",
+        );
+        let e = check(&runner(), &curl, "0.1.0").unwrap_err();
+        assert!(e.contains(RELEASES_URL), "{e}");
+        assert!(e.contains("try again in about"), "{e}");
+        assert!(!e.contains("curl failed"), "{e}");
     }
 
     #[test]
