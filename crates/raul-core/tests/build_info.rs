@@ -3,6 +3,7 @@
 //! program reads when it is compiled, in the job that builds it.
 
 use raul_core::build_info::{RELEASE_VARIABLE, marks_release};
+use raul_testkit as _;
 
 #[test]
 fn the_release_workflow_sets_the_variable_that_marks_a_release_build() {

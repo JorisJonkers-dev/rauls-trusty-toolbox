@@ -10,6 +10,7 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
+use raul_testkit as _;
 use raul_ui_service::{Change, Exec, InProcessExec, Topic};
 use std::path::PathBuf;
 use std::sync::Arc;

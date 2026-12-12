@@ -4,6 +4,7 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)]
 
+use raul_testkit as _;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 

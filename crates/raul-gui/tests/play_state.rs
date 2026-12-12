@@ -8,6 +8,7 @@ use raul_cli::scene::{BenchEnd, BenchSummary};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::shell::App;
+use raul_testkit as _;
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::benchmark::{BenchRunner, BenchmarkRequest};
 use raul_ui_service::{Exec, Output};
