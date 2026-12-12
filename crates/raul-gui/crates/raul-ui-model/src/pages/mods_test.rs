@@ -24,14 +24,9 @@ pub fn place_count(ttw: bool) -> u32 {
     }
 }
 
-/// Places a stability run gets through in a minute: the engine loads a place, turns the camera once around, takes a few
-/// steps and goes on, about ten seconds a place (the walk is 60 frames; the load is what takes the time). The old run held
-/// each place for 420 frames and quoted two a minute.
-pub const PLACES_PER_MINUTE: u32 = 6;
-
-/// The estimate of a run over `places` places, in minutes.
+/// The estimate of a run over `places` places, in minutes (the demo's pace: two places a minute).
 pub fn estimate_minutes(places: u32) -> u32 {
-    places.div_ceil(PLACES_PER_MINUTE)
+    places.div_ceil(2)
 }
 
 /// How far a running stability test is.
@@ -63,17 +58,27 @@ impl Progress {
         format!("Loading cells · {} of {}", self.place, self.total)
     }
 
-    /// The facts line: "6 of 61 min · crashes 0 · hitches 2", and without the hitches while the run has not
-    /// counted any.
-    pub fn facts_line(&self) -> String {
-        let hitches = self
-            .hitches
-            .map_or_else(String::new, |h| format!(" · hitches {h}"));
-        format!(
-            "{} of {} min · crashes 0{hitches}",
-            self.minutes,
-            estimate_minutes(self.total)
-        )
+    /// The part done as a whole percentage, 0 to 100.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn percent(&self) -> u8 {
+        (self.fraction() * 100.0).round().clamp(0.0, 100.0) as u8
+    }
+
+    /// The facts line: "12 % · about 18 min left · crashes 0 · hitches 2". The time left is the shared estimate
+    /// ([`crate::eta::Eta`]) and is left out until there is one; the hitches are left out while the run has not counted
+    /// any, rather than claiming there were none.
+    pub fn facts_line(&self, minutes_left: Option<u32>) -> String {
+        let mut line = format!("{} %", self.percent());
+        if let Some(left) = crate::eta::minutes_left_text(minutes_left) {
+            line.push_str(" · ");
+            line.push_str(&left);
+        }
+        line.push_str(" · crashes 0");
+        if let Some(h) = self.hitches {
+            line.push_str(" · hitches ");
+            line.push_str(&h.to_string());
+        }
+        line
     }
 }
 
@@ -422,7 +427,7 @@ impl State {
     pub fn note(&self, ttw: bool) -> String {
         let n = self.running.map_or_else(|| place_count(ttw), |p| p.total);
         format!(
-            "Loads {n} places, a short look at each, about {} min",
+            "Loads {n} places, travels, about {} min",
             estimate_minutes(n)
         )
     }
@@ -461,10 +466,8 @@ mod tests {
     fn the_run_covers_the_full_sweeps() {
         assert_eq!(place_count(false), 80);
         assert_eq!(place_count(true), 122);
-        assert_eq!(estimate_minutes(80), 14);
-        assert_eq!(estimate_minutes(122), 21);
-        assert_eq!(estimate_minutes(1), 1);
-        assert_eq!(estimate_minutes(0), 0);
+        assert_eq!(estimate_minutes(80), 40);
+        assert_eq!(estimate_minutes(122), 61);
     }
 
     #[test]
@@ -475,7 +478,11 @@ mod tests {
         s.advance(23, 6, 0);
         let p = s.running.unwrap();
         assert_eq!(p.stage_line(), "Loading cells · 23 of 122");
-        assert_eq!(p.facts_line(), "6 of 21 min · crashes 0 · hitches 0");
+        assert_eq!(p.facts_line(None), "18 % · crashes 0 · hitches 0");
+        assert_eq!(
+            p.facts_line(Some(14)),
+            "18 % · about 14 min left · crashes 0 · hitches 0"
+        );
         assert!((p.fraction() - 22.0 / 122.0).abs() < 1e-6);
         s.advance(500, 7, 1);
         assert_eq!(s.running.unwrap().place, 122);
@@ -487,17 +494,17 @@ mod tests {
         // were none.
         let mut s = State::default();
         s.start(80);
-        s.advance_place(23, 12);
+        s.advance_place(21, 12);
         assert_eq!(
-            s.running.unwrap().facts_line(),
-            "12 of 14 min · crashes 0",
+            s.running.unwrap().facts_line(None),
+            "25 % · crashes 0",
             "no hitch count, so no claim"
         );
         // What a run counted stays when a later report carries no count.
         s.advance(24, 13, 2);
         s.advance_place(25, 13);
         let p = s.running.unwrap();
-        assert_eq!(p.facts_line(), "13 of 14 min · crashes 0 · hitches 2");
+        assert_eq!(p.facts_line(None), "30 % · crashes 0 · hitches 2");
         assert_eq!(p.place, 25);
     }
 
@@ -610,14 +617,8 @@ mod tests {
     #[test]
     fn the_note_follows_the_sweep() {
         let s = State::default();
-        assert_eq!(
-            s.note(false),
-            "Loads 80 places, a short look at each, about 14 min"
-        );
-        assert_eq!(
-            s.note(true),
-            "Loads 122 places, a short look at each, about 21 min"
-        );
+        assert_eq!(s.note(false), "Loads 80 places, travels, about 40 min");
+        assert_eq!(s.note(true), "Loads 122 places, travels, about 61 min");
     }
 
     #[test]

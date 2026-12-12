@@ -191,7 +191,7 @@ A.forgetStable = a => { const p = P(); p.stable.splice(+a, 1); commit(); };
 /* play */
 let playT = null;
 A.play = () => {
-  if (U.run || (U.play && U.play.state === 'checking')) return;
+  if (U.run || gameJob() || (U.play && U.play.state === 'checking')) return;
   const list = checks(P()); U.play = { state: 'checking', i: 0, list }; nav('home');
   clearInterval(playT);
   playT = setInterval(() => {
