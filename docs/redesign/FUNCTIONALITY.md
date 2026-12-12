@@ -573,7 +573,7 @@ Three pages of the PLAY and MODS groups. Stability tests and Benchmarks are on P
 
 ### F-TEST-01 Stability test
 
-Page Stability tests. Run (about 20 min, 40 places, "Loads 40 places, travels, about 20 min"); live stage text ("Loading cells · N of 40", "Travelling across the map", "Saving and reloading") and "N of 20 min · crashes 0 · hitches N"; Cancel. Passed: result line "Passed: N cells, N min, N hitches", sets "Tested stable", adds the setup to Known stable. Crashed: "Crashed: in <place> after N min", Show in log.
+Page Stability tests. Run (about 20 min, 40 places, "Loads 40 places, travels, about 20 min"); live stage text ("Loading cells · N of 40", "Travelling across the map", "Saving and reloading") and "N % · about N min left · crashes 0 · hitches N" under it, the progress bar with Cancel at its right end; while it runs the card shows nothing else (the known stable versions and the plan note come back with the result). Passed: result line "Passed: N cells, N min, N hitches", sets "Tested stable", adds the setup to Known stable. Crashed: "Crashed: in <place> after N min", Show in log.
 
 - Demo handlers: `A.stabGo`, `A.cancelJob`, `A.logFilter`
 - Stories: US-TESTS-01, US-TESTS-02, US-TESTS-03

@@ -1397,6 +1397,7 @@ fn plugin_lines(ui: &mut egui::Ui, t: &Tokens, p: &Plugin, moved: bool) {
 /// A note under the header: a mark, a line and an optional plain detail.
 fn note(ui: &mut egui::Ui, t: &Tokens, m: Mark, line: &str, detail: Option<&str>) {
     ui.horizontal_top(|ui| {
+        ui.add_space(widgets::sizes::ROW_PADDING_X);
         icon(ui, t, m);
         ui.vertical(|ui| {
             ui.label(RichText::new(line).color(t.text.color()));
@@ -2000,9 +2001,12 @@ mod tests {
             (SECTION_TTW, ALWAYS_ON.replace("{n}", "2"), true),
             (SECTION_PLUGINS, "3".to_owned(), false),
         ] {
-            let header = h
-                .get_by_role_and_label(egui::accesskit::Role::Button, title)
-                .rect();
+            let role = if fold {
+                egui::accesskit::Role::Button
+            } else {
+                egui::accesskit::Role::Heading
+            };
+            let header = h.get_by_role_and_label(role, title).rect();
             let words = h
                 .query_all_by_label(&count)
                 .map(|n| n.rect())
