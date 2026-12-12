@@ -524,19 +524,27 @@ impl StabilityPage {
                             (Tone::Err, CRASHED)
                         };
                         widgets::status_text(ui, tone, word);
-                        ui.label(RichText::new(&line).color(t.muted.color()));
-                        if !passed {
+                        // The button takes its place at the end first; the line has the room between the two and
+                        // wraps in it, so a narrow window widens neither the row nor the page.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if !passed
+                                && widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
+                                    .clicked()
+                            {
+                                show_in_log = true;
+                            }
                             ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
+                                egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
-                                    if widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
-                                        .clicked()
-                                    {
-                                        show_in_log = true;
-                                    }
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&line).color(t.muted.color()),
+                                        )
+                                        .wrap(),
+                                    );
                                 },
                             );
-                        }
+                        });
                     });
                 });
             }
