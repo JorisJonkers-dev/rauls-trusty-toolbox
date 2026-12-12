@@ -201,6 +201,16 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui:
     })
 }
 
+/// Plain body text in a card: wrapped, and inset by [`sizes::ROW_PADDING_X`] so it starts where the text of the card's
+/// header and rows starts (they pad their content inside their own box), not at the card's edge.
+pub fn card_text(ui: &mut egui::Ui, text: egui::RichText) -> egui::Response {
+    ui.horizontal_top(|ui| {
+        ui.add_space(sizes::ROW_PADDING_X);
+        ui.add(egui::Label::new(text).wrap())
+    })
+    .inner
+}
+
 /// A section header (`.sech`): the accent tick and the uppercase title on the card itself, with no fill of its own
 /// (the `raise2` fill shows only under the pointer, as the demo's `.sech.click:hover`). This one does not fold: it
 /// senses no click, shows no hover fill and reads as a heading. A header that folds is [`section_header_open`].
@@ -668,6 +678,19 @@ pub fn button_icon(
     )
 }
 
+/// The footer of a dialog (`.dlg .foot`): one button high, as wide as the dialog, its buttons packed against the
+/// right edge. The first button added is the rightmost, so it is the primary one. A bare
+/// `ui.with_layout(right_to_left, ..)` takes all the height left, which stretches the dialog and leaves its buttons
+/// floating mid-way; this allocates the footer at the button's own height instead.
+pub fn dialog_footer<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), sizes::BUTTON_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    )
+    .inner
+}
+
 /// A button of the floating action bar (`.abar .btn`): 36 high with 16 px of padding, the kit's pill with an
 /// optional icon. `enabled` false draws it dimmed and inert, as a disabled ui would.
 pub fn bar_button(
@@ -1045,6 +1068,12 @@ pub fn progress(ui: &mut egui::Ui, fraction: Option<f32>) -> egui::Response {
     progress_toned(ui, fraction, Tone::Accent)
 }
 
+/// Where the indeterminate block's left edge is at `phase` (0..1) of a pass: from one block width before the track's
+/// left edge to the track's right edge, so the block slides in from the left and out to the right.
+fn slide_left(track_left: f32, track_width: f32, block: f32, phase: f32) -> f32 {
+    track_left - block + phase.clamp(0.0, 1.0) * (track_width + block)
+}
+
 /// [`progress`] with a fill of another tone: the Storage step's low-space bar is a warning (`.pb.warn`).
 pub fn progress_toned(ui: &mut egui::Ui, fraction: Option<f32>, tone: Tone) -> egui::Response {
     progress_sized(ui, ui.available_width(), fraction, tone)
@@ -1093,12 +1122,14 @@ pub fn progress_sized(
             // Reduced motion: the block sits still, starting at its parking spot of the width.
             rect.left() + rect.width() * park
         } else {
-            // One pass of the slide per period; the repaints keep the block moving.
+            // One pass of the slide per period, as the demo's `slide` (`left: -30%` to `100%`): the block enters from
+            // the left edge and leaves past the right one, clipped to the track, so the next pass follows on smoothly
+            // instead of jumping back. The repaints keep the block moving.
             let time = ui.input(|i| i.time);
             ui.ctx().request_repaint();
             #[allow(clippy::cast_possible_truncation)]
             let phase = (time / f64::from(motion.slide_period)).fract() as f32;
-            rect.left() + phase * (rect.width() - block).max(0.0)
+            slide_left(rect.left(), rect.width(), block, phase)
         };
         (left, block)
     };
@@ -1107,7 +1138,8 @@ pub fn progress_sized(
         Tone::Err => t.err,
         _ => t.accent,
     };
-    ui.painter().rect_filled(
+    // The fill stays inside the track: the sliding block is cut where it runs past either end.
+    ui.painter().with_clip_rect(rect).rect_filled(
         egui::Rect::from_min_size(
             egui::pos2(left, rect.top()),
             egui::vec2(filled, rect.height()),
@@ -1951,27 +1983,25 @@ impl<'a> TextField<'a> {
         } else {
             egui::Align2::LEFT_CENTER
         };
+        // The padding is the frame's: a frameless `TextEdit` drops its own margin, which left the text on the box's
+        // edge.
         let edit = centred_edit(edit, FIELD_HEIGHT)
             .align(align)
-            .margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
-            .desired_width(width);
-        let shown = egui::Frame::new()
+            .margin(egui::Margin::ZERO)
+            .desired_width((width - 2.0 * FIELD_PADDING_X).max(0.0));
+        let framed = egui::Frame::new()
             .fill(fill)
             .corner_radius(FIELD_RADIUS)
+            .inner_margin(egui::Margin::symmetric(pts(FIELD_PADDING_X), 0))
             .show(ui, |ui| {
                 ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner
-            })
-            .inner;
+            });
+        let field = framed.response.rect;
+        let shown = framed.inner;
         let text = shown.galley.rect.translate(shown.galley_pos.to_vec2());
         let response = shown.response.response;
         ui.ctx().data_mut(|d| {
-            d.insert_temp(
-                response.id,
-                FieldGeometry {
-                    field: response.rect,
-                    text,
-                },
-            );
+            d.insert_temp(response.id, FieldGeometry { field, text });
         });
         response
     }
@@ -1988,11 +2018,59 @@ pub fn centred_edit(edit: egui::TextEdit<'_>, height: f32) -> egui::TextEdit<'_>
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_indeterminate_block_slides_in_from_the_left_and_out_past_the_right_without_a_jump() {
+        let (left, width, block) = (10.0, 200.0, 60.0);
+        // It starts wholly before the track and ends at the right edge, wholly past it once clipped.
+        assert!((super::slide_left(left, width, block, 0.0) - (left - block)).abs() < 1e-4);
+        assert!((super::slide_left(left, width, block, 1.0) - (left + width)).abs() < 1e-4);
+        // The end of one pass and the start of the next are both outside the track, so the wrap is not seen.
+        let end_visible = (left + width) - super::slide_left(left, width, block, 1.0);
+        let start_visible = super::slide_left(left, width, block, 0.0) + block - left;
+        assert!(end_visible <= 0.0 && start_visible <= 0.0);
+        // In between it moves steadily to the right.
+        let mut last = f32::MIN;
+        for step in 0..=20 {
+            #[allow(clippy::cast_precision_loss)]
+            let x = super::slide_left(left, width, block, step as f32 / 20.0);
+            assert!(x > last);
+            last = x;
+        }
+    }
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn a_dialog_footer_is_one_button_high_and_packs_right() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                dialog_footer(ui, |ui| {
+                    button(ui, ButtonKind::Primary, "Go");
+                    button(ui, ButtonKind::Quiet, "Back");
+                });
+                ui.label("below");
+            });
+        h.run();
+        let go = h.get_by_label("Go").rect();
+        let back = h.get_by_label("Back").rect();
+        let below = h.get_by_label("below").rect();
+        assert!(
+            go.left() > back.right() - 0.5,
+            "the first button is rightmost"
+        );
+        assert!(go.right() > 580.0 - 16.0, "packed against the right edge");
+        assert!(
+            below.top() - go.bottom() < 12.0,
+            "the footer takes only a button's height"
+        );
+    }
 
     /// Reads back what the drawing closure recorded on its last frame.
     fn drawn<T: Copy>(seen: &Arc<Mutex<Option<T>>>) -> T {
@@ -2219,6 +2297,31 @@ mod tests {
             "the first child starts at {}, the card's left edge at {}",
             first.left(),
             card_rect.left()
+        );
+    }
+
+    #[test]
+    fn plain_card_text_starts_where_a_rows_content_starts() {
+        let seen = Arc::new(Mutex::new(None::<(egui::Rect, egui::Rect)>));
+        let mut h = {
+            let seen = seen.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let shown = card(ui, |ui| {
+                        card_text(ui, egui::RichText::new("Nothing yet")).rect
+                    });
+                    *seen.lock().unwrap() = Some((shown.response.rect, shown.inner));
+                })
+        };
+        h.run();
+        let (card_rect, text) = drawn(&seen);
+        let want = card_rect.left() + sizes::CARD_INSET + sizes::ROW_PADDING_X;
+        assert!(
+            (text.left() - want).abs() < 0.5,
+            "the text starts at {}, a row's content at {want}",
+            text.left()
         );
     }
 

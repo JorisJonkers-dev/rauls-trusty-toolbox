@@ -208,6 +208,47 @@ fn the_add_on_goes_right_above_street_lights_with_its_plugin_after_the_trigger()
 }
 
 #[test]
+fn after_a_master_trigger_the_add_on_plugin_follows_the_last_master_not_the_trigger() {
+    covers(&[ids::mods::addons::PLUGIN_AFTER_MASTERS]);
+    let f = Fixture::new("raul-addons-masters", true);
+    // A second master listed after the trigger, as in a real profile: the plugin must not land between the two.
+    write_file(
+        &f.path("src/Later Masters"),
+        "Later Master.esm",
+        &PluginBuilder::master().build(),
+    );
+    f.install("Later Masters");
+    let inst = f.instance();
+    f.ok(&[
+        "plugins",
+        "move",
+        "Later Master.esm",
+        "--after",
+        TRIGGER,
+        "--instance",
+        s(&inst),
+    ]);
+    let before = f.lines("loadorder.txt");
+    assert_eq!(
+        index(&before, "Later Master.esm"),
+        index(&before, TRIGGER) + 1,
+        "{before:?}"
+    );
+    let glow = f.addons("apply");
+    assert_eq!(glow["status"], "added", "{glow:#}");
+    for file in ["plugins.txt", "loadorder.txt"] {
+        let list = f.lines(file);
+        assert_eq!(
+            index(&list, ADDON_PLUGIN),
+            index(&list, "Later Master.esm") + 1,
+            "{file}: {list:?}"
+        );
+    }
+    let said = glow["changes"].to_string();
+    assert!(said.contains("right after `Later Master.esm`"), "{said}");
+}
+
+#[test]
 fn a_turned_off_add_on_stays_off_and_a_removed_one_is_not_added_back() {
     covers(&[ids::mods::addons::OFF_STAYS_OFF]);
     let f = Fixture::new("raul-addons-off", true);
