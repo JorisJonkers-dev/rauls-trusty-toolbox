@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Installed, built only from the shared components: the mods of the profile in their groups. The page bar holds the
      count, the test state, Install mod… (Undo is in the ⋮ menu), the search and the filter. First the quiet groups the
-     Toolbox keeps (the engine and the generated LOD, Tale of Two Wastelands with its parts), then the person's groups:
+     Toolbox keeps (its built-in mods and the generated LOD, Tale of Two Wastelands with its parts), then the person's groups:
      a group folds, switches all its mods at once, and moves by its handle; a mod moves by its handle (or Alt+Up and
      Alt+Down on its name), has a switch, a menu and a detail under its row. -->
 <script setup lang="ts">
@@ -118,27 +118,30 @@ const v = computed(() => {
         ]
       : []),
   ]
-  /* the engine and the generated LOD: one quiet group, only without a search or filter */
+  /* what the Toolbox brings itself: the built-in mods, always enabled, and the generated LOD. A search or a filter
+     also holds here: always enabled counts as enabled */
   const gst = G.genState(p)
   const built = p.far.built
   const goff = !!p.far.genOff
-  const show = !q && filt === 'all'
-  const lod = gst && built
+  const needle = (q ?? '').toLowerCase()
+  const builtin = filt === 'all' || filt === 'on'
+    ? G.BUILTIN.filter((b) => !needle || b[0].toLowerCase().includes(needle))
+    : []
+  const lodFits = filt === 'all' || (filt === 'on' && !goff) || (filt === 'off' && goff)
+  const lod = gst && built && lodFits && (!needle || `lod ${p.name}`.toLowerCase().includes(needle))
     ? {
         off: goff,
         when: `${G.fdate(built.t)} ${G.ftime(built.t)} · ${G.QUAL[built.q]?.[0] ?? 'Custom'}`,
       }
     : null
-  const managed = show
+  const managed = builtin.length || lod
     ? {
-        open: !!U.secs.managed,
-        x: gst && !goff
-          ? 2
-          : 1,
-        of: gst
-          ? 2
-          : 1,
-        engine: `${G.BUILTIN.length} plugins built in`,
+        open: !!U.secs.managed || !!q || filt !== 'all',
+        x: G.BUILTIN.length + (gst && !goff
+          ? 1
+          : 0),
+        of: G.BUILTIN.length + (gst ? 1 : 0),
+        builtin: builtin.map((b) => ({ name: b[0], what: b[2], wip: b[1] !== 'Built in' })),
         lod,
       }
     : null
@@ -377,13 +380,14 @@ const v = computed(() => {
     <UiText v-if="v.intro" spacing="note" :text="`No mods of your own in ${v.name} yet. Install the first one from the top of the page.`" />
 
     <UiGroup
-      v-if="v.managed" title="Managed by the Toolbox" :parts="LIST" :open="v.managed.open"
+      v-if="v.managed" title="Built in" :parts="LIST" :open="v.managed.open"
       @update:open="act('sec', 'managed')"
     >
       <template #chip><UiChip :x="v.managed.x" :of="v.managed.of" verb="enabled" /></template>
       <template #ctl><UiStatus kind="lock" title="Cannot be switched off" /></template>
-      <UiRow icon="chip" grip="off" num="" name="Engine" :meta="[v.managed.engine]">
-        <template #sw><UiStatus kind="lock" title="Always enabled with TTW" /></template>
+      <UiRow v-for="(b, i) in v.managed.builtin" :key="b.name" grip="off" :num="i + 1" :name="b.name" :note="b.what">
+        <template v-if="b.wip" #tags><UiTag label="In progress" tone="info" /></template>
+        <template #sw><UiStatus kind="lock" title="Always enabled" /></template>
       </UiRow>
       <UiRow
         v-if="v.managed.lod" icon="lod" grip="off" num="" :name="`LOD · ${v.name}`" :dim="v.managed.lod.off"
