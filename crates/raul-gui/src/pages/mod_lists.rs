@@ -1163,37 +1163,43 @@ impl ModLists {
                         }
                     }
                 }
-                Job::Plan => match read(&result, model::parse_plan) {
-                    Ok(plan) => {
-                        if let Ok(out) = &result {
-                            self.choices.take_plan(&out.stdout);
+                // A read that fails is still an answer: when it is the last one in, the rows are built from what the
+                // others brought (`rebuild_after_reads` waits for every read), so each arm asks for that either way.
+                Job::Plan => {
+                    match read(&result, model::parse_plan) {
+                        Ok(plan) => {
+                            if let Ok(out) = &result {
+                                self.choices.take_plan(&out.stdout);
+                            }
+                            self.state.plan = Some(plan);
                         }
-                        self.state.plan = Some(plan);
-                        reread = true;
+                        Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                     }
-                    Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
-                },
-                Job::Preview => match read(&result, model::parse_install) {
-                    Ok(preview) => {
-                        self.stopped_at(&preview);
-                        self.state.preview = Some(preview);
-                        reread = true;
+                    reread = true;
+                }
+                Job::Preview => {
+                    match read(&result, model::parse_install) {
+                        Ok(preview) => {
+                            self.stopped_at(&preview);
+                            self.state.preview = Some(preview);
+                        }
+                        Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                     }
-                    Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
-                },
+                    reread = true;
+                }
                 Job::Install => self.installed(cx, &result),
                 Job::Watch => {
                     // What the look took in is the page's own news: it reads it with the plan when it needs to.
                     self.live.catch_up(cx.jobs.bus());
                     self.watched(cx, &result);
                 }
-                Job::Mods => match read(&result, mods::parse_list) {
-                    Ok((_, mods)) => {
-                        self.take_enabled(mods);
-                        reread = true;
+                Job::Mods => {
+                    match read(&result, mods::parse_list) {
+                        Ok((_, mods)) => self.take_enabled(mods),
+                        Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
                     }
-                    Err(why) => self.problem = Some((ML_PLAN_FAILED, why)),
-                },
+                    reread = true;
+                }
                 Job::Masters => {
                     // A header that could not be read leaves the plugins unjudged: nothing waits.
                     self.masters = read(&result, model::parse_masters).unwrap_or_default();
@@ -1202,8 +1208,8 @@ impl ModLists {
                 Job::Enabled => {
                     if let Ok((_, mods)) = read(&result, mods::parse_list) {
                         self.take_enabled(mods);
-                        reread = true;
                     }
+                    reread = true;
                 }
                 Job::Order => {
                     let moved = read(&result, |s| {
