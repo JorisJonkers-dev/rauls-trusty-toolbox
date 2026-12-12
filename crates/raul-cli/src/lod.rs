@@ -220,7 +220,8 @@ pub fn estimate_document(ctx: &Context, args: &[String]) -> Result<serde_json::V
     })
 }
 
-/// `raul lod estimate`: the size and time lodwright's plan expects for a run (terrain only).
+/// `raul lod estimate`: the size and time a run is expected to take, from the builds recorded on this machine, or a
+/// first estimate from lodwright's plan when there are none.
 fn estimate(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let (json, profile, doc) = match estimate_of(ctx, args) {
         Ok(x) => x,
@@ -233,12 +234,17 @@ fn estimate(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn W
         )
     } else {
         format!(
-            "raul lod estimate: profile `{profile}`, {}\n  about {} MiB and {} min with {} workers ({} only)\n",
+            "raul lod estimate: profile `{profile}`, {}\n  about {} MiB and {} min with {} workers ({})\n",
             doc.worlds.join(", "),
             doc.output_bytes.div_ceil(1024 * 1024),
             doc.minutes(),
             doc.threads,
-            doc.covers.join(", ")
+            match doc.basis {
+                lod::history::Basis::FirstEstimate =>
+                    "a first estimate: no build of this Profile is recorded".to_owned(),
+                lod::history::Basis::Measured =>
+                    format!("from {} recorded build(s) on this machine", doc.runs),
+            }
         )
     };
     crate::write_or_fail(out, err, &text)

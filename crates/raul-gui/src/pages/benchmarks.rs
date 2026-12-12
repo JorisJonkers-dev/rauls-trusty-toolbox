@@ -58,6 +58,7 @@ crate::texts!(TEXTS {
     TILE_FRAME = "Frame time";
     TILE_AGAINST = "Against";
     TILE_FIRST = "First run";
+    CHART_EMPTY_NOW = "Run a benchmark to fill this in.";
     CHART_EMPTY = "Run the benchmark twice to see a history.";
     CHART_LEGEND_AVERAGE = "Average fps";
     CHART_LEGEND_LOW = "1 % low, dashed";
@@ -372,6 +373,8 @@ impl BenchmarksPage {
                 }
             } else if !running {
                 ui.label(RichText::new(NO_BENCHMARK).color(t.muted.color()));
+                ui.add_space(crate::layout::SECTION_HEADER_GAP);
+                chart::empty_view(ui, t);
             }
         });
         click
@@ -518,5 +521,6 @@ pub fn fixtures() -> Vec<super::Fixture> {
         with_shell("running", running),
         done,
         with_shell("failed", failed),
+        with_shell("empty", BenchmarksPage::default()),
     ]
 }

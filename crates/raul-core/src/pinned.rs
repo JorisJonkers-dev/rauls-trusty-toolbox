@@ -114,12 +114,16 @@ impl Fetcher for CurlFetcher {
                 ToolError::Failed { reason, .. } if reason.starts_with("cannot start") => {
                     FetchError::Fatal(reason)
                 }
-                other => FetchError::Transient(format!("{url}: curl: {other}")),
+                other => FetchError::Transient(format!("{url}: {other}")),
             })?;
         if out.exit_code == 0 {
             return Ok(out.stdout);
         }
-        let why = format!("{url}: curl exit {}: {}", out.exit_code, out.stderr.trim());
+        let why = crate::netfail::explain(url, out.exit_code, &out.stderr);
+        if !crate::netfail::worth_retrying(&out.stderr) {
+            // An answer that says no (403, 404) stays no: retrying only spends the rate limit.
+            return Err(FetchError::Fatal(why));
+        }
         Err(match out.exit_code {
             // 1 unsupported or unparsable reply, 8 weird reply, 18 partial file, 61 bad encoding.
             1 | 8 | 18 | 61 => FetchError::Malformed(why),
@@ -436,6 +440,25 @@ impl Store {
             .is_ok_and(|bytes| sha256_hex(&bytes).eq_ignore_ascii_case(sha256))
     }
 
+    /// The newest file called `name` in the store that still hashes to the folder it is kept under, whatever
+    /// version it is: what an earlier fetch left behind.
+    fn newest(&self, name: &str) -> Option<PathBuf> {
+        std::fs::read_dir(&self.root)
+            .ok()?
+            .flatten()
+            .filter_map(|folder| {
+                let hash = folder.file_name().into_string().ok()?;
+                if !is_sha256(&hash) || !self.verified(&hash, name) {
+                    return None;
+                }
+                let path = self.path(&hash, name);
+                let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+                Some((written, path))
+            })
+            .max_by_key(|(written, _)| *written)
+            .map(|(_, path)| path)
+    }
+
     fn put(&self, sha256: &str, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         let target = self.path(sha256, name);
         let io = |e: std::io::Error| format!("{}: {e}", target.display());
@@ -536,6 +559,47 @@ impl Fetch<'_> {
         self.store
             .put(expected, &entry.name, &bytes)
             .map_err(PinnedError::Failed)
+    }
+}
+
+/// The masterlist a sort uses, and a plain line when it is not the one this Toolbox pins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Masterlist {
+    /// The file.
+    pub file: PathBuf,
+    /// What to tell the person when the file is an earlier one kept on this machine because the fetch failed.
+    pub fallback_note: Option<String>,
+}
+
+/// [`masterlist_with`], and when the fetch fails (not when the lock, the trust rules or a checksum refuse) the
+/// newest masterlist an earlier fetch left in the store, with a note that says why and which one it is.
+///
+/// # Errors
+/// As [`masterlist`], when the fetch fails and no earlier masterlist is stored.
+pub fn masterlist_or_stored(
+    instance: &Path,
+    pin: &MasterlistPin,
+    fetcher: &dyn Fetcher,
+) -> Result<Masterlist, PinnedError> {
+    match masterlist_with(instance, pin, fetcher) {
+        Ok(file) => Ok(Masterlist {
+            file,
+            fallback_note: None,
+        }),
+        Err(PinnedError::Failed(why)) => {
+            let store = Store::new(pin.store.clone().unwrap_or_else(Store::default_location));
+            match store.newest(MASTERLIST_TOOL) {
+                Some(file) => Ok(Masterlist {
+                    file,
+                    fallback_note: Some(format!(
+                        "The pinned masterlist could not be fetched ({why}) so this sort used the older masterlist \
+                         already stored on this machine. It may not know the newest mods."
+                    )),
+                }),
+                None => Err(PinnedError::Failed(why)),
+            }
+        }
+        Err(other) => Err(other),
     }
 }
 
@@ -662,6 +726,75 @@ mod tests {
         fn get(&self, fetcher: &dyn Fetcher) -> Result<PathBuf, PinnedError> {
             masterlist_with(self.dir.path(), &self.pin(), fetcher)
         }
+    }
+
+    struct Forbidden;
+
+    impl Fetcher for Forbidden {
+        fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+            Err(FetchError::Fatal(crate::netfail::explain(
+                url,
+                56,
+                "curl: (56) The requested URL returned error: 403",
+            )))
+        }
+    }
+
+    #[test]
+    fn a_403_names_the_url_and_what_to_do_and_is_not_retried() {
+        let rig = Rig::new(&lock_text("", &format!("sha256 = \"{HASH}\"")));
+        let e = rig.get(&Forbidden).unwrap_err();
+        let PinnedError::Failed(why) = e else {
+            panic!("{e:?}")
+        };
+        assert!(
+            why.contains("https://example.test/masterlist.yaml"),
+            "{why}"
+        );
+        assert!(why.contains("try again in about"), "{why}");
+        assert!(!why.contains("exit code 56"), "{why}");
+    }
+
+    #[test]
+    fn a_failed_fetch_falls_back_to_an_older_stored_masterlist_and_says_so() {
+        let rig = Rig::new(&lock_text("", &format!("sha256 = \"{HASH}\"")));
+        let old = b"older masterlist";
+        let old_hash = sha256_hex(old);
+        let stored = Store::new(rig.dir.path().join("store"))
+            .put(&old_hash, MASTERLIST_TOOL, old)
+            .unwrap();
+        let got = masterlist_or_stored(rig.dir.path(), &rig.pin(), &Forbidden).unwrap();
+        assert_eq!(got.file, stored);
+        let note = got.fallback_note.unwrap();
+        assert!(
+            note.contains("older masterlist") && note.contains("try again in about"),
+            "{note}"
+        );
+    }
+
+    #[test]
+    fn with_nothing_stored_a_failed_fetch_stays_an_error_and_a_good_one_has_no_note() {
+        let rig = Rig::new(&lock_text("", &format!("sha256 = \"{HASH}\"")));
+        assert!(matches!(
+            masterlist_or_stored(rig.dir.path(), &rig.pin(), &Forbidden),
+            Err(PinnedError::Failed(_))
+        ));
+        let ok = masterlist_or_stored(
+            rig.dir.path(),
+            &rig.pin(),
+            &Fixed::new(vec![Ok(BODY.to_vec())]),
+        )
+        .unwrap();
+        assert_eq!(ok.fallback_note, None);
+        let bad = Rig::new(&lock_text("", &format!("sha256 = \"{}\"", "0".repeat(64))));
+        assert!(matches!(
+            masterlist_or_stored(
+                bad.dir.path(),
+                &bad.pin(),
+                &Fixed::new(vec![Ok(BODY.to_vec())])
+            ),
+            Err(PinnedError::Verification(_))
+        ));
     }
 
     #[test]

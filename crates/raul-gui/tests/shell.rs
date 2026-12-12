@@ -380,30 +380,6 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
 }
 
 #[test]
-fn play_without_a_game_explains_why_and_offers_the_fix() {
-    let mut h = harness(1280.0, app());
-    h.get_by_label(msg::PLAY).click();
-    h.run();
-    let shown = h.state().dialogs().current().map(|d| d.title.clone());
-    assert_eq!(shown.as_deref(), Some(msg::PLAY_BLOCKED_TITLE));
-    assert_ne!(h.state().dialogs().current().unwrap().body[0], "");
-    // The dialog's action opens Settings, where the folder is set.
-    h.get_all_by_label(msg::PAGE_SETTINGS)
-        .last()
-        .unwrap()
-        .click();
-    // Settings spins while its first read runs, so `run` cannot settle until the read has landed.
-    h.run_steps(4);
-    assert!(
-        h.state_mut()
-            .wait_for_jobs(std::time::Duration::from_secs(10))
-    );
-    h.run_steps(4);
-    assert!(!h.state().dialogs().is_open());
-    assert_eq!(h.state().view(), View::Page(PageId::Settings));
-}
-
-#[test]
 fn play_with_a_game_asks_home_to_start_it() {
     let mut app = app();
     app.shell_mut().new_vegas = Some("/games/New Vegas".into());
@@ -522,9 +498,15 @@ fn an_error_block_offers_copy_details_and_puts_the_fixed_text_on_the_clipboard()
 
 #[test]
 fn a_blocked_play_dialog_can_copy_its_details() {
+    // The top bar's Play is off without a game; the palette's Play still explains why.
     let mut h = harness(1280.0, app());
-    h.get_by_label(msg::PLAY).click();
-    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    h.run_steps(3);
+    h.get_by_role(egui::accesskit::Role::TextInput)
+        .type_text(msg::PLAY);
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
     assert!(h.query_all_by_label(msg::COPY_DETAILS).next().is_some());
     h.get_all_by_label(msg::COPY_DETAILS)
         .last()
