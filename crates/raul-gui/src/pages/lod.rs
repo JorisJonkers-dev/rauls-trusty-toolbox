@@ -262,6 +262,9 @@ pub struct Lod {
     /// The change events that also make the LOD out of date (ADR-0032): the load order, which the mod setup above
     /// does not carry, and a LOD built or set elsewhere.
     live: crate::live::Live,
+    /// The plan was read for a new Instance while the page had never been shown, so a failure of that read was not
+    /// seen: the first look at the page reads the plan again.
+    unseen_read: bool,
 }
 
 /// What the LOD's freshness depends on beyond the mod setup the Mods page shares.
@@ -1154,7 +1157,11 @@ impl Page for Lod {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         // The check of the LOD does not wait for its page: the Instance is followed, the answers taken and the mods
         // watched whichever page is open, and the result is shared for Home's row and the others.
+        let followed = self.state.instance.clone();
         self.follow_instance(cx);
+        if !self.visits.loaded && self.state.instance != followed {
+            self.unseen_read = true;
+        }
         self.read_after_switch(cx);
         self.take_answers(cx);
         self.watch_mods(cx);
@@ -1233,7 +1240,11 @@ impl Page for Lod {
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         self.read_after_switch(cx);
-        if back && self.state.phase == Phase::Planned {
+        // A plan read in the background before the page was ever opened may have failed (the Profile did not allow
+        // the LOD yet). The first look at the page reads it again, as a return does.
+        self.visits.loaded = true;
+        let failed_unseen = std::mem::take(&mut self.unseen_read) && self.state.plan.is_none();
+        if (back || failed_unseen) && self.state.phase == Phase::Planned {
             self.refresh(cx);
         }
         self.take_answers(cx);
