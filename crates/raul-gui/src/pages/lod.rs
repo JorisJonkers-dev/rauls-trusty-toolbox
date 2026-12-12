@@ -247,6 +247,9 @@ pub struct Lod {
     /// When the check after a change of the mods starts, on the shell's clock; a burst of changes (an install that
     /// enables ten mods) is checked once, after the last of them.
     recheck_at: Option<f64>,
+    /// The plan was read for a new Instance while the page had never been shown, so a failure of that read was not
+    /// seen: the first look at the page reads the plan again.
+    unseen_read: bool,
 }
 
 /// How long the mods and the load order stay as they are before the LOD is checked again, in seconds.
@@ -1099,7 +1102,11 @@ impl Page for Lod {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         // The check of the LOD does not wait for its page: the Instance is followed, the answers taken and the mods
         // watched whichever page is open, and the result is shared for Home's row and the others.
+        let followed = self.state.instance.clone();
         self.follow_instance(cx);
+        if !self.visits.loaded && self.state.instance != followed {
+            self.unseen_read = true;
+        }
         self.read_after_switch(cx);
         self.take_answers(cx);
         self.watch_mods(cx);
@@ -1178,11 +1185,11 @@ impl Page for Lod {
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         self.read_after_switch(cx);
-        // The plan is read in the background before the page is ever opened, and that read may have failed (the
-        // Profile did not allow the LOD yet). The first look at the page reads it again, as a return does.
-        let first = !std::mem::replace(&mut self.visits.loaded, true);
-        let failed_before = first && self.state.plan.is_none();
-        if (back || failed_before) && self.state.phase == Phase::Planned {
+        // A plan read in the background before the page was ever opened may have failed (the Profile did not allow
+        // the LOD yet). The first look at the page reads it again, as a return does.
+        self.visits.loaded = true;
+        let failed_unseen = std::mem::take(&mut self.unseen_read) && self.state.plan.is_none();
+        if (back || failed_unseen) && self.state.phase == Phase::Planned {
             self.refresh(cx);
         }
         self.take_answers(cx);
