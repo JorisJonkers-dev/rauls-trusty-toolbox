@@ -663,7 +663,12 @@ impl PicturesTab {
         self.count = listed.len();
         let keys: Vec<String> = listed.iter().map(|l| l.key.clone()).collect();
         let places = places_of(&listed);
-        self.state.settle(&places, &keys);
+        self.state.settle_place(&places);
+        // The frames choose their sets once every folder has answered. A listing still on its way may hold a newer
+        // set, and which folder answers first differs from run to run: a choice made on a part of the sets would stay.
+        if !self.stale {
+            self.state.settle_sets(&keys);
+        }
         if let Some(why) = self.error.clone() {
             // A press refused because a run is already going says that, once: the headline says the rest.
             if why == PICS_BUSY_TOAST {

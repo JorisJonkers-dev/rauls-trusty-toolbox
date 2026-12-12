@@ -134,9 +134,19 @@ impl State {
     /// Puts the card in order for the places and sets there are now: the place shown is one of the places (the first one
     /// when it is not), B is a set (the newest when it is not) and A another one (the one before B when it is not).
     pub fn settle(&mut self, places: &[String], sets: &[String]) {
+        self.settle_place(places);
+        self.settle_sets(sets);
+    }
+
+    /// The place shown is one of `places`: the first one when it is not.
+    pub fn settle_place(&mut self, places: &[String]) {
         if self.place.as_ref().is_none_or(|p| !places.contains(p)) {
             self.place = places.first().cloned();
         }
+    }
+
+    /// B is one of `sets` (the newest when it is not) and A another one (the one before B when it is not).
+    pub fn settle_sets(&mut self, sets: &[String]) {
         if self.b.as_ref().is_none_or(|b| !sets.contains(b)) {
             self.b = sets.last().cloned();
         }
