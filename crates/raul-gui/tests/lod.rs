@@ -306,6 +306,68 @@ fn stop_ends_the_run_and_adds_nothing() {
     assert!(h.query_by_label(REBUILD_LOD).is_some(), "it can run again");
 }
 
+/// What the window gets when its close button, Alt+F4 or the system's close is used.
+fn close_window(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(eframe::egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(eframe::egui::ViewportEvent::Close);
+    h.run_steps(3);
+}
+
+/// The button of the dialog that asks before a quit stops what runs.
+const QUIT_ACTION: &str = "Quit and stop";
+
+/// Frames until the window is closing, for a second at most.
+fn until_quitting(h: &mut Harness<'static, App>) {
+    for _ in 0..50 {
+        h.run_steps(2);
+        if h.state().quitting() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_quit_stops_a_running_lod_build() {
+    let f = Fixture::new(STOP_SIDE);
+    let mut h = f.app();
+    generate(&mut h);
+    for _ in 0..600 {
+        h.run_steps(2);
+        if h.query_by_label(STOP).is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(h.query_by_label(STOP).is_some(), "the run shows Stop");
+    close_window(&mut h);
+    // The close races the end of the build, as Stop does: a build that is still going is asked about and stopped, one
+    // that ended in between leaves nothing to ask about. Either way the window closes with nothing running.
+    if let Some(quit) = h.query_by_label(QUIT_ACTION) {
+        assert!(
+            // The sidebar and the snackbar name the build too.
+            h.query_all_by_label_contains(msg::BUILDING_LOD).count() >= 1,
+            "the dialog names the build"
+        );
+        quit.click();
+        h.run_steps(4);
+    }
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(240)),
+        "the build ended"
+    );
+    until_quitting(&mut h);
+    assert!(
+        h.state().quitting(),
+        "the window closes once the build ended"
+    );
+    assert_eq!(h.state_mut().jobs_mut().in_flight(), 0);
+}
+
 #[test]
 fn the_status_bar_says_a_lod_build_is_running_on_every_page_and_goes_back_to_ready() {
     let f = Fixture::new(4);

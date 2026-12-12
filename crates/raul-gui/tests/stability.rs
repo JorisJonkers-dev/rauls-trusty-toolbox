@@ -1243,3 +1243,38 @@ fn places_that_stop_the_same_way_are_told_once_and_none_has_an_empty_time() {
         "no line is told before its time is known: {log}"
     );
 }
+
+#[test]
+fn export_log_writes_the_log_of_the_run_where_the_dialog_said_and_says_so() {
+    use raul_gui::picker::{Picker, Reply, fake::Answers};
+    let f = Fixture::new();
+    let (mut h, _) = f.app(Script::Pass);
+    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    settle(&mut h);
+    let file = f.path("exported-log.txt");
+    h.state_mut().shell_mut().picker =
+        Picker::with(Arc::new(Answers::new(Reply::Chosen(file.clone()))));
+    h.get_by_label("Export log").click();
+    // The dialog answers from a thread of its own and the page takes the answer on a later frame.
+    for _ in 0..500 {
+        h.run_steps(2);
+        if file.is_file() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let text = std::fs::read_to_string(&file).expect("the log was written where the dialog said");
+    assert!(
+        text.starts_with("Raul's Toolbox, stability test log"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Stability test started"),
+        "the lines of the run are in it: {text}"
+    );
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains("Log saved").is_some(),
+        "the page says where the log went"
+    );
+}

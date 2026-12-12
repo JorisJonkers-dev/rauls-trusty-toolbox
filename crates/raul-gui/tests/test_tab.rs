@@ -2386,6 +2386,62 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     );
 }
 
+/// What the window gets when its close button, Alt+F4 or the system's close is used.
+fn close_window(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(eframe::egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(eframe::egui::ViewportEvent::Close);
+    h.run_steps(3);
+}
+
+/// The button of the dialog that asks before a quit stops what runs.
+const QUIT_ACTION: &str = "Quit and stop";
+
+/// Frames until the window is closing, for a second at most.
+fn until_quitting(h: &mut Harness<'static, App>) {
+    for _ in 0..50 {
+        h.run_steps(2);
+        if h.state().quitting() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_quit_stops_a_running_picture_run_and_adds_no_set() {
+    let f = Fixture::new();
+    let latch = Arc::new(AtomicBool::new(false));
+    let mut h = f.pictures_app(Pics::Hold(latch));
+    h.get_by_label("Take pictures").click();
+    h.run_steps(6);
+    assert!(h.query_by_label("The game is taking pictures").is_some());
+    close_window(&mut h);
+    assert!(!h.state().quitting(), "the window waits for the answer");
+    h.get_by_label(QUIT_ACTION).click();
+    h.run_steps(4);
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(10)),
+        "the run was stopped"
+    );
+    until_quitting(&mut h);
+    assert!(h.state().quitting(), "the window closes once the run ended");
+    assert_eq!(h.state_mut().jobs_mut().in_flight(), 0);
+    let taken = f.path("data/scene/Default").read_dir().map_or(0, |runs| {
+        runs.flatten()
+            .filter(|run| {
+                run.path()
+                    .join("profile/pictures/goodsprings.png")
+                    .is_file()
+            })
+            .count()
+    });
+    assert_eq!(taken, 0, "a stopped run takes no picture");
+}
+
 #[test]
 fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     let f = Fixture::new();

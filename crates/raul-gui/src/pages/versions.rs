@@ -1709,20 +1709,32 @@ fn install_program() -> Option<std::path::PathBuf> {
 /// again as a new instance, ADR-0031). When it cannot be started the window stays, so nothing is lost; answers whether
 /// this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
+    restart_with(
+        repaint,
+        Box::new(|program, args, env, cwd| {
+            raul_runner::start_program(program, args, env, cwd, false, None).map(drop)
+        }),
+    )
+}
+
+/// What starts a program: its path, its arguments, its environment and the folder it runs in.
+type Starter<'a> = dyn FnOnce(
+        &str,
+        &[String],
+        &std::collections::BTreeMap<String, String>,
+        &std::path::Path,
+    ) -> Result<(), String>
+    + 'a;
+
+/// [`restart`] with `start` in place of the runner, so a test can see what would be started and start nothing.
+fn restart_with(repaint: Option<&egui::Context>, start: Box<Starter<'_>>) -> Result<bool, String> {
     use raul_core::selfupdate::layout::{Os, relaunch};
     let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
     let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
     let again = relaunch(&program, appimage.as_deref(), Os::current());
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    raul_runner::start_program(
-        &again.program.to_string_lossy(),
-        &again.args,
-        &env,
-        &cwd,
-        false,
-        None,
-    )?;
+    start(&again.program.to_string_lossy(), &again.args, &env, &cwd)?;
     Ok(match repaint {
         Some(ctx) => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2656,6 +2668,49 @@ mod tests {
         assert!(
             !matches!(page.parts, Fetch::Idle),
             "the failed parts stay shown until the new read lands"
+        );
+    }
+
+    #[test]
+    fn a_restart_starts_the_install_again_as_its_layout_says_and_closes_this_window() {
+        use raul_core::selfupdate::layout::{Os, relaunch};
+        let program = install_program().expect("the test program has a path");
+        let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+        let expected = relaunch(&program, appimage.as_deref(), Os::current());
+        let started = std::cell::RefCell::new(Vec::new());
+        let note = |program: &str,
+                    args: &[String],
+                    _: &std::collections::BTreeMap<String, String>,
+                    cwd: &std::path::Path| {
+            started
+                .borrow_mut()
+                .push((program.to_owned(), args.to_vec(), cwd.to_path_buf()));
+            Ok(())
+        };
+        // With a window: it is closed once the new one has started.
+        let ctx = egui::Context::default();
+        assert_eq!(restart_with(Some(&ctx), Box::new(note)), Ok(true));
+        // Without one (a page outside the shell) this window stays, and the page says so.
+        assert_eq!(restart_with(None, Box::new(note)), Ok(false));
+        let here = std::env::current_dir().unwrap();
+        let wanted = (
+            expected.program.to_string_lossy().into_owned(),
+            expected.args,
+            here,
+        );
+        assert_eq!(*started.borrow(), [wanted.clone(), wanted]);
+    }
+
+    #[test]
+    fn a_restart_that_cannot_start_the_program_gives_the_reason_and_keeps_the_window() {
+        let ctx = egui::Context::default();
+        let refused = restart_with(
+            Some(&ctx),
+            Box::new(|_, _, _, _| Err("could not start /opt/raul/raul: no such file".to_owned())),
+        );
+        assert_eq!(
+            refused,
+            Err("could not start /opt/raul/raul: no such file".to_owned())
         );
     }
 

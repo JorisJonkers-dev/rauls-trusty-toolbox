@@ -8811,6 +8811,126 @@ mod tests {
     }
 
     #[test]
+    fn a_quit_stops_a_running_install_of_a_collection() {
+        let gate = Arc::new(Gate::default());
+        let exec = Arc::new(Canned::new(install_output("", None)));
+        let mut h = harness(&exec);
+        open_tiny(&mut h);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        settle(&mut h);
+        h.get_by_label(ML_INSTALL_ONE).click();
+        h.run_steps(3);
+        *exec.hold.lock().unwrap() = Some(("install", gate.clone()));
+        h.get_all_by_label(ML_CONFIRM_ACTION)
+            .last()
+            .unwrap()
+            .click();
+        until(&mut h, ML_INSTALLING, |h| {
+            h.query_by_label(ML_INSTALLING).is_some()
+        });
+        h.run_steps(2);
+        // The window's close button: the quit asks, and its answer stops the install as Cancel does.
+        h.input_mut()
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .events
+            .push(egui::ViewportEvent::Close);
+        h.run_steps(3);
+        assert!(!h.state().quitting(), "the window waits for the answer");
+        assert!(
+            h.query_by_label_contains(ML_INSTALL_JOB).is_some(),
+            "the dialog names the install"
+        );
+        h.get_by_label(crate::shell::QUIT_ACTION).click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label(ML_INSTALLING).is_none(),
+            "the install is stopping"
+        );
+        gate.release();
+        assert!(
+            h.state_mut()
+                .wait_for_jobs(std::time::Duration::from_secs(30)),
+            "the install ended"
+        );
+        until(&mut h, "the window closing", |h| h.state().quitting());
+        assert_eq!(h.state_mut().jobs_mut().in_flight(), 0);
+    }
+
+    /// The canned commands, with a read of the Profile's Mods that, once `late` is set, waits at the gate and then
+    /// fails: the read that answers last is one that failed.
+    struct LateMods {
+        canned: Arc<Canned>,
+        gate: Arc<Gate>,
+        late: AtomicBool,
+        waiting: AtomicBool,
+    }
+
+    impl Exec for LateMods {
+        fn run(&self, args: &[String]) -> Result<Output, String> {
+            let words: Vec<&str> = args.iter().map(String::as_str).collect();
+            if self.late.load(Ordering::SeqCst) && words.starts_with(&["mods", "list"]) {
+                self.waiting.store(true, Ordering::SeqCst);
+                self.gate.wait();
+                return Err("the Profile could not be read".to_owned());
+            }
+            self.canned.run(args)
+        }
+    }
+
+    #[test]
+    fn the_rows_are_built_again_when_the_read_that_answers_last_is_one_that_failed() {
+        let exec = Arc::new(LateMods {
+            canned: Arc::new(Canned::new(ok("{}"))),
+            gate: Arc::new(Gate::default()),
+            late: AtomicBool::new(false),
+            waiting: AtomicBool::new(false),
+        });
+        let mut fixture = super::super::Fixture::new("collections", ModLists::default());
+        fixture.shell.instance = Some(INSTANCE.to_owned());
+        "Default".clone_into(&mut fixture.shell.active_profile);
+        fixture.shell.nexus_key = Some(key_status(KEY_NONE));
+        let jobs = Jobs::new(exec.clone())
+            .with_nexus(no_key_deps())
+            .scripted(&["sort-preview", "mods-list"]);
+        let app = App::fixture(fixture, jobs);
+        let mut h = Harness::builder()
+            .with_size([1280.0, 1400.0])
+            .with_step_dt(0.25)
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_none());
+        // From here the read of the Profile's Mods is the last to answer, and it fails.
+        exec.late.store(true, Ordering::SeqCst);
+        h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
+        until(&mut h, "the read of the Mods waiting", |_| {
+            exec.waiting.load(Ordering::SeqCst)
+        });
+        // Every other read answers while that one waits.
+        let started = std::time::Instant::now();
+        while h.state_mut().jobs_mut().in_flight() > 1 {
+            assert!(
+                started.elapsed().as_secs() < 30,
+                "the other reads never ended"
+            );
+            h.run_steps(1);
+            std::thread::yield_now();
+        }
+        h.run_steps(4);
+        exec.gate.release();
+        settle(&mut h);
+        assert!(
+            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            "the file the watch took in is ready to install, although the last read failed"
+        );
+    }
+
+    #[test]
     fn cancel_says_stopping_until_the_install_ends() {
         let gate = Arc::new(Gate::default());
         let exec = Arc::new(Canned::new(install_output("", None)));
