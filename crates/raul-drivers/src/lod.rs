@@ -219,6 +219,10 @@ pub fn request_parts(settings: &Settings) -> Value {
     if settings.objects.drop_under_water {
         objects.insert("drop_under_water".into(), true.into());
     }
+    // LOCAL PROOF PATCH (never commit): far lights trial switch (lodwright objects.far_lights)
+    if std::env::var_os("RAUL_LOD_FAR_LIGHTS").is_some() {
+        objects.insert("far_lights".into(), true.into());
+    }
     // absent by default and written only when set, like the object switches
     let mut terrain = json!({
         "enabled": o.terrain,
