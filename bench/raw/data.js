@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797111630618,
+  "lastUpdate": 1797113238385,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22098,6 +22098,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.385216,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "800a1070d7cf0eaa5734d6b2472b59e204907b8c",
+          "message": "fix(gui): line up the Game installations rows and show the end of a long path (#966)\n\nThe Game installations rows line up, and a path that does not fit its field shows its end with the start elided while the field is not being edited.",
+          "timestamp": "2026-12-12T23:05:14+01:00",
+          "tree_id": "c09725dd8457db313451754544ae8c5f39397093",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/800a1070d7cf0eaa5734d6b2472b59e204907b8c"
+        },
+        "date": 1797113236933,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.491858,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.694651,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 28.574898,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5984269999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.3780269999999994,
             "unit": "ms"
           }
         ]
