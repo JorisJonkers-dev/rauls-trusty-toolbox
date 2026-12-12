@@ -87,6 +87,7 @@ fn value_of<'a>(args: &'a [String], option: &str) -> Option<&'a str> {
 /// The text of one entry: `when` is the time line, `args` the command line as it was run.
 #[must_use]
 pub fn entry(when: &str, args: &[String], out: &Output) -> String {
+    use std::fmt::Write as _;
     let code = out
         .code
         .map_or_else(|| "none (stopped)".to_owned(), |c| c.to_string());
@@ -99,25 +100,28 @@ pub fn entry(when: &str, args: &[String], out: &Output) -> String {
         "=== {when}\ncommand: raul {}\n",
         hide_secrets(args).join(" ")
     );
-    text.push_str(&format!("exit code: {code}\n"));
-    text.push_str(&format!(
-        "profile: {}\ninstance: {}\n",
+    // Writing to a String cannot fail.
+    let _ = writeln!(text, "exit code: {code}");
+    let _ = writeln!(
+        text,
+        "profile: {}\ninstance: {}",
         value_of(args, "--profile").unwrap_or("-"),
         value_of(args, "--instance").unwrap_or("-")
-    ));
-    text.push_str(&format!(
-        "versions: raul-ui-service {}, {} {}\n",
+    );
+    let _ = writeln!(
+        text,
+        "versions: raul-ui-service {}, {} {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH
-    ));
+    );
     text.push_str("stderr:\n");
     for line in out.stderr.lines() {
-        text.push_str(&format!("  {line}\n"));
+        let _ = writeln!(text, "  {line}");
     }
-    text.push_str(&format!("stdout (last {} lines):\n", tail.len()));
+    let _ = writeln!(text, "stdout (last {} lines):", tail.len());
     for line in tail {
-        text.push_str(&format!("  {line}\n"));
+        let _ = writeln!(text, "  {line}");
     }
     text.push('\n');
     text
@@ -194,7 +198,11 @@ mod tests {
     fn failed(stderr: &str) -> Output {
         Output {
             code: Some(1),
-            stdout: (1..=30).map(|n| format!("out {n}\n")).collect(),
+            stdout: (1..=30).fold(String::new(), |mut out, n| {
+                use std::fmt::Write as _;
+                let _ = writeln!(out, "out {n}");
+                out
+            }),
             stderr: stderr.to_owned(),
         }
     }
