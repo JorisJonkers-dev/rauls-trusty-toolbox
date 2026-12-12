@@ -21,6 +21,7 @@ ttwright-contract = { workspace = true }
 lodwright-api = { workspace = true }
 lodwright-contract = { workspace = true }
 lodwright-core = { workspace = true }
+lodwright-assets = { workspace = true }
 jsonschema = { workspace = true }
 # The same versions nvmod-modinstall links, so Cargo builds one copy: only the list of names of an archive is read here
 # (the TTW package is found by what its archive holds); unpacking is nvmod's extractor.

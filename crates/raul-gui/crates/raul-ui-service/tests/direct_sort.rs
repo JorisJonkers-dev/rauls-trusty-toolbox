@@ -301,3 +301,49 @@ fn a_sort_from_the_stored_masterlist_says_so_with_the_date_it_was_stored() {
         "{warnings:?}"
     );
 }
+
+#[test]
+fn a_sort_whose_fetch_fails_uses_the_older_stored_masterlist_and_says_why() {
+    let (inst, masterlist) = staged();
+    let old_sha = raul_runner::sha256_hex(MASTERLIST.as_bytes());
+    let lock = inst.work.path().join("tools.lock.toml");
+    // The lock pins another file, at an address nothing listens on, so the fetch fails.
+    let newer = "0".repeat(64);
+    let text = format!(
+        "schema_version = 1\n[[tool]]\nname = \"loot-masterlist-falloutnv\"\nversion = \"v2\"\nkind = \"third-party\"\n\
+         [tool.assets.any]\nurl = \"http://127.0.0.1:1/masterlist.yaml\"\nsha256 = \"{newer}\"\n"
+    );
+    write_file(inst.work.path(), "tools.lock.toml", text.as_bytes());
+    let store = inst.work.path().join("store");
+    let stored = store.join(&old_sha);
+    std::fs::create_dir_all(&stored).unwrap();
+    std::fs::copy(
+        &masterlist,
+        stored.join(format!(
+            "loot-masterlist-falloutnv{}",
+            std::env::consts::EXE_SUFFIX
+        )),
+    )
+    .unwrap();
+    let out = direct_output(
+        "sort-preview",
+        &[
+            "--instance",
+            &s(&inst.root()),
+            "--fetch-masterlist",
+            "--lock",
+            &s(&lock),
+            "--store",
+            &s(&store),
+        ],
+    );
+    assert_eq!(out.code, Some(0), "{out:?}");
+    let doc: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let warnings = doc["warnings"].as_array().unwrap();
+    assert!(
+        warnings.iter().any(|w| w.as_str().is_some_and(|w| {
+            w.contains("could not be fetched") && w.contains("older masterlist")
+        })),
+        "{warnings:?}"
+    );
+}

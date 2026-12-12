@@ -876,7 +876,11 @@ fn fetch_masterlist_noting(
     store: Option<&Path>,
 ) -> Result<(PathBuf, Option<String>), JobError> {
     let started = std::time::SystemTime::now();
-    let file = fetch_masterlist_file(instance, lock, store)?;
+    let found = fetch_masterlist_file(instance, lock, store)?;
+    let file = found.file;
+    if let Some(note) = found.fallback_note {
+        return Ok((file, Some(note)));
+    }
     let stored_on = std::fs::metadata(&file)
         .and_then(|m| m.modified())
         .ok()
@@ -917,14 +921,14 @@ fn fetch_masterlist_file(
     instance: &Path,
     lock: Option<&Path>,
     store: Option<&Path>,
-) -> Result<PathBuf, JobError> {
-    use raul_core::pinned::{MasterlistPin, masterlist};
+) -> Result<raul_core::pinned::Masterlist, JobError> {
+    use raul_core::pinned::{CurlFetcher, MasterlistPin, masterlist_or_stored};
     let pin = MasterlistPin {
         lock: lock.map(Path::to_path_buf),
         store: store.map(Path::to_path_buf),
         ..MasterlistPin::default()
     };
-    masterlist(instance, &pin).map_err(pinned_error)
+    masterlist_or_stored(instance, &pin, &CurlFetcher::default()).map_err(pinned_error)
 }
 
 /// How a failed fetch of the pinned masterlist is told to the caller.
