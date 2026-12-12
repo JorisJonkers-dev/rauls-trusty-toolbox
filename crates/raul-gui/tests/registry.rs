@@ -172,6 +172,10 @@ impl Fixture {
             (Action::Modlist, ["plan"]) => vec!["beautiful", "--instance", &instance],
             // The plugins of the Mods the fixture's Profile has, and their masters: no list is named.
             (Action::Modlist, ["masters"]) => vec!["--instance", &instance],
+            // The answers the fixture's Profile has for the list's installers: a read, so no dry run.
+            (Action::Modlist, ["choices"]) => vec!["beautiful", "--instance", &instance],
+            // The list against the fixture's Profile.
+            (Action::Modlist, ["enable"]) => vec!["beautiful", "--instance", &instance],
             (Action::Modlist, ["watch"]) => {
                 vec!["beautiful", "--instance", &instance, "--once"]
             }
