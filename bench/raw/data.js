@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796981309669,
+  "lastUpdate": 1797111630618,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22049,6 +22049,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.070879000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ebdbb96b20bdc9ccbce38b3651b668d36b641f95",
+          "message": "fix(addons): an add-on plugin without the master flag never goes among the masters (#1058)\n\nThe add-on step put its plugin right after its trigger. When the trigger is a master and the add-on's\nplugin is not (Raul Small Lamp Glow.esp after Street Lights TTW.esm), that left a non-master listed\namong the masters, where the game does not load it. It now goes after the last master that follows\nthe trigger; a master add-on plugin, or one with a non-master trigger, still goes right after it.",
+          "timestamp": "2026-12-12T22:38:29+01:00",
+          "tree_id": "1328029708f8312f9b4689522c1823c0fbc4c864",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/ebdbb96b20bdc9ccbce38b3651b668d36b641f95"
+        },
+        "date": 1797111629233,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.6987550000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.950990000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 51.115803,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.979141,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.385216,
             "unit": "ms"
           }
         ]
