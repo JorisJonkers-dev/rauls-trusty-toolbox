@@ -7,7 +7,7 @@
 //! reason when the account is refused (Premium ended) or Nexus asks to slow down. A file already in place and correct
 //! is not fetched again, so a stopped run resumes by running again.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -29,6 +29,27 @@ pub trait Fetcher {
     fn fetch(&self, url: &str, into: &Path) -> Result<(), TransportError>;
 }
 
+/// `url` with each character an address cannot hold percent-encoded: Nexus gives CDN addresses with the file name
+/// as it is, spaces included, and curl refuses those (exit code 3). `%` and the reserved characters stay, so an
+/// address that is already encoded does not change.
+#[must_use]
+pub fn url_safe(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for byte in url.bytes() {
+        if byte.is_ascii_graphic()
+            && !matches!(
+                byte,
+                b'"' | b'<' | b'>' | b'\\' | b'^' | b'`' | b'{' | b'|' | b'}'
+            )
+        {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
 /// `curl` as a [`Fetcher`]: the address and the output path go to `curl` on standard input, as the API transport does.
 #[derive(Debug, Clone)]
 pub struct CurlFetcher {
@@ -44,6 +65,7 @@ impl Fetcher for CurlFetcher {
                 "a download value holds a control character".into(),
             ));
         }
+        let url = url_safe(url);
         let config = format!(
             "url = \"{}\"\noutput = \"{}\"\n",
             url.replace('\\', "\\\\").replace('"', "\\\""),
@@ -298,11 +320,25 @@ mod tests {
         DownloadUri, FileEntry, Md5Match, ModInfo, NxmGrant, RateLimit, Validated,
     };
     use std::cell::RefCell;
-    use std::fmt::Write as _;
 
     /// `abc` as bytes: size 3, md5 900150983cd24fb0d6963f7d28e17f72 (the published md5 of "abc").
     const GOOD: &str = "abc";
     const GOOD_MD5: &str = "900150983cd24fb0d6963f7d28e17f72";
+
+    #[test]
+    fn an_address_with_spaces_in_its_file_name_is_percent_encoded_for_curl() {
+        assert_eq!(
+            url_safe("https://cdn.example/1/Lucky 38 Exterior Remastered.zip?md5=ab&expires=1"),
+            "https://cdn.example/1/Lucky%2038%20Exterior%20Remastered.zip?md5=ab&expires=1"
+        );
+        assert_eq!(
+            url_safe("https://x/a\"b{c}é"),
+            "https://x/a%22b%7Bc%7D%C3%A9"
+        );
+        // Already encoded, or nothing to encode: unchanged.
+        let done = "https://cdn.example/1/A%20B.7z?user_id=5&md5=x#top";
+        assert_eq!(url_safe(done), done);
+    }
 
     fn file(name: &str, id: u64) -> Wanted {
         Wanted {
