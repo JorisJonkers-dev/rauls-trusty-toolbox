@@ -391,7 +391,9 @@ pub(crate) fn settle_at_start(args: &[String], err: &mut dyn Write) -> Option<u8
     if args.first().map(String::as_str) == Some("update") {
         return None;
     }
-    let layout = layout_here();
+    // An update that was started is settled by where the program is, whatever build it is: a development build is
+    // offered no update, but one that sits in a folder with a half-done update still puts that folder in order.
+    let layout = layout_for(false);
     let root = layout.root()?;
     if !root
         .join(raul_core::selfupdate::swap::WORK)
