@@ -1997,9 +1997,13 @@ impl Mods {
     /// The empty profile: what it has, what the engine carries, and the way to its first Mod.
     fn empty(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, _instance: &str) {
         let profile = self.state.profile.clone().unwrap_or_default();
-        // One line of text, above the groups: the page's one Install action is the header's.
-        ui.label(RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()));
-        ui.add_space(8.0);
+        // One line of text in a card of its own, above the groups: the page's one Install action is the header's.
+        widgets::card(ui, |ui| {
+            widgets::card_text(
+                ui,
+                RichText::new(EMPTY_TITLE.replace("{profile}", &profile)).color(t.muted.color()),
+            );
+        });
         self.unlisted_card(ui, cx, t);
         self.builtin_card(ui, t, "");
         self.ttw_card(ui, cx, t);
