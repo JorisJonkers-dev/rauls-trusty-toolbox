@@ -5,8 +5,8 @@
  "imported": true,
  "run": {
   "id": "raul-bench",
-  "date": "2026-12-11",
-  "commit": "60f93fd",
+  "date": "2026-12-12",
+  "commit": "ebdbb96",
   "version": null,
   "machine": "GitHub-hosted ubuntu-latest runner (shared, so noisy)",
   "method": "raul bench on synthetic fixtures (no game data), median wall time of the timed runs. Read from the history that github-action-benchmark keeps on the gh-pages branch; the raw chart page is kept at bench/raw/.",
@@ -30,31 +30,31 @@
     {
      "name": "sort/small",
      "values": {
-      "ours": 2.6660350000000004
+      "ours": 2.6987550000000002
      }
     },
     {
      "name": "sort/medium",
      "values": {
-      "ours": 12.827203
+      "ours": 12.950990000000001
      }
     },
     {
      "name": "sort/ttw-sized",
      "values": {
-      "ours": 50.120573
+      "ours": 51.115803
      }
     },
     {
      "name": "plugin-headers/ttw-sized",
      "values": {
-      "ours": 5.0642450000000006
+      "ours": 4.979141
      }
     },
     {
      "name": "install/zip",
      "values": {
-      "ours": 7.070879000000001
+      "ours": 7.385216
      }
     }
    ],
@@ -9506,6 +9506,27 @@
       },
       "install/zip": {
        "ours": 7.070879000000001
+      }
+     }
+    },
+    {
+     "date": "2026-12-12",
+     "commit": "ebdbb96",
+     "values": {
+      "sort/small": {
+       "ours": 2.6987550000000002
+      },
+      "sort/medium": {
+       "ours": 12.950990000000001
+      },
+      "sort/ttw-sized": {
+       "ours": 51.115803
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 4.979141
+      },
+      "install/zip": {
+       "ours": 7.385216
       }
      }
     }
