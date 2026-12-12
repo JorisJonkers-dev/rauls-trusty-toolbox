@@ -32,9 +32,13 @@ function wheel(ev: WheelEvent): void {
   if (p.blank || !(ev.currentTarget instanceof HTMLElement)) return
   ev.preventDefault()
   const r = ev.currentTarget.getBoundingClientRect()
-  emit('zoom', ev.deltaY < 0
-    ? 1.25
-    : 0.8, (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height)
+  /* as far as the wheel turned: a notch is a small step, a touchpad glides (a line or page of delta counts as pixels) */
+  const px = ev.deltaY * (ev.deltaMode === 1
+    ? 16
+    : ev.deltaMode === 2
+      ? 400
+      : 1)
+  emit('zoom', Math.exp(-Math.max(-200, Math.min(200, px)) * 0.002), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height)
 }
 let last: { x: number; y: number } | null = null
 function down(ev: PointerEvent): void {
