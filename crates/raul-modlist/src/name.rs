@@ -143,18 +143,28 @@ fn unix(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> u64 {
 
 /// `2026-08-30T23-33Z` as Unix seconds.
 fn collection_time(token: &str) -> Option<u64> {
-    let t = token.strip_suffix('Z')?;
-    let (date, time) = t.split_once('T')?;
-    let d: Vec<&str> = date.split('-').collect();
-    let h: Vec<&str> = time.split('-').collect();
-    let ([y, mo, da], [hh, mm]) = (d.as_slice(), h.as_slice()) else {
+    let stamp = token.strip_suffix('Z')?;
+    let (date, time) = stamp.split_once('T')?;
+    let date: Vec<&str> = date.split('-').collect();
+    let time: Vec<&str> = time.split('-').collect();
+    let ([year, month, day], [hour, minute]) = (date.as_slice(), time.as_slice()) else {
         return None;
     };
-    if ![y, mo, da, hh, mm].iter().all(|p| is_digits(p)) || y.len() != 4 {
+    if ![year, month, day, hour, minute]
+        .iter()
+        .all(|part| is_digits(part))
+        || year.len() != 4
+    {
         return None;
     }
-    let n = |s: &str| s.parse::<i64>().ok();
-    Some(unix(n(y)?, n(mo)?, n(da)?, n(hh)?, n(mm)?))
+    let number = |part: &str| part.parse::<i64>().ok();
+    Some(unix(
+        number(year)?,
+        number(month)?,
+        number(day)?,
+        number(hour)?,
+        number(minute)?,
+    ))
 }
 
 /// A version as a name writes it: `v` and a number with dots, and perhaps a letter (`8.95`, `v1.2b`, `948.1`).
@@ -267,10 +277,7 @@ fn plain_style(stem: &str) -> (String, Option<String>) {
         }
     }
     let mut version: Vec<&str> = Vec::new();
-    loop {
-        let Some(at) = rest.rfind([' ', '_', '-']) else {
-            break;
-        };
+    while let Some(at) = rest.rfind([' ', '_', '-']) {
         let token = &rest[at + 1..];
         let head = rest[..at].trim_end_matches([' ', '_', '-']);
         if head.is_empty() || !is_version_token(token) {
