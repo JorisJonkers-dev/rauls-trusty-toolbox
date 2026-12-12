@@ -1178,7 +1178,11 @@ impl Page for Lod {
         let back = self.visits.returned(ui.ctx());
         self.follow_instance(cx);
         self.read_after_switch(cx);
-        if back && self.state.phase == Phase::Planned {
+        // The plan is read in the background before the page is ever opened, and that read may have failed (the
+        // Profile did not allow the LOD yet). The first look at the page reads it again, as a return does.
+        let first = !std::mem::replace(&mut self.visits.loaded, true);
+        let failed_before = first && self.state.plan.is_none();
+        if (back || failed_before) && self.state.phase == Phase::Planned {
             self.refresh(cx);
         }
         self.take_answers(cx);
