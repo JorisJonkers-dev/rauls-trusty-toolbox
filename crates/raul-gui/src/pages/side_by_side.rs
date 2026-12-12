@@ -39,6 +39,8 @@ crate::texts!(TEXTS {
     NO_DATA_FOLDER = "Raul has no data folder here, so it has nowhere to keep pictures.";
     TAKE_PICTURES_OLDER = "Pictures are taken of the version the Profile has now, not of an older one.";
     NO_PICTURES = "No pictures yet.";
+    PIC_NOT_TAKEN = "No picture of {place} in {profile}, {version}, has been taken yet.";
+    PIC_VERSION_NOW = "Current version";
     PICTURED = "{n} pictured";
 });
 

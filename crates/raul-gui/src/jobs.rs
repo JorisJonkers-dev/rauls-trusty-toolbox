@@ -69,6 +69,8 @@ pub struct Jobs {
     cancels: HashMap<JobId, CancelHandle>,
     /// The running jobs [`Jobs::in_flight`] leaves out: see [`Jobs::quieten`].
     quiet: HashSet<JobId>,
+    /// The running jobs that start the game: a picture run, a benchmark and a stability test.
+    game_runs: HashMap<JobId, Action>,
     /// Cancels asked before the table knew the job: it learns of a job only when its first event is polled, so the
     /// Cancel is kept here and applied once the table has the job.
     early_cancels: HashSet<JobId>,
@@ -123,6 +125,7 @@ impl Jobs {
             next: 1,
             cancels: HashMap::new(),
             quiet: HashSet::new(),
+            game_runs: HashMap::new(),
             early_cancels: HashSet::new(),
             outputs: HashMap::new(),
             failures: HashMap::new(),
@@ -387,6 +390,9 @@ impl Jobs {
         writes: bool,
     ) -> Result<JobId, JobError> {
         let id = self.begin(writes)?;
+        if matches!(action, Action::Scene | Action::Bench | Action::Stability) {
+            self.game_runs.insert(id, action);
+        }
         let mut spec = JobSpec::new(id, action, Vec::new());
         if writes {
             spec = spec.writing();
@@ -486,6 +492,7 @@ impl Jobs {
                 Report::Done(id, result) => {
                     self.cancels.remove(&id);
                     self.quiet.remove(&id);
+                    self.game_runs.remove(&id);
                     self.early_cancels.remove(&id);
                     if self.writer == Some(id) {
                         self.writer = None;
@@ -523,6 +530,12 @@ impl Jobs {
             .keys()
             .filter(|id| !self.quiet.contains(id))
             .count()
+    }
+
+    /// The kind of a running job that starts the game (pictures, benchmark, stability test), if one runs: only these
+    /// conflict with another run of the game, and any other job in flight is no reason to wait.
+    pub fn game_run(&self) -> Option<Action> {
+        self.game_runs.values().min().copied()
     }
 
     /// Leaves the running job `id` out of [`Jobs::in_flight`]: a follow-up that its page shows itself, so the status
