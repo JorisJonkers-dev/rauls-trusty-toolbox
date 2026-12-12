@@ -22,6 +22,10 @@ A.lfilt = a => { U.lfilt = a; render(); };
 A.clearFilt = () => { U.q = ''; U.filt = 'all'; render(); };
 A.logF = a => { U.logF = a; render(); };
 A.logExport = () => { toast('Log saved: stability-log.txt. The Toolbox lines and the engine logs of every start, with keys and tokens hidden'); render(); };
+A.logToggle = () => { U.stabLogOpen = !U.stabLogOpen; render(); };
+A.logWarnOnly = () => { U.logWarnOnly = !U.logWarnOnly; render(); };
+A.logJump = () => { U.stabLogOpen = true; U.logWarnOnly = true; render(); setTimeout(() => { const e = document.querySelector('.logbox .logt.warn, .logbox .logt.err'); if (e) e.scrollIntoView({ block: 'center' }); }, 50); };
+A.detToggle = a => { U.det = U.det || {}; U.det[a] = !U.det[a]; render(); };
 A.logBig = () => { U.logBig = !U.logBig; render(); };
 A.logOpen = a => { U.logOpen[a] = !U.logOpen[a]; render(); };
 A.logFilter = a => { U.secs.fulllog = true; U.logF = a; render(); };
@@ -33,16 +37,11 @@ IN.picQ = v => { U.picQ = v; render(); };
 /* zoom around a point (fractions of the picture), pan clamped so the picture always fills the frame; both pictures share it */
 function clampPan() { const lim = 1 - U.zoom; U.pan.x = Math.min(0, Math.max(lim, U.pan.x)); U.pan.y = Math.min(0, Math.max(lim, U.pan.y)); }
 function zoomAt(z, fx, fy) { z = Math.max(1, Math.min(8, z)); const k = z / U.zoom; U.pan.x = fx - (fx - U.pan.x) * k; U.pan.y = fy - (fy - U.pan.y) * k; U.zoom = z; clampPan(); render(); }
-document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(U.zoom * (ev.deltaY < 0 ? 1.25 : 0.8), (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); }, { passive: false });
-let panD = null;
-document.addEventListener('pointerdown', ev => { const vp = ev.target.closest && ev.target.closest('.pic .vp'); if (!vp || ev.button !== 0) return; ev.preventDefault(); const r = vp.getBoundingClientRect(); panD = { x: ev.clientX, y: ev.clientY, w: r.width, h: r.height, px: U.pan.x, py: U.pan.y }; vp.classList.add('panning'); });
-document.addEventListener('pointermove', ev => { if (!panD) return; U.pan.x = panD.px + (ev.clientX - panD.x) / panD.w; U.pan.y = panD.py + (ev.clientY - panD.y) / panD.h; clampPan(); render(); });
-document.addEventListener('pointerup', () => { if (panD) { panD = null; document.querySelectorAll('.vp.panning').forEach(v => v.classList.remove('panning')); } });
-document.addEventListener('dblclick', ev => { if (ev.target.closest && ev.target.closest('.pic .vp')) { U.zoom = 1; U.pan = { x: 0, y: 0 }; render(); } });
+document.addEventListener('wheel', ev => { const st = ev.target.closest && ev.target.closest('.places.strip'); if (st && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.preventDefault(); st.scrollLeft += ev.deltaY; return; } }, { passive: false });
 A.picPlace = a => { U.picPlace = a; U.menu = null; render(); };
 A.picMenu = a => { const anchor = 'picM:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pic', arg: a, anchor, fresh: true, alignLeft: true }; render(); };
 A.picSet = a => { const [w, k, id] = a.split(':'); U.menu = null; if (k === 'p') { const pr = prof(id); if (pr) U['pic' + w] = { pid: pr.id, vid: (pr.versions.find(x => x.id === pr.cur) || pr.versions[pr.versions.length - 1]).id }; } else U['pic' + w] = { pid: picPick(w).pr.id, vid: id }; render(); };
-A.toastX = a => { U.toasts = U.toasts.filter(t => t.id !== a); render(); };
+A.toastX = a => { toastDrop(a); render(); };
 A.scrim = () => { if (U.pal) { U.pal = null; U.focus = U.ret; render(); return; } if (U.dlg && !(U.dlg.t === 'install' && U.dlg.step === 'busy')) closeDlg(); };
 A.dlgClose = () => closeDlg();
 A.picZoom = () => { U.fzoom = true; U.focus = 'zoom'; render(); };
@@ -57,15 +56,20 @@ A.findMod = a => { U.q = ''; U.filt = 'all'; U.open[a] = true; U.focus = 'mod:' 
 A.profMenu = a => { const anchor = 'profMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'prof', anchor, fresh: true, alignLeft: a === 'top' }; render(); };
 A.profSwitch = a => { U.menu = null; if (a === S.active) return render(); S.active = a; U.sortPrev = null; U.open = {}; U.picA = U.picB = null; U.play = null; commit(); };
 const nameDlg = (title, v, ok, kind, extra) => openDlg({ t: 'name', title, v, ok, kind, extra });
-A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', '<p>Starts with every mod disabled. Your installed mods are shared.</p>');
-A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', '<p>Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh.</p>');
+A.profNew = () => nameDlg('New profile', '', 'Create', 'profNew', 'Starts with every mod disabled. Your installed mods are shared.');
+A.profDup = () => nameDlg(`Duplicate “${P().name}”`, `${P().name} copy`, 'Duplicate', 'profDup', 'Copies mods, groups, load order, LOD and known stable versions. Test history starts fresh.');
 A.profRename = () => nameDlg('Rename profile', P().name, 'Rename', 'profRename');
-const delRows = (d, whole) => { const r = (nm, sub, end) => `<div class="r" style="min-height:44px"><span class="nm">${nm}</span><span class="sub">${sub}</span><span class="end">${end}</span></div>`, gone = tag('Deleted', 'err'); return `<div class="rows" style="margin:10px 0">${r(whole ? 'Versions' : 'This version', whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', gone)}${d.rows.map(x => r('LOD build', `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, x.kept ? tag(`Kept, used by ${esc(x.kept)}`, 'ok') : gone)).join('')}${d.pics.length ? r('Picture sets', `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, gone) : ''}${d.ben.length + d.stab.length ? r('Benchmarks and stability tests', `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, gone) : ''}</div>`; };
-A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, true) + '<p class="muted" style="margin:0">Installed mods stay. Other profiles can use them.</p>', ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
-A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v || v.id === p.cur) return; const d = delInfo(p, [a]); openDlg({ t: 'confirm', title: `Delete “${esc(vName(v))}”?`, text: `Frees ${GB(d.frees)}`, more: delRows(d, false), ok: 'Delete version', act: 'doVDelete', arg: a, danger: true }); };
+/* what deleting frees, as the rows of a confirm dialog (see confirmModel in overlays.js) */
+const delRows = (d, whole) => { const gone = ['Deleted', 'err']; return { rows: [{ name: whole ? 'Versions' : 'This version', sub: whole ? `${d.vs.length} · ${GB(d.vs.length * 0.05)}` : '', tag: gone }, ...d.rows.map(x => ({ name: 'LOD build', sub: `${QUAL[x.e.q] ? QUAL[x.e.q][0] : 'Custom'} · ${GB(x.e.size)}`, tag: x.kept ? [`Kept, used by ${x.kept}`, 'ok'] : gone })), ...(d.pics.length ? [{ name: 'Picture sets', sub: `${d.pics.length} · ${GB(d.pics.length * 0.2)}`, tag: gone }] : []), ...(d.ben.length + d.stab.length ? [{ name: 'Benchmarks and stability tests', sub: `${plural(d.ben.length, 'benchmark')}, ${plural(d.stab.length, 'test')}`, tag: gone }] : [])] }; };
+A.profDelete = () => { const p = P(), d = delInfo(p, p.versions.map(v => v.id)); openDlg({ t: 'confirm', title: `Delete “${esc(p.name)}”?`, text: `Frees ${GB(d.frees)}`, more: [delRows(d, true), { p: 'Installed mods stay. Other profiles can use them.', muted: true }], ok: 'Delete profile', act: 'doDeleteProfile', arg: '', danger: true }); };
+A.vDelete = a => { const p = P(), v = p.versions.find(x => x.id === a); if (!v || v.id === p.cur) return; const d = delInfo(p, [a]); openDlg({ t: 'confirm', title: `Delete “${esc(vName(v))}”?`, text: `Frees ${GB(d.frees)}`, more: [delRows(d, false)], ok: 'Delete version', act: 'doVDelete', arg: a, danger: true }); };
 A.doVDelete = a => { const p = P(); if (a === p.cur) return; U.dlg = null; p.versions = p.versions.filter(v => v.id !== a); ['pics', 'bench', 'stab'].forEach(k => { p[k] = p[k].filter(r => r.vid !== a); }); lodPool().forEach(e => { e.users = e.users.filter(u => !(u.pid === p.id && u.vid === a)); }); S.g.lods = lodPool().filter(e => e.users.length); if (U.vexp === a) U.vexp = null; commit(); };
 A.doDeleteProfile = () => { const n = P().name; lodPool().forEach(e => { e.users = e.users.filter(u => u.pid !== S.active); }); S.g.lods = lodPool().filter(e => e.users.length); S.profiles = S.profiles.filter(p => p.id !== S.active); S.active = S.profiles[0].id; U.dlg = null; commit(); };
 A.newGroup = () => nameDlg('New group', '', 'Create group', 'grpNew');
+A.modMenu = a => { const anchor = 'modMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'mrow', mid: a, anchor, fresh: true }; render(); };
+A.modNewGroup = a => { U.menu = null; nameDlg('New group', '', 'Create group and move', 'grpNewMove:' + a); };
+A.modToGroup = a => { const [mid, gid] = a.split(':'); U.menu = null; change(`Moved ${modName(mid)}`, pp => { pp.mods.find(x => x.id === mid).g = gid; }); };
+A.grpAll = a => { const [gid, on] = a.split(':'); U.menu = null; const g = P().groups.find(x => x.id === gid); change(`${g.name}: all ${on === '1' ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === gid) m.on = on === '1'; })); };
 A.grpRename = a => { U.menu = null; const g = P().groups.find(x => x.id === a); nameDlg('Rename group', g.name, 'Rename', 'grpRename:' + a); };
 A.nameOk = () => {
   const d = U.dlg, v = d.v.trim(), p = P(); if (!v) return;
@@ -76,6 +80,7 @@ A.nameOk = () => {
   if (d.kind === 'profDup') { const np = clone(p); Object.assign(np, { id: 'p' + uid(), name: v, bench: [], stab: [], pics: [], events: [], dismissed: [], example: false, pending: null, created: Date.now(), versions: null }); ensureVersions(np); np.versions[0].summary = `Copied from ${p.name}`; S.profiles.push(np); S.active = np.id; return commit(); }
   if (d.kind === 'profRename') { p.name = v; return commit(); }
   if (d.kind === 'grpNew') { const id = uid(); change(`New group ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); }); U.focus = 'grp:' + id; return; }
+  if (d.kind.startsWith('grpNewMove:')) { const mid = d.kind.split(':')[1], id = uid(); change(`Moved ${modName(mid)} to ${v}`, pp => { const ui = pp.groups.findIndex(g => g.id === 'ug'); pp.groups.splice(ui < 0 ? pp.groups.length : ui, 0, { id, name: v, open: true }); pp.mods.find(x => x.id === mid).g = id; }); return; }
   if (d.kind.startsWith('grpRename')) { const id = d.kind.split(':')[1]; change(`Renamed group to ${v}`, pp => { pp.groups.find(g => g.id === id).name = v; }); }
 };
 IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
@@ -84,6 +89,7 @@ IN.dlgName = v => { U.dlg.v = v; U.dlg.err = ''; render(); };
 A.modToggle = a => { const m = P().mods.find(x => x.id === a); change(`${modName(a)} ${m.on ? 'disabled' : 'enabled'}`, p => { p.mods.find(x => x.id === a).on = !m.on; }, { event: `${modName(a)} ${m.on ? 'disabled' : 'enabled'}` }); };
 A.grpToggle = a => { const p = P(), gm = p.mods.filter(m => m.g === a), on = !gm.every(m => m.on), g = p.groups.find(x => x.id === a); change(`${g.name}: all ${on ? 'enabled' : 'disabled'}`, pp => pp.mods.forEach(m => { if (m.g === a) m.on = on; }), { event: `${g.name} ${on ? 'enabled' : 'disabled'}` }); };
 A.grpFold = a => { const g = P().groups.find(x => x.id === a); g.open = !g.open; commit(); };
+A.pmenu = a => { const anchor = 'pmenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'pact', anchor, fresh: true, alignLeft: false }; render(); };
 A.grpMenu = a => { const anchor = 'grpMenu:' + a; U.menu = U.menu && U.menu.anchor === anchor ? null : { id: 'grp', gid: a, anchor, fresh: true }; render(); };
 A.grpMove = a => { const [id, d] = a.split(':'); U.menu = null; moveGroup(id, P().groups.findIndex(g => g.id === id) + +d); U.focus = 'grp:' + id; };
 function moveGroup(id, to) { const p = P(), from = p.groups.findIndex(g => g.id === id); if (to < 0 || to >= p.groups.length || to === from) return render(); const g = p.groups[from]; change(`Moved group ${g.name}`, pp => { const [x] = pp.groups.splice(from, 1); pp.groups.splice(to, 0, x); }, { event: 'Mod order changed' }); }
@@ -112,8 +118,8 @@ function dropMod(id, gid, k) {
 }
 IN.modGroup = (v, el) => { const id = el.dataset.id, p = P(); const g = p.groups.find(x => x.id === v); change(`Moved ${modName(id)} to ${g.name}`, pp => { const l = modsInOrder(pp), m = l.find(x => x.id === id), rest = l.filter(x => x.id !== id); m.g = v; rest.push(m); pp.mods = rest; }, { event: 'Mod order changed' }); U.focus = 'mg:' + id; };
 A.modRemove = a => {
-  const rows = S.profiles.map(q => { const n = (q.versions || []).filter(v => v.snap.mods.some(m => m.id === a && m.on)).length; return `<div class="r"><span class="nm">${esc(q.name)}</span><span class="end"><span class="muted">${n === 0 ? 'No version uses it' : plural(n, 'version')}</span></span></div>`; }).join('');
-  openDlg({ t: 'confirm', title: `Delete ${esc(modName(a))}?`, text: 'It is deleted from this device: its files and plugins go. The archive stays in your downloads, and Undo brings it back.', more: `<p style="margin-bottom:6px">The mod will be removed from the following profiles:</p><div class="rows" role="list" aria-label="Profiles">${rows}</div>`, ok: 'Delete mod', act: 'doRemoveMod', arg: a, danger: true });
+  const rows = S.profiles.map(q => { const n = (q.versions || []).filter(v => v.snap.mods.some(m => m.id === a && m.on)).length; return { name: q.name, note: n === 0 ? 'No version uses it' : plural(n, 'version') }; });
+  openDlg({ t: 'confirm', title: `Delete ${esc(modName(a))}?`, text: 'It is deleted from this device: its files and plugins go. The archive stays in your downloads, and Undo brings it back.', more: [{ p: 'The mod will be removed from the following profiles:' }, { rows, label: 'Profiles' }], ok: 'Delete mod', act: 'doRemoveMod', arg: a, danger: true });
 };
 A.doRemoveMod = a => { if (a === 'rlg') (S.g.addons = S.g.addons || {}).lamp = 'removed'; U.dlg = null; const files = new Set([...CAT[a].plugins.map(x => x[0]), ...Object.keys(EXTRA_PLUGINS).filter(f => EXTRA_PLUGINS[f][3] === a)]); change(`Deleted ${modName(a)}`, p => { p.mods = p.mods.filter(m => m.id !== a); p.plugins = p.plugins.filter(x => !files.has(x.f)); }, { event: `${modName(a)} deleted` }); delete U.open[a]; };
 A.undo = () => undo();
@@ -152,7 +158,8 @@ A.instGo = () => {
 A.instCancel = () => { delete J.install; U.dlg.step = 'review'; render(); };
 
 /* load order */
-A.plugToggle = a => { const x = P().plugins.find(y => y.f === a); change(`${a} ${x.on ? 'disabled' : 'enabled'}`, p => { const y = p.plugins.find(z => z.f === a); y.on = !y.on; }, { event: 'Load order changed' }); };
+/* Enabling lives on Installed only. Load order can only show a plugin's mod there. */
+A.plugShow = f => { const m = pinfo(f).mod; nav('mods'); if (m) U.open[m] = true; render(); };
 A.sortGo = () => { U.dlg = null; const p = P(); U.sortPrev = { pid: p.id, ...sortMoves(p) }; U.lfilt = 'all'; nav('load'); };
 A.sortCancel = () => { U.sortPrev = null; render(); };
 A.sortApply = () => { const pr = U.sortPrev; U.sortPrev = null; change(`Sorted: ${plural(pr.moves.length, 'move')}`, p => applyVisOrder(p, pr.sorted), { event: 'Load order sorted' }); };
@@ -171,7 +178,8 @@ A.farBuild = a => {
   const pid = p.id;
   job('far:' + pid, 9000, () => { const pp = prof(pid); if (!pp) return; pp.far.built = { sig: farSig(pp), q: pp.far.q, fine: clone(pp.far.fine), t: Date.now(), size: +farSize(pp).toFixed(1), n: pp.mods.filter(m => m.on).length }; lodRecord(pp, pp.far.built); toast(`LOD for ${pp.name} is ready`); commit(); }, { label: 'Building LOD' });
 };
-A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in place.', 'Stop build', 'doFarCancel', '', true);
+A.lodMissing = k => { const t = lodTypes(P(), null).find(x => x.k === k); if (!t || !t.miss) return; openDlg({ t: 'confirm', title: `Missing ${t.n.toLowerCase()} LOD`, text: esc(t.miss[2]), more: [{ rows: t.miss[3].map(x => ({ name: x })) }], ok: 'Close', act: 'dlgClose', cancel: 'Open Installed', cancelAct: 'lodManage' }); };
+A.farCancel = () => confirmDlg('Stop the LOD build?', 'The LOD you had stays in location.', 'Stop build', 'doFarCancel', '', true);
 A.doFarCancel = () => { U.dlg = null; delete J['far:' + P().id]; render(); };
 A.cancelJob = a => { delete J[a]; render(); };
 A.jobCancel = a => { cancelJob(a); };
@@ -190,7 +198,7 @@ A.benchGo = a => {
   const p = P(); if (a === 'pal') nav('bench'); if (J['bench:' + p.id]) return; const pid = p.id, vid = p.pending ? null : p.cur, setNow = bsRun(p);
   job('bench:' + pid, 6000, () => { const pp = prof(pid); const last = pp.bench[pp.bench.length - 1]; const base = last ? last.avg : 70 - pp.mods.filter(m => m.on).length; const avg = Math.max(30, Math.round(base + (Math.random() * 6 - 3))); pp.bench.push({ vid, t: Date.now(), avg, low: Math.round(avg * (0.6 + Math.random() * 0.08)), ft: +(1000 / avg).toFixed(1), p99: +(1000 / avg * 1.7).toFixed(1), set: setNow }); toast(`Benchmark done: ${avg} fps average`); commit(); }, { label: 'Benchmark' });
 };
-A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: place novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
+A.picsFail = () => { U.picsWhy = 'profile: the engine ended with status 70 after 311 s'; U.picsFail = { place: 'Novac', why: 'not reached within 120 s', log: 'error: scene: location novac was not reached within 120 s (screen Menu, top menu 0x0)\nscene: goodsprings ready; picture kept' }; U.picsLogOpen = false; render(); };
 A.picsCopy = () => { try { navigator.clipboard.writeText(U.picsWhy + '\n' + (U.picsFail ? U.picsFail.place + ': ' + U.picsFail.why : '')).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ } toast('Copied'); };
 A.picsLog = () => { U.picsLogOpen = !U.picsLogOpen; render(); };
 A.picsExport = () => { toast('Log exported to Downloads'); };
@@ -302,7 +310,7 @@ function wizEnter() {
   if (w.step === 2 && !w.store) { const f = FOLDERS.store[1]; w.store = { path: f[1], free: S.g.scen.disk ? 11 : f[3] }; }
   if (w.step === 4 && !w.fo3 && !J['find:wfo3']) A.findFolder('wfo3');
   if (w.step === 6 && wizHasMods(w)) { /* Mods: an imported collection's profile is made now, so its mods can go into it */
-    if (w.prof === 'mimport' && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
+    if ((w.prof === 'mimport' || w.prof === 'nexus') && !w.mlPid) { const np = emptyProfile('My list'); np.ttwOn = w.ttw === 'added'; ensureVersions(np); S.profiles.push(np); w.mlPid = np.id; }
     wizSetupEnter(w); const p = wizTargetOf(w), L = wizListOf(w); if (p) S.active = p.id;
     UM.open = L ? L.id : null; UM.q = ''; UM.filt = 'all'; U.secs.s_nexus = true;
   }
@@ -316,7 +324,7 @@ A.wizFar = a => { const w = W(); if (a === 'later') w.far = 'later'; if (a === '
 A.wizFinish = () => {
   const w = W(), g = S.g;
   g.gamePath = w.game.path; g.gameOk = true; g.storePath = w.store.path; g.storeFree = w.store.free; g.ttwInstalled = w.ttw === 'added'; g.fo3Path = w.fo3 && w.fo3.ok ? w.fo3.path : null;
-  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && w.prof === 'mimport' ? w.mlPid : w.prof;
+  if (w.prof === 'empty') { const np = emptyProfile('My profile'); ensureVersions(np); S.profiles.push(np); S.active = np.id; } else S.active = w.mlPid && (w.prof === 'mimport' || w.prof === 'nexus') ? w.mlPid : w.prof;
   /* the mods left for later are what the LOD step said were still to install; a start that was left for another one gets its own mods back */
   g.modsLater = wizHasMods(w) && wizModsOpen(w);
   Object.keys(w.snap || {}).forEach(id => { if (id !== S.active) wizSetupRestore(w, id); }); w.snap = {};
@@ -334,16 +342,16 @@ A.scenHistory = () => { const now = Date.now(); const ids = S.profiles.map(p => 
 A.scenTtwUpd = () => { S.g.ttwUpdate = true; toast('TTW reports an update'); commit(); };
 
 /* dispatch */
-function run(act, arg, el, ev) { if (A[act]) A[act](arg, el, ev); }
+function run(act, arg, el, ev) { if (U.dlg && U.dlg.t === 'notice' && el && el.closest && el.closest('.dlg') && !/^(dlgClose|copyDetails|openLog|noop)$/.test(act)) U.dlg = null; /* an action in a notice's Details dialog closes it */ if (A[act]) A[act](arg, el, ev); }
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
-  if (U.menu && !ev.target.closest('.menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }
+  if (U.menu && !ev.target.closest('.menu,.ui-menu') && !(el && el.dataset.k === U.menu.anchor)) { U.menu = null; if (!el) return render(); }
   if (!el || el.disabled) return;
   /* whole-row actions: nested form fields and drag handles keep their own behaviour */
   if (ev.target.closest('[data-grip]')) return;
   const fld = ev.target.closest('input,select,textarea,label'); if (fld && el.contains(fld) && fld !== el) return;
   if (el.dataset.act === 'scrim' && ev.target !== el) return;
-  if (el.closest('.menu')) U.menu = null;
+  if (el.closest('.menu,.ui-menu')) U.menu = null;
   run(el.dataset.act, el.dataset.arg, el, ev);
 });
 document.addEventListener('input', ev => { const el = ev.target; if (el.dataset && el.dataset.in && el.tagName !== 'SELECT') { if (IN[el.dataset.in]) IN[el.dataset.in](el.value, el); else { U[el.dataset.in] = el.value; render(); } } });
@@ -354,8 +362,10 @@ IN.q = v => { U.q = v; render(); };
 IN.lq = v => { U.lq = v; render(); };
 
 function afterDraw() {
+  const jq = document.querySelector('.jscroll[data-cur]');
+  if (jq && jq.dataset.cur !== U.jqSeen) { U.jqSeen = jq.dataset.cur; const c = jq.children[+jq.dataset.cur]; if (c) jq.scrollTop = Math.max(0, c.offsetTop - c.offsetHeight); }
   if (U.picSeen !== U.picPlace + U.picWorld) { const st = document.querySelector('.places.strip'), b = st && st.querySelector('[aria-pressed="true"]'); if (b) { U.picSeen = U.picPlace + U.picWorld; const l = b.offsetLeft - st.offsetLeft; if (l < st.scrollLeft || l + b.offsetWidth > st.scrollLeft + st.clientWidth) st.scrollLeft = l - 24; } }
-  if (U.dlgFresh) { U.dlgFresh = false; const d = document.querySelector('.dlg'); if (d) { const f = ['input', '[aria-selected="true"]', '.picker [tabindex="0"]', '.opt', '[data-k="dlgok"]', '.cca .btn.primary:not(:disabled)', '.cca .btn.dangerp', '.btn'].map(q => d.querySelector(q)).find(Boolean); if (f) f.focus(); } }
+  if (U.dlgFresh) { U.dlgFresh = false; const d = document.querySelector('.dlg'); if (d) { const f = ['input', '[aria-selected="true"]', '.picker [tabindex="0"]', '.opt', '[data-k="dlgok"]', '.cca .btn.primary:not(:disabled)', '.cca .btn.danger', '.btn'].map(q => d.querySelector(q)).find(Boolean); if (f) f.focus(); } }
 }
 
 /* keyboard */
@@ -390,6 +400,8 @@ document.addEventListener('keydown', ev => {
   }
   if ((k === 'ArrowDown' || k === 'ArrowUp') && t.closest && t.closest('.picker') && t.getAttribute('role') === 'option') { ev.preventDefault(); const opts = [...t.closest('.picker').querySelectorAll('[role="option"][tabindex="0"]')]; const none = !t.closest('.picker').querySelector('[aria-selected="true"]'); const i = none && k === 'ArrowDown' ? -1 : opts.indexOf(t); const n = opts[i + (k === 'ArrowDown' ? 1 : -1)]; if (n) { n.click(); n.focus(); } return; }
   /* Enter is the dialog's primary action (Space still picks an option; a focused plain button keeps its own Enter) */
+  /* the Nexus key field: Enter checks the key now, without waiting for the pause after typing */
+  if (k === 'Enter' && t.dataset && t.dataset.in === 'nxKey') { ev.preventDefault(); clearTimeout(NX.deb); NX.draft = t.value; if (t.value.trim()) nxSave(); return; }
   if (k === 'Enter' && U.dlg && !ev.shiftKey && t.tagName !== 'TEXTAREA') {
     const box = document.querySelector('.dlg');
     if (box && box.contains(t)) {
@@ -398,7 +410,7 @@ document.addEventListener('keydown', ev => {
         ev.preventDefault();
         if (U.dlg.t === 'name') { A.nameOk(); return; }
         if ((t.getAttribute('role') === 'option') && t.dataset.act) t.click();
-        const go = () => { const p = [...document.querySelectorAll('.dlg .cca .btn.primary:not(:disabled), .dlg .cca .btn.dangerp:not(:disabled)')].pop(); if (p) p.click(); };
+        const go = () => { const p = [...document.querySelectorAll('.dlg .cca .btn.primary:not(:disabled), .dlg .cca .btn.danger:not(:disabled)')].pop(); if (p) p.click(); };
         if (t.getAttribute('role') === 'option') requestAnimationFrame(() => requestAnimationFrame(go)); else go();
         return;
       }
@@ -428,7 +440,7 @@ document.addEventListener('pointermove', ev => {
   D.moved = true;
   if (D.kind === 'mod') {
     const els = document.elementsFromPoint(D.x, D.y); const card = els.map(e => e.closest && e.closest('[data-groupcard]')).find(Boolean);
-    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; }
+    if (card) { D.toG = card.dataset.groupcard; const rows = [...card.querySelectorAll('.mrow[data-mod]')].filter(r => r.dataset.mod !== D.id); D.toI = rows.length && !card.querySelector('.mrow[data-mod]') ? rows.length : rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < D.y; }).length; if (!rows.length) D.toI = 0; if (card.querySelector('.rows') === null) D.toI = P().mods.filter(m => m.g === D.toG && m.id !== D.id).length; }
   } else if (D.kind === 'group') {
     const cards = [...document.querySelectorAll('[data-groupcard]')].filter(c => c.dataset.groupcard !== D.id);
     D.to = cards.filter(c => { const b = c.getBoundingClientRect(); return b.top + Math.min(b.height / 2, 40) < D.y; }).length;
@@ -516,3 +528,5 @@ S.profiles.forEach(ensureVersions);
 if (S.wiz.done && S.g.autoCheck && U.page === 'system') autoCheck();
 if (!S.wiz.done) wizEnter();
 render();
+/* the pinned page header shows its divider once content scrolls under it */
+document.addEventListener('scroll', e => { const m = e.target; if (!m || !m.classList || !m.classList.contains('mscroll')) return; const h = m.querySelector('.pg>.phdr'); if (h) h.classList.toggle('scrolled', m.scrollTop > 4); }, true);

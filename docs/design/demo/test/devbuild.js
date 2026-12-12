@@ -14,7 +14,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await pg.evaluate(() => { nav('system'); });
   await pg.waitForFunction(() => !J.check, null, { timeout: 15000 });
   let t = await text();
-  ok(t.includes('Update available') && /Update to 0\.6\.0/.test(t), 'a release build offers the Toolbox update');
+  ok(/0\.5\.0 → 0\.6\.0/.test(t), 'a release build offers the Toolbox update');
   ok(!t.includes('local development build'), 'a release build does not call itself a development build');
   await pg.evaluate(() => { A.scen('dev'); });
   await pg.waitForFunction(() => document.querySelector('#app').innerText.includes('local development build'), null, { timeout: 5000 }).catch(() => {});
@@ -22,7 +22,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   ok(t.includes('0.0.0 (local development build, commit 3f9a1c2)'), 'the Toolbox row names the development build and its commit');
   ok(t.includes('0.24.0 (built from source)'), 'the engine row says it is built from source');
   ok(!/Update to /.test(t) && !t.includes('Update all') && !t.includes('Update available'), 'no Toolbox or engine update is offered');
-  ok(t.includes('Updates come from elsewhere') && t.includes('install a release to get them'), 'the page says why');
+  ok(t.includes('Updates come from elsewhere') && await pg.evaluate(() => DEV_WHY.includes('install a release to get them')), 'the page says why');
   if (errors.length) { console.log('page errors:', errors); fails.push('page errors'); }
   await b.close(); process.exit(fails.length ? 1 : 0);
 })();

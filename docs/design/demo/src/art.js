@@ -23,7 +23,7 @@ function farHero(p, st) {
   <path d="M14 120H546" stroke="var(--line)" stroke-width="2"/></svg>`;
 }
 
-/* location picture: a flat vector scene shaped by place, profile mods and LOD quality */
+/* location picture: a flat vector scene shaped by location, profile mods and LOD quality */
 function scene(place, o) {
   const r = rnd(hash(place + (o.seed || '')));
   const lush = o.trees, rich = o.look, q = o.q;
@@ -76,14 +76,17 @@ function benchChart(p) {
   const x = i => L + i * (W - L - R) / (runs.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Benchmark history for ${esc(p.name)}: ${runs.map(r => r.avg + ' fps').join(', ')}">`;
   for (const v of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  runs.forEach((r, i) => { if (i < runs.length - 1) { const ev = p.events.filter(e => e.t > r.t && e.t <= runs[i + 1].t); ev.forEach((e, k) => { const xm = (x(i) + x(i + 1)) / 2 + k * 8; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--info)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--info)"><title>${esc(e.label)}</title></circle>`; }); } });
-  bsChanges(runs).forEach((c, i) => { if (!c) return; const xm = (x(i - 1) + x(i)) / 2 + 6; s += `<line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="var(--warn)" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="var(--warn)"><title>${esc(c)}</title></circle>`; });
+  let nEv = 0, nCh = 0;
+  const mk = (xm, kind, color, label) => `<g class="mk ${kind}" tabindex="0" role="img" data-tip="${esc(label)}" aria-label="${esc(label)}"><rect x="${xm - 7}" y="${T - 10}" width="14" height="${H - B - T + 10}" fill="transparent"/><line x1="${xm}" x2="${xm}" y1="${T - 6}" y2="${H - B}" stroke="${color}" stroke-dasharray="3 4"/><circle cx="${xm}" cy="${T - 6}" r="4" fill="${color}"/></g>`;
+  runs.forEach((r, i) => { if (i < runs.length - 1) { const ev = p.events.filter(e => e.t > r.t && e.t <= runs[i + 1].t); ev.forEach((e, k) => { const xm = (x(i) + x(i + 1)) / 2 + k * 8; nEv++; s += mk(xm, 'ev', 'var(--info)', `Version changed: ${e.label} · ${fdate(e.t)}`); }); } });
+  bsChanges(runs).forEach((c, i) => { if (!c) return; const xm = (x(i - 1) + x(i)) / 2 + 6; nCh++; s += mk(xm, 'ch', 'var(--warn)', `Settings changed: ${c}`); });
   s += `<polyline fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 5" points="${runs.map((r, i) => `${x(i)},${y(r.low)}`).join(' ')}"/>`;
   s += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" points="${runs.map((r, i) => `${x(i)},${y(r.avg)}`).join(' ')}"/>`;
   const off = p.bench.length - runs.length;
   runs.forEach((r, i) => { const v = (p.versions || []).find(vv => vv.id === r.vid), lab = v ? vName(v) : fdate(r.t), cur = v && v.id === p.cur;
-    s += `<g class="pt" role="button" tabindex="0" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><title>${esc(p.name)} · ${esc(lab)} · ${fdate(r.t)} · ${r.avg} fps average, ${r.low} fps 1 % low${r.set ? ' · ' + esc(bsDesc(r.set)) : ''}</title><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
-  return s + '</svg>';
+    s += `<g class="pt" role="button" tabindex="0" data-tip="Run ${fdate(r.t)} · ${esc(p.name)} · ${esc(lab)} · ${r.avg} fps average, ${r.low} fps 1 % low${r.set ? ' · ' + esc(bsDesc(r.set)) : ''}" aria-label="${r.avg} fps, ${esc(p.name)}, version ${esc(lab)}" aria-haspopup="menu" data-act="ptMenu" data-arg="${off + i}" data-k="pt:${off + i}"><circle cx="${x(i)}" cy="${y(r.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="${cur ? 6 : 4.5}" fill="var(--accent)" ${cur ? 'stroke="var(--text)" stroke-width="2"' : ''}/></g><text x="${x(i)}" y="${H - 20}" text-anchor="middle">${esc(lab.split(' ').slice(0, -1).join(' '))}</text><text x="${x(i)}" y="${H - 6}" text-anchor="middle">${lab.split(' ').slice(-1)[0]}</text>`; });
+  const leg = [['run', 'Run: average fps', 1], ['low', '1 % low', 1], ['ev', 'Version changed', nEv], ['ch', 'Settings changed', nCh]].filter(l => l[2]);
+  return s + '</svg>' + (nEv + nCh ? `<div class="clegend" aria-label="Legend">${leg.map(l => `<span class="lg ${l[0]}"><i></i>${l[1]}</span>`).join('')}</div>` : '');
 }
 
 function welcomeMark() {
@@ -94,7 +97,7 @@ function welcomeMark() {
   <g transform="translate(46 40) scale(4.4)" stroke="var(--brand)" stroke-width="1.5">${I.app}</g></svg>`;
 }
 
-/* drawn landmarks per kind of place (simple shapes, no game art) */
+/* drawn landmarks per kind of location (simple shapes, no game art) */
 function landmark(kind, r, rich) {
   const B = '#5A4636', G = '#3D3550', S = '#8C877C', lit = c => rich ? c : '#6E6A62';
   const house = (x, w, h) => `<rect x="${x}" y="${126 - h}" width="${w}" height="${h}" fill="${B}"/><path d="M${x - 4} ${128 - h} L${x + w / 2} ${114 - h} L${x + w + 4} ${128 - h}Z" fill="${B}"/>`;

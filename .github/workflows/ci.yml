@@ -65,6 +65,7 @@ jobs:
       umbrella_args: ${{ steps.diff.outputs.umbrella_args }}
       gui: ${{ steps.diff.outputs.gui }}
       gui_args: ${{ steps.diff.outputs.gui_args }}
+      demo: ${{ steps.diff.outputs.demo }}
       platforms: ${{ steps.diff.outputs.platforms }}
       allowed_skips: ${{ steps.diff.outputs.allowed_skips }}
     steps:
@@ -88,7 +89,7 @@ jobs:
   # A skipped test whose quarantine ran out, names no issue, or lasts over 14 days fails the build
   # (workspace docs/testing-standards.md, section 7).
   quarantine:
-    uses: JorisJonkers-dev/github-workflows/.github/workflows/quarantine-check.yml@56598a9e4b6f2f184570c56f0b324e8ec2a4cd80 # v0.52.0
+    uses: JorisJonkers-dev/github-workflows/.github/workflows/quarantine-check.yml@v1
 
   # Checks that build nothing: repository policy, dependencies and workflow lint. Always run, documentation or not.
   policy:
@@ -332,6 +333,13 @@ jobs:
     with:
       args: ${{ needs.changes.outputs.gui_args }}
 
+  # The Vue design demo (docs/design/demo-vue): lint, style rules, types and builds. It runs, and then must pass,
+  # only when the demo or the legacy demo sources it reads changed (scripts/ci/changes.sh, DEMO).
+  design-demo:
+    needs: changes
+    if: ${{ needs.changes.outputs.demo == 'true' }}
+    uses: ./.github/workflows/design-demo.yml
+
   # The required check. It first runs the feature catalogue (scripts/ci/feature-catalogue.sh, docs/COVERAGE.md): on a
   # pull request it checks the catalogue; on main it needs the JUnit results of every test job and renders the reports
   # for the `reports` job. The catalogue shares this job so a run is one job shorter on the slot and queue side. The
@@ -340,7 +348,7 @@ jobs:
   # list is empty and every skip fails the check. A failing catalogue step fails the job too.
   pipeline-complete:
     name: Pipeline Complete
-    needs: [changes, quarantine, policy, lint, test-linux, platforms, gui]
+    needs: [changes, quarantine, policy, lint, test-linux, platforms, gui, design-demo]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -12,9 +12,12 @@ const REL = (tag, extra) => Object.assign({
   ].map(([name, size, c]) => ({ name, size, digest: "sha256:" + c.repeat(64), browser_download_url: `https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/releases/download/${tag}/${name}` })),
 }, extra);
 
+const LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
 module.exports = async function run({ browser, origin, ok, bad, shots, wikiPages }) {
   const open = async (opts, route) => {
-    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, opts));
+    /* a Linux visitor unless a check says otherwise, so the result does not depend on the machine the check runs on */
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 }, userAgent: LINUX_UA }, opts));
     const page = await ctx.newPage();
     const errs = [];
     page.on("pageerror", (e) => errs.push("pageerror: " + e.message));

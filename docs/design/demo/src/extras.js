@@ -36,7 +36,8 @@ function copyDetails(a) {
   try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) { /* the clipboard may be blocked */ }
   toast('Details copied');
 }
-
+/* error cards: Copy details, and Open log (the failure log of the configuration folder) */
+const cdBtn = a => btn('Copy details', { k: 'ghost', icon: 'copy', act: 'copyDetails', arg: a }) + btn('Open log', { k: 'ghost', icon: 'term', act: 'openLog', arg: '' });
 
 const UT = { found: false, path: '', watch: false, t: 0 };
 
@@ -45,15 +46,18 @@ function extraRows() {
   const row = (label, help, ctl) => `<div class="r" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">${label}</div>${help ? `<div class="sub">${help}</div>` : ''}</div><span class="end">${ctl}</span></div>`;
   return row('Bug report', 'One zip with versions, system and logs. Nothing is sent.', btn('Make a bug report…', { k: 'sec', cls: 'sm', icon: 'archive', act: 'bundleOpen', arg: '' }));
 }
+/* the bug report dialog as data (demo-vue/src/dialogs/BundleDialog.vue), by step */
+const bundleModel = d => d.step === 'form' ? { step: 'form', hide: !!d.hide } : d.step === 'busy' ? { step: 'busy' } : { step: 'done', file: 'raul-bug-report.zip', details: 'In your Documents folder. Nothing was sent. Attach it to your report.' };
 function mlDlgExtra(d, wrap) {
   if (d.k === 'mo2') return mo2Dlg(d, wrap);
   if (d.k !== 'bundle') return '';
-  if (d.step === 'form') return wrap('Make a bug report', `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Versions')}${tag('System')}${tag('Mods and plugins')}${tag('Doctor report')}${tag('Last logs')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Game files', 'ok', 'lock')}${tag('Your Nexus key', 'ok', 'lock')}</span></div><div class="r click" data-act="bundleHide" data-arg="" style="min-height:56px"><div style="flex:1"><div class="nm">Hide mod and plugin names</div><div class="sub">They are replaced by codes. Your home folder is always written as ~.</div></div><span class="end">${sw(d.hide, 'bundleHide', '', 'Hide mod and plugin names')}</span></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save the zip', { k: 'primary', icon: 'archive', act: 'bundleGo', arg: '', key: 'dlgok' }), true);
-  if (d.step === 'busy') return wrap('Making the bug report', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Collecting the files</b></div>${pbar(0, 'ind')}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
-  return wrap('Saved', `<div class="banner ok" style="background:var(--raise2)" role="status"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">raul-bug-report.zip</div><div class="bs">In your Documents folder. Nothing was sent. Attach it to your report.</div></div></div>`, btn('Show in folder', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:bundle' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
+  const m = bundleModel(d);
+  if (m.step === 'form') return wrap('Make a bug report', `<div class="rows" style="margin-bottom:12px"><div class="r"><span class="nm">What goes in</span><span class="end">${tag('Versions')}${tag('System')}${tag('Mods and plugins')}${tag('Doctor report')}${tag('Last logs')}</span></div><div class="r"><span class="nm">What stays out</span><span class="end">${tag('Game files', 'ok', 'lock')}${tag('Your Nexus key', 'ok', 'lock')}</span></div><div class="r click" data-act="bundleHide" data-arg="" style="min-height:56px"><div style="flex:1"><div class="nm">Hide mod and plugin names</div><div class="sub">They are replaced by codes. Your home folder is always written as ~.</div></div><span class="end">${sw(m.hide, 'bundleHide', '', 'Hide mod and plugin names')}</span></div></div>`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Save the zip', { k: 'primary', icon: 'archive', act: 'bundleGo', arg: '', key: 'dlgok' }), true);
+  if (m.step === 'busy') return wrap('Making the bug report', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 12px">${ic('refresh', 18, 'spin accc')}<b>Collecting the files</b></div>${pbar(0, 'ind')}`, btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }), true);
+  return wrap('Saved', `${notice('ok', esc(m.file), { icon: 'ok', details: esc(m.details), style: 'background:var(--raise2)', inline: true })}`, btn('Show in folder', { k: 'ghost', icon: 'folder', act: 'openLink', arg: 'browse:bundle' }) + btn('Done', { k: 'primary', act: 'dlgClose', arg: '', key: 'dlgok' }), true);
 }
 
-const SCEN_MORE = [['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
+const SCEN_MORE = [['docSample', 'Doctor: show findings', 'Three things to look at'], ['runSample', 'Run log: show a sample run', 'A finished run with a failure'], ['mlDisk', 'List install: disk fills up', 'Stops on the fourth mod'], ['mlFail', 'List install: one mod fails', 'A damaged archive; Retry or Skip'], ['nxFree', 'Nexus check: Free account', 'Downloads by hand'], ['nxRefuse', 'Nexus check: key refused', 'The key is kept but does not work'], ['nxOffline', 'Nexus check: no connection', 'The key is kept, not checked'], ['nxNoRing', 'No keyring on this computer', 'The key is kept in a private file'], ['nxEnv', 'Key set by the environment', 'It cannot be changed here'], ['nxBad', 'Download: a file is damaged', 'It is downloaded again'], ['nxLimit', 'Download: limit reached', 'It pauses and says when it goes on'], ['nxEnd', 'Download: Premium ends', 'It stops partway'], ['ttwFile', 'TTW file not in Downloads', 'Find it, or watch the folder']];
 SCEN.push(...SCEN_MORE);
 
 /* the watch of the Downloads folder asks before it saves what it found; Ignore keeps watching */
@@ -68,7 +72,7 @@ function armTtwWatch() {
 }
 
 function extraHooks(A, IN) {
-  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; };
+  Object.assign(A, mo2Hooks(), lodRowHooks(), lodAdvHooks()); IN.advIn = A.__in; IN.mo2Prof = v => { U.dlg.prof = v; render(); };
   Object.assign(A, {
     copyDetails: a => copyDetails(a),
     openLog: () => toast('Opening the log'),
@@ -89,12 +93,12 @@ const genState = p => { const s = farState(p); return !p.far.built ? null : s ==
 function genRow(p, q, filt) {
   const st = genState(p); if (!st || q || filt !== 'all') return '';
   const b = p.far.built, off = !!p.far.genOff, o = U.open.gen, name = `Generated LOD (${esc(p.name)})`;
-  const det = `<div class="mdet"><dl class="kv"><dt>What it is</dt><dd>Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its place and whether it is enabled.</dd><dt>Made</dt><dd>${fdate(b.t)} ${ftime(b.t)} · ${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'}</dd>${st !== 'ok' ? `<dt>Status</dt><dd>${st === 'must' ? 'LOD out of date' : 'LOD may be out of date'}. Regenerate it to bring it up to date.</dd>` : ''}${off ? '<dt>Disabled</dt><dd>It is disabled. A new run keeps it disabled.</dd>' : ''}</dl><div class="acts">${btn('Delete…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'genDelete', arg: '' })}${btn('Regenerate…', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nav', arg: 'far', title: 'Opens the LOD page, where a new run replaces this Mod.' })}</div></div>`;
+  const det = `<div class="mdet"><dl class="kv"><dt>What it is</dt><dd>Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its location and whether it is enabled.</dd><dt>Made</dt><dd>${fdate(b.t)} ${ftime(b.t)} · ${QUAL[b.q] ? QUAL[b.q][0] : 'Custom'}</dd>${st !== 'ok' ? `<dt>Status</dt><dd>${st === 'must' ? 'LOD out of date' : 'LOD may be out of date'}. Regenerate it to bring it up to date.</dd>` : ''}${off ? '<dt>Disabled</dt><dd>It is disabled. A new run keeps it disabled.</dd>' : ''}</dl><div class="acts">${btn('Delete…', { k: 'ghost', cls: 'sm', icon: 'trash', act: 'genDelete', arg: '' })}${btn('Regenerate…', { k: 'sec', cls: 'sm', icon: 'refresh', act: 'nav', arg: 'far', title: 'Opens the LOD page, where a new run replaces this Mod.' })}</div></div>`;
   const gOpen = U.secs.gengrp, ttl = 'Generated LOD';
   return `<div class="sec grp"><div class="sech click" data-act="sec" data-arg="gengrp"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><button type="button" class="t" style="text-transform:uppercase" data-act="sec" data-arg="gengrp" data-k="grp:gengrp" aria-expanded="${gOpen}">${ttl}</button><span class="r8">1${sw(off ? false : true, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'disabled' : 'enabled'}`)}</span>${fold(gOpen, 'sec', 'gengrp', (gOpen ? 'Fold ' : 'Unfold ') + ttl)}</div>
-    ${gOpen ? `<div class="rows"><div class="mrow ${o ? 'open' : ''}" data-genmod="1"><div class="r click" data-act="rowOpen" data-arg="gen"><span class="grip" style="visibility:hidden">${ic('grip', 16)}</span><span class="num">${ic('lod', 16, 'muted')}</span><span class="hit" data-act="genToggle" data-arg="">${cbx(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'disabled' : 'enabled'}`)}</span>
-    <button type="button" class="nm" style="text-align:left;${off ? 'color:var(--muted)' : ''}" data-act="rowOpen" data-arg="gen" data-k="mod:gen" aria-expanded="${!!o}">${name}</button>
-    <span class="end">${tag('Generated', 'acc')}${st === 'ok' && lodSrc(p) ? tag(`Up to date · reused from ${lodSrc(p)}`, 'ok') : ''}${st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : ''}${off ? tag('Disabled') : ''}<span class="ver">${ftime(b.t)}</span><button type="button" class="chev ${o ? 'on' : ''}" data-act="rowOpen" data-arg="gen" aria-label="Details for the generated LOD" tabindex="-1">${ic('chev', 16)}</button></span></div>${o ? det : ''}</div></div>` : ''}</div>`;
+    ${gOpen ? `<div class="rows">${row({ attrs: 'data-genmod="1"', open: !!o, grip: 'off', num: ic('lod', 16, 'muted'), act: 'rowOpen', arg: 'gen', k: 'mod:gen', name, dim: off, label: 'the generated LOD',
+      tags: `${tag('Generated', 'acc')}${off ? tag('Disabled') : ''}`, meta: [st === 'ok' && lodSrc(p) ? tag(`Up to date · reused from ${lodSrc(p)}`, 'ok') : st === 'must' ? tag('LOD out of date', 'warn', 'warn') : st === 'may' ? tag('LOD may be out of date', 'warn', 'warn') : '', ftime(b.t)], mw: ['230px', '90px'],
+      sw: sw(!off, 'genToggle', '', `${plain(p.name)} generated LOD ${off ? 'disabled' : 'enabled'}`), chev: true, detail: det })}</div>` : ''}</div>`;
 }
 function lodRowHooks() {
   return {
@@ -127,22 +131,35 @@ function mo2Result(dir, copy, profile) {
   if (dir.id === 'one') return { profile, mods: 12, enabled: 11, plugins: 14, order: 16, linked: copy ? 0 : 310, copied: copy ? 310 : 0, un: un.slice(0, 2) };
   return { profile, mods: 41, enabled: 36, plugins: 52, order: 58, linked: copy ? 0 : 1204, copied: copy ? 1204 : 0, un };
 }
-function mo2Dlg(d, wrap) {
-  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
-  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f[1])}</span><span class="end">${sev(f[0])}</span><div class="sub" style="width:100%">${esc(f[2])} <span class="mono">${esc(f[3])}</span></div></div>`).join('')}</div>`;
+/* the Mod Organizer 2 import as data (demo-vue/src/dialogs/Mo2Dialog.vue), by step: the folders to pick, the work (job: the
+   bar's clock), the files that disagree, the failure, and what was imported */
+function mo2Model(d) {
+  const find = f => ({ sev: f[0], name: f[1], text: f[2], code: f[3] });
   if (d.step === 'form') {
-    const dir = MO2_DIRS[d.sel], many = dir.profiles.length > 1;
-    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${MO2_DIRS.map((x, i) => `<div class="r" role="option" tabindex="0" aria-selected="${d.sel === i}" data-act="mo2Sel" data-arg="${i}" data-k="mo2:${x.id}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.name)}</div><div class="sub mono">${pth(x.path)}</div></div></div>`).join('')}</div>
-      ${many ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(d.prof)}" data-k="mo2p" style="height:34px">${dir.profiles.map(n => `<option value="${esc(n)}" ${n === d.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
-      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(d.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
-      ${d.err ? `<div class="banner err" role="alert" style="margin-top:10px;background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was imported</div><div class="bs">${esc(d.err)}</div></div></div>` : ''}`,
+    const dir = MO2_DIRS[d.sel];
+    return { step: 'form', dirs: MO2_DIRS.map((x, i) => ({ id: String(i), key: x.id, title: x.name, sub: x.path })), sel: String(d.sel), profiles: dir.profiles.length > 1 ? dir.profiles : [], prof: d.prof, copy: !!d.copy, err: d.err };
+  }
+  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return { step: 'busy', stage: MO2_STAGES[i], line: `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`, job: Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }) }; }
+  if (d.step === 'disagree') return { step: 'disagree', finds: d.dis.map(find) };
+  if (d.step === 'failed') return { step: 'failed', err: d.err };
+  const r = d.res;
+  return { step: 'done', title: `Profile ${r.profile} imported`, text: `${plural(r.mods, 'mod folder')}, ${r.enabled} enabled`, details: `${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied`, left: r.un.map(find) };
+}
+function mo2Dlg(d, wrap) {
+  const m = mo2Model(d);
+  const sev = s => tag(s, s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info', s === 'Error' ? 'err' : s === 'Warning' ? 'warn' : 'info');
+  const finds = a => `<div class="rows" style="max-height:200px;overflow:auto;margin-bottom:10px">${a.map(f => `<div class="r" style="flex-wrap:wrap"><span class="nm">${esc(f.name)}</span><span class="end">${sev(f.sev)}</span><div class="sub" style="width:100%">${esc(f.text)} <span class="mono">${esc(f.code)}</span></div></div>`).join('')}</div>`;
+  if (m.step === 'form') {
+    return wrap('Import from Mod Organizer 2', `<p>Pick your Mod Organizer 2 folder. It is only read: nothing in it changes.</p><div class="rows picker" role="listbox" aria-label="Mod Organizer 2 folders" style="margin-bottom:12px">${m.dirs.map(x => `<div class="r" role="option" tabindex="0" aria-selected="${m.sel === x.id}" data-act="mo2Sel" data-arg="${x.id}" data-k="mo2:${x.key}">${ic('folder', 18)}<div style="min-width:0;flex:1"><div class="nm">${esc(x.title)}</div><div class="sub mono">${pth(x.sub)}</div></div></div>`).join('')}</div>
+      ${m.profiles.length ? `<div class="field"><label for="mo2p">Profile</label><select id="mo2p" class="inp" data-in="mo2Prof" data-val="${esc(m.prof)}" data-k="mo2p" style="height:34px">${m.profiles.map(n => `<option value="${esc(n)}" ${n === m.prof ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+      <div class="r click" role="button" tabindex="0" data-act="mo2Copy" data-arg="" data-k="mo2copy" style="margin-top:8px">${cbx(m.copy, 'mo2Copy', '', 'Copy every file')}<div style="min-width:0"><div class="nm">Copy every file</div><div class="sub">Off: files are hard-linked where they can be, so they take no extra space. On: every file is copied.</div></div></div>
+      ${m.err ? `${notice('err', `Nothing was imported`, { icon: 'err', details: `${esc(m.err)}`, style: 'margin-top:10px;background:var(--raise2)' })}` : ''}`,
       btn('Cancel', { k: 'ghost', act: 'dlgClose', arg: '' }) + btn('Import', { k: 'primary', icon: 'dl', act: 'mo2Go', arg: '', key: 'dlgok' }));
   }
-  if (d.step === 'busy') { const i = Math.min(3, Math.floor(d.p * 4)); return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${MO2_STAGES[i]}</b></div>${jbar(Object.assign(d.pb ||= { start: Date.now() }, { p: d.p }), `Step ${i + 1} of 4${i === 3 ? ` · ${Math.round(d.p * 41)} of 41 folders` : ''}`)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' })); }
-  if (d.step === 'disagree') return wrap('The profile files disagree', `<div class="banner err" role="alert" style="background:var(--raise2);margin-bottom:10px"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was written</div><div class="bs">Fix these in Mod Organizer 2, or pick another profile, then try again.</div></div></div>${finds(d.dis)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  if (d.step === 'failed') return wrap('The import stopped', `<div class="banner err" role="alert" style="background:var(--raise2)"><span class="bi">${ic('err', 22)}</span><div><div class="bt">Nothing was kept</div><div class="bs">${esc(d.err)}</div></div></div>`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
-  const r = d.res;
-  return wrap(`Profile ${esc(r.profile)} imported`, `<div class="banner ok" role="status" style="background:var(--raise2);margin-bottom:10px"><span class="bi">${ic('ok', 22)}</span><div><div class="bt">${plural(r.mods, 'mod folder')}, ${r.enabled} enabled</div><div class="bs">${plural(r.order, 'plugin')} in the load order, ${r.plugins} active · ${r.linked} hard-linked, ${r.copied} copied</div></div></div>${r.un.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(r.un)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
+  if (m.step === 'busy') return wrap('Importing from Mod Organizer 2', `<div style="display:flex;gap:12px;align-items:center;margin:6px 0 10px">${ic('refresh', 18, 'spin accc')}<b>${m.stage}</b></div>${jbar(m.job, m.line)}<p class="sub" style="margin-top:8px">MO2 is only read. If a step fails, the new Instance is removed again.</p>`, btn('Cancel', { k: 'ghost', act: 'mo2Cancel', arg: '' }));
+  if (m.step === 'disagree') return wrap('The profile files disagree', `${notice('err', `Nothing was written`, { icon: 'err', details: `Fix these in Mod Organizer 2, or pick another profile, then try again.`, style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${finds(m.finds)}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  if (m.step === 'failed') return wrap('The import stopped', `${notice('err', `Nothing was kept`, { icon: 'err', details: `${esc(m.err)}`, style: 'background:var(--raise2)', inline: true })}`, btn('Back', { k: 'primary', act: 'mo2Again', arg: '', key: 'dlgok' }));
+  return wrap(esc(m.title), `${notice('ok', esc(m.text), { icon: 'ok', details: esc(m.details), style: 'background:var(--raise2);margin-bottom:10px', inline: true })}${m.left.length ? `<div class="sub" style="margin-bottom:6px">Left out or not mapped</div>${finds(m.left)}` : ''}<p class="sub">Setup continues with this profile. MO2 was not changed.</p>`, btn('Use this profile', { k: 'primary', icon: 'check', act: 'mo2Use', arg: '', key: 'dlgok' }));
 }
 function mo2Hooks() {
   return {
@@ -198,7 +215,7 @@ const ADV_LOCKED = [
   ['terrain.water_shared_vertices', 'Shared water corners (experimental)', 'Experimental, off by default. Lets neighbouring water faces share their corners. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
   ['terrain.water_polygons', 'Water polygons (experimental)', 'Experimental, off by default. Builds distant water from polygons that follow the water’s shape. It is new and not proven in the game: turn it on only to look at the result.', 'sw', false],
   ['terrain.texture_scales', 'How often a land texture repeats', 'For a land texture, how many times it repeats across a quarter of a cell in the colour textures. Give the land texture’s record id and the number, like 0012AB34=2, separated by commas. A texture that is not listed repeats once.', 'names', null, 'Default: none'],
-  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in place of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
+  ['output.pack', 'Pack the generated LOD into one archive', 'On by default. The next generate ends by writing the LOD into one archive (a .bsa file) and a small Plugin of the same name that registers it, in location of the loose files. Turning this off applies at the next generate, which builds the loose files again.', 'sw', true]
 ];
 [4, 8, 16, 32].forEach(n => {
   const L = `Terrain level ${n}`;
@@ -226,14 +243,19 @@ function lodAdvancedHTML(p) {
     ${ADV_FREE.map(s => row(s, false)).join('')}${ADV_LOCKED.map(s => row(s, !un)).join('')}</div>` : '';
   return `<div class="sec">${sech('Advanced settings', '', { fold: open, click: ['sec', 'lodAdv'], plain: 'Advanced settings' })}${body}</div>`;
 }
-function lodWarn(p, s) {
+/* the text of the warning under an advanced setting, or '' (the Vue page shows it too) */
+function lodWarnText(p, s) {
   if (s[0] !== 'inclusion.only_plugins') return '';
   const split = v => String(v || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean), o = split((p.far.adv || {})['inclusion.only_plugins']), x = split((p.far.adv || {})['inclusion.exclude_plugins']);
-  return o.length && o.every(n => x.includes(n)) ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} Every plugin in Only these plugins is also left out, so no object enters object LOD.</div>` : '';
+  return o.length && o.every(n => x.includes(n)) ? 'Every plugin in Only these plugins is also left out, so no object enters object LOD.' : '';
+}
+function lodWarn(p, s) {
+  const t = lodWarnText(p, s);
+  return t ? `<div class="errc" style="font-size:.86rem;margin-top:2px">${ic('warn', 14)} ${t}</div>` : '';
 }
 function lodRestoreAsk() {
   const p = P(), ch = lodRestorable(p); if (!ch.length) return;
-  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: `<p style="margin-bottom:6px">These change:</p><div class="rows" role="list" style="max-height:200px;overflow:auto">${ch.map(n => `<div class="r"><span class="nm" style="white-space:normal">${esc(n)}</span></div>`).join('')}</div>`, ok: 'Restore defaults', act: 'doFineReset', arg: '' });
+  openDlg({ t: 'confirm', title: 'Restore the default LOD settings?', text: `Every changed LOD setting goes back to its default, also one you set to the default value. The next generation builds the LOD again. Undo restore brings the settings back.${p.far.rp ? ' The settings the last restore kept are replaced by these.' : ''}`, more: [{ p: 'These change:' }, { rows: ch.map(n => ({ name: n })), scroll: true }], ok: 'Restore defaults', act: 'doFineReset', arg: '' });
 }
 function lodUndoRestore() { const p = P(); if (!p.far.rp) return; p.far.fine = p.far.rp.fine; p.far.adv = p.far.rp.adv; p.far.rp = null; commit(); }
 function lodAdvHooks() {

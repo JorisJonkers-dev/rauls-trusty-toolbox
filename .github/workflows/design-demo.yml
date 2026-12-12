@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The Vue design demo (docs/design/demo-vue): lint, style rules, types, the component checks and the three builds.
+# CI calls it (ci.yml, job design-demo) when the demo or the legacy sources it still reads change, and then
+# "Pipeline Complete" needs it green; scripts/ci/changes.sh decides. It publishes nothing.
+name: Design demo
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, types and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/design/demo-vue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.26.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.22.1
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Lint, style rules, types, component checks and builds
+        run: pnpm verify

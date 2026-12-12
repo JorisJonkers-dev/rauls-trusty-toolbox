@@ -24,3 +24,33 @@ path = "docs/design/screenshots/"
 what = "screenshots of the clickable demo, one per flow step (made by docs/design/demo/test/run.js)"
 source = "this repository"
 license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/design/demo/components.html"
+what = "the component gallery of the clickable demo (built from docs/design/demo/src by build.sh)"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/design/demo/approve.html"
+what = "the approval page of the clickable demo: one decision per thing that exists in more than one version (built by build.sh)"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/design/demo-vue/index.html"
+what = "entry page of the Vue build of the clickable demo (docs/design/demo-vue)"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/design/demo-vue/gallery.html"
+what = "entry page of the Vue component gallery (docs/design/demo-vue)"
+source = "this repository"
+license = "GPL-3.0-only"
+
+[[asset]]
+path = "docs/design/demo-vue/judge.html"
+what = "entry page of the Vue demo's tool for judging two versions of a component (docs/design/demo-vue)"
+source = "this repository"
+license = "GPL-3.0-only"

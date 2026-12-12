@@ -19,20 +19,103 @@ I.folderplus = I.folder + '<path d="M12 11v5M9.5 13.5h5"/>';
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const attrs = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => v === true ? k : `${k}="${esc(v)}"`).join(' ');
 /* a button: btn(label, {k: primary|sec|ghost|danger, icon, act, arg, dis, title, busy, key, cls, aria}) */
-const btn = (label, o = {}) => `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
-const tag = (t, k = '', icon) => `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
-const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'] };
-const stt = (k, t) => `<span class="stt ${ST[k][1]}">${ic(ST[k][0], 16, k === 'run' ? 'spin' : '')}${t}</span>`;
+/* One icon per action, used by every button. verb: [icon, label, busy label]. */
+const ACTIONS = {
+  install: ['box', 'Install', 'Installing'], rebuild: ['refresh', 'Rebuild', 'Rebuilding'], download: ['dl', 'Download', 'Downloading'],
+  update: ['up', 'Update', 'Updating'], delete: ['trash', 'Delete', 'Deleting'], open: ['ext', 'Open', 'Opening'], run: ['play', 'Run', 'Running'],
+  cancel: ['x', 'Cancel', 'Cancelling'], stop: ['stop', 'Stop', 'Stopping'], browse: ['folder', 'Browse', 'Browsing'], edit: ['edit', 'Edit', 'Saving'],
+  find: ['search', 'Find', 'Finding'], copy: ['copy', 'Copy', 'Copying'], undo: ['undo', 'Undo', 'Undoing'], add: ['plus', 'Add', 'Adding'], retry: ['refresh', 'Retry', 'Retrying'], restore: ['undo', 'Restore', 'Restoring']
+};
+/* abtn(verb, o): the action button. Icon always, busy = spinner + "Verbing…" (animated dots), disabled while running. */
+const abtn = (verb, o = {}) => btn(o.label, { k: verb === 'delete' ? 'danger' : verb === 'install' ? 'primary' : 'sec', ...o, verb });
+const btn = (label, o = {}) => { if (o.verb) { const v = ACTIONS[o.verb]; o = { ...o, icon: o.icon || v[0] }; label = o.busy ? v[2] : (label === undefined || label === null ? v[1] : label); o.dis = o.dis || o.busy; } if (o.busy && label) label = String(label).replace(/[….]+$/, '') + '<span class="dots" aria-hidden="true"></span>'; return `<button type="button" ${attrs({ class: `btn ${o.k || ''} ${o.cls || ''} ${o.busy ? 'busy' : ''}`, 'data-act': o.act, 'data-arg': o.arg, 'data-k': o.key || (o.act ? `${o.act}:${o.arg ?? ''}` : undefined), disabled: !!o.dis, title: o.title, 'aria-label': o.aria || (!label ? o.title : undefined), 'aria-haspopup': o.pop, 'aria-expanded': o.exp })}>${o.icon ? ic(o.busy ? 'refresh' : o.icon, 18) : ''}${label ? `<span>${label}</span>` : ''}</button>`; };
+/* runSplit(o): the Run button with its settings. Both halves are one primary button in the accent colour, a thin divider between
+   them; the left half runs, the caret opens the run's settings menu (the page menu 'pact', anchored at pmenu:<menu>). */
+const runSplit = o => `<span class="pacts split run">${btn(o.label || 'Run', { k: 'primary', icon: o.icon || 'play', act: o.act, arg: o.arg || '', dis: o.dis, busy: o.busy, title: o.title })}${btn('', { k: 'primary', cls: 'icon', icon: 'chevd', act: 'pmenu', arg: o.menu, key: 'pmenu:' + o.menu, pop: 'menu', exp: !!(U.menu && U.menu.anchor === 'pmenu:' + o.menu), title: o.menuTitle || 'Settings of the run', dis: o.busy })}</span>`;
+/* banner(kind, icon, title, text, actions): kind info | ok | warn | err. The one banner. */
+const banner = (kind, icon, title, text = '', actions = '') => `<div class="banner ${kind}" role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}"><span class="bi">${ic(icon, 22)}</span><div><div class="bt">${title}</div>${text ? `<div class="bs">${text}</div>` : ''}</div>${actions ? `<div class="ba">${actions}</div>` : ''}</div>`;
+/* notice(kind, text, { act, details, dlgActs }): the one-line banner. Secondary actions (dlgActs) sit in the Details dialog. An icon, one short sentence (an ellipsis, the full text on hover), at most one
+   action, and a "Details" link when there is more to say: the details open in a dialog with Copy details and Open log. kind: info | warn | err | ok */
+const NOTICE_IC = { info: 'info', warn: 'warn', err: 'err', ok: 'ok', acc: 'refresh' };
+/* NOTICES: the Details dialog of each notice, as data: { title, text, copy, acts: [{ label, k, icon, act, arg, key }] }. The legacy dialog and the
+   Vue dialog (demo-vue/src/dialogs/NoticeDialog.vue) both draw from noticeModel(). */
+const NOTICES = {};
+const plainText = h => String(h == null ? '' : h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+/* the buttons of a piece of button HTML (btn(...)) as data, in order */
+function btnsData(html) {
+  const norm = h => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.innerHTML = h; return e.innerHTML; };
+  const t = document.createElement('template'); t.innerHTML = html || '';
+  return [...t.content.querySelectorAll('button')].map(b => {
+    const svg = b.querySelector('svg'), inner = svg ? svg.innerHTML : '', k = ['primary', 'danger', 'ghost', 'sec'].find(c => b.classList.contains(c)) || 'sec';
+    return { label: (b.textContent || '').trim(), k, icon: svg ? Object.keys(I).find(n => norm(I[n]) === inner) || '' : '', act: b.dataset.act || '', arg: b.dataset.arg || '', key: b.dataset.k || '' };
+  });
+}
+function noticeModel(d) {
+  const n = NOTICES[d.id] || { title: 'Details', text: '', copy: undefined, acts: [] };
+  return { title: plainText(n.title), text: n.text, copy: n.copy || '', acts: n.acts };
+}
+function notice(kind, text, o = {}) {
+  /* acts: any number of buttons; the primary one (else the last) stays on the line, the others move into the Details dialog. A segmented control stays whole. */
+  if (o.acts) { const bs = /class="seg\b/.test(o.acts) ? null : o.acts.match(/<button\b[\s\S]*?<\/button>/g); if (!bs || bs.length < 2) o.act = o.act || o.acts; else { const k = bs.findIndex(x => /class="btn primary\b/.test(x)), i = k < 0 ? bs.length - 1 : k; o.act = bs[i]; o.dlgActs = (o.dlgActs || '') + bs.filter((_, n) => n !== i).join(''); } }
+  if (o.dlgActs && !o.details) o.details = ' ';
+  /* inside a dialog the dialog is already the details: the text stays under the sentence, and there is no Details link */
+  if (o.inline) return `<div class="notice inl ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nb"><span class="nt">${text}</span>${o.details && o.details.trim() ? `<span class="nd">${o.details}</span>` : ''}</span>${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
+  const id = o.id || 'n' + hash(kind + text); if (o.details) NOTICES[id] = { title: o.title || String(text).split(':')[0], text: plainText(o.details), copy: o.copy, acts: btnsData(o.dlgActs) };
+  return `<div class="notice ${kind}"${o.style ? ` style="${o.style}"` : ''} role="${kind === 'err' || kind === 'warn' ? 'alert' : 'status'}">${ic(o.icon || NOTICE_IC[kind], 18, o.cls != null ? o.cls : '')}<span class="nt" title="${esc(String(text).replace(/<[^>]+>/g, ''))}">${text}</span>${o.details ? `<button type="button" class="lnk" data-act="noticeMore" data-arg="${id}" data-k="noticeMore:${id}">Details</button>` : ''}${o.act ? `<span class="na">${o.act}</span>` : ''}</div>`;
+}
+/* statTile(label, value, cls) and statTiles([...]): the figure tiles. cls: okc | warnc | errc | '' */
+const statTile = (label, value, cls = '') => `<div class="stile"><div class="sl">${label}</div><div class="sv ${cls}">${value}</div></div>`;
+const statTiles = (tiles, style = '') => `<div class="stiles"${style ? ` style="${style}"` : ''}>${tiles.map(t => statTile(...t)).join('')}</div>`;
+/* catCard({ icon, title, desc, meta, action, done }): the catalog card of the install dialog. Footer: the meta as plain muted text, the action on the right in a fixed slot (the Install button, or status('ok', 'Installed')). */
+const catCard = ({ icon = 'box', title, desc, meta, action, done }) => `<div class="pcard cat ${done ? 'done' : ''}"><span class="pt"><span class="muted" style="display:inline-flex">${ic(icon, 18)}</span>${title}</span><span class="pd" title="${esc(String(desc).replace(/<[^>]+>/g, ''))}">${desc}</span><span class="pf"><span class="pm muted">${meta}</span><span class="pa">${action}</span></span></div>`;
+/* cnt(n, kind?): the one count chip. Small, quiet, rounded; tabular numbers; kind warn | err | ok tints it. */
+/* count chip carrying the full "X of Y verb" text; the tint follows the state: ok when complete, err when some failed, warn when some need attention, quiet otherwise */
+const cntOf = (x, y, verb, o = {}) => cnt(`${x} of ${y} ${verb}`, 'gcnt ' + (o.err ? 'err' : o.warn ? 'warn' : y > 0 && x >= y ? 'ok' : ''), o.title);
+const cnt = (n, k = '', title) => `<span class="cnt ${k}"${title ? ` title="${esc(title)}"` : ''}>${n}</span>`;
+/* siteName(url): the site a mod comes from, from the host of its link. One map of known hosts; any other host is shown bare. */
+const SITES = { 'nexusmods.com': 'Nexus Mods', 'mod.pub': 'mod.pub', 'github.com': 'GitHub', 'moddb.com': 'ModDB', 'gamebanana.com': 'GameBanana', 'patreon.com': 'Patreon', 'drive.google.com': 'Google Drive', 'dropbox.com': 'Dropbox', 'loverslab.com': 'LoversLab', 'itch.io': 'itch.io' };
+const siteName = url => { const h = (String(url || '').match(/^https?:\/\/(?:www\.)?([^/:?#]+)/i) || [])[1]; if (!h) return ''; const k = h.toLowerCase(); return SITES[k] || (Object.entries(SITES).find(([d]) => k.endsWith('.' + d)) || [])[1] || k; };
+const siteMark = name => name ? `<span class="smark" aria-hidden="true">${esc(String(name).trim()[0].toUpperCase())}</span>` : '';
+/* status labels, approved B (2026-12-10): a tag that carries a state (ok, warn, err, info, pend) draws as the status icon plus text;
+   a tag without a state (a plain label such as Latest, Current, Bundle) stays a quiet tag. */
+const TAG_ST = { ok: 'ok', warn: 'warn', err: 'err', info: 'info', pend: 'wait' };
+const tag = (t, k = '', icon) => TAG_ST[k] ? status(TAG_ST[k], t) : `<span class="tag ${k}">${icon ? ic(icon, 14) : ''}${t}</span>`;
+/* status(kind, label?): the one status component, an icon plus an optional label. stt, leading icons and row states all come from it. */
+const ST = { ok: ['ok', 'okc'], warn: ['warn', 'warnc'], fail: ['err', 'errc'], err: ['err', 'errc'], info: ['info', 'infoc'], off: ['off', 'muted'], run: ['refresh', 'accc'], wait: ['off', 'muted'], lock: ['lock', 'muted'], hand: ['hand', 'warnc'], dl: ['dl', 'muted'], ready: ['box', 'accc'] };
+const status = (k, label, o = {}) => { const [i, c] = ST[k] || ST.off, size = o.size || 16; return `<span class="stt ${c} ${label ? '' : 'iconly'}"${label ? '' : ` role="img" aria-label="${esc(o.title || k)}"`}${o.title ? ` title="${esc(o.title)}"` : ''}>${ic(i, size, k === 'run' ? 'spin' : '')}${label ? `<span>${label}</span>` : ''}</span>`; };
+const stt = (k, t) => status(k, t);
 const sw = (on, act, arg, label, dis) => `<button type="button" class="sw" role="switch" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label, title: label, disabled: !!dis })}></button>`;
-const cbx = (on, act, arg, label) => `<button type="button" class="cb" role="checkbox" ${attrs({ 'aria-checked': String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on ? ic('check', 15) : ''}</button>`;
+const cbx = (on, act, arg, label) => `<button type="button" class="cb ${on === 'mixed' ? 'mixed' : ''}" role="checkbox" ${attrs({ 'aria-checked': on === 'mixed' ? 'mixed' : String(!!on), 'data-act': act, 'data-arg': arg, 'data-k': `${act}:${arg}`, 'aria-label': label })}>${on === 'mixed' ? '<span class="dash"></span>' : on ? ic('check', 15) : ''}</button>`;
 const seg = (items, cur, act, label) => `<div class="segc" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" aria-pressed="${v === cur}" data-act="${act}" data-arg="${v}" data-k="${act}:${v}">${t}</button>`).join('')}</div>`;
-const pbar = (p, cls = '') => `<div class="pb ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${Math.max(2, Math.round(p * 100))}%"></i></div>`;
+/* xbar(id, opts): THE progress bar. Segments done / skipped / failed, a label, N of M, a percent, elapsed and ETA, and a legend when skipped or failed exist.
+   opts: { label, noun, done, total, skipped, failed, rate (items per second; omit to estimate from updates), start (ms), meta: ['count','pct','elapsed','eta'], still, bare }
+   const b = xbar('install', { label: 'Installing', total: 120 }); host.innerHTML = b.html(); b.update({ done: 40, skipped: 2 });  // repaints [data-xbar="install"] */
+const SEGC = { ok: 'var(--ok)', ready: 'var(--accent)', there: 'var(--info)', fail: 'var(--err)', skip: 'var(--warn)' };
+const XBARS = {};
+const fmtT = s => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+function xbar(id, o = {}) {
+  const b = XBARS[id] = XBARS[id] || { id, samples: [], rate: null };
+  Object.assign(b, { label: '', noun: '', done: 0, skipped: 0, failed: 0, total: 1, meta: ['count', 'pct', 'elapsed', 'eta'], start: Date.now() }, b.o || {}, o); b.o = { ...(b.o || {}), ...o };
+  b.update = p => {
+    Object.assign(b, p); const t = p.now || Date.now(), n = b.done + b.skipped + b.failed, last = b.samples[b.samples.length - 1];
+    if (last && t > last[0] && n > last[1]) { const r = (n - last[1]) / ((t - last[0]) / 1000); b.rate = b.rate == null ? r : b.rate * .7 + r * .3; }
+    if (!last || n !== last[1]) b.samples.push([t, n]); if (b.samples.length > 12) b.samples.shift();
+    b.now = t; b.paint(); return b;
+  };
+  b.html = () => xbarHTML(b, id);
+  b.paint = () => { const el = document.querySelector(`[data-xbar="${CSS.escape(id)}"]`); if (el) el.outerHTML = b.html(); };
+  return b;
+}
+/* field(o): THE text field. The label lives inside the field: where a placeholder would be while empty, small at the top-left once focused or filled, and it stays.
+   o: { id, label, value, type, hint, error, icon, trail (html), dis, ro, mono, attrs (raw attributes: data-in, data-val, data-k, maxlength), cls }
+   The hint or the error is one line under the field. Floating is pure CSS (:placeholder-shown), so a re-render never loses it. */
+const field = o => { const id = o.id || 'f' + Math.random().toString(36).slice(2, 7), bad = !!o.error; return `<div class="fldw ${o.cls || ''}"><div class="fld ${bad ? 'bad' : ''} ${o.dis ? 'dis' : ''} ${o.icon ? 'hasi' : ''} ${o.trail ? 'hast' : ''}">${o.icon ? `<span class="fi">${ic(o.icon, 18)}</span>` : ''}<div class="fb"><input id="${esc(id)}" class="fin ${o.mono ? 'mono' : ''}" type="${o.type || 'text'}" placeholder="${esc(o.ph || " ")}" value="${esc(o.value || '')}" autocomplete="off" spellcheck="false" ${o.dis ? 'disabled' : ''} ${o.ro ? 'readonly' : ''} ${bad ? 'aria-invalid="true"' : ''} ${o.hint || bad ? `aria-describedby="${esc(id)}-h"` : ''} ${o.attrs || ''}><label for="${esc(id)}">${o.label}</label></div>${o.trail ? `<span class="ft">${o.trail}</span>` : ''}</div>${o.hint || bad ? `<div class="fh ${bad ? 'err' : ''}" id="${esc(id)}-h" ${bad ? 'role="alert"' : ''}>${o.error || o.hint}</div>` : ''}</div>`; };
 /* the one search field: the same shaded pill, icon and height wherever it is used */
 const srch = (label, ph, val, inName, key, attrs = '') => `<label class="srch">${ic('search', 16)}<span class="sr-only">${label}</span><input type="search" placeholder="${ph}" value="${esc(val)}" data-val="${esc(val)}" data-in="${inName}" data-k="${key}" ${attrs}></label>`;
 /* one way to show a path: right-aligned and cut at the start, so the folder or file name stays visible; the full path is the tooltip */
 const pth = s => `<span class="pth" title="${esc(s)}"><bdi>${esc(s)}</bdi></span>`;
 const fold = (on, act, arg, label) => `<button type="button" class="fold ${on ? 'on' : ''}" aria-expanded="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-arg="${arg}" data-k="${act}:${arg}">${ic('chev', 16)}</button>`;
-const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
+const sech = (title, right = '', o = {}) => `<div class="sech ${o.click ? 'click' : ''}" ${o.click ? `data-act="${o.click[0]}" data-arg="${o.click[1]}"` : ''}><span class="t">${title}</span><span class="r8">${/^\d+$/.test(String(right).trim()) ? cnt(String(right).trim()) : right}</span>${o.fold !== undefined ? fold(o.fold, o.click[0], o.click[1], (o.fold ? 'Fold ' : 'Unfold ') + o.plain) : ''}</div>`;
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
 const hl = (text, q) => { const t = esc(text); if (!q) return t; const i = text.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return t; return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -41,6 +124,8 @@ const ftime = t => { const d = new Date(t); return `${String(d.getHours()).padSt
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; const h = Math.round(m / 60); if (h < 24) return `${h} h ago`; const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`; };
 const dayLabel = t => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const dd = Math.floor((d0 - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return dd <= 0 ? 'Today' : dd === 1 ? 'Yesterday' : fdate(t); };
 const hm = mins => mins < 1 ? `${Math.max(1, Math.round(mins * 60))} s` : (mins = Math.round(mins)) < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ' ' + (mins % 60) + ' min' : ''}`;
+/* time since a start (ms timestamp), for hm(): hm takes minutes, never seconds */
+const sinceMins = start => (Date.now() - start) / 60000;
 const DAY = 864e5;
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = () => Math.random().toString(36).slice(2, 8);
@@ -188,7 +273,7 @@ function recordVersion(p) {
   if (typeof lodReuse === 'function') lodReuse(p);
 }
 const vName = v => v.name || vLabel(v.t);
-function saveVersion(p, name) { /* name null: update the current version in place */
+function saveVersion(p, name) { /* name null: update the current version in location */
   ensureVersions(p);
   const s = vsnap(p), cur = p.versions.find(v => v.id === p.cur);
   if (name) { const v = { id: 'v' + uid(), t: Date.now(), name, summary: p.pending || 'Saved', snap: s }; p.versions.push(v); p.cur = v.id; }
@@ -382,17 +467,59 @@ function jobEta(j) {
   else if (j.p >= .02 && el >= 3) { const pr = el / j.p; j.tot = j.tot == null ? pr : j.tot + (pr - j.tot) * .15; }
   return { el, left: j.tot == null ? null : j.tot - el };
 }
-function jbar(j, step, cls = '') {
-  const e = jobEta(j), over = e.left != null && e.left <= 0;
-  const left = e.left == null ? 'estimating' : over ? 'over' : '-' + clockT(Math.ceil(e.left));
-  const line = [step, over ? 'taking longer than expected' : ''].filter(Boolean).join(' · ');
-  /* a run that counts its items (j.total, j.failed, j.skipped): the bar fills red (failed), orange (skipped), then blue
-     (done), each as wide as its share of the total; without counts it is the plain bar. */
-  const tot = j.total || 0, nf = j.failed || 0, ns = j.skipped || 0;
-  const seg = tot > 0 && (nf || ns) ? (() => { let room = 100; const w = n => { const x = Math.min(room, n / tot * 100); room -= x; return x; }; const f = w(nf), k = w(ns), d = w(Math.round(j.p * tot)); return `<div class="pb seg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(j.p * 100)}"><i class="sf" style="width:${f}%"></i><i class="sk" style="width:${k}%"></i><i class="sd" style="width:${d}%"></i></div>`; })() : pbar(j.p, cls);
-  const mid = `<b class="jpp">${Math.round(j.p * 100)} %</b>${nf ? ` <span class="jpf">${nf} failed</span>` : ''}${ns ? ` <span class="jpk">${ns} skipped</span>` : ''}`;
-  const [head, tail] = /^(.*) (\([^()]*\))$/.exec(line) ? [RegExp.$1, ' ' + RegExp.$2] : [line, ''];
-  return `<div class="jp">${line ? `<div class="jps"><b>${esc(head)}</b>${esc(tail)}</div>` : ''}<div class="jpr">${seg}<span class="jpt">${clockT(e.el)}</span><span class="jpc">${mid}</span><span class="jpt r">${left}</span></div></div>`;
+/* THE bar renderer (xbar, jbar, pbar, segbar and the job card all come through here, one look): the label above (optional), the segmented bar, and under it three
+   slots, left | centre | right. Each slot is optional and is text or a function of the state: { n, T, pct, done, skipped, failed, elapsed, eta, elapsedText, etaText, item, size, step }.
+   The centre is the percentage unless given. A kind sets sensible defaults for the left and right slot:
+     time      elapsed | percent | time left           (the default, as before)
+     download  File N of M · item | percent | bytes done of total · time left
+     install   Mod N of M · item  | percent | time left
+     build     the step           | percent | time left
+   b: { label, kind, left, centre, right, item, size, step, total, done, skipped, failed | segs, pct, elapsed, eta, still, bare, ind, counts, incomplete } */
+const XPRE = {
+  time: { left: s => s.elapsedText, right: s => s.etaClock },
+  download: { left: s => `File ${Math.min(s.n + 1, s.T)} of ${s.T}${s.item ? ' · ' + s.item : ''}`, right: s => [s.size, s.etaText].filter(Boolean).join(' · ') },
+  install: { left: s => `Mod ${Math.min(s.n + 1, s.T)} of ${s.T}${s.item ? ' · ' + s.item : ''}`, right: s => s.etaText },
+  build: { left: s => s.step || '', right: s => s.etaText }
+};
+function xbarHTML(b, id = '') {
+  const T = Math.max(1, b.total || 100), segs = b.segs || [['ok', b.done || 0], ['skip', b.skipped || 0], ['fail', b.failed || 0]], n = b.segs ? segs.filter(s => s[0] !== 'miss').reduce((a, s) => a + s[1], 0) : (b.done || 0) + (b.skipped || 0) + (b.failed || 0);
+  const pct = b.pct != null ? b.pct : Math.round(n / T * 100), now = b.now || Date.now(), el = b.elapsed != null ? b.elapsed : (now - (b.start || now)) / 1000;
+  const rate = b.o && b.o.rate != null ? b.o.rate : b.rate, eta = b.eta !== undefined ? b.eta : (rate && n < T ? (T - n) / rate : null), still = b.still && b.elapsed == null;
+  const etaText = still ? '' : eta == null ? 'estimating' : eta <= 1 ? 'almost done' : `${fmtT(eta)} left`, etaClock = still ? '' : eta == null ? 'estimating' : eta <= 1 ? 'almost done' : '-' + clockT(Math.ceil(eta));
+  const st = { n, T, pct, done: b.done || 0, skipped: b.skipped || 0, failed: b.failed || 0, elapsed: el, eta, elapsedText: still ? '' : clockT(el), etaText, etaClock, item: b.item || '', size: b.size || '', step: b.step || '' };
+  const pre = XPRE[b.kind || 'time'], slot = (v, d) => { const x = v !== undefined ? v : d; return typeof x === 'function' ? x(st) : x || ''; };
+  const L = slot(b.left, pre.left), C = slot(b.centre, `${pct} %`), R = slot(b.right, pre.right);
+  const sk = (segs.find(s => s[0] === 'skip' || s[0] === 'hitch') || [0, 0])[1], fl = (segs.find(s => s[0] === 'fail') || [0, 0])[1];
+  const kind = k => ({ skip: 'hitch', done: 'ok' }[k] || k), seg = ([k, v, l]) => v > 0 ? `<i class="s-${kind(k)}" style="width:${Math.max(v / T * 100, .6).toFixed(2)}%" title="${l || ''}${l ? ': ' + v : ''}"></i>` : '';
+  const bar = `<div class="pb seg ${b.incomplete ? 'incomplete' : ''} ${b.ind ? 'ind' : ''} ${b.cls || ''}" ${b.bare && id ? `data-xbar="${esc(id)}"` : ''} role="progressbar" aria-valuemin="0" aria-valuemax="${T}" aria-valuenow="${n}">${b.ind ? '<i></i>' : segs.map(seg).join('')}</div>`;
+  if (b.bare) return bar;
+  const legend = sk || fl ? `<div class="xlg">${sk ? `<span><i style="background:var(--warn)"></i>skipped ${sk}</span>` : ''}${fl ? `<span><i style="background:var(--err)"></i>failed ${fl}</span>` : ''}</div>` : '';
+  const counts = b.counts ? `<div class="jpn">${b.counts.map(([i, c, l, k]) => `<span class="${k || ''}">${ic(i, 14)} <b>${c}</b> ${l}</span>`).join('')}</div>` : '';
+  return `<div class="jp xbar" ${id ? `data-xbar="${esc(id)}"` : ''}>${b.label ? `<div class="jps">${b.label}</div>` : ''}${bar}${L || C || R ? `<div class="jpr"><span class="jpt jl">${L}</span><b class="jpp">${C}</b><span class="jpt jr">${R}</span></div>` : ''}${legend}${counts}</div>`;
+}
+/* jbar(job, label, cls, counts, opts): the job bar, now a thin adapter over the shared bar */
+function jbar(j, step, cls = '', counts = null, opts = {}) {
+  const e = opts.still ? null : jobEta(j), tot = j.total || 0, pp = Math.round(j.p * 100), nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0);
+  let segs, T;
+  if (j.segs) { segs = j.segs; T = Math.max(1, tot); }
+  else { const wf = Math.min(100, nf / Math.max(1, tot) * 100), wh = Math.min(100 - wf, nh / Math.max(1, tot) * 100); segs = [['ok', Math.max(0, pp - wf - wh)], ['hitch', wh], ['fail', wf]]; T = 100; }
+  return xbarHTML({ label: step, total: T, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: !!opts.still, bare: !!opts.bare, counts, incomplete: opts.incomplete, cls, kind: 'time', start: Date.now(), ...(opts.slots || {}) });
+}
+/* pbar(p, kind): a plain bar. kind: warn | err | ind */
+const pbar = (p, cls = '') => xbarHTML({ total: 100, bare: true, ind: /ind/.test(cls), segs: [[/err/.test(cls) ? 'fail' : /warn/.test(cls) ? 'skip' : 'ready', Math.max(2, Math.round(p * 100))]] });
+/* segbar(parts, total, big): segments for a group header */
+const segbar = (parts, total) => xbarHTML({ total: Math.max(1, total), bare: true, segs: parts });
+
+/* The job card: what a long job is for, and how far it is. One row (kind icon, title, state on the right, at most one action), the
+   bar under it at full width, then one muted line of meta and time left. States: idle, running, paused, failed, done. */
+const JOBST = { idle: ['wait', 'Waiting'], running: ['run', 'Running'], paused: ['off', 'Paused'], failed: ['err', 'Failed'], done: ['ok', 'Done'] };
+function jobCard(o) {
+  /* o: { kind (icon), title, state, stateText, act, more, j (job: p, start, total, failed, skipped), bar: { kind: download | install | build | time, left, centre, right, item, size, step } } */
+  const st = o.state || 'running', [k, t] = JOBST[st], j = o.j || { p: 0, start: Date.now() };
+  const e = st === 'running' ? jobEta(j) : null, tot = j.total || 100, pp = Math.round(j.p * 100), nf = j.failed || 0, nh = (j.hitch || 0) + (j.skipped || 0);
+  const segs = [['ok', Math.max(0, Math.round(j.p * tot) - nf - nh)], ['hitch', nh], ['fail', nf]];
+  const bar = xbarHTML({ total: tot, segs, pct: pp, elapsed: e ? e.el : null, eta: e ? (e.left == null ? null : e.left) : undefined, still: st !== 'running', cls: st === 'failed' ? 'bad' : '', kind: 'time', ...(o.bar || {}) });
+  return `<div class="card sunk jcard st-${st}" role="status" aria-label="${esc(o.title)}: ${t}"><div class="jh"><span class="jk">${ic(o.kind || 'box', 18)}</span><b class="jt" title="${esc(o.title)}">${esc(o.title)}</b>${status(k, o.stateText || t)}${o.act ? `<span class="ja">${o.act}</span>` : ''}</div>${bar}${o.more || ''}</div>`;
 }
 
 /* ===== the running jobs: the one source of the sidebar spinner and the floating snackbars =====
@@ -407,10 +534,26 @@ function runningJobs() {
 /* ===== toasts ===== */
 /* A toast about a failure shows the error mark, any other the info mark: every snackbar has this first column. */
 const toastBad = text => /could not|couldn.t|failed|error/i.test(text);
+/* Toasts: at most three, newest last; the same text refreshes the existing one; hovering or focusing a toast pauses its timer; closing clears the timer. */
+const TOAST_T = {};
+const toastArm = (id, ms) => { const t = TOAST_T[id] || (TOAST_T[id] = {}); clearTimeout(t.h); t.end = Date.now() + ms; t.left = ms; t.h = setTimeout(() => { delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); render(); }, ms); };
+const toastDrop = id => { const t = TOAST_T[id]; if (t) clearTimeout(t.h); delete TOAST_T[id]; U.toasts = U.toasts.filter(x => x.id !== id); };
 function toast(text, withUndo = false) {
-  const id = uid(); U.toasts.push({ id, text, undo: withUndo }); if (U.toasts.length > 2) U.toasts.shift();
-  setTimeout(() => { U.toasts = U.toasts.filter(t => t.id !== id); render(); }, withUndo ? 5000 : 3500);
+  const ms = withUndo ? 6000 : 4000, dup = U.toasts.find(t => t.text === text && !!t.undo === !!withUndo);
+  if (dup) { toastArm(dup.id, ms); return; }
+  const id = uid(); U.toasts.push({ id, text, undo: withUndo });
+  while (U.toasts.length > 3) toastDrop(U.toasts[0].id);
+  toastArm(id, ms);
 }
+{ const idOf = n => { const t = n && n.closest ? n.closest('.toast[data-key]') : null; return t ? t.dataset.key : null; };
+  const pause = id => { const t = id && TOAST_T[id]; if (t && t.h) { clearTimeout(t.h); t.h = 0; t.left = Math.max(1500, t.end - Date.now()); } };
+  const resume = id => { const t = id && TOAST_T[id]; if (t && !t.h) toastArm(id, t.left || 2000); };
+  document.addEventListener('pointerover', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) pause(id); });
+  document.addEventListener('pointerout', ev => { const id = idOf(ev.target); if (id && id !== idOf(ev.relatedTarget)) resume(id); });
+  /* a toast can move or vanish from under a still pointer (its neighbours leave), so no pointerout arrives: any pointer move frees the paused ones it is no longer over */
+  document.addEventListener('pointermove', ev => { for (const id of Object.keys(TOAST_T)) { const t = TOAST_T[id]; if (t.h) continue; const over = [...document.querySelectorAll(`.toast[data-key="${id}"]`)].some(el => { const r = el.getBoundingClientRect(); return (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) || el.contains(document.activeElement); }); if (!over) resume(id); } });
+  document.addEventListener('focusin', ev => pause(idOf(ev.target)));
+  document.addEventListener('focusout', ev => resume(idOf(ev.target))); }
 
 /* ===== render loop with a small DOM morph (keeps focus, inputs and running animations) ===== */
 function syncAttrs(a, b) {
@@ -485,3 +628,7 @@ function placeMenu() {
 function winBox() { const el = document.getElementById('win'); const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, s: r.width / 1280 }; }
 function fitWin() { const s = Math.min(1, (innerWidth - 32) / 1280, (innerHeight - 32) / 720); document.getElementById('win').style.setProperty('--ws', Math.max(0.3, s)); }
 addEventListener('resize', fitWin);
+
+/* the one group header (approved A, 2026-12-10: the Installed header). o: { title, act, arg, k, open, grip: 'drag' | 'none', gid, chip, ctl, more, extra, headCls }
+   grip 'drag' shows the handle; 'none' keeps its space so every name starts at the same x. ctl: a switch, or the lock when the group cannot be switched off. */
+const grpHead = o => `<div class="sech click ${o.headCls || ''}" data-act="${o.act}" data-arg="${esc(o.arg)}">${o.grip === 'drag' ? `<span class="grip" data-grip="group" data-id="${esc(o.gid)}" title="Drag to move the group">${ic('grip', 16)}</span>` : `<span class="grip" style="visibility:hidden">${ic('grip', 16)}</span>`}<button type="button" class="t" data-act="${o.act}" data-arg="${esc(o.arg)}" data-k="${esc(o.k)}"${o.grip === 'drag' ? ' data-move="group"' : ''} aria-expanded="${!!o.open}">${o.title}</button><span class="r8">${o.extra || ''}${o.chip || ''}${o.ctl || ''}${o.more || ''}</span>${fold(!!o.open, o.act, o.arg, (o.open ? 'Fold ' : 'Unfold ') + o.title)}</div>`;
