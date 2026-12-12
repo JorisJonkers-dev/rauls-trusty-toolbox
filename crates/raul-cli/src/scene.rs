@@ -208,6 +208,10 @@ fn lib_start(s: &Start) -> tool::Start {
             .push(("uGridsToLoad".to_owned(), s.grids.to_string()));
     }
     start.game_lock.clone_from(&s.lock);
+    // LOCAL TRIAL (mod-stage set 3): the profile's INIs as the user-data template (nvmod #275).
+    if let Some(t) = std::env::var_os("RAUL_SCENE_USERDATA") {
+        start.userdata = Some(std::path::PathBuf::from(t));
+    }
     if let Some(root) = &s.gpu_sysfs {
         start.gpu_sysfs.clone_from(root);
     }
