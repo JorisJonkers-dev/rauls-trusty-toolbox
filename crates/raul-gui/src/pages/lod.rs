@@ -86,7 +86,8 @@ crate::texts!(TEXTS {
     STAGE_OF = "step {n} of {m}";
     ESTIMATE = "With these settings: {words}";
     LAST_BUILD = "Last build: {size}";
-    ESTIMATE_HOVER = "What lodwright's plan expects for the terrain. Objects and trees add to it, and the time depends on your machine.";
+    ESTIMATE_HOVER = "Worked out from the LOD builds made on this computer, scaled to these settings.";
+    ESTIMATE_HOVER_FIRST = "A first estimate: no LOD build has been made here yet, so this is a typical figure for these settings. After the first build it comes from how long that build really took.";
     STEP_ADD_MOD = "Adding the LOD Mod";
     STEP_WORKING = "Working";
     UNREADABLE = "The command finished, but what it printed could not be read.";
@@ -159,6 +160,15 @@ crate::errors!(ERRORS {
 const GENERATE_DIALOG: &str = "lod-generate";
 const PRESET_DIALOG: &str = "lod-preset";
 const STOP_DIALOG: &str = "lod-stop";
+
+/// What the hover of the estimate says: that it is a first estimate, or what the figures were scaled from.
+fn estimate_hover(estimate: Option<&Estimate>) -> &'static str {
+    if estimate.is_some_and(Estimate::is_first_estimate) {
+        ESTIMATE_HOVER_FIRST
+    } else {
+        ESTIMATE_HOVER
+    }
+}
 
 /// The reads a return to the page runs again: the plan, the mod list, the settings and the estimate, so a change
 /// made on another page (Fine-tune, the Installed page) shows when the person comes back.
@@ -744,7 +754,7 @@ impl Lod {
                 }
                 if let Some(text) = &estimate {
                     ui.label(RichText::new(text).color(t.muted.color()))
-                        .on_hover_text(ESTIMATE_HOVER);
+                        .on_hover_text(estimate_hover(self.estimate.as_ref()));
                 } else {
                     ui.label(RichText::new(COST_UNKNOWN).color(t.muted.color()));
                 }
@@ -1745,7 +1755,7 @@ fn quality_doc(texture: u32) -> Doc {
 
 /// What `raul lod estimate` prints for the fixture Instance: 2.2 GB and about 15 minutes.
 fn fixture_estimate() -> Estimate {
-    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8}"#)
+    parse_estimate(r#"{"output_bytes":2200000000,"expected_seconds":900,"threads":8,"basis":"measured","runs":3}"#)
         .expect("a synthetic estimate")
 }
 
@@ -2017,7 +2027,7 @@ mod tests {
     }
 
     #[test]
-    fn the_quality_card_shows_the_estimate_of_the_plan_once_it_has_one() {
+    fn the_quality_card_shows_the_estimate_once_it_has_one_and_says_when_it_is_a_first_estimate() {
         let mut page = with_mod(
             State {
                 instance: Some(INSTANCE.to_owned()),
@@ -2046,8 +2056,9 @@ mod tests {
             });
         h.run_steps(3);
         assert!(
-            h.query_by_label("With these settings: about 1.9 GB · about 15 min")
-                .is_some()
+            h.query_by_label("With these settings: about 1.9 GB · about 15 min · first estimate")
+                .is_some(),
+            "no recorded build is behind it, and the card says so"
         );
     }
 
