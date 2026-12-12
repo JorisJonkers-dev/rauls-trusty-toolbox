@@ -10,10 +10,6 @@
 use super::settings::Command;
 use serde_json::Value;
 
-/// The most rows one group shows before "Show N more".
-pub const GROUP_CAP: usize = 40;
-/// The most rows all groups show together while a search or a filter is on.
-pub const FILTER_CAP: usize = 120;
 /// The pages "Open next N pages" opens at once.
 pub const OPEN_AT_ONCE: usize = 10;
 
@@ -838,18 +834,6 @@ pub fn matches(row: &PlanRow, query: &str, filter: Filter) -> bool {
         && (query.is_empty() || row.item.name.to_lowercase().contains(&query.to_lowercase()))
 }
 
-/// How many rows of a group show: all when "Show more" was pressed; else what is left of the filtered cap while a
-/// search or a filter is on, and the group's cap otherwise.
-pub fn shown(visible: usize, filtered: bool, more: bool, so_far: usize) -> usize {
-    if more {
-        visible
-    } else if filtered {
-        visible.min(FILTER_CAP.saturating_sub(so_far))
-    } else {
-        visible.min(GROUP_CAP)
-    }
-}
-
 /// The pages "Open next 10 pages" opens: the Mods still to download that have a page and are not waited for, in
 /// the list's order.
 pub fn next_pages<'a>(rows: &'a [PlanRow], waiting: &[String]) -> Vec<&'a PlanRow> {
@@ -1086,14 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn show_more_raises_the_cap_of_a_searched_or_filtered_group_too() {
-        assert_eq!(shown(130, true, false, 0), FILTER_CAP);
-        assert_eq!(shown(130, true, true, 0), 130);
-        assert_eq!(shown(30, true, true, FILTER_CAP), 30);
-    }
-
-    #[test]
-    fn search_and_filters_narrow_the_rows_and_the_caps_hold() {
+    fn search_and_filters_narrow_the_rows() {
         let d = doc();
         let r = rows(
             &d,
@@ -1117,10 +1094,6 @@ mod tests {
         let c = Counts::of(&r);
         assert_eq!(Filter::ToDownload.count(&c), 0);
         assert_eq!(Filter::ALL.map(Filter::label)[2], "To download");
-        assert_eq!(shown(90, false, false, 0), GROUP_CAP);
-        assert_eq!(shown(90, false, true, 0), 90);
-        assert_eq!(shown(90, true, false, 100), FILTER_CAP - 100);
-        assert_eq!(shown(5, true, false, FILTER_CAP + 5), 0);
     }
 
     #[test]

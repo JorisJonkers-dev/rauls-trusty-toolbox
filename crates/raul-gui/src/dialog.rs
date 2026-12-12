@@ -387,7 +387,7 @@ impl Dialogs {
                     valid = list.selected.is_some();
                 }
                 ui.add_space(12.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::dialog_footer(ui, |ui| {
                     if let Some(action) = &dialog.action {
                         let kind = if dialog.danger {
                             ButtonKind::Danger
@@ -479,9 +479,86 @@ impl Dialogs {
     }
 }
 
+/// The frame of the one modal on screen, for the layout tests: the visible area that is not the whole window.
+#[cfg(test)]
+pub(crate) fn modal_rect(ctx: &egui::Context) -> egui::Rect {
+    let screen = ctx.content_rect();
+    ctx.memory(|m| {
+        m.areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter_map(|l| m.area_rect(l.id))
+            .find(|r| r.width() < screen.width() - 1.0 && r.height() < screen.height() - 1.0)
+    })
+    .expect("a modal is on screen")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    /// Draws `dialog` in a tall window and checks the footer: it ends at the frame's bottom inset (20), its buttons
+    /// reach the right inset (22), the primary one is the rightmost, and no band is left above it.
+    fn assert_fits(dialog: Dialog, buttons: &[&str], last_text: &str) {
+        let mut dialogs = Dialogs::default();
+        dialogs.open(dialog);
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| dialogs.show(ui.ctx(), &crate::theme::DARK));
+        h.run();
+        let frame = modal_rect(&h.ctx);
+        let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
+        let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
+        assert!(
+            (frame.bottom() - 20.0 - bottom).abs() < 1.5,
+            "footer bottom {bottom} vs frame {}",
+            frame.bottom()
+        );
+        let right = rects.iter().map(egui::Rect::right).fold(0.0, f32::max);
+        assert!((frame.right() - 22.0 - right).abs() < 1.5, "right edge");
+        assert!(
+            rects.windows(2).all(|w| w[0].right() >= w[1].right()),
+            "the primary button is the rightmost"
+        );
+        let text = h.get_by_label_contains(last_text).rect();
+        let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
+        assert!(top - text.bottom() < 30.0, "empty band above the footer");
+    }
+
+    #[test]
+    fn an_info_dialog_ends_in_its_close_button() {
+        assert_fits(
+            Dialog::info("about", "About", vec!["Just some words.".into()]),
+            &["Close"],
+            "Just some",
+        );
+    }
+
+    #[test]
+    fn a_confirm_dialog_puts_its_action_rightmost() {
+        assert_fits(
+            Dialog::confirm("rm", "Remove?", "It costs a lot.", "Remove").danger(),
+            &["Remove", "Cancel"],
+            "It costs",
+        );
+    }
+
+    #[test]
+    fn a_name_dialog_sits_on_its_footer() {
+        let field = NameField {
+            label: "Name".into(),
+            value: "Mine".into(),
+            existing: Vec::new(),
+            current: None,
+            named: Named::Profile,
+        };
+        let d = Dialog::name("name", "New profile", Some("Pick a name."), "Create", field);
+        assert_fits(d, &["Create", "Cancel"], "Pick a name");
+    }
 
     #[test]
     fn an_answer_is_read_once() {
