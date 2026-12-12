@@ -2324,6 +2324,7 @@ dependencies = [
  "flate2",
  "jsonschema",
  "lodwright-api",
+ "lodwright-assets",
  "lodwright-contract",
  "lodwright-core",
  "lodwright-testkit",
