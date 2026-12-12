@@ -6,7 +6,7 @@ use raul_testkit as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use raul_modlist::matcher::{By, Md5Lookup, NexusRef, NoLookup, Outcome, assign};
+use raul_modlist::matcher::{By, Match, Md5Lookup, NexusRef, NoLookup, Outcome, Refusal, assign};
 use raul_modlist::watch::{Candidate, Wanted};
 
 fn w(id: &str, file: Option<&str>, size: Option<u64>, md5: Option<&str>) -> Wanted {
@@ -93,20 +93,20 @@ fn a_name_match_with_the_wrong_size_or_md5_is_refused_not_taken() {
     let ws = [w("a", Some("A.7z"), Some(10), None)];
     let files = [f("A.7z", 11)];
     let o = run(&ws, &files, &[]);
-    assert!(o.matches.is_empty());
+    assert_eq!(o.matches, [] as [Match; 0]);
     assert_eq!(o.refused.len(), 1);
     assert!(o.refused[0].why.contains("11 bytes"), "{:?}", o.refused);
 
     let ws = [w("a", Some("A.7z"), Some(10), Some("aa"))];
     let files = [f("A.7z", 10)];
     let o = run(&ws, &files, &[("A.7z", "bb")]);
-    assert!(o.matches.is_empty());
+    assert_eq!(o.matches, [] as [Match; 0]);
     assert!(o.refused[0].why.contains("not the list's aa"));
     let o = run(&ws, &files, &[]);
     assert!(o.refused[0].why.contains("could not be read"));
     let o = run(&ws, &files, &[("A.7z", "AA")]);
     assert_eq!(got(&o, &files, "a"), Some(("A.7z", By::Md5)));
-    assert!(o.refused.is_empty());
+    assert_eq!(o.refused, [] as [Refusal; 0]);
 }
 
 #[test]
@@ -178,12 +178,11 @@ fn a_size_shared_by_two_entries_or_two_files_is_not_guessed() {
         w("a", Some("A.7z"), Some(10), None),
         w("b", Some("B.7z"), Some(10), None),
     ];
-    assert!(run(&ws, &[f("x.7z", 10)], &[]).matches.is_empty());
+    assert_eq!(run(&ws, &[f("x.7z", 10)], &[]).matches, [] as [Match; 0]);
     let one = [w("a", Some("A.7z"), Some(10), None)];
-    assert!(
-        run(&one, &[f("x.7z", 10), f("y.7z", 10)], &[])
-            .matches
-            .is_empty()
+    assert_eq!(
+        run(&one, &[f("x.7z", 10), f("y.7z", 10)], &[]).matches,
+        [] as [Match; 0]
     );
 }
 
@@ -214,7 +213,7 @@ fn a_version_placeholder_takes_a_version_and_nothing_else() {
         Some(("Gamma Mod v1.2b.7z", By::Pattern))
     );
     let o = run(&ws, &files[..1], &[]);
-    assert!(o.matches.is_empty());
+    assert_eq!(o.matches, [] as [Match; 0]);
 }
 
 #[test]
@@ -344,17 +343,19 @@ fn another_version_of_a_file_the_list_names_without_size_or_md5_is_taken() {
         Some(5),
         None,
     )];
-    assert!(
-        run(&sized, &[f("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9)], &[])
-            .matches
-            .is_empty()
+    assert_eq!(
+        run(&sized, &[f("Vanilla_UI_Plus_New_Vegas_948.1.7z", 9)], &[]).matches,
+        [] as [Match; 0]
     );
     // Two entries of one base name are not told apart by it.
     let twins = [
         w("a", Some("Thing_1.0.7z"), None, None),
         w("b", Some("Thing_2.0.7z"), None, None),
     ];
-    assert!(run(&twins, &[f("Thing_3.0.7z", 9)], &[]).matches.is_empty());
+    assert_eq!(
+        run(&twins, &[f("Thing_3.0.7z", 9)], &[]).matches,
+        [] as [Match; 0]
+    );
 }
 
 /// The Living Desert (Nexus mod 64623): its two files have a space before `.ini`, ` - ` in the name and the upload time
@@ -401,7 +402,7 @@ fn partial_and_hidden_files_are_never_matched() {
         f(".A.7z", 5),
         f("Mod-55-1-0-1700000000.7z.tmp", 5),
     ];
-    assert!(run(&ws, &files, &[]).matches.is_empty());
+    assert_eq!(run(&ws, &files, &[]).matches, [] as [Match; 0]);
 }
 
 #[test]
@@ -467,7 +468,7 @@ fn the_nexus_lookup_names_a_file_by_its_md5_and_the_matcher_says_what_it_learned
         budget: 10,
     };
     let o = assign(&[a], &files, &mut |_| Some("ee".into()), &fake);
-    assert!(o.matches.is_empty());
+    assert_eq!(o.matches, [] as [Match; 0]);
 }
 
 #[test]
@@ -507,7 +508,7 @@ fn without_a_lookup_no_file_is_read_for_it() {
         },
         &NoLookup,
     );
-    assert!(o.matches.is_empty());
+    assert_eq!(o.matches, [] as [Match; 0]);
     assert_eq!(reads.get(), 0);
 }
 
@@ -541,7 +542,7 @@ fn reasons_have_words_and_codes_that_read_back() {
         By::Size,
     ] {
         assert_eq!(By::from_code(by.code()), Some(by));
-        assert!(!by.as_str().is_empty());
+        assert_ne!(by.as_str(), "");
     }
     assert_eq!(By::from_code("nonsense"), None);
     assert!(By::Md5 < By::Name && By::Name < By::Pattern && By::Pattern < By::ModId);

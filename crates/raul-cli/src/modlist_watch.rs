@@ -177,6 +177,7 @@ fn env_var(name: &str) -> Option<String> {
 }
 
 /// `raul modlist watch`.
+#[allow(clippy::too_many_lines)] // the phases of one watch, in order
 pub(crate) fn watch(
     ctx: &Context,
     list: &ModList,

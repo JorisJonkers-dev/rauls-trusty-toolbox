@@ -87,6 +87,62 @@ fn newest<'a>(files: &[&'a FileEntry]) -> Option<&'a FileEntry> {
         .copied()
 }
 
+/// The file of `live` that has the version the list records, with the reason: the only one, else the one with the
+/// mod's name, else the newest main file. `None` when no file has that version.
+fn by_version<'a>(
+    live: &[&'a FileEntry],
+    ask: &Ask,
+    version: &str,
+) -> Option<(&'a FileEntry, String)> {
+    let want = plain_version(version);
+    let hits: Vec<&FileEntry> = live
+        .iter()
+        .copied()
+        .filter(|f| plain_version(&f.version) == want)
+        .collect();
+    if hits.len() == 1 {
+        return Some((
+            hits[0],
+            format!("it is version {version}, which the list records"),
+        ));
+    }
+    if hits.len() > 1 {
+        let own: Vec<&FileEntry> = hits
+            .iter()
+            .copied()
+            .filter(|f| {
+                !ask.name.is_empty() && (same(&f.name, &ask.name) || same(&f.file_name, &ask.name))
+            })
+            .collect();
+        if let Some(f) = newest(&own) {
+            return Some((
+                f,
+                format!(
+                    "it is version {version} and has the mod's name ({})",
+                    ask.name
+                ),
+            ));
+        }
+        let mains: Vec<&FileEntry> = hits.iter().copied().filter(|f| is_main(f)).collect();
+        let pool = if mains.is_empty() { &hits } else { &mains };
+        if let Some(f) = newest(pool) {
+            return Some((
+                f,
+                format!(
+                    "{} files are version {version}; took the {}newest",
+                    hits.len(),
+                    if mains.is_empty() {
+                        ""
+                    } else {
+                        "main file, the "
+                    }
+                ),
+            ));
+        }
+    }
+    None
+}
+
 /// The file of `files` the list means, with the reason, or why there is none.
 ///
 /// # Errors
@@ -140,52 +196,8 @@ pub fn pick<'a>(files: &'a [FileEntry], ask: &Ask) -> Result<(&'a FileEntry, Str
     }
     let mut missed = String::new();
     if let Some(version) = ask.version.as_deref().filter(|v| !v.trim().is_empty()) {
-        let want = plain_version(version);
-        let hits: Vec<&FileEntry> = live
-            .iter()
-            .copied()
-            .filter(|f| plain_version(&f.version) == want)
-            .collect();
-        if hits.len() == 1 {
-            return Ok((
-                hits[0],
-                format!("it is version {version}, which the list records"),
-            ));
-        }
-        if hits.len() > 1 {
-            let own: Vec<&FileEntry> = hits
-                .iter()
-                .copied()
-                .filter(|f| {
-                    !ask.name.is_empty()
-                        && (same(&f.name, &ask.name) || same(&f.file_name, &ask.name))
-                })
-                .collect();
-            if let Some(f) = newest(&own) {
-                return Ok((
-                    f,
-                    format!(
-                        "it is version {version} and has the mod's name ({})",
-                        ask.name
-                    ),
-                ));
-            }
-            let mains: Vec<&FileEntry> = hits.iter().copied().filter(|f| is_main(f)).collect();
-            let pool = if mains.is_empty() { &hits } else { &mains };
-            if let Some(f) = newest(pool) {
-                return Ok((
-                    f,
-                    format!(
-                        "{} files are version {version}; took the {}newest",
-                        hits.len(),
-                        if mains.is_empty() {
-                            ""
-                        } else {
-                            "main file, the "
-                        }
-                    ),
-                ));
-            }
+        if let Some(found) = by_version(&live, ask, version) {
+            return Ok(found);
         }
         missed = format!("Nexus lists no file of version {version}; ");
     }

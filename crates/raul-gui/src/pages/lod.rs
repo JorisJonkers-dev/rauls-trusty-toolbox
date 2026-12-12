@@ -202,6 +202,7 @@ fn say(cx: &mut PageCx<'_>, text: &str) {
 
 /// The LOD page.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // each is a separate fact about what the page has read or shown
 pub struct Lod {
     /// Its toolkit-free state.
     pub state: State,

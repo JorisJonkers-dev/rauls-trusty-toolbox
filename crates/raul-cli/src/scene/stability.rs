@@ -837,7 +837,7 @@ mod tests {
         let names = vec!["a".to_owned(), "b".to_owned()];
         let stop = || false;
         let w = Watcher::new(&names, &stop);
-        assert!(w.take_crashed().is_empty());
+        assert_eq!(w.take_crashed(), [] as [(String, std::path::PathBuf); 0]);
         w.event(tool::SweepEvent::Crashed {
             index: 1,
             name: "b".to_owned(),

@@ -1592,7 +1592,10 @@ mod tests {
         let lost = vec![ask_for("Pt4", 7, None, Some("Nothing"))];
         let mut hands = Vec::new();
         let looked = look_up(&api, &lost, &mut hands, &mut report);
-        assert!(looked.found.is_empty());
+        assert_eq!(
+            looked.found,
+            [] as [(String, raul_core::nexus::download::Wanted); 0]
+        );
         assert!(hands[0].why.contains("no file named"), "{}", hands[0].why);
     }
 

@@ -140,7 +140,7 @@ mod tests {
         );
         let ok = check_masters(
             &names(&["FalloutNV.esm", "TaleOfTwoWastelands.esm"]),
-            &[data.clone()],
+            std::slice::from_ref(&data),
         );
         assert_eq!(ok, Ok(()));
         let all = names(&[
@@ -150,7 +150,7 @@ mod tests {
             "Other Patch.esp",
         ]);
         assert_eq!(
-            check_masters(&all, &[data.clone()]),
+            check_masters(&all, std::slice::from_ref(&data)),
             Err("Tale of Bi Wastelands + TTW Reputations Patch.esm needs TTW Reputations.esm, which is not installed (and 1 more plugin has a missing master)".to_owned())
         );
         // The master in another folder of the stack is installed; names compare without case.
@@ -168,7 +168,7 @@ mod tests {
     fn a_file_that_is_no_plugin_has_no_masters() {
         let dir = nvmod_testkit::TempDir::new("preflight-none");
         std::fs::write(dir.path().join("x.esp"), b"not a plugin").unwrap();
-        assert!(masters_of(&dir.path().join("x.esp")).is_empty());
-        assert!(masters_of(&dir.path().join("gone.esp")).is_empty());
+        assert_eq!(masters_of(&dir.path().join("x.esp")), [] as [String; 0]);
+        assert_eq!(masters_of(&dir.path().join("gone.esp")), [] as [String; 0]);
     }
 }
