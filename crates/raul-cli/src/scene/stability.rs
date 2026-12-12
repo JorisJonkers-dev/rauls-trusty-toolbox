@@ -674,11 +674,14 @@ mod tests {
     }
 
     fn jsonl(rows: &[(&str, &str, &str)]) -> String {
-        rows.iter()
-            .map(|(ts, level, msg)| {
-                format!("{{\"ts\":\"2026-11-16T09:40:{ts}Z\",\"level\":\"{level}\",\"message\":\"{msg}\"}}\n")
-            })
-            .collect()
+        use std::fmt::Write as _;
+        rows.iter().fold(String::new(), |mut out, (ts, level, msg)| {
+            let _ = writeln!(
+                out,
+                "{{\"ts\":\"2026-11-16T09:40:{ts}Z\",\"level\":\"{level}\",\"message\":\"{msg}\"}}"
+            );
+            out
+        })
     }
 
     #[test]
