@@ -20,6 +20,11 @@ title = "The add-on goes right above its mod, its plugin after the mod's plugin"
 status = "implemented"
 
 [[item]]
+id = "plugin_after_masters"
+title = "An add-on plugin without the master flag never goes among the masters: after a master trigger it follows the last master"
+status = "implemented"
+
+[[item]]
 id = "off_stays_off"
 title = "A turned-off add-on stays off and a removed one is not added back"
 status = "implemented"
