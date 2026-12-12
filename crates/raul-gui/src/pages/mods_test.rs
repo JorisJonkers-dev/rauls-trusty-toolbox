@@ -59,6 +59,8 @@ crate::texts!(TEXTS {
     JOB_UNKNOWN = "The Toolbox lost track of that job. Try again.";
     JOB_ENDED = "That job had already ended.";
     CANCELLED = "Cancelled";
+    INTERRUPTED = "Stability test interrupted";
+    INTERRUPTED_WHY = "The Toolbox closed before the test ended.";
 });
 
 /// Why the setup the Mods page shares cannot be tested or measured, if it cannot: a list not read yet, one that could not
@@ -185,6 +187,28 @@ pub fn game_busy(jobs: &crate::jobs::Jobs, shell: &super::ShellState) -> Option<
         _ if shell.playing_since.is_some() || shell.starting_game => Some(BUSY_GAME),
         _ => None,
     }
+}
+
+/// The running stability test as one progress section in the shared style (the LOD build's): the step, the facts line
+/// under it, and the bar with Cancel at its right end. Returns whether Cancel was pressed.
+pub(super) fn running_section(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    step: &str,
+    facts: &str,
+    fraction: f32,
+) -> bool {
+    let mut cancel = false;
+    ui.label(RichText::new(step).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())));
+    ui.label(RichText::new(facts).color(t.muted.color()));
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            cancel = widgets::small_button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
+            widgets::progress(ui, Some(fraction));
+        });
+    });
+    cancel
 }
 
 #[cfg(test)]
