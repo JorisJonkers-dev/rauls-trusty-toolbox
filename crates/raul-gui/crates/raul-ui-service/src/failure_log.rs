@@ -133,6 +133,7 @@ pub fn install_summary(stdout: &str) -> Option<String> {
 /// The text of one entry: `when` is the time line, `args` the command line as it was run.
 #[must_use]
 pub fn entry(when: &str, args: &[String], out: &Output) -> String {
+    use std::fmt::Write as _;
     let code = out
         .code
         .map_or_else(|| "none (stopped)".to_owned(), |c| c.to_string());
