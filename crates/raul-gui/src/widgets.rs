@@ -2432,7 +2432,8 @@ impl<'a> TextField<'a> {
                         edit = edit.font(f);
                     }
                     centred_edit(edit, FIELD_HEIGHT)
-                        .desired_width(width - 2.0 * FIELD_PADDING_X)
+                        .margin(egui::Margin::ZERO)
+                        .desired_width((width - 2.0 * FIELD_PADDING_X).max(0.0))
                         .show(ui)
                 })
                 .inner
@@ -3351,6 +3352,60 @@ mod tests {
             clicked.load(Ordering::Relaxed),
             "the click was lost when a block appeared above the header"
         );
+    }
+
+    #[test]
+    fn a_section_header_that_does_not_fold_is_a_heading_and_senses_no_click() {
+        let clicked = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let clicked = clicked.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let header = section_header(ui, "Benchmark");
+                    assert!(
+                        !header.sense.senses_click(),
+                        "a plain header senses no click"
+                    );
+                    clicked.fetch_or(header.clicked(), Ordering::Relaxed);
+                })
+        };
+        h.run();
+        assert!(h.query_by_role(egui::accesskit::Role::Button).is_none());
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Heading, "Benchmark")
+                .is_some(),
+            "the plain header reads as a heading"
+        );
+        h.get_by_label("Benchmark").click();
+        h.run_steps(2);
+        assert!(!clicked.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_folding_section_header_is_a_button_and_folds() {
+        let open = Arc::new(AtomicBool::new(false));
+        let mut h = {
+            let open = open.clone();
+            Harness::builder()
+                .with_size([600.0, 400.0])
+                .with_context_setup(crate::set_up)
+                .build_ui(move |ui| {
+                    let now = open.load(Ordering::Relaxed);
+                    if section_header_open(ui, "Setup", Some(now)).clicked() {
+                        open.store(!now, Ordering::Relaxed);
+                    }
+                })
+        };
+        h.run();
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Button, "Setup")
+                .is_some()
+        );
+        h.get_by_label("Setup").click();
+        h.run_steps(2);
+        assert!(open.load(Ordering::Relaxed), "a click folds it open");
     }
 
     #[test]

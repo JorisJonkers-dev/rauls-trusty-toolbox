@@ -126,7 +126,7 @@ pub fn card(ui: &mut egui::Ui, t: &Tokens, state: &mut State, shown: &mut Shown)
         });
         ui.add_space(crate::layout::SECTION_HEADER_GAP);
         if state.lines().is_empty() && state.runs.is_empty() {
-            ui.label(RichText::new(LOG_NONE).color(t.muted.color()));
+            widgets::card_text(ui, RichText::new(LOG_NONE).color(t.muted.color()));
         } else {
             asked = full_log(ui, t, state, shown);
         }

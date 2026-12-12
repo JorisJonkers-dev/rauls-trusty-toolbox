@@ -2649,6 +2649,14 @@ function histTrack() {
   HIST.moving = false;
 }
 const histGo = l => { HIST.moving = true; if (HIST.cur && HIST.cur.open && l.page === HIST.cur.page && !l.open) U.focus = 'mlc:' + HIST.cur.open; U.menu = null; U.page = l.page; if (l.page === 'colls') UM.open = l.open; if (U.ptab) { if (l.tab) U.ptab[l.page] = l.tab; else delete U.ptab[l.page]; } U.scrollTop = true; render(); };
+/* one rule for Play: a job that holds the game (benchmark, stability test, pictures) is shown in Play's place with a way to it */
+function gameJob() {
+  const p = P(); if (!p) return null;
+  if (J['bench:' + p.id]) return { label: 'Benchmark running', page: 'bench' };
+  if (J['stab:' + p.id]) return { label: 'Stability test running', page: 'stab' };
+  if (J['pics:' + p.id]) return { label: 'Taking pictures', page: 'pics' };
+  return null;
+}
 function topHTML() {
   histTrack();
   const p = P(), run = U.run, chk = U.play && U.play.state === 'checking';
@@ -2656,6 +2664,7 @@ function topHTML() {
   /* Play is a plain primary button; Checking and Starting put the spinner in place of its icon, Stop is a secondary button */
   const P0 = { k: 'primary', cls: 'play', icon: 'play' };
   if (run) play = btn(`Stop \u00b7 ${hm(sinceMins(run.start))}`, { k: 'sec', cls: 'play', icon: 'stop', act: 'stopGame', arg: '' });
+  else if (gameJob()) { const g = gameJob(); play = btn(`${g.label} (Go to)`, { k: 'sec', cls: 'play', icon: 'stop', act: 'nav', arg: g.page, title: `${g.label}. Play waits until it ends.` }); }
   else if (U.play && U.play.state === 'starting') play = btn('Starting\u2026', { ...P0, busy: true, dis: true });
   else if (chk) play = btn(`Checking ${Math.min(U.play.i + 1, U.play.list.length)}/${U.play.list.length}`, { ...P0, busy: true, dis: true });
   else if (U.play && U.play.state === 'warned') play = btn('Play anyway', { ...P0, act: 'playAnyway', arg: '', title: 'Starts the game with the warnings shown' });
@@ -2930,7 +2939,7 @@ function testParts(p) {
   const jb = J['bench:' + p.id], js = J['stab:' + p.id], jpix = J['pics:' + p.id];
   const noMod = !p.mods.some(m => m.on), noModWhy = 'No mod is on, so there is nothing to test.';
   const last = p.bench[p.bench.length - 1], prev = p.bench[p.bench.length - 2];
-  const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="empty">No benchmark for ${esc(p.name)} yet.</div>`;
+  const tiles = last ? `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv okc">${last.avg} fps</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">${last.low} fps</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">${last.ft} ms</div><div class="sl">p99 ${last.p99} ms</div></div><div class="stile"><div class="sl">${prev ? `Against ${fdate(prev.t)}` : 'First run'}</div>${prev ? `<div class="sv ${last.avg >= prev.avg ? 'okc' : 'warnc'}">${last.avg >= prev.avg ? '+' : ''}${Math.round((last.avg - prev.avg) / prev.avg * 100)} %</div>` : '<div class="sv">–</div>'}</div></div>` : `<div class="stiles"><div class="stile"><div class="sl">Average</div><div class="sv">–</div></div><div class="stile"><div class="sl">1 % low</div><div class="sv">–</div></div><div class="stile"><div class="sl">Frame time</div><div class="sv">–</div><div class="sl">p99 – ms</div></div><div class="stile"><div class="sl">First run</div><div class="sv">–</div></div></div>`;
   const bw = S.g.benchWin || 'min', BW = { head: 'No window: nothing to watch, and the benchmark starts fastest.', min: 'The game starts minimized and silent. Open its window to watch; it ignores keys and clicks until the benchmark ends.', full: 'The game fills the screen with a frame rate counter, silent. It ignores keys and clicks; close its window to cancel.' };
   const benchWin = jb ? '' : `<div class="rows" style="margin:0 0 12px"><div class="r" style="min-height:60px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><div class="nm">Game window</div><div class="sub">${BW[bw]}</div></div><span class="end">${seg([['head', 'Headless'], ['min', 'Minimized'], ['full', 'Full screen']], bw, 'benchWin', 'Benchmark game window')}</span></div></div>`;
   const bc = bsCfg(p), bsum = bsRun(p);
@@ -6027,8 +6036,6 @@ function ovExtra(L, p, c, x, handN) {
   const choices = `<div class="card ovn"><span class="muted" style="display:inline-flex">${ic('sliders', 18)}</span><div class="ovt"><b>Installer choices</b><span class="muted">${nask} not configured</span></div>${btn('Open', { k: 'ghost', cls: 'sm', act: 'mlTab', arg: 'ch' })}</div>`;
   return `<div class="ovgrid">${next}${lastLine}${choices}</div>${grid}${facts}`;
 }
-
-function gameJob() { return J.game || null; }
 
 /* tabbed top-level pages: move the slim toolbar's actions into the tab row, right-aligned */
 function moveActions() {

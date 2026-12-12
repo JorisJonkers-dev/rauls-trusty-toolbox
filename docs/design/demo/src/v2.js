@@ -295,8 +295,6 @@ function ovExtra(L, p, c, x, handN) {
   return `<div class="ovgrid">${next}${lastLine}${choices}</div>${grid}${facts}`;
 }
 
-function gameJob() { return J.game || null; }
-
 /* tabbed top-level pages: move the slim toolbar's actions into the tab row, right-aligned */
 function moveActions() {
   document.querySelectorAll('.mscroll .pg').forEach(pgE => {
