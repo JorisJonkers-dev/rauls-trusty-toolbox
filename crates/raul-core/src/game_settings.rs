@@ -362,7 +362,7 @@ impl Default for Values {
             volume: 80,
             music: true,
             sensitivity: 5.0,
-            accel: true,
+            accel: false,
             vertical_match: false,
             invert_y: false,
             hand: BTreeMap::new(),
@@ -574,12 +574,34 @@ fn read_text(path: &Path) -> Result<Option<String>, Refusal> {
 /// # Errors
 /// A file exists and could not be read as text.
 pub fn read_run(run_dir: &Path) -> Result<Values, Refusal> {
+    Ok(Values::read(&read_run_texts(run_dir)?))
+}
+
+/// The text of the three INI files of `run_dir`; a file that is not there is empty.
+///
+/// # Errors
+/// A file exists and could not be read as text.
+pub fn read_run_texts(run_dir: &Path) -> Result<Texts, Refusal> {
     let files = RunFiles::of_run(run_dir);
-    Ok(Values::read(&Texts {
+    Ok(Texts {
         fallout: read_text(&files.fallout)?.unwrap_or_default(),
         prefs: read_text(&files.prefs)?.unwrap_or_default(),
         custom: read_text(&files.custom)?.unwrap_or_default(),
-    }))
+    })
+}
+
+/// The INI files of a benchmark's own copy of the game configuration. `seed` is the `Fallout.ini` the copy starts from
+/// (the archive list the Profile needs); `player` is the text of the person's own files, which are only read. The copy
+/// takes the options of `custom` when the benchmark has settings of its own, else the options the person's files hold
+/// ("Same as the game settings"), so the person's files never change.
+#[must_use]
+pub fn bench_texts(seed: &str, player: &Texts, custom: Option<&Values>) -> Texts {
+    let values = custom.cloned().unwrap_or_else(|| Values::read(player));
+    values.apply(&Texts {
+        fallout: seed.to_owned(),
+        prefs: player.prefs.clone(),
+        custom: player.custom.clone(),
+    })
 }
 
 /// Writes `values` into the files of `run_dir` and says whether any file changed. A missing `Fallout.ini` is made from
@@ -648,8 +670,8 @@ mod tests {
         assert_eq!((d.frame_cap, d.shadow, d.anisotropy), (60, 3, 8));
         assert_eq!((d.fov, d.volume), (75, 80));
         assert!((d.sensitivity - 5.0).abs() < f64::EPSILON);
-        assert!(d.vsync && d.subtitles && d.music && d.accel);
-        assert!(!d.upscaling && !d.vertical_match && !d.invert_y);
+        assert!(d.vsync && d.subtitles && d.music);
+        assert!(!d.upscaling && !d.vertical_match && !d.invert_y && !d.accel);
     }
 
     #[test]
@@ -866,5 +888,53 @@ mod tests {
         let folder = nvmod_run::my_games(&run.path().join("userdata"));
         std::fs::create_dir_all(folder.join("Fallout.ini")).unwrap();
         assert!(read_run(run.path()).is_err());
+    }
+    #[test]
+    fn a_bench_copy_takes_the_custom_options_and_leaves_the_player_text_as_it_was() {
+        let player = texts();
+        let before = player.clone();
+        let custom = Values {
+            width: 1280,
+            height: 720,
+            window: Window::Windowed,
+            ..Values::read(&player)
+        };
+        let copy = bench_texts("[Archive]\r\nbUseArchives=1\r\n", &player, Some(&custom));
+        assert_eq!(
+            get(&copy.prefs, DISPLAY, "iSize W").as_deref(),
+            Some("1280")
+        );
+        assert_eq!(get(&copy.prefs, DISPLAY, "iSize H").as_deref(), Some("720"));
+        assert_eq!(
+            get(&copy.prefs, DISPLAY, "bFull Screen").as_deref(),
+            Some("0")
+        );
+        // The seed is the copy's own Fallout.ini, and the lines no option owns stay.
+        assert_eq!(
+            get(&copy.fallout, "Archive", "bUseArchives").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            get(&copy.prefs, "Audio", "fAudioMasterVolume").as_deref(),
+            Some("0.80")
+        );
+        assert_eq!(player, before);
+    }
+
+    #[test]
+    fn a_bench_copy_without_custom_options_has_the_options_of_the_player_files() {
+        let player = texts();
+        let copy = bench_texts("", &player, None);
+        assert_eq!(Values::read(&copy), Values::read(&player));
+    }
+
+    #[test]
+    fn the_texts_of_a_run_folder_are_read_and_a_missing_file_is_empty() {
+        let run = nvmod_testkit::TempDir::new("game-read-texts");
+        assert_eq!(read_run_texts(run.path()), Ok(Texts::default()));
+        let folder = nvmod_run::my_games(&run.path().join("userdata"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("FalloutPrefs.ini"), PREFS).unwrap();
+        assert_eq!(read_run_texts(run.path()).unwrap().prefs, PREFS);
     }
 }
