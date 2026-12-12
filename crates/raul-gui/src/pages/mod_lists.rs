@@ -1852,10 +1852,7 @@ impl ModLists {
                 error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
             }
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                    action = Some(NexusAct::Cancel);
-                }
+            widgets::dialog_footer(ui, |ui| {
                 match add.check.clone() {
                     None => {
                         let ready = !add.link.trim().is_empty() && !add.checking;
@@ -1886,6 +1883,9 @@ impl ModLists {
                             }
                         });
                     }
+                }
+                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                    action = Some(NexusAct::Cancel);
                 }
             });
         });
@@ -1962,10 +1962,7 @@ impl ModLists {
                 ui.add_space(12.0);
                 export_save_row(ui, t, &form, &mut action);
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                        action = Some(ExportAct::Cancel);
-                    }
+                widgets::dialog_footer(ui, |ui| {
                     let busy = self.pending.has(Job::Export);
                     let ready = !form.name.trim().is_empty()
                         && form.folder.is_some()
@@ -1977,6 +1974,9 @@ impl ModLists {
                             action = Some(ExportAct::Export);
                         }
                     });
+                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                        action = Some(ExportAct::Cancel);
+                    }
                 });
             },
         );

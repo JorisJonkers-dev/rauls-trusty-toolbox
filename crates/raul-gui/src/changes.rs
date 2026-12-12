@@ -442,7 +442,7 @@ fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act:
             });
     }
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         if changes.is_empty() {
             if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
                 *act = Some(Act::Close);
@@ -523,7 +523,7 @@ fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Ac
     }
     let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    widgets::dialog_footer(ui, |ui| {
         let accepted = check.is_ok();
         let create = ui.add_enabled_ui(accepted, |ui| {
             widgets::button(ui, ButtonKind::Primary, CREATE)
@@ -634,6 +634,51 @@ mod tests {
             ..Snapshot::default()
         };
         Unsaved::new("Mine", "", Vec::new(), Snapshot::default(), live)
+    }
+
+    /// Draws the dialog in a tall window and checks that its footer ends at the frame's bottom inset, packs to the
+    /// right inset, and leaves no empty band above it.
+    fn assert_footer_fits(mut unsaved: Unsaved, buttons: &[&str], last_text: &str, gap: f32) {
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+            });
+        h.run();
+        let frame = crate::dialog::modal_rect(&h.ctx);
+        let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
+        let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
+        assert!((frame.bottom() - 20.0 - bottom).abs() < 1.5, "bottom inset");
+        let right = rects.iter().map(egui::Rect::right).fold(0.0, f32::max);
+        assert!((frame.right() - 22.0 - right).abs() < 1.5, "right inset");
+        assert!(
+            rects.windows(2).all(|w| w[0].right() >= w[1].right()),
+            "the primary button is the rightmost"
+        );
+        let text_bottom = h
+            .query_all_by_label_contains(last_text)
+            .map(|n| n.rect().bottom())
+            .fold(0.0, f32::max);
+        let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
+        assert!(top - text_bottom < gap, "empty band above the footer");
+    }
+
+    #[test]
+    fn the_empty_changes_dialog_is_as_tall_as_its_content() {
+        let mut u = state();
+        u.discard();
+        u.open_list();
+        assert_footer_fits(u, &[CLOSE], NO_CHANGES, 30.0);
+    }
+
+    #[test]
+    fn the_name_step_sits_on_its_footer() {
+        let mut u = state();
+        u.open_name("");
+        // The label, 4 px, the 40 px field and 12 px of space come before the footer.
+        assert_footer_fits(u, &[CREATE, BACK], NAME_LABEL, 70.0);
     }
 
     #[test]
