@@ -362,7 +362,7 @@ impl Default for Values {
             volume: 80,
             music: true,
             sensitivity: 5.0,
-            accel: true,
+            accel: false,
             vertical_match: false,
             invert_y: false,
             hand: BTreeMap::new(),
@@ -648,8 +648,8 @@ mod tests {
         assert_eq!((d.frame_cap, d.shadow, d.anisotropy), (60, 3, 8));
         assert_eq!((d.fov, d.volume), (75, 80));
         assert!((d.sensitivity - 5.0).abs() < f64::EPSILON);
-        assert!(d.vsync && d.subtitles && d.music && d.accel);
-        assert!(!d.upscaling && !d.vertical_match && !d.invert_y);
+        assert!(d.vsync && d.subtitles && d.music);
+        assert!(!d.upscaling && !d.vertical_match && !d.invert_y && !d.accel);
     }
 
     #[test]

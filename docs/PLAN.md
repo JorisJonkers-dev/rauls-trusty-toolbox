@@ -1,5 +1,7 @@
 # Plan: Raul's tRusty Toolbox
 
+> Note: nvmod-rs, lodwright-rs and loot-rs move into this workspace as ordinary crates and stop being submodules (ADR-0033, proposed); the submodule text below applies to nv-rs and ttwright-rs only once that lands.
+>
 > Note: the Known-good set described below was removed (ADR-0018); the submodule pins and the lock files are the set.
 
 Status: **superseded in part by [REORG.md](REORG.md) (2026-11-16).** Where the two differ (who owns orchestration, tool

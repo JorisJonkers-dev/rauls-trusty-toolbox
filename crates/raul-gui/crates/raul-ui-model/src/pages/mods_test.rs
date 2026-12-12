@@ -58,17 +58,27 @@ impl Progress {
         format!("Loading cells · {} of {}", self.place, self.total)
     }
 
-    /// The facts line: "6 of 61 min · crashes 0 · hitches 2", and without the hitches while the run has not
-    /// counted any.
-    pub fn facts_line(&self) -> String {
-        let hitches = self
-            .hitches
-            .map_or_else(String::new, |h| format!(" · hitches {h}"));
-        format!(
-            "{} of {} min · crashes 0{hitches}",
-            self.minutes,
-            estimate_minutes(self.total)
-        )
+    /// The part done as a whole percentage, 0 to 100.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn percent(&self) -> u8 {
+        (self.fraction() * 100.0).round().clamp(0.0, 100.0) as u8
+    }
+
+    /// The facts line: "12 % · about 18 min left · crashes 0 · hitches 2". The time left is the shared estimate
+    /// ([`crate::eta::Eta`]) and is left out until there is one; the hitches are left out while the run has not counted
+    /// any, rather than claiming there were none.
+    pub fn facts_line(&self, minutes_left: Option<u32>) -> String {
+        let mut line = format!("{} %", self.percent());
+        if let Some(left) = crate::eta::minutes_left_text(minutes_left) {
+            line.push_str(" · ");
+            line.push_str(&left);
+        }
+        line.push_str(" · crashes 0");
+        if let Some(h) = self.hitches {
+            line.push_str(" · hitches ");
+            line.push_str(&h.to_string());
+        }
+        line
     }
 }
 
@@ -468,7 +478,11 @@ mod tests {
         s.advance(23, 6, 0);
         let p = s.running.unwrap();
         assert_eq!(p.stage_line(), "Loading cells · 23 of 122");
-        assert_eq!(p.facts_line(), "6 of 61 min · crashes 0 · hitches 0");
+        assert_eq!(p.facts_line(None), "18 % · crashes 0 · hitches 0");
+        assert_eq!(
+            p.facts_line(Some(14)),
+            "18 % · about 14 min left · crashes 0 · hitches 0"
+        );
         assert!((p.fraction() - 22.0 / 122.0).abs() < 1e-6);
         s.advance(500, 7, 1);
         assert_eq!(s.running.unwrap().place, 122);
@@ -480,17 +494,17 @@ mod tests {
         // were none.
         let mut s = State::default();
         s.start(80);
-        s.advance_place(23, 12);
+        s.advance_place(21, 12);
         assert_eq!(
-            s.running.unwrap().facts_line(),
-            "12 of 40 min · crashes 0",
+            s.running.unwrap().facts_line(None),
+            "25 % · crashes 0",
             "no hitch count, so no claim"
         );
         // What a run counted stays when a later report carries no count.
         s.advance(24, 13, 2);
         s.advance_place(25, 13);
         let p = s.running.unwrap();
-        assert_eq!(p.facts_line(), "13 of 40 min · crashes 0 · hitches 2");
+        assert_eq!(p.facts_line(None), "30 % · crashes 0 · hitches 2");
         assert_eq!(p.place, 25);
     }
 

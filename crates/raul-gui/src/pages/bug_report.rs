@@ -232,18 +232,16 @@ impl BugReport {
         });
         self.hide = hide;
         ui.add_space(14.0);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_enabled_ui(!asking, |ui| {
-                    if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Archive), SAVE_ZIP)
-                        .clicked()
-                    {
-                        *save = true;
-                    }
-                    if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
-                        *close = true;
-                    }
-                });
+        widgets::dialog_footer(ui, |ui| {
+            ui.add_enabled_ui(!asking, |ui| {
+                if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Archive), SAVE_ZIP)
+                    .clicked()
+                {
+                    *save = true;
+                }
+                if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
+                    *close = true;
+                }
             });
         });
     }
@@ -263,12 +261,10 @@ fn busy(ui: &mut egui::Ui, t: &Tokens, close: &mut bool) {
     crate::blocks::working_card(ui, t, BUSY_NOTE, None);
     // A save that takes a while can be left: Cancel closes the dialog, the save goes on unseen (B31).
     ui.add_space(14.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
-                *close = true;
-            }
-        });
+    widgets::dialog_footer(ui, |ui| {
+        if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
+            *close = true;
+        }
     });
 }
 
@@ -295,17 +291,13 @@ fn saved(
     ui.label(egui::RichText::new(name).strong().color(t.text.color()));
     ui.label(egui::RichText::new(SAVED_NOTE).color(t.muted.color()));
     ui.add_space(14.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Primary, DONE).clicked() {
-                *close = true;
-            }
-            if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), SHOW_FOLDER)
-                .clicked()
-            {
-                *show_folder = path.parent().map(std::path::Path::to_path_buf);
-            }
-        });
+    widgets::dialog_footer(ui, |ui| {
+        if widgets::button(ui, ButtonKind::Primary, DONE).clicked() {
+            *close = true;
+        }
+        if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), SHOW_FOLDER).clicked() {
+            *show_folder = path.parent().map(std::path::Path::to_path_buf);
+        }
     });
 }
 
@@ -321,12 +313,10 @@ fn failed(ui: &mut egui::Ui, t: &Tokens, why: &str, close: &mut bool) {
     ui.add_space(12.0);
     error_block(ui, t, &NOT_SAVED, Some(why));
     ui.add_space(14.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
-                *close = true;
-            }
-        });
+    widgets::dialog_footer(ui, |ui| {
+        if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
+            *close = true;
+        }
     });
 }
 
