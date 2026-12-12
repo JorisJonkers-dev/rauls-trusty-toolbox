@@ -178,7 +178,7 @@ impl Overlays {
                     ui.add_space(6.0);
                 }
                 ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::dialog_footer(ui, |ui| {
                     close = crate::widgets::button(
                         ui,
                         crate::widgets::ButtonKind::Primary,

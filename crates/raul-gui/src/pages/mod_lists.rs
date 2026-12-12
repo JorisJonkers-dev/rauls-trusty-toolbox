@@ -54,7 +54,6 @@ crate::texts!(TEXTS {
     ML_TILE_DOWNLOAD = "To download";
     ML_TILE_OFF = "Disabled";
     ML_SEARCH = "Search the collection";
-    ML_SHOW_MORE = "Show {n} more";
     ML_NO_MATCH = "No mods match.";
     ML_NO_MATCH_FOR = "No mods match “{q}”.";
     ML_CLEAR = "Clear filters";
@@ -263,8 +262,8 @@ crate::errors!(ERRORS {
         "The collection is installed. The line below says why."
     );
     ML_DOWNLOAD_FAILED = (
-        "The mods were not downloaded",
-        "The files that came in stay in your downloads folder. The line below says why."
+        "Some mods were not downloaded from Nexus",
+        "The mods that came in are kept. Press Download to try the rest again. The line below says why."
     );
 });
 
@@ -1793,11 +1792,7 @@ impl ModLists {
                 None => {
                     ui.add_space(8.0);
                     ui.label(RichText::new(ML_LINK).strong());
-                    let link = ui.add(
-                        egui::TextEdit::singleline(&mut add.link)
-                            .hint_text(ML_LINK_HINT)
-                            .desired_width(f32::INFINITY),
-                    );
+                    let link = crate::widgets::TextField::new(&mut add.link, ML_LINK_HINT).show(ui);
                     link.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_LINK)
                     });
@@ -1837,10 +1832,8 @@ impl ModLists {
                     ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
                     if add.new_profile {
                         ui.label(ML_PROFILE_NAME);
-                        let name = ui.add(
-                            egui::TextEdit::singleline(&mut add.profile_name)
-                                .desired_width(f32::INFINITY),
-                        );
+                        let name =
+                            crate::widgets::TextField::new(&mut add.profile_name, "").show(ui);
                         name.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_PROFILE_NAME)
                         });
@@ -1859,10 +1852,7 @@ impl ModLists {
                 error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
             }
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                    action = Some(NexusAct::Cancel);
-                }
+            widgets::dialog_footer(ui, |ui| {
                 match add.check.clone() {
                     None => {
                         let ready = !add.link.trim().is_empty() && !add.checking;
@@ -1893,6 +1883,9 @@ impl ModLists {
                             }
                         });
                     }
+                }
+                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                    action = Some(NexusAct::Cancel);
                 }
             });
         });
@@ -1954,8 +1947,7 @@ impl ModLists {
                 export_row(ui, t, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES], true);
                 ui.add_space(12.0);
                 ui.label(RichText::new(ML_EXPORT_NAME).strong());
-                let name =
-                    ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
+                let name = crate::widgets::TextField::new(&mut form.name, "").show(ui);
                 name.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_EXPORT_NAME)
                 });
@@ -1970,10 +1962,7 @@ impl ModLists {
                 ui.add_space(12.0);
                 export_save_row(ui, t, &form, &mut action);
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                        action = Some(ExportAct::Cancel);
-                    }
+                widgets::dialog_footer(ui, |ui| {
                     let busy = self.pending.has(Job::Export);
                     let ready = !form.name.trim().is_empty()
                         && form.folder.is_some()
@@ -1985,6 +1974,9 @@ impl ModLists {
                             action = Some(ExportAct::Export);
                         }
                     });
+                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
+                        action = Some(ExportAct::Cancel);
+                    }
                 });
             },
         );
@@ -2603,20 +2595,19 @@ impl ModLists {
                 Event::Switch(on) => {
                     self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
                 }
-                Event::Answer | Event::Toggle | Event::More(_) => {}
+                Event::Answer | Event::Toggle => {}
             }
         }
     }
 }
 
-/// What the plan view keeps between frames: the search, the filter, the groups folded or shown in full, and the rows
+/// What the plan view keeps between frames: the search, the filter, the groups folded, and the rows
 /// opened. The Collections page and the setup wizard's Mods step show the same plan with it.
 #[derive(Debug, Default)]
 pub(super) struct PlanView {
     query: String,
     filter: Filter,
     folded: Vec<(String, bool)>,
-    more: Vec<String>,
     expanded: Vec<String>,
 }
 
@@ -2625,7 +2616,6 @@ impl PlanView {
     pub(super) fn reset(&mut self) {
         self.query.clear();
         self.filter = Filter::All;
-        self.more.clear();
         self.expanded.clear();
     }
 }
@@ -2676,7 +2666,7 @@ pub(super) fn filter_bar(ui: &mut egui::Ui, t: &Tokens, view: &mut PlanView, c: 
 }
 
 /// The groups of the plan, each a card with its rows: `rows` is the list's Mods in order and `marks` has one entry per
-/// row. Folding, showing more and opening a row are kept in `view`; the events a row asks the page for come back.
+/// row. Folding and opening a row are kept in `view`; the events a row asks the page for come back.
 #[allow(clippy::too_many_lines)] // the groups, each a card with its rows, shared by both plan views
 pub(super) fn plan_groups(
     ui: &mut egui::Ui,
@@ -2724,7 +2714,6 @@ pub(super) fn plan_groups(
         }
         return Vec::new();
     }
-    let mut shown = 0;
     let mut events: Vec<(Event, usize)> = Vec::new();
     for (gi, (gid, title)) in groups.iter().enumerate() {
         let members: Vec<usize> = rows
@@ -2756,12 +2745,7 @@ pub(super) fn plan_groups(
                 .iter()
                 .find(|(g, _)| g == gid)
                 .map_or(gi == 0, |(_, o)| *o);
-        let cap = model::shown(visible.len(), filtered, view.more.contains(gid), shown);
-        let part: &[usize] = if open { &visible[..cap] } else { &[] };
-        // A group shown in full takes no more of the filtered cap than it did before, so no other group loses rows.
-        if open {
-            shown += model::shown(visible.len(), filtered, false, shown);
-        }
+        let part: &[usize] = if open { &visible } else { &[] };
         let present = members
             .iter()
             .filter(|i| rows[**i].row == Row::Present)
@@ -2799,18 +2783,6 @@ pub(super) fn plan_groups(
                     events.push((ev, *i));
                 }
             }
-            if part.len() < visible.len() {
-                let rest = visible.len() - part.len();
-                if tall_click_row(
-                    ui,
-                    t,
-                    &ML_SHOW_MORE.replace("{n}", &rest.to_string()),
-                    "",
-                    |_| {},
-                ) {
-                    events.push((Event::More(gid.clone()), 0));
-                }
-            }
         });
         if fold {
             let now = !open;
@@ -2829,7 +2801,6 @@ pub(super) fn plan_groups(
                     view.expanded.push(id);
                 }
             }
-            Event::More(g) => view.more.push(g),
             other => asked.push((other, i)),
         }
     }
@@ -2845,8 +2816,6 @@ pub(super) enum Event {
     #[allow(dead_code)]
     // the setup Mods step matches it; nothing sends it until there is a questions dialog
     Answer,
-    /// Shows more rows of the group.
-    More(String),
     /// The row's switch: enable (true) or disable (false) this Mod in the Profile.
     Switch(bool),
 }
@@ -5789,7 +5758,7 @@ mod tests {
         assert!(h.query_by_label("The archive is damaged.").is_none());
     }
 
-    /// A list of 125 mods in one group, more than a search shows at once.
+    /// A list of 125 mods in one group.
     fn long_list() -> String {
         let mods: Vec<String> = (0..125)
             .map(|i| {
@@ -5805,7 +5774,7 @@ mod tests {
     }
 
     #[test]
-    fn show_more_grows_a_searched_list_past_the_cap() {
+    fn a_searched_long_list_shows_every_row_and_no_show_more_row() {
         let exec = Arc::new(Canned::new(ok("{}")));
         *exec.show.lock().unwrap() = long_list();
         let app = App::fixture(
@@ -5831,12 +5800,44 @@ mod tests {
             .replace("{m}", "125");
         assert!(h.query_by_label(&all).is_some(), "the search is on");
         assert!(h.query_by_label("Mod 119").is_some());
-        assert!(h.query_by_label("Mod 120").is_none(), "the cap holds");
-        let more = ML_SHOW_MORE.replace("{n}", "5");
-        h.get_by_label(&more).click();
+        assert!(h.query_by_label("Mod 124").is_some(), "no cap hides rows");
+        assert!(
+            h.query_all_by_label_contains("more").next().is_none(),
+            "no Show more row"
+        );
+    }
+
+    #[test]
+    fn a_click_on_the_group_header_folds_and_unfolds_it() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        *exec.show.lock().unwrap() = long_list();
+        let app = App::fixture(
+            page_of("long", ModLists::default()),
+            Jobs::new(exec.clone()).with_nexus(no_key_deps()),
+        );
+        // Tall enough that the row under the 120th is in the window and can be clicked.
+        let mut h = Harness::builder()
+            .with_size([1280.0, 10_000.0])
+            .build_eframe(|cc| {
+                crate::set_up(&cc.egui_ctx);
+                app
+            });
+        settle(&mut h);
+        open_tiny(&mut h);
+        settle(&mut h);
+        assert!(
+            h.query_by_label("Mod 000").is_some(),
+            "the first group starts open"
+        );
+        h.get_by_label("Things").click();
         h.run_steps(4);
-        assert!(h.query_by_label("Mod 124").is_some());
-        assert!(h.query_by_label(&more).is_none());
+        assert!(h.query_by_label("Mod 000").is_none(), "the header folds it");
+        h.get_by_label("Things").click();
+        h.run_steps(4);
+        assert!(
+            h.query_by_label("Mod 000").is_some(),
+            "the header opens it again"
+        );
     }
 
     #[test]

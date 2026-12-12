@@ -300,6 +300,8 @@ pub struct PartsSource(Arc<dyn Parts + Send + Sync>);
 /// The page's parts are read through the `raul` command line in this process: the real source.
 impl Default for PartsSource {
     fn default() -> Self {
+        // The real page is made at start: note where the install is before any update swaps its files.
+        let _ = install_program();
         Self(Arc::new(CliParts::new(InProcessExec::new())))
     }
 }
@@ -937,7 +939,7 @@ impl Versions {
         match &self.state.update {
             Update::Idle | Update::Checking | Update::Checked { .. } => {}
             Update::Failed(why) if why == WAITING.what => {
-                widgets::card(ui, |ui| note(ui, &t, WAITING_NOTE));
+                widgets::card(ui, |ui| card_note(ui, &t, WAITING_NOTE));
             }
             Update::Failed(why) => {
                 widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
@@ -1143,7 +1145,7 @@ impl Versions {
             }
             if version.is_none() {
                 match &self.state.shipped {
-                    Fetch::Failed(why) if why == WAITING.what => note(ui, &t, WAITING_NOTE),
+                    Fetch::Failed(why) if why == WAITING.what => card_note(ui, &t, WAITING_NOTE),
                     Fetch::Failed(why) => error_block(ui, &t, &VERSION_UNREADABLE, Some(why)),
                     Fetch::Idle | Fetch::Loading => {
                         waiting(ui, &t, UPDATE_READING, &version_command());
@@ -1279,7 +1281,7 @@ impl Versions {
                         }
                     });
                 }
-                note(ui, &t, BUILDS_NOTE);
+                card_note(ui, &t, BUILDS_NOTE);
             }
         });
         let mut update_loot = false;
@@ -1654,13 +1656,27 @@ fn banner(
     });
 }
 
+/// The install's own path to start again, taken from the install layout the first time it is asked, which is when the page
+/// is made, before any swap: after one, `current_exe` can name the previous version (it follows the renamed file on Linux).
+fn install_program() -> Option<std::path::PathBuf> {
+    static PROGRAM: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+            Some(raul_core::selfupdate::layout::restart_program(
+                &exe,
+                appimage.as_deref(),
+                raul_core::selfupdate::layout::Os::current(),
+            ))
+        })
+        .clone()
+}
+
 /// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
 /// window stays, so nothing is lost; answers whether this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
-    let program = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-        .ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
     raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
@@ -1676,6 +1692,11 @@ fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
 /// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
 fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
+}
+
+/// [`note`] as plain body text of a card, inset like the card's rows.
+fn card_note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    widgets::card_text(ui, RichText::new(text).color(t.muted.color()));
 }
 
 /// What a finished `raul update check` answered, or why there is none: the command failed, or its answer is not the

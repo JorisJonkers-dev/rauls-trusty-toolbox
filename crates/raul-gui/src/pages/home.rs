@@ -2499,6 +2499,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// #950: the game is a real process that `raul run` started in this process and let go of (as the Play button
+    /// does); when it ends, Home is ready again, whatever page is open.
+    #[cfg(unix)]
+    #[test]
+    fn when_the_game_process_ends_the_app_notices_and_home_is_ready_again() {
+        use nvmod_run::{LaunchSpec, Launcher};
+        let dir = scratch("game-exits");
+        let exec = Arc::new(Recording::default());
+        assert!(registry::command("run").is_some_and(|c| c.awaits.is_none()));
+        let spec = LaunchSpec {
+            program: "sleep".to_owned(),
+            args: vec!["3".to_owned()],
+            env: std::collections::BTreeMap::new(),
+            working_dir: dir.clone(),
+            log: None,
+        };
+        let running = raul_cli::play::RaulLauncher.start(&spec, false).unwrap();
+        let pid = running.pid();
+        lock(&dir, pid, "run nv-rs (program)");
+        drop(running);
+        let mut h = app_in(playable_home(&dir), exec.clone(), [1280.0, 800.0]);
+        h.run();
+        h.get_by_label("Play").click();
+        until(&mut h, "the top bar offers Stop", |h| {
+            h.query_by_label_contains("Stop ·").is_some()
+        });
+        assert!(h.query_by_label("Play").is_none());
+        // The game ends by itself: the watcher looks every two seconds after a three-second grace.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while h.query_by_label("Play").is_none() {
+            assert!(
+                std::time::Instant::now() < end,
+                "Home never noticed that the game ended"
+            );
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(h.query_by_label_contains("Stop ·").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn stop_in_the_top_bar_sends_one_stop_from_another_page() {
         let dir = scratch("stop-elsewhere");
