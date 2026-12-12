@@ -13,6 +13,8 @@
 
 pub mod nif;
 pub mod plugin;
+pub mod remap;
+pub mod retexture;
 
 use std::path::{Path, PathBuf};
 
@@ -126,6 +128,10 @@ pub struct AddonState {
     pub changes: Vec<String>,
     /// Why it failed; `null` unless `status` is `failed`.
     pub error: Option<String>,
+    /// For an add-on that writes no plugin (`plugin` is empty): the Mods it takes its files from, in order. Left out
+    /// for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<Vec<String>>,
 }
 
 /// The add-ons of a Profile (Contract `raul-addons`, version 1).
@@ -181,6 +187,10 @@ struct Remembered {
     /// Add-ons raul turned off because the trigger plugin went away; they come back with it.
     #[serde(default)]
     paused: Vec<String>,
+    /// The source Mods the player chose for a remap add-on, in order (`raul addons sources`); an add-on without an
+    /// entry takes the known packs the Profile lists.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    sources: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 impl Remembered {
@@ -196,6 +206,7 @@ impl Remembered {
             schema_version: 1,
             given: self.given.clone(),
             paused: self.paused.clone(),
+            sources: self.sources.clone(),
         })
         .expect("serialises");
         text.push('\n');
@@ -231,7 +242,7 @@ fn read_marker(dir: &Path) -> Option<Marker> {
     })
 }
 
-fn meta_ini(previous: Option<&[u8]>, addon: &Addon, marker: &Marker) -> Vec<u8> {
+fn meta_ini(previous: Option<&[u8]>, for_what: &str, summary: &str, marker: &Marker) -> Vec<u8> {
     let mut meta = MetaIni::parse(previous.unwrap_or_default());
     meta.set(SECTION, "generated", "true");
     meta.set(SECTION, "addon", &quote_value(&marker.addon));
@@ -240,7 +251,7 @@ fn meta_ini(previous: Option<&[u8]>, addon: &Addon, marker: &Marker) -> Vec<u8> 
     if previous.is_none() {
         let note = format!(
             "Made by raul for {}: {} Turn it off here to keep the mod's own look; raul then leaves it off.",
-            addon.trigger_plugin, addon.summary
+            for_what, summary
         );
         meta.set("General", "notes", &quote_value(&note));
     }
@@ -351,27 +362,60 @@ fn install(
     source: &[u8],
     marker: &Marker,
 ) -> Result<(), String> {
+    install_with(
+        instance,
+        profile,
+        &Made {
+            id: &addon.id,
+            name: &addon.name,
+            for_what: &addon.trigger_plugin,
+            summary: &addon.summary,
+        },
+        marker,
+        |folder| make_files(addon, source, folder),
+        |_| Ok(()),
+    )
+}
+
+/// What the Mod of an add-on is called and how its note reads.
+struct Made<'a> {
+    id: &'a str,
+    name: &'a str,
+    for_what: &'a str,
+    summary: &'a str,
+}
+
+/// [`install`] for any add-on: `make` writes the files into a scratch folder, which is installed as the Mod; `finish`
+/// then gets the Mod's own folder (for files too large to copy through the installer), and the marker is written last.
+fn install_with(
+    instance: &NvmodInstance,
+    profile: &str,
+    made: &Made<'_>,
+    marker: &Marker,
+    make: impl FnOnce(&Path) -> Result<(), String>,
+    finish: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let work = instance
         .root
         .join(".raul")
         .join("addons")
-        .join(format!("{}.making", addon.id));
+        .join(format!("{}.making", made.id));
     let _ = std::fs::remove_dir_all(&work);
     let result = (|| {
-        let folder = work.join(&addon.name);
-        make_files(addon, source, &folder)?;
-        let previous = find_ci(&instance.root.join("mods"), &addon.name)
+        let folder = work.join(made.name);
+        make(&folder)?;
+        let previous = find_ci(&instance.root.join("mods"), made.name)
             .and_then(|d| std::fs::read(d.join("meta.ini")).ok());
         std::fs::write(
             folder.join("meta.ini"),
-            meta_ini(previous.as_deref(), addon, marker),
+            meta_ini(previous.as_deref(), made.for_what, made.summary, marker),
         )
         .map_err(|e| format!("meta.ini: {e}"))?;
         let request = Request {
             instance,
             profile,
             archive: &folder,
-            name: Some(&addon.name),
+            name: Some(made.name),
             dry_run: false,
             answers: None,
             answers_inline: None,
@@ -385,12 +429,18 @@ fn install(
             }
         })?;
         // A replaced Mod keeps its old meta.ini: the marker is written into it.
-        let dir = find_ci(&instance.root.join("mods"), &addon.name)
+        let dir = find_ci(&instance.root.join("mods"), made.name)
             .ok_or("the add-on's Mod is not in the Instance after installing it")?;
+        finish(&dir)?;
         let kept = std::fs::read(dir.join("meta.ini")).ok();
         std::fs::write(
             dir.join("meta.ini"),
-            meta_ini(kept.as_deref().or(previous.as_deref()), addon, marker),
+            meta_ini(
+                kept.as_deref().or(previous.as_deref()),
+                made.for_what,
+                made.summary,
+                marker,
+            ),
         )
         .map_err(|e| format!("meta.ini: {e}"))
     })();
@@ -440,6 +490,69 @@ fn place(
     Ok(())
 }
 
+/// `state` as a failed add-on: the Profile is as it was, `why` says what went wrong.
+fn failed(
+    instance: &NvmodInstance,
+    profile: &str,
+    name: &str,
+    mut state: AddonState,
+    why: String,
+) -> AddonState {
+    state.status = Status::Failed;
+    state.error = Some(why);
+    state.enabled = listed(instance, profile, name);
+    state
+}
+
+/// The add-on whose trigger plugin is not active.
+struct Pause<'a> {
+    id: &'a str,
+    name: &'a str,
+    trigger: &'a str,
+    /// Whether raul gave the Profile this add-on.
+    given: bool,
+    dry_run: bool,
+}
+
+/// Without the trigger the add-on's plugin would miss its master: an enabled Mod raul gave is turned off, and comes
+/// back with the trigger. A Profile that was not given the add-on is not touched.
+fn pause_without_trigger(
+    instance: &NvmodInstance,
+    profile: &str,
+    what: &Pause<'_>,
+    mut state: AddonState,
+    remembered: &mut Remembered,
+) -> AddonState {
+    if state.enabled != Some(true) || !what.given {
+        return state;
+    }
+    if what.dry_run {
+        state.status = Status::OutOfDate;
+        return state;
+    }
+    let dir = instance.profile_dir(profile);
+    let off = nvmod_modinstall::mods::apply(
+        instance,
+        profile,
+        &Change::Disable(vec![what.name.to_owned()]),
+        false,
+    )
+    .map_err(mods_error)
+    .and_then(|_| {
+        Remembered::set(&mut remembered.paused, what.id, true);
+        remembered.write(&dir)
+    });
+    if let Err(why) = off {
+        return failed(instance, profile, what.name, state, why);
+    }
+    state.changes.push(format!(
+        "turned off the Mod `{}`: `{}` is not active any more; it comes back with it",
+        what.name, what.trigger
+    ));
+    state.enabled = Some(false);
+    state
+}
+
 /// One add-on in one Profile: what it is, what it should be, and, unless `dry_run`, the change.
 #[allow(clippy::too_many_lines)] // the cases in order: not needed, turned off, up to date, made
 fn one(instance: &NvmodInstance, profile: &str, addon: &Addon, dry_run: bool) -> AddonState {
@@ -458,45 +571,26 @@ fn one(instance: &NvmodInstance, profile: &str, addon: &Addon, dry_run: bool) ->
         enabled: listed(instance, profile, &addon.name),
         changes: Vec::new(),
         error: None,
+        sources: None,
     };
-    let fail = |mut state: AddonState, why: String| {
-        state.status = Status::Failed;
-        state.error = Some(why);
-        state.enabled = listed(instance, profile, &addon.name);
-        state
-    };
+    let fail = |state: AddonState, why: String| failed(instance, profile, &addon.name, state, why);
     let trigger = active(instance, profile, &addon.trigger_plugin)
         .then(|| trigger_file(instance, profile, &addon.trigger_plugin, &addon.name))
         .flatten();
     let Some((file, provider)) = trigger else {
-        // Without the trigger the add-on's plugin would miss its master: an enabled Mod raul gave is turned off, and
-        // comes back with the trigger.
-        if state.enabled == Some(true) && given {
-            if dry_run {
-                state.status = Status::OutOfDate;
-                return state;
-            }
-            let off = nvmod_modinstall::mods::apply(
-                instance,
-                profile,
-                &Change::Disable(vec![addon.name.clone()]),
-                false,
-            )
-            .map_err(mods_error)
-            .and_then(|_| {
-                Remembered::set(&mut remembered.paused, &addon.id, true);
-                remembered.write(&dir)
-            });
-            if let Err(why) = off {
-                return fail(state, why);
-            }
-            state.changes.push(format!(
-                "turned off the Mod `{}`: `{}` is not active any more; it comes back with it",
-                addon.name, addon.trigger_plugin
-            ));
-            state.enabled = Some(false);
-        }
-        return state;
+        return pause_without_trigger(
+            instance,
+            profile,
+            &Pause {
+                id: &addon.id,
+                name: &addon.name,
+                trigger: &addon.trigger_plugin,
+                given,
+                dry_run,
+            },
+            state,
+            &mut remembered,
+        );
     };
     // The player's choice wins: a Mod that is off (not by raul), or one raul gave that is gone, stays so.
     if !paused && (state.enabled == Some(false) || (given && state.enabled.is_none())) {
@@ -586,11 +680,53 @@ fn one(instance: &NvmodInstance, profile: &str, addon: &Addon, dry_run: bool) ->
     }
 }
 
+/// Remember which Mods the remap add-on `id` takes its files from in `profile`, highest priority first; an empty list
+/// goes back to the known packs the Profile lists. Returns the Mod names as the Instance spells them.
+///
+/// # Errors
+///
+/// `id` is not a remap add-on, a name is not a Mod of the Instance, or the Profile's file cannot be written.
+pub fn set_sources(instance: &NvmodInstance, profile: &str, id: &str, mods: &[String]) -> Result<Vec<String>, String> {
+    if !remap::known().iter().any(|r| r.id == id) {
+        let ids: Vec<String> = remap::known().into_iter().map(|r| r.id).collect();
+        return Err(format!(
+            "`{id}` is not an add-on that takes sources; the ones that do are: {}",
+            ids.join(", ")
+        ));
+    }
+    let folders = instance.root.join("mods");
+    let mut names = Vec::new();
+    for m in mods {
+        let dir = find_ci(&folders, m)
+            .filter(|d| d.is_dir())
+            .ok_or_else(|| format!("the Instance has no Mod `{m}`"))?;
+        let name = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let dir = instance.profile_dir(profile);
+    let mut remembered = Remembered::read(&dir);
+    if names.is_empty() {
+        remembered.sources.remove(id);
+    } else {
+        remembered.sources.insert(id.to_owned(), names.clone());
+    }
+    remembered.write(&dir)?;
+    Ok(names)
+}
+
 /// The add-ons of `profile`, and with `dry_run` false the changes that keep them as the list says. Each add-on is
 /// handled on its own: one that fails is reported and the others go on.
 #[must_use]
 pub fn apply(instance: &NvmodInstance, profile: &str, dry_run: bool) -> AddonsReport {
-    apply_list(instance, profile, &known(), dry_run)
+    let mut report = apply_list(instance, profile, &known(), dry_run);
+    report.addons.extend(
+        remap::known()
+            .iter()
+            .map(|r| remap::one(instance, profile, r, dry_run)),
+    );
+    report
 }
 
 /// [`apply`] with the add-ons `addons` instead of raul's own list.
@@ -692,7 +828,7 @@ mod tests {
             source_digest: "sha256:00".to_owned(),
         };
         let user = b"[General]\r\ncategory=\"3,\"\r\nnotes=mine\r\n";
-        let bytes = meta_ini(Some(user), &glow, &marker);
+        let bytes = meta_ini(Some(user), &glow.trigger_plugin, &glow.summary, &marker);
         let dir = nvmod_testkit::TempDir::new("raul-addon-marker");
         std::fs::write(dir.path().join("meta.ini"), &bytes).unwrap();
         assert_eq!(read_marker(dir.path()), Some(marker.clone()));
@@ -701,7 +837,7 @@ mod tests {
             text.contains("notes=mine") && text.contains("category=\"3,\""),
             "{text}"
         );
-        let fresh = String::from_utf8(meta_ini(None, &glow, &marker)).unwrap();
+        let fresh = String::from_utf8(meta_ini(None, &glow.trigger_plugin, &glow.summary, &marker)).unwrap();
         assert!(fresh.contains("Street Lights TTW.esm"), "{fresh}");
     }
 }

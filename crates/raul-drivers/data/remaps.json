@@ -1,0 +1,33 @@
+[
+  {
+    "id": "capital-building-textures",
+    "version": 1,
+    "name": "Raul Capital Building Textures",
+    "trigger_plugin": "TaleOfTwoWastelands.esm",
+    "summary": "The texture packs you choose on the Capital Wasteland's own buildings only, so the Mojave's buildings keep the textures they have.",
+    "archives": [
+      "Fallout3 - Meshes.bsa",
+      "Anchorage - Main.bsa",
+      "BrokenSteel - Main.bsa",
+      "PointLookout - Main.bsa",
+      "ThePitt - Main.bsa",
+      "Zeta - Main.bsa"
+    ],
+    "mesh_folder": "architecture",
+    "texture_folder": "raul\\capital",
+    "packs": [
+      {
+        "name": "Fallout 3 HD Overhaul",
+        "game": "fallout3",
+        "mod_id": 25657,
+        "file_prefix": "Fallout 3 HD Overhaul-25657-"
+      },
+      {
+        "name": "NVTUP 2.0",
+        "game": "newvegas",
+        "mod_id": 93775,
+        "file_prefix": "FNV Texture Upscale Project (NVTUP) 2.0-93775-"
+      }
+    ]
+  }
+]

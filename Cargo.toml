@@ -48,6 +48,7 @@ ttwright-core = { path = "components/ttwright-rs/crates/ttwright-core" }
 ttwright-contract = { path = "components/ttwright-rs/crates/ttwright-contract" }
 ttwright-testkit = { path = "components/ttwright-rs/crates/ttwright-testkit" }
 lodwright-api = { path = "components/lodwright-rs/crates/lodwright-api" }
+lodwright-assets = { path = "components/lodwright-rs/crates/lodwright-assets" }
 lodwright-contract = { path = "components/lodwright-rs/crates/lodwright-contract" }
 lodwright-testkit = { path = "components/lodwright-rs/crates/lodwright-testkit" }
 jsonschema = { version = "=0.61.2", default-features = false }
