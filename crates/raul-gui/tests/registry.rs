@@ -170,6 +170,8 @@ impl Fixture {
             (Action::Modlist, ["show"]) => vec!["beautiful"],
             // The plan and the watch read the fixture's Profile; the watch scans once and stops.
             (Action::Modlist, ["plan"]) => vec!["beautiful", "--instance", &instance],
+            // The plugins of the Mods the fixture's Profile has, and their masters: no list is named.
+            (Action::Modlist, ["masters"]) => vec!["--instance", &instance],
             (Action::Modlist, ["watch"]) => {
                 vec!["beautiful", "--instance", &instance, "--once"]
             }

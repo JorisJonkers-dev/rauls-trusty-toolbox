@@ -16,6 +16,7 @@ use serde_json::json;
 
 const USAGE_LINE: &str = "modlist takes `list [--json]`, `show <list> [--json]` or \
      `plan <list> [--instance <dir>] [--profile <name>] [--json]`, \
+     `masters [--instance <dir>] [--profile <name>] [--json]`, \
      `fetch <list> [--open] [--all] [--limit <n>] [--instance <dir>] [--profile <name>]`, \
      `watch <list> [--downloads <dir>] [--also <dir>] [--install] [--once] [--fetch] [--scan-existing] \
      [--instance <dir>] [--profile <name>]`, \
