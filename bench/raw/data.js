@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797113238385,
+  "lastUpdate": 1797115065877,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22147,6 +22147,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.3780269999999994,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0a8bba9c40a2be432d7ff3831fb1583c9d57fc24",
+          "message": "fix(gui): groups fold and remember their state per page and profile (#1011)",
+          "timestamp": "2026-12-12T23:35:43+01:00",
+          "tree_id": "2584fab1197057b22d0470abf0e70863672ee27a",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0a8bba9c40a2be432d7ff3831fb1583c9d57fc24"
+        },
+        "date": 1797115064719,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.714066,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 13.245823,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 53.261362999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.482943,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.038985,
             "unit": "ms"
           }
         ]
