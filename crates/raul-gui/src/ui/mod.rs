@@ -45,7 +45,7 @@
 //!
 //! **Demo.** Each file has `pub fn demo(ui: &mut egui::Ui)` showing its variants and states, as the demo's
 //! gallery does; it keeps its sample state with [`state::with`]. [`COMPONENTS`] already lists every component, so
-//! the gallery (`cargo run --example ui_gallery`) picks a port up without any other file changing.
+//! the gallery (`cargo run --example ui_gallery`, `examples/ui_gallery/`) picks a port up without any other file changing.
 //!
 //! **Tests.** In the component's own file, in `#[cfg(test)] mod tests`, with the helpers of `ui::testing`
 //! (`harness`, `harness_state`, `harness_in`, `probe`, `node`, `rects`, `text_colour`, `text_font`, `assert_close`): behaviour
