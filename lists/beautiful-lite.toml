@@ -586,12 +586,45 @@ group = "graphical"
 source = { type = "manual", file_name = "MetroMapReplacer.7z", note = "no Nexus id in meta.ini; find the source by name or md5" }
 
 [[mods]]
-id = "windows-ambient-light-at-night"
-name = "Windows Ambient Light at Night"
+id = "window-ambient-light-at-night-expanded-walane"
+name = "Window Ambient Light at Night Expanded (WALaNE)"
 group = "graphical"
-version = "1.0"
-plugins = ["WindowsAmbientLightAtNight.esp"]
-source = { type = "nexus", game = "newvegas", mod = 84945, file_name = "Windows Ambient Light at Night-84945-1-0-1708127538.zip", uploaded = 1708127538 }
+version = "2.4.5"
+plugins = ["WindowsAmbientLightAtNightExpanded.esp"]
+source = { type = "nexus", game = "newvegas", mod = 95957, file = 1000180394, file_name = "Window Ambient Light at Night Expanded (WALaNE) 95957 2.4.5 2026-08-26T22-31Z H1QaWOQv.7z" }
+note = "Replaces Windows Ambient Light at Night, which its author says is no longer needed. It sits after MAC-10 so that its window meshes win the few they share."
+
+[mods.fomod]
+message = "The main file only. None of the patches and add-ons applies to this list: the mods they patch for are not in it."
+
+[[mods.fomod.choices]]
+step = "Main Mod"
+group = "Main File"
+[[mods.fomod.choices.options]]
+name = "Window Ambient Light at Night Expanded (WALaNE)"
+why = "The mod itself; the installer requires it."
+locked = true
+reason = "The installer marks it required."
+
+[[mods.fomod.choices]]
+step = "Patches"
+group = "Patches"
+options = []
+
+[[mods.fomod.choices]]
+step = "Add-ons"
+group = "Animated Monorail"
+options = []
+
+[[mods.fomod.choices]]
+step = "Add-ons"
+group = "Upscaled Textures"
+options = []
+
+[[mods.fomod.choices]]
+step = "Add-ons"
+group = "Dimmer Meshes"
+options = []
 
 [[mods]]
 id = "ttw-robco-lights"
