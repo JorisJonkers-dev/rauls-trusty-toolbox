@@ -134,10 +134,10 @@ fn the_palette_opens_a_profile_dialog_and_switches_profiles() {
 }
 
 #[test]
-fn fine_tune_without_an_instance_offers_open_settings() {
+fn the_lod_page_without_an_instance_offers_open_settings() {
     let exec = Arc::new(Recording::default());
     let mut app = App::new(Jobs::new(exec));
-    app.open(View::Flow(raul_ui_model::pages::Flow::LodSettings));
+    app.open(View::Page(PageId::Lod));
     let mut h = Harness::builder()
         .with_size([1280.0, 900.0])
         .build_eframe(|cc| {
@@ -146,11 +146,11 @@ fn fine_tune_without_an_instance_offers_open_settings() {
         });
     h.run_steps(10);
     assert!(
-        h.query_by_label_contains("the LOD settings belong to its Instance")
+        h.query_by_label_contains("LOD is generated for the Instance")
             .is_some(),
-        "the LOD settings flow says it needs an Instance"
+        "the LOD page says it needs an Instance"
     );
-    h.get_by_label("Open Settings").click();
+    h.get_all_by_label("Settings").last().unwrap().click();
     h.run_steps(6);
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
 }
