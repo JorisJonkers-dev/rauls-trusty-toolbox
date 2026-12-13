@@ -1570,6 +1570,87 @@ fn sub_parts(ui: &mut egui::Ui, t: theme::Tokens, parts: &[SubPart<'_>]) {
     }
 }
 
+/// The frame of a menu (the demo's `.menu`): `raise2`, 14 round, a deep shadow and a faint edge, so it stays apart
+/// from the `raise2` rows behind it; high contrast draws its line.
+pub fn menu_frame(ctx: &egui::Context, t: &theme::Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.raise2.color())
+        .stroke(egui::Stroke::new(
+            1.0,
+            if theme::display(ctx).high_contrast {
+                t.line.color()
+            } else {
+                Color32::from_white_alpha(18)
+            },
+        ))
+        .corner_radius(14)
+        .inner_margin(egui::Margin::same(6))
+        .shadow(egui::Shadow {
+            offset: [0, 14],
+            blur: 40,
+            spread: 0,
+            color: Color32::from_black_alpha(153),
+        })
+}
+
+/// One row of a menu (`.menu .mi`): 38 high, an icon and the label, filled `sel` under the pointer. A row that is not
+/// `enabled` is dimmed and inert; `danger` paints it in the error colour.
+pub fn menu_item(
+    ui: &mut egui::Ui,
+    t: &theme::Tokens,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    danger: bool,
+) -> egui::Response {
+    let colour = if danger {
+        t.err.color()
+    } else if enabled {
+        t.text.color()
+    } else {
+        t.muted.color()
+    };
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 38.0),
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    if enabled && (response.hovered() || response.has_focus()) {
+        ui.painter().rect_filled(rect, 10.0, t.sel.color());
+    }
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 20.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        icon,
+        colour,
+    );
+    ui.painter().text(
+        egui::pos2(rect.left() + 38.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(theme::base(ui.ctx())),
+        colour,
+    );
+    response
+}
+
+/// The hairline between two groups of menu rows (`.sepm`): 6 above and below, 8 in from each side.
+pub fn menu_separator(ui: &mut egui::Ui, t: &theme::Tokens) {
+    ui.add_space(6.0);
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect.shrink2(egui::vec2(8.0, 0.0)), 0.0, t.line.color());
+    ui.add_space(6.0);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

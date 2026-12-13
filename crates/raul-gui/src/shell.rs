@@ -1000,9 +1000,25 @@ impl App {
                                 color: egui::Color32::from_black_alpha(120),
                             })
                             .show(ui, |ui| {
-                                ui.set_min_height(36.0);
                                 ui.set_width(ui.available_width());
-                                ui.with_layout(
+                                // A right to left layout fills the height it is given, which would stretch the
+                                // first of two toasts down the screen: the row gets the height of its text.
+                                let wrap = ui.available_width()
+                                    - 40.0
+                                    - if undo.is_some() { 64.0 } else { 0.0 };
+                                let text_height = ui
+                                    .painter()
+                                    .layout(
+                                        text.clone(),
+                                        egui::FontId::proportional(theme::base(ctx)),
+                                        Color32::WHITE,
+                                        wrap.max(40.0),
+                                    )
+                                    .size()
+                                    .y;
+                                let row = egui::vec2(ui.available_width(), text_height.max(36.0));
+                                ui.allocate_ui_with_layout(
+                                    row,
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
                                         if ui

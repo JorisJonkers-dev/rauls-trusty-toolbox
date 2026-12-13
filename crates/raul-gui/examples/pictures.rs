@@ -140,6 +140,7 @@ fn main() -> Result<(), String> {
         h.run_steps(4);
         save(&mut h, &out.join("shell"), &format!("shell-{name}"))?;
     }
+    scenes(&out)?;
     brand_mark_pictures(&out)?;
     Ok(())
 }
@@ -168,4 +169,39 @@ fn brand_mark_pictures(out: &Path) -> Result<(), String> {
         image::ColorType::Rgba8,
     )
     .map_err(|e| e.to_string())
+}
+
+/// A picture of a fixture after some clicks: `(folder, picture, fixture, what to press)`, named after the demo's
+/// state. The labels are the controls' accessible names.
+const SCENES: &[(&str, &str, &str, &[&str])] = &[
+    // Demo 37 and 38: a group's menu, and a new group's name field.
+    ("mods", "mods-group-menu", "groups", &["Group options"]),
+    ("mods", "mods-new-group", "groups", &["New group"]),
+    // Demo 48: the Remove confirmation.
+    ("mods", "mods-remove-confirm", "selected", &["Remove…"]),
+    // Demo 33: the engine's built-in mods, opened.
+    ("mods", "mods-builtin", "groups", &["Built into the engine"]),
+];
+
+/// Draws every scene of [`SCENES`].
+fn scenes(out: &Path) -> Result<(), String> {
+    for (folder, picture, fixture, presses) in SCENES {
+        let found = pages::fixtures()
+            .into_iter()
+            .find(|f| f.page.view().slug() == *folder && f.name == *fixture)
+            .ok_or_else(|| format!("no fixture {folder}/{fixture}"))?;
+        let mut h = harness(App::fixture(found, jobs()));
+        let _ = h.try_run();
+        for label in *presses {
+            // A control the page does not have here is reported and the picture is still drawn.
+            if let Some(node) = h.query_all_by_label_contains(label).next() {
+                node.click();
+            } else {
+                eprintln!("{picture}: no control named {label}");
+            }
+            let _ = h.try_run();
+        }
+        save(&mut h, &out.join(folder), picture)?;
+    }
+    Ok(())
 }

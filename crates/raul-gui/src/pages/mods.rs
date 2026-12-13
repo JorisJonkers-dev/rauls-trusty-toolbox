@@ -1957,66 +1957,66 @@ impl Mods {
 
     /// The group's "⋯" menu: Rename, Move up, Move down and Delete.
     fn group_menu(&mut self, cx: &mut PageCx<'_>, button: &egui::Response, group: &str) {
+        use crate::widgets::{menu_frame, menu_item, menu_separator};
+        let t = *cx.tokens;
         let groups = self.groups();
         let at = groups.list().iter().position(|g| g.name == group);
         let last = groups.list().len().saturating_sub(1);
         let busy = self.state.busy() || !matches!(self.stage, Stage::Idle);
-        egui::Popup::menu(button).show(|ui| {
-            if crate::widgets::button(ui, crate::widgets::ButtonKind::Ghost, grouping::MENU_RENAME)
-                .clicked()
-            {
-                self.start_edit(Some(group.to_owned()));
-            }
-            if ui
-                .add_enabled(
-                    !busy && at.is_some_and(|i| i > 0),
-                    egui::Button::new(grouping::MENU_MOVE_UP),
-                )
-                .clicked()
-                && let Some(to) = groups.spot_step(group, -1)
-            {
-                self.group_op(
-                    cx,
-                    &SeparatorOp::Move {
-                        label: group.to_owned(),
-                        to,
-                    },
-                );
-            }
-            if ui
-                .add_enabled(
-                    !busy && at.is_some_and(|i| i < last),
-                    egui::Button::new(grouping::MENU_MOVE_DOWN),
-                )
-                .clicked()
-                && let Some(to) = groups.spot_step(group, 1)
-            {
-                self.group_op(
-                    cx,
-                    &SeparatorOp::Move {
-                        label: group.to_owned(),
-                        to,
-                    },
-                );
-            }
-            let note = groups.delete_note(group).unwrap_or_default();
-            if ui
-                .add_enabled(!busy, egui::Button::new(grouping::MENU_DELETE))
-                .on_hover_text(&note)
-                .clicked()
-            {
-                self.asked_group = Some(group.to_owned());
-                cx.dialogs.open(
-                    Dialog::confirm(
-                        GROUP_DIALOG,
-                        grouping::delete_title(group),
-                        note,
-                        grouping::DELETE_OK,
-                    )
-                    .danger(),
-                );
-            }
-        });
+        egui::Popup::menu(button)
+            .align(egui::RectAlign::BOTTOM_END)
+            .gap(6.0)
+            .frame(menu_frame(&button.ctx, &t))
+            .show(|ui| {
+                ui.set_width(200.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if menu_item(ui, &t, Icon::Edit, grouping::MENU_RENAME, true, false).clicked() {
+                    self.start_edit(Some(group.to_owned()));
+                }
+                for (icon, label, step, enabled) in [
+                    (
+                        Icon::Up,
+                        grouping::MENU_MOVE_UP,
+                        -1,
+                        !busy && at.is_some_and(|i| i > 0),
+                    ),
+                    (
+                        Icon::Down,
+                        grouping::MENU_MOVE_DOWN,
+                        1,
+                        !busy && at.is_some_and(|i| i < last),
+                    ),
+                ] {
+                    if menu_item(ui, &t, icon, label, enabled, false).clicked()
+                        && let Some(to) = groups.spot_step(group, step)
+                    {
+                        self.group_op(
+                            cx,
+                            &SeparatorOp::Move {
+                                label: group.to_owned(),
+                                to,
+                            },
+                        );
+                    }
+                }
+                menu_separator(ui, &t);
+                let note = groups.delete_note(group).unwrap_or_default();
+                if menu_item(ui, &t, Icon::Trash, grouping::MENU_DELETE, !busy, true)
+                    .on_hover_text(&note)
+                    .clicked()
+                {
+                    self.asked_group = Some(group.to_owned());
+                    cx.dialogs.open(
+                        Dialog::confirm(
+                            GROUP_DIALOG,
+                            grouping::delete_title(group),
+                            note,
+                            grouping::DELETE_OK,
+                        )
+                        .danger(),
+                    );
+                }
+            });
     }
 
     /// What the Mod's folder says: its note, its plugins, its size and when it was installed. A fact the Instance does

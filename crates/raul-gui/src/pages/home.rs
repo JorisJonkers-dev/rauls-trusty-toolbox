@@ -1112,41 +1112,47 @@ impl Home {
                 }
             }
             ui.add_space(layout::SECTION_HEADER_GAP);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
-                match &check {
-                    PlayCheck::Stopped { fix, .. } => {
-                        if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked() {
-                            action = Some(CheckAction::Fix(*fix));
+            // A right to left layout fills the card's height: the buttons get their own row of that height.
+            let bar = egui::vec2(ui.available_width(), widgets::sizes::BUTTON_HEIGHT);
+            ui.allocate_ui_with_layout(
+                bar,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = layout::ABAR_GAP;
+                    match &check {
+                        PlayCheck::Stopped { fix, .. } => {
+                            if widgets::button(ui, widgets::ButtonKind::Primary, FIX).clicked() {
+                                action = Some(CheckAction::Fix(*fix));
+                            }
+                            if widgets::button_icon(
+                                ui,
+                                widgets::ButtonKind::Ghost,
+                                Some(Icon::Refresh),
+                                CHECK_AGAIN,
+                            )
+                            .clicked()
+                            {
+                                action = Some(CheckAction::Again);
+                            }
                         }
-                        if widgets::button_icon(
-                            ui,
-                            widgets::ButtonKind::Ghost,
-                            Some(Icon::Refresh),
-                            CHECK_AGAIN,
-                        )
-                        .clicked()
-                        {
-                            action = Some(CheckAction::Again);
+                        PlayCheck::Warned => {
+                            if widgets::button_icon(
+                                ui,
+                                widgets::ButtonKind::Primary,
+                                Some(Icon::Play),
+                                PLAY_ANYWAY,
+                            )
+                            .clicked()
+                            {
+                                action = Some(CheckAction::PlayAnyway);
+                            }
+                            if widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL).clicked() {
+                                action = Some(CheckAction::Cancel);
+                            }
                         }
                     }
-                    PlayCheck::Warned => {
-                        if widgets::button_icon(
-                            ui,
-                            widgets::ButtonKind::Primary,
-                            Some(Icon::Play),
-                            PLAY_ANYWAY,
-                        )
-                        .clicked()
-                        {
-                            action = Some(CheckAction::PlayAnyway);
-                        }
-                        if widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL).clicked() {
-                            action = Some(CheckAction::Cancel);
-                        }
-                    }
-                }
-            });
+                },
+            );
         });
         match action {
             Some(CheckAction::Cancel) => self.check = None,
@@ -1794,10 +1800,104 @@ pub fn fixtures() -> Vec<Fixture> {
             "run-failed",
             seen(State {
                 launch: Launch::Failed("nvmod run: refused: the game is already running".into()),
-                ..State::ready(all)
+                ..State::ready(all.clone())
             }),
         ),
         Fixture::new("long-text", seen(State::ready(long))),
+    ]
+    .into_iter()
+    .chain(profile_beautiful_fixtures(&all))
+    .collect()
+}
+
+/// A Home of the profile Beautiful with its mods on and a passed stability test, LOD not built: the warning
+/// status card of demo pictures 20, 22, 24 and 25. `played` records a two second session; `check` is what a
+/// press on Play found; `toasts` are shown over the page, oldest first.
+fn beautiful_home(
+    config: &Config,
+    tested: bool,
+    played: bool,
+    check: Option<PlayCheck>,
+    toasts: &[&str],
+) -> (Home, ShellState) {
+    let mut home = Home::with(State {
+        offered_setup: true,
+        lod_generated: Some(false),
+        ..State::ready(config.clone())
+    })
+    .with_profiles(Profiles::new(
+        vec![raul_ui_model::profiles::Profile {
+            id: "beautiful".into(),
+            name: "Beautiful".into(),
+            copied_from: None,
+        }],
+        "beautiful".into(),
+    ));
+    home.mod_list = Some(
+        [("Sample Bug Fixes", true), ("Sample Texture Pack", true)]
+            .iter()
+            .map(|(n, on)| ((*n).to_owned(), *on))
+            .collect(),
+    );
+    if let Some(setup) = home.setup().filter(|_| tested) {
+        home.stability
+            .record_pass(signature(&setup), "Tested".to_owned(), 0);
+    }
+    if played {
+        let now = now_secs();
+        let running = home.playtime.start("Beautiful", now.saturating_sub(2));
+        home.playtime.stop(running, now);
+    }
+    home.check = check;
+    let mut shell = ShellState {
+        new_vegas: config.get(Key::NewVegas).map(str::to_owned),
+        active_profile: "Beautiful".to_owned(),
+        ..ShellState::default()
+    };
+    for t in toasts {
+        shell.toast(*t);
+    }
+    (home, shell)
+}
+
+/// The Home states of demo pictures 20, 22, 24 and 25.
+fn profile_beautiful_fixtures(config: &Config) -> Vec<Fixture> {
+    let make = |name: &'static str, tested, played, check, toasts: &[&str]| {
+        let (home, shell) = beautiful_home(config, tested, played, check, toasts);
+        Fixture {
+            name,
+            page: Box::new(home),
+            shell,
+        }
+    };
+    vec![
+        make(
+            "beautiful",
+            true,
+            false,
+            None,
+            &["Switched to Beautiful: mods, load order, settings, LOD and tests"],
+        ),
+        // The only warning the app can really give here is an untested setup: it never invents a LOD warning.
+        make("play-warned", false, false, Some(PlayCheck::Warned), &[]),
+        make(
+            "after-play",
+            true,
+            true,
+            None,
+            &["New Vegas is running", "Played 2 s. Added to your playtime"],
+        ),
+        make(
+            "play-stopped",
+            true,
+            true,
+            Some(PlayCheck::Stopped {
+                name: ROW_STORAGE,
+                why: WHY_NOT_SET,
+                fix: View::Page(PageId::Settings),
+            }),
+            &["Played 2 s. Added to your playtime"],
+        ),
     ]
 }
 
