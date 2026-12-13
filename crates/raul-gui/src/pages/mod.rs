@@ -444,7 +444,6 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(settings::Settings::default()),
         Box::new(setup::Setup::default()),
         Box::new(ttw::Ttw::default()),
-        Box::new(lod_settings::LodSettings::default()),
     ]
 }
 
