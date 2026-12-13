@@ -9,9 +9,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_core::context::Context;
-mod common;
+#[path = "common/installed.rs"]
+mod installed;
 
-use common::installed;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{

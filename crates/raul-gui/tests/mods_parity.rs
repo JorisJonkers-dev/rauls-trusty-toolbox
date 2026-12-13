@@ -8,8 +8,9 @@
 use raul_testkit as _;
 
 mod common;
+#[path = "common/installed.rs"]
+mod installed;
 
-use common::installed;
 use common::no_nexus;
 use eframe::egui;
 use egui_kittest::Harness;
@@ -669,7 +670,7 @@ fn lines(bytes: &[u8]) -> Vec<String> {
 }
 
 fn drag_header(h: &mut Harness<'static, App>, from: &str, onto: &str) {
-    let a = group_grip_of(h, from);
+    let a = grip_of(h, from);
     let b = h
         .get_by_role_and_label(egui::Role::Button, onto)
         .rect()
@@ -989,7 +990,7 @@ fn a_second_change_while_one_runs_is_not_started_and_says_so() {
         raul_gui::theme::Display::default(),
     );
     until(&mut h, "the groups", |h| has(h, "Fixes"));
-    let a = group_grip_of(&h, "Fixes");
+    let a = grip_of(&h, "Fixes");
     let b = h
         .get_by_role_and_label(egui::Role::Button, "Looks")
         .rect()
@@ -1132,7 +1133,9 @@ fn an_empty_downloads_folder_says_so_and_browse_offers_a_typed_path() {
     h.get_by_role_and_label(egui::Role::TextInput, "Path of the archive")
         .type_text(&archive);
     h.run_steps(2);
+    eprintln!("DBG1 {:?}", h.query_all(egui_kittest::kittest::by()).filter_map(|n| n.accesskit_node().label()).collect::<Vec<_>>());
     click(&mut h, "Next");
+    eprintln!("DBG2 {:?}", h.query_all(egui_kittest::kittest::by()).filter_map(|n| n.accesskit_node().label()).collect::<Vec<_>>());
     until(&mut h, "the review", |h| has(h, "Install Typed"));
 }
 
@@ -2380,16 +2383,11 @@ fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_o
 
 // ---- where things are on the Installed page ----
 
-/// Where the drag handle of the row of `name` is: the first column of the row.
+/// Where the drag handle of a row or a group is: the handle is a named thing, "Move {name}".
 fn grip_of<S>(h: &Harness<'_, S>, name: &str) -> egui::Pos2 {
-    let rect = h.get_by_role_and_label(egui::Role::Button, name).rect();
-    egui::pos2(rect.min.x + raul_gui::ui::row::GRIP_W / 2.0, rect.center().y)
-}
-
-/// Where the drag handle of the group `title` is: just left of its title.
-fn group_grip_of<S>(h: &Harness<'_, S>, title: &str) -> egui::Pos2 {
-    let rect = h.get_by_role_and_label(egui::Role::Button, title).rect();
-    egui::pos2(rect.min.x - raul_gui::ui::row::GRIP_W / 2.0, rect.center().y)
+    h.get_by_role_and_label(egui::Role::Button, &format!("Move {name}"))
+        .rect()
+        .center()
 }
 
 /// Drags from `from` to the middle of the rect of the node `onto` and lets go.

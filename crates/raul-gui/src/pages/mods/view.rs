@@ -389,6 +389,8 @@ pub enum RowAction {
     Down,
     /// Move to a group.
     ToGroup(String),
+    /// Move to a group made for it, which the name dialog asks for.
+    ToNewGroup,
     /// Delete….
     Delete,
 }

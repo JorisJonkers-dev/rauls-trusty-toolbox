@@ -58,20 +58,9 @@ crate::texts!(TEXTS {
     FILTER_ENABLED = "Enabled";
     FILTER_DISABLED = "Disabled";
     FILTER_ATTENTION = "Attention";
-    GROUP_NAME_HINT = "Group name";
-    GROUP_CANCEL = "Cancel";
-    GROUP_MENU = "Group options";
-    GROUP_SWITCH = "All Mods in {name}";
-    GROUP_DRAG = "Drag to move to another group.";
-    CLEAR = "Clear";
     NO_MATCH = "No Mod matches the search and the filter.";
     TAG_GENERATED = "Generated";
     TAG_OFF = "Disabled";
-    TAG_LOCKED_TTW = "Always enabled with TTW";
-    TAG_ALWAYS = "Always enabled";
-    TAG_DLC = "Fallout 3 DLC";
-    GENERATED_GROUP = "Generated LOD";
-    GENERATED_SWITCH = "Generated LOD enabled or disabled";
     DETAIL_WHAT_IT_IS = "What it is";
     DETAIL_MADE = "Made";
     DETAIL_STATUS = "Status";
@@ -83,9 +72,6 @@ crate::texts!(TEXTS {
     TAG_ENGINE_PLUGIN = "Engine plugin";
     TAG_NEEDS = "Needs {master}";
     NEEDS_HOVER = "{plugin} needs {master}. It won't load until that mod is on.";
-    BUILTIN_TITLE = "Built into the engine";
-    BUILTIN_INFO = "These ship inside the engine. Nothing to install.";
-    BUILT_IN = "Built in";
     IN_PROGRESS = "In progress";
     COMMANDS_DONE = "{m} commands";
     COMMANDS_PART = "{n} of {m} commands";
@@ -106,7 +92,6 @@ crate::texts!(TEXTS {
     DETAIL_INSTALLED = "Installed";
     DETAIL_OFF = "Disabled";
     EMPTY_TITLE = "No mods in {profile} yet. Install the first one from the top of the page.";
-    EMPTY_LIBRARY = "Mods an earlier profile installed are not listed here: a profile lists only the mods it was given.";
     UNDO_INSTALLED = "Undo takes back installing {name}.";
     NOT_LAST = "{name} can’t be taken back from here: something changed in the mod list after it. Undo on the Mods page takes back the last change.";
     INSTALLED_TOAST = "Installed {name}";
@@ -119,10 +104,7 @@ crate::texts!(TEXTS {
     REMOVE_ACTION = "Remove";
     GENERATED_NOTE = "Made by LOD generation. It is not checked for updates, and its file conflicts are expected: it is meant to win them. A new run replaces it and keeps its place and whether it is on.";
     GENERATED_LEGACY = "Made by an earlier LOD run. The next run puts a new LOD Mod in its place.";
-    GENERATED_VERSION = "Generator {v}";
     REGENERATE = "Regenerate…";
-    REGENERATE_HOVER = "Opens the LOD page, where a new run replaces this Mod.";
-    OPEN_LOD = "Open the LOD page";
     STALE_MUST = "LOD out of date";
     STALE_MAY = "LOD may be out of date";
     STALE_ADVICE = "Regenerate it to bring it up to date.";
@@ -139,7 +121,6 @@ crate::texts!(TEXTS {
     REMOVED_WITH_LOD_STATUS = "Mod removed. The generated LOD used a Plugin from it and was removed too: generate it again on the LOD page.";
     UNDO_REMOVED_WITH_LOD = "Undo brings {name} back from the trash. The generated LOD stays removed: generate it again on the LOD page.";
     UNDO = "Undo";
-    UNDO_HOVER = "Takes back the last change to the mod list.";
     UNDO_ENABLED = "Undo turns {name} off again.";
     UNDO_DISABLED = "Undo turns {name} back on, with its plugins as they were.";
     UNDO_MOVED = "Undo puts {name} back where it was.";
@@ -168,7 +149,6 @@ crate::texts!(TEXTS {
     UNLISTED_INFO = "These Mods are in the Instance and this profile does not list them.";
     UNLISTED_PLUGINS = "Has plugins";
     UNLISTED_PLUGINS_HOVER = "Adding it would not turn its plugins on, so it would not work in the game. nvmod's mods adopt does not do that yet.";
-    UNLISTED_ADD = "Put {name} in this profile, on";
     UNLISTED_ELSEWHERE = "In {profiles}";
     UNDONE_STATUS = "Last change undone.";
     UNREADABLE = "The command finished, but what it printed could not be read.";
@@ -287,6 +267,11 @@ pub struct Mods {
     /// The group or Mod whose header takes the keyboard focus in the next frame: a move changes the order the rows are
     /// drawn in, which is what their identity follows, so the focus is put back on the one that moved.
     focus_next: Option<(String, u64)>,
+    /// The Mod the person is moving to a group that does not exist yet: the group is made first, from the name
+    /// dialog, then the Mod goes into it.
+    new_home: Option<String>,
+    /// The Mod, and the group made for it, that waits for the list to show the group.
+    moving_in: Option<(String, String)>,
     /// A Mod to open as soon as the list has it: the palette or Settings asked before the list was read.
     open_after: Option<String>,
     /// Which groups are folded. The groups themselves are the separators of `modlist.txt`; only this is the page's.
@@ -1233,6 +1218,25 @@ impl Mods {
         }
     }
 
+    /// Moves the Mod to the group the page made for it, once the list has the group: the second step of "Move to new
+    /// group…". A refused first step ends the move.
+    fn move_into_new_group(&mut self, cx: &mut PageCx<'_>) {
+        if self.state.problem.is_some() {
+            self.moving_in = None;
+            return;
+        }
+        if self.state.phase != Phase::Listed || !matches!(self.stage, Stage::Idle) {
+            return;
+        }
+        let Some((name, group)) = self.moving_in.clone() else {
+            return;
+        };
+        if self.groups().list().iter().any(|g| g.name == group) {
+            self.moving_in = None;
+            self.drop_mod(cx, &name, &group);
+        }
+    }
+
     /// Drops a Mod on a group's card: it goes last in that group, or out of every group for Ungrouped. The place is
     /// next to the group's separator, never a number, so it cannot land in the group beside it.
     fn drop_mod(&mut self, cx: &mut PageCx<'_>, name: &str, group: &str) {
@@ -1283,6 +1287,9 @@ impl Mods {
                 self.scratch.name = None;
                 if target.as_deref() == Some(label.as_str()) {
                     return;
+                }
+                if let Some(name) = self.new_home.take() {
+                    self.moving_in = Some((name, label.clone()));
                 }
                 let op = match target {
                     None => SeparatorOp::Add {
@@ -1456,18 +1463,6 @@ fn same_list(a: &[ModEntry], b: &[ModEntry]) -> bool {
         )
     };
     a.len() == b.len() && a.iter().map(key).eq(b.iter().map(key))
-}
-
-/// Runs `add` in a part of the window whose widgets are known by `key` (the Mod, the group, the block) and not by
-/// their place among what is drawn above them. egui numbers a widget by how many came before it, so a banner or a
-/// row that appears above would give every control below it another id between a press and its release, and the
-/// click, the drag and the keyboard focus would be lost.
-pub(super) fn stable<R>(
-    ui: &mut egui::Ui,
-    key: impl std::hash::Hash + std::fmt::Debug,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<R> {
-    ui.scope_builder(egui::UiBuilder::new().scope_id(egui::Id::unique(key)), add)
 }
 
 /// The output of a command that ran and exited 0, or why there is none.

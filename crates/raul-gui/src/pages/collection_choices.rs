@@ -11,7 +11,6 @@
 
 use super::PageCx;
 use super::mods_install::Panel;
-use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::mod_groups::Groups;
 use raul_ui_model::pages::collection_fomod::{Recommended, parse_choices, parse_custom};
@@ -210,12 +209,12 @@ impl Queue {
     }
 
     /// Draws the dialog when it shows; a dialog closed by Cancel ends the queue.
-    pub fn ui(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>, t: &Tokens) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if !self.panel.is_open() {
             return;
         }
         let instance = self.instance.clone();
-        self.panel.ui(ctx, cx, t, &instance, &Groups::default());
+        self.panel.ui(ui, cx, &instance, &Groups::default());
         if self.panel.take_skipped() {
             self.done += 1;
             self.open_next();

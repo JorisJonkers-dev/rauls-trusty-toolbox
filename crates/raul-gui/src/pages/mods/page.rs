@@ -131,6 +131,10 @@ impl Mods {
                 RowAction::Up => self.step_row(cx, &name, true),
                 RowAction::Down => self.step_row(cx, &name, false),
                 RowAction::ToGroup(group) => self.drop_mod(cx, &name, &group),
+                RowAction::ToNewGroup => {
+                    self.new_home = Some(name);
+                    self.start_edit(None);
+                }
                 RowAction::Delete => self.ask_remove(&instance, &name, false),
             },
             Event::DeleteGenerated(name) => self.ask_remove(&instance, &name, true),
@@ -181,6 +185,7 @@ impl Mods {
                     self.finish_edit(cx);
                 } else {
                     self.scratch.name = None;
+                    self.new_home = None;
                 }
             }
         }
@@ -218,6 +223,7 @@ impl Ported for Mods {
             self.stability.clone_from(known);
         }
         self.run_queue(cx);
+        self.move_into_new_group(cx);
         if !self.queue.is_empty() {
             ctx.request_repaint();
         }
@@ -278,7 +284,7 @@ impl Ported for Mods {
         );
         if let Some(instance) = self.state.instance.clone() {
             let groups = self.groups();
-            self.install.ui(ui.ctx(), cx, &t, &instance, &groups);
+            self.install.ui(ui, cx, &instance, &groups);
         }
         self.apply(cx, events.take());
     }

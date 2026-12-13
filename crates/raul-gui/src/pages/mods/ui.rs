@@ -60,6 +60,7 @@ crate::texts!(TEXTS {
     ON = "enabled";
     OFF = "disabled";
     MOVE_TO_GROUP = "Move to group";
+    MOVE_TO_NEW_GROUP = "Move to new group…";
     ITEM_UP = "Move up";
     ITEM_DOWN = "Move down";
 });
@@ -667,11 +668,13 @@ fn ttw_group(ui: &mut egui::Ui, g: &TtwView, list: &ListView, events: &Events) {
                 });
             }
         });
-    let _ = list;
     if open != was || out.response.changed() && !list.filtered {
         events.push(Event::Fold(super::TTW_FOLD.to_owned()));
     }
 }
+
+/// The place of "Move to new group…" in [`row_menu`]: after Move up, Move down and a line.
+const NEW_GROUP_ITEM: usize = 3;
 
 fn row_menu(row: &RowView, list: &ListView) -> Vec<MenuItem> {
     let mut items = vec![
@@ -679,6 +682,10 @@ fn row_menu(row: &RowView, list: &ListView) -> Vec<MenuItem> {
         MenuItem::item(ITEM_DOWN)
             .icon(IconName::Down)
             .dis(!row.down || list.busy),
+        MenuItem::sep(),
+        MenuItem::item(MOVE_TO_NEW_GROUP)
+            .icon(IconName::Plus)
+            .dis(list.busy || !list.idle),
         MenuItem::sep(),
         MenuItem::head(MOVE_TO_GROUP),
     ];
@@ -708,6 +715,7 @@ fn row_action(row: &RowView, list: &ListView, pick: usize) -> Option<RowAction> 
     Some(match pick {
         0 => RowAction::Up,
         1 => RowAction::Down,
+        NEW_GROUP_ITEM => RowAction::ToNewGroup,
         n if n == items.len() - 1 => RowAction::Delete,
         _ => RowAction::ToGroup(item.label.clone().unwrap_or_default()),
     })

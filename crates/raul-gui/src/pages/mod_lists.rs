@@ -2254,7 +2254,7 @@ impl ModLists {
         self.take_landed(cx);
         self.auto_enable(cx);
         self.take_choices(cx);
-        self.choices.ui(ui.ctx(), cx, &t);
+        self.choices.ui(ui, cx);
         self.follow_changes(cx);
         let ask_each = matches!(
             cx.dialogs.take_pick(INSTALL_DIALOG),
