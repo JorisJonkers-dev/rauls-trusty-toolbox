@@ -748,7 +748,7 @@ fn the_history_tab_lists_every_run_newest_first_and_sorts_by_a_column() {
     };
     let y = order(&h);
     assert!(y[2] < y[1] && y[1] < y[0], "newest first: {y:?}");
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "FPS")
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Average fps")
         .click();
     h.run_steps(4);
     let y = order(&h);
