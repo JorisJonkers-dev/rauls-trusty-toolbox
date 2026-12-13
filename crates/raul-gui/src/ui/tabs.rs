@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn the_room_around_a_label_shrinks_to_keep_the_tabs_in_a_narrow_row() {
         let list = tabs();
-        let mut h = testing::harness_state(Vec::new(), |ui, pads: &mut Vec<f32>| {
+        let h = testing::harness_state(Vec::new(), |ui, pads: &mut Vec<f32>| {
             pads.clear();
             pads.push(tab_pad(ui, &list, 4000.0));
             pads.push(tab_pad(ui, &list, 150.0));

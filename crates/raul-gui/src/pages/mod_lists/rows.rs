@@ -292,10 +292,10 @@ pub(in crate::pages) fn plan_groups(
         return Vec::new();
     }
     if filtered && !rows.iter().any(|r| view.shows(r)) {
-        let text = if !view.query.is_empty() {
-            ML_NO_MATCH_FOR.replace("{q}", &view.query)
-        } else {
+        let text = if view.query.is_empty() {
             view.empty.unwrap_or(ML_NO_MATCH).to_owned()
+        } else {
+            ML_NO_MATCH_FOR.replace("{q}", &view.query)
         };
         // A tab with nothing in it has nothing to clear: only a search, a shown switched-off mod or a filter of the
         // list itself can be.

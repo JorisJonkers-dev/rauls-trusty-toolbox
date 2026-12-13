@@ -597,7 +597,7 @@ mod tests {
                         *more = true;
                     }
                     if *more {
-                        crate::ui::field::Field::new(egui::Id::new("grow-field"), text, "Name")
+                        crate::ui::field::Field::new(egui::Id::unique("grow-field"), text, "Name")
                             .max(60)
                             .show(ui);
                     }

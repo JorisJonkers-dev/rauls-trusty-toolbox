@@ -4136,7 +4136,7 @@ mod tests {
             h.step();
             let used = h.ctx.cumulative_pass_nr() - passes;
             let frames = h.ctx.cumulative_frame_nr() - frames;
-            log.push((used, frames, mod_row(&h, "Alpha").map(|n| n.rect())));
+            log.push((used, frames, mod_row(h, "Alpha").map(|n| n.rect())));
         };
         for _ in 0..6 {
             frame(&mut h, &mut log);
@@ -7135,7 +7135,9 @@ mod tests {
             })
             .collect();
         assert!(
-            values.iter().any(|(v, of)| *v == 1.0 && *of == 3.0),
+            values
+                .iter()
+                .any(|(v, of)| (*v - 1.0).abs() < f64::EPSILON && (*of - 3.0).abs() < f64::EPSILON),
             "the install bar says one of three Mods is done: {values:?}"
         );
         let shares = raul_ui_model::progress::Counts {
