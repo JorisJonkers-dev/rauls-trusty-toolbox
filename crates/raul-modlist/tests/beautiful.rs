@@ -55,7 +55,7 @@ fn beautiful_holds_both_lucky_38_mods_at_their_nexus_files() {
 #[test]
 fn beautiful_is_flat_and_the_generated_lod_comes_after_every_other_enabled_mod() {
     let list = beautiful();
-    assert_eq!(list.mods.len(), 332);
+    assert_eq!(list.mods.len(), 331);
     let last_enabled = list.mods.iter().rev().find(|m| m.enabled).unwrap();
     assert!(
         matches!(last_enabled.source, Source::Generated { .. }),

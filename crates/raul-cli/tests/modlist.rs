@@ -178,7 +178,7 @@ fn the_plan_of_a_list_the_profile_has_none_of_is_every_mod_in_order() {
     ]);
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["counts"]["present"], 0);
-    assert_eq!(doc["counts"]["missing"], 330);
+    assert_eq!(doc["counts"]["missing"], 329);
     assert_eq!(doc["items"][0]["name"], "Tale of Two Wastelands");
 }
 
@@ -187,9 +187,9 @@ fn the_plan_of_each_subset_of_beautiful_is_its_own_mods_in_order() {
     let f = Fixture::new("modlist-plan-subsets");
     let inst = f.path("instance");
     for (id, enabled) in [
-        ("essentials", 49),
-        ("beautiful-lite", 77),
-        ("vanilla-plus", 98),
+        ("essentials", 48),
+        ("beautiful-lite", 76),
+        ("vanilla-plus", 97),
     ] {
         let out = f.ok(&["modlist", "plan", id, "--instance", s(&inst), "--json"]);
         let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -246,15 +246,15 @@ fn list_and_show_name_the_bundled_list_and_its_mods() {
     let f = Fixture::new("modlist-show");
     assert_eq!(
         text(&f.ok(&["modlist", "list"])),
-        "beautiful: Beautiful, 332 Mods\n\
-         essentials: Essentials, 49 Mods\n\
-         beautiful-lite: Beautiful Lite, 77 Mods\n\
-         vanilla-plus: Vanilla+, 98 Mods\n"
+        "beautiful: Beautiful, 331 Mods\n\
+         essentials: Essentials, 48 Mods\n\
+         beautiful-lite: Beautiful Lite, 76 Mods\n\
+         vanilla-plus: Vanilla+, 97 Mods\n"
     );
     for (id, mods) in [
-        ("essentials", 49),
-        ("beautiful-lite", 77),
-        ("vanilla-plus", 98),
+        ("essentials", 48),
+        ("beautiful-lite", 76),
+        ("vanilla-plus", 97),
     ] {
         let json: Value =
             serde_json::from_str(&text(&f.ok(&["modlist", "show", id, "--json"]))).unwrap();
@@ -281,7 +281,7 @@ fn list_and_show_name_the_bundled_list_and_its_mods() {
     );
     let json: Value =
         serde_json::from_str(&text(&f.ok(&["modlist", "show", "beautiful", "--json"]))).unwrap();
-    assert_eq!(json["mods"].as_array().unwrap().len(), 332);
+    assert_eq!(json["mods"].as_array().unwrap().len(), 331);
 }
 
 #[test]

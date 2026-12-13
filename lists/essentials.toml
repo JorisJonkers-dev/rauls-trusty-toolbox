@@ -159,13 +159,6 @@ version = "2.3"
 source = { type = "nexus", game = "newvegas", mod = 65906, file_name = "Console Paste-65906-2-3-1705873242.zip", uploaded = 1705873242 }
 
 [[mods]]
-id = "nvac-new-vegas-anti-crash"
-name = "NVAC - New Vegas Anti Crash"
-group = "essential-mods"
-version = "7.5.1.0"
-source = { type = "nexus", game = "newvegas", mod = 53635, file_name = "NVAC - New Vegas Anti Crash-53635-7-5-1-0.zip" }
-
-[[mods]]
 id = "audio-region-fix-nvse"
 name = "Audio Region Fix - NVSE"
 group = "fixes"
