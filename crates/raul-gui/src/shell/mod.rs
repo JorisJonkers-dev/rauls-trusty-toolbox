@@ -1045,6 +1045,8 @@ mod tests {
             "installing-no-estimate",
             "cancelling",
             "run-in-progress",
+            "settings-loading",
+            "settings-run-in-progress",
             // The top bar's Play is a busy button while `raul run` is on its way (the demo's turning `ui-busy`).
             "starting",
         ];

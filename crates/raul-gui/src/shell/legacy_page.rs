@@ -148,8 +148,6 @@ impl PageSlots for Legacy<'_, '_> {
                     page: header_icon(view),
                     icon: match view {
                         View::Flow(Flow::Ttw) => Some(Icon::Ttw),
-                        // The fine-tune page wears the sliders, the demo's `farset` header.
-                        View::Flow(Flow::LodSettings) => Some(Icon::Sliders),
                         _ => None,
                     },
                     parts: &parts,
@@ -241,7 +239,6 @@ pub(super) fn header_icon(view: View) -> PageId {
         View::Page(page) => page,
         View::Flow(Flow::Setup) => PageId::Home,
         View::Flow(Flow::Ttw) => PageId::Mods,
-        View::Flow(Flow::LodSettings) => PageId::Lod,
     }
 }
 
