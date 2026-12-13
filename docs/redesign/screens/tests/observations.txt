@@ -1,0 +1,71 @@
+OK   Test tab shows Stability test section
+OK   Stability tests page shows Log section
+    initial stability text: none
+    initial benchmark: has tiles
+    recommendation banner on Test tab: hidden
+OK   stability running shows "Loading cells · N of 40"
+    running sub-line: 2 of 20 min · crashes 0 · hitches 0
+    recommendation banner while running: hidden
+    toasts after cancel: []
+    stab runs after cancel: 1
+OK   stability pass appends one run to history
+    toasts after pass: ["Stability test passed. This setup is now Tested stable"]
+OK   pass text visible
+    known stable rows: 1
+    toasts after Forget: ["Stability test passed. This setup is now Tested stable"]
+OK   crash row shows "Crashed"
+    after crash, full log open: true, log filter: err
+    toasts after crash: ["Stability test crashed in Freeside. See the log"]
+OK   benchmark running text
+    bench running sub-line: Loading Goodsprings · 46 fps
+    bench runs after cancel: 5
+    bench tiles: Average | 76 fps | 1 % low | 46 fps
+    toasts after bench: ["Benchmark done: 76 fps average"]
+OK   pictures running text
+    pic count after take: 3 ; mode two
+    places in the menu: 29
+    search: q=freeside
+    after wheel up: zoom=1.25
+    after drag: pan={"x":-0.0015400410677617882,"y":-0.01630434782608696}
+    after dblclick: zoom=1 pan={"x":0,"y":0}
+    zoom chip 8 aria-pressed: true
+    no-match text: Nothing matches.
+    version rows: 2
+    current chip present: true
+    Revert/Use buttons: 1
+    dialog: Revert to First version? |  | Mods and order become “Started with 9 mods enabled” again. Other versions stay in the list. |  | Cancel | Revert
+OK   Escape closes revert dialog without changing version
+OK   revert moves current version
+    toasts after revert: []
+    versions count after revert: 2 (newer versions should remain)
+    Revert to last stable on banner: 1
+    toast after toggle: []
+OK   changing mod set shows "This mod setup hasn't been tested yet."
+    rec banner text: This version hasn't been tested yet. | A 20-minute test checks these mods in this order. | Not now | Revert to last stable version | Run stability test
+    stability card text now: has no passed test yet.
+    Known stable list entries after change: 0
+    after toggling back, banner count: 1 ; toasts []
+    Home rec banner count: 1
+OK   Home banner Run stability test lands on Stability tests (got stab)
+    no Revert to last stable on Home banner (no passing older version)
+    Home banner Revert to last stable count (untested setup): 1 ; banner: This version hasn't been tested yet. | A 20-minute test checks these mods in this order. | Not now | Revert to last stable version | Run stability test
+    dialog: Go to Wasteland Flora Overhaul enabled? |  | Mods and order become “Wasteland Flora Overhaul enabled” again. Other versions stay in the list. Changes you have not saved are dropped. |  | Cancel | Use this version
+OK   Escape closes Home revert dialog
+    Home page after revert click: home
+    profile menu text: PROFILES | Vanilla+ | Beautiful | Hardcore | not tested | New profile… | Duplicate “Beautiful”… | Rename “Beautiful”… | Delete “Beautiful”…
+    new with existing name error: New profile | Name | A profile with that name exists. |  | Starts with every mod disabled. Your installed mods are shared. |  | Cancel | Create
+    after create: {"name":"Test new","stab":0,"stable":0,"bench":0,"pics":0,"versions":1,"cur":"vdp7d0x","mods":0} ; toasts []
+    after duplicate: {"name":"Test copy","stab":0,"stable":0,"bench":0,"pics":0,"versions":1,"cur":"v3kpllp","mods":0}
+    after rename: {"name":"Test renamed","stab":0,"stable":0,"bench":0,"pics":0,"versions":1,"cur":"v3kpllp","mods":0}
+    switch from Load order to beaut: {"name":"Beautiful","stab":4,"stable":1,"bench":6,"pics":3,"versions":2,"cur":"vhnkzht","mods":9} toasts []
+    switch from LOD to Test renamed: {"name":"Test renamed","stab":0,"stable":0,"bench":0,"pics":0,"versions":1,"cur":"v3kpllp","mods":0} ; page far
+    duplicate of Beautiful: {"name":"Beautiful copy","stab":0,"stable":1,"bench":0,"pics":0,"versions":1,"cur":"vjiuzrx","mods":9} ; stable copied: 1 ; mods on 9
+    duplicate versions[0].summary: Copied from Beautiful
+    after delete: now on Vanilla+ ; toasts []
+    profile ids: vplus=Vanilla+, beaut=Beautiful, hard=Hardcore, pd0co00=Test new, p06i4h7=Test renamed
+    delete dialog: Delete “Vanilla+”? |  | Frees 0.5 GB |  | Versions | 2 · 0.1 GB | Deleted | Picture sets | 2 · 0.4 GB | Deleted | Benchmarks and stability tests | 5 benchmarks, 1 test | Deleted |  | Installed mods stay. Other profiles can use them. |  | Cancel | Delete profile
+OK   Escape keeps profile
+    library shared check: mods list count 15,15,15,15,15
+    TTW on: world seg present: true ; places: 0
+    after Capital Wasteland: place meg ; shown 
+    TTW off: world seg present: false
