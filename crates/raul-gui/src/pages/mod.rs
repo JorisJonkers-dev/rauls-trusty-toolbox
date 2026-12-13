@@ -77,6 +77,8 @@ pub struct ShellState {
     pub untested: Untested,
     /// Passed stability tests the shell has not handed to the owner of the record yet.
     pub stability_passes: Vec<StabilityPass>,
+    /// Signatures of Known stable setups a person asked to forget, which the shell has not handed to the owner yet.
+    pub stability_forgets: Vec<String>,
     /// Whether the active profile has a stable point the journal can take it back to; Home reads it from the Instance,
     /// the Mods page sets it when a test passes. It decides whether the untested-setup banner offers "Revert to last
     /// stable".
@@ -267,6 +269,11 @@ pub trait Page {
     /// page and the owner records them.
     fn record_passes(&mut self, passes: &[StabilityPass]) {
         let _ = passes;
+    }
+
+    /// Takes the setups to forget out of the Known stable record, if this page owns it.
+    fn forget_stable(&mut self, signatures: &[String]) {
+        let _ = signatures;
     }
 
     /// The mods the palette lists (F-OVERLAY-08); only the Mods page has any.

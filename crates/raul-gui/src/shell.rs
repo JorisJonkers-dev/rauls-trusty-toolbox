@@ -193,6 +193,7 @@ impl App {
     fn follow_profile(&mut self, ctx: &egui::Context) {
         if self.profiles.active().id == self.page_profile
             || !self.shell.stability_passes.is_empty()
+            || !self.shell.stability_forgets.is_empty()
             || self.pages.iter().any(|p| p.holds_profile())
         {
             return;
@@ -413,6 +414,13 @@ impl App {
         if !passes.is_empty() {
             for page in &mut self.pages {
                 page.record_passes(&passes);
+            }
+            ctx.request_repaint();
+        }
+        let forgets = std::mem::take(&mut self.shell.stability_forgets);
+        if !forgets.is_empty() {
+            for page in &mut self.pages {
+                page.forget_stable(&forgets);
             }
             ctx.request_repaint();
         }

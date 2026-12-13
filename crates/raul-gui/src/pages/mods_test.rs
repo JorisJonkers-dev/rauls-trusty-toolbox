@@ -18,6 +18,7 @@ mod search;
 
 use super::home::{BANNER_HIDDEN_TOAST, BannerAction, revert_to_stable, untested_banner};
 use super::{PageCx, StabilityPass, Untested};
+use crate::dialog::{Answer, Dialog};
 use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::widgets::{self, ButtonKind, Row, Tone, section_header_icon, tag};
@@ -65,6 +66,11 @@ crate::texts!(TEXTS {
     KNOWN_NONE = "None yet. A passed test adds the setup here.";
     KNOWN_PASSED = "Passed {date}";
     MATCHES_NOW = "Matches now";
+    FORGET = "Forget";
+    FORGET_TITLE = "Forget this setup?";
+    FORGET_COST = "It is no longer listed as known stable, and the banner offers a stability test again when it is the setup now. Your mods stay as they are.";
+    FORGET_ACTION = "Forget";
+    FORGOT = "Setup forgotten";
     STARTED = "Stability test started";
     FINISHED = "Stability test finished";
     FINISHED_PASSED = "Passed";
@@ -151,6 +157,10 @@ pub struct TestTab {
     pub pictures: pictures::PicturesTab,
     /// Whether the list of known stable setups is open.
     pub stable_open: bool,
+    /// Forget was pressed on this setup's row: the question opens with the next frame.
+    want_forget: Option<String>,
+    /// The setup the open question is about.
+    forgetting: Option<String>,
     /// The setup the last frame drew, so a job that ends on another page still knows what it ran over.
     last_setup: Option<Setup>,
 }
@@ -241,6 +251,14 @@ impl TestTab {
     /// Follows the runs whichever page is open: a pass, a crash, a benchmark or new pictures are taken in when they end,
     /// not when the tab is next looked at.
     pub fn background(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(answer) = cx.dialogs.take_answer(FORGET_DIALOG)
+            && let Some(sig) = self.forgetting.take()
+            && answer == Answer::Confirmed
+        {
+            self.stability.forget(&sig);
+            cx.shell.stability_forgets.push(sig);
+            cx.shell.toast(FORGOT);
+        }
         let ctx = cx.repaint.clone();
         self.follow_run(ctx.as_ref(), cx);
         self.follow_bench(ctx.as_ref(), cx);
@@ -294,6 +312,15 @@ impl TestTab {
             }
             Click::Cancel => self.stop_run(cx),
             Click::None => {}
+        }
+        if let Some(sig) = self.want_forget.take() {
+            cx.dialogs.open(Dialog::confirm(
+                FORGET_DIALOG,
+                FORGET_TITLE,
+                FORGET_COST,
+                FORGET_ACTION,
+            ));
+            self.forgetting = Some(sig);
         }
         let others = self.job.is_some() || self.bench_job.is_some();
         self.pictures
@@ -742,6 +769,7 @@ impl TestTab {
         known.sort_by_key(|k| std::cmp::Reverse(k.at_secs));
         let title = format!("{KNOWN_STABLE} · {}", known.len());
         let open = self.stable_open;
+        let mut forget = None;
         let response = widgets::fold_row(
             ui,
             &title,
@@ -759,6 +787,9 @@ impl TestTab {
                         selected: false,
                     }
                     .show(ui, |ui| {
+                        if widgets::small_button(ui, ButtonKind::Ghost, FORGET).clicked() {
+                            forget = Some(k.signature.clone());
+                        }
                         if k.signature == now {
                             tag(ui, Tone::Ok, MATCHES_NOW);
                         }
@@ -769,6 +800,9 @@ impl TestTab {
         );
         if response.clicked() {
             self.stable_open = !open;
+        }
+        if forget.is_some() {
+            self.want_forget = forget;
         }
     }
 }
@@ -864,6 +898,9 @@ fn run_panel(
 }
 
 /// The Instance the fixtures test.
+/// The id of the question asked before a setup is forgotten.
+const FORGET_DIALOG: &str = "test-forget-stable";
+
 const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 
 /// The states the tests run (UI-RULES S1).
@@ -976,6 +1013,16 @@ pub fn fixtures() -> Vec<super::Fixture> {
         .bench
         .push(result(1_732_320_000 + 5 * day, 73.0, &[]), "b", &mods);
 
+    // Two setups that passed, the open list shows them with Forget.
+    let mut listed = TestTab::with(open());
+    listed.stable_open = true;
+    listed
+        .stability
+        .record_pass("an earlier setup".into(), "5 mods".into(), 1_732_320_000);
+    listed
+        .stability
+        .record_pass(signature(&setup), "3 mods".into(), 1_732_752_000);
+
     // The Instance is the shell's too, so the page keeps it and the Run button is available, as it is for a person.
     let with_instance = |name, page| {
         let mut f = super::Fixture::new(name, page);
@@ -985,6 +1032,7 @@ pub fn fixtures() -> Vec<super::Fixture> {
     vec![
         with_instance("test-benchmark", page(benchmark)),
         with_instance("test-never-run", page(never)),
+        with_instance("test-known-stable", page(listed)),
         with_instance("test-running", page(running)),
         with_instance("test-passed", page(passed)),
         with_instance("test-crashed", page(crashed)),

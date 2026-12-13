@@ -446,7 +446,7 @@ impl Home {
         if let Some(config) = self.state.config.ready() {
             share_config(cx, config);
         }
-        cx.shell.can_revert_stable = self.can_revert;
+        cx.shell.can_revert_stable = self.revert_ready();
     }
 
     /// The Instance of the game that runs: the one it was started in, else the one in the settings.
@@ -470,7 +470,7 @@ impl Home {
         let Some(instance) = self.instance_folder() else {
             return false;
         };
-        if !revert_offered(self.can_revert, self.pending_revert()) {
+        if !revert_offered(self.revert_ready(), self.pending_revert()) {
             return false;
         }
         cx.dialogs.open(
@@ -478,6 +478,12 @@ impl Home {
                 .with_command(stable_revert_command(&instance).shown()),
         );
         true
+    }
+
+    /// Whether the banner and the Play check offer "Revert to last stable": the journal reaches a stable point and this
+    /// profile has a known stable setup to go back to.
+    fn revert_ready(&self) -> bool {
+        self.can_revert && !self.stability.known().is_empty()
     }
 
     /// Whether a revert is on its way.
@@ -634,6 +640,12 @@ impl Page for Home {
     fn dismiss_untested(&mut self) {
         if let Some(setup) = self.setup() {
             self.stability.dismiss(signature(&setup));
+        }
+    }
+
+    fn forget_stable(&mut self, signatures: &[String]) {
+        for sig in signatures {
+            self.stability.forget(sig);
         }
     }
 
@@ -1018,7 +1030,7 @@ impl Home {
             return;
         };
         let t = *cx.tokens;
-        let revert = revert_offered(self.can_revert, self.pending_revert());
+        let revert = revert_offered(self.revert_ready(), self.pending_revert());
         let warned_rows: Vec<(&'static str, String)> = match &check {
             PlayCheck::Warned => {
                 let mut rows: Vec<(&'static str, String)> = self
@@ -1386,7 +1398,7 @@ impl Home {
         match untested_banner(
             ui,
             cx.tokens,
-            revert_offered(self.can_revert, self.pending_revert()),
+            revert_offered(self.revert_ready(), self.pending_revert()),
         ) {
             Some(BannerAction::Run) => run_stability_test(cx),
             Some(BannerAction::Revert) => {
@@ -1736,7 +1748,8 @@ pub fn fixtures() -> Vec<Fixture> {
                 ..ShellState::default()
             },
         },
-        untested_fixture(&all),
+        untested_fixture(&all, false),
+        untested_fixture(&all, true),
         Fixture::new(
             "no-instance",
             seen(State {
@@ -1803,7 +1816,8 @@ pub fn fixtures() -> Vec<Fixture> {
 
 /// Setup done and mods enabled but never tested: the warning status card, the Profile and Not tested yet tags and
 /// the untested-setup banner, as in the design demo.
-fn untested_fixture(config: &Config) -> Fixture {
+/// The untested-setup banner; with `stable`, the profile has a known stable setup, so the banner offers the way back.
+fn untested_fixture(config: &Config, stable: bool) -> Fixture {
     let mut home = Home::with(State {
         offered_setup: true,
         ..State::ready(config.clone())
@@ -1829,8 +1843,17 @@ fn untested_fixture(config: &Config) -> Fixture {
         .map(|(n, on)| ((*n).to_owned(), *on))
         .collect(),
     );
+    if stable {
+        home.can_revert = true;
+        home.stability
+            .record_pass("an earlier setup".into(), "6 mods".into(), 1_732_752_000);
+    }
     Fixture {
-        name: "untested",
+        name: if stable {
+            "untested-stable"
+        } else {
+            "untested"
+        },
         page: Box::new(home),
         shell: ShellState {
             new_vegas: config.get(Key::NewVegas).map(str::to_owned),
@@ -2852,6 +2875,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let mut home = ready_home(&[("A", true)]);
         home.can_revert = true;
+        home.stability.record_pass("earlier".into(), "ok".into(), 1);
         let app = App::fixture(
             Fixture::new("wire", home),
             Jobs::new(exec.clone()).scripted(&["stable-revert"]),
@@ -2891,6 +2915,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let mut home = ready_home(&[("A", true)]);
         home.can_revert = true;
+        home.stability.record_pass("earlier".into(), "ok".into(), 1);
         let app = App::fixture(Fixture::new("wire", home), Jobs::new(exec.clone()));
         let mut h = Harness::builder()
             .with_size([1280.0, 800.0])

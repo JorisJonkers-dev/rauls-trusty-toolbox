@@ -622,6 +622,33 @@ fn a_pass_lists_the_setup_as_known_stable_and_a_changed_setup_no_longer_matches(
 }
 
 #[test]
+fn forget_asks_first_and_then_takes_the_setup_out_of_the_record() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[]));
+    press_last(&mut h, RUN_STABILITY);
+    settle(&mut h);
+    let title = format!("{KNOWN_STABLE} · 1");
+    h.get_by_label(&title).click();
+    h.run_steps(4);
+    // Cancel keeps it.
+    h.get_by_label("Forget").click();
+    h.run_steps(4);
+    h.get_by_label("Cancel").click();
+    h.run_steps(4);
+    assert!(h.query_by_label(&title).is_some(), "cancelled: still known");
+    // Confirming forgets it: the record is the owner's, so the list and the page header follow.
+    h.get_by_label("Forget").click();
+    h.run_steps(4);
+    h.get_all_by_label("Forget").last().unwrap().click();
+    h.run_steps(8);
+    assert!(
+        h.query_by_label(&format!("{KNOWN_STABLE} · 0")).is_some(),
+        "forgotten"
+    );
+    assert!(h.query_by_label(NOT_STABLE).is_some());
+}
+
+#[test]
 fn an_empty_list_of_known_stable_setups_says_so_when_it_is_opened() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[]));
