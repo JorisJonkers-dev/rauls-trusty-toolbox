@@ -26,7 +26,6 @@ use crate::ui::time_bar::{TimeBar, clock_t, eta_text};
 use crate::ui::types::{BarSeg, IconName, SegKind};
 use crate::ui::zoom::Zoom;
 use eframe::egui;
-use std::cell::Cell;
 use raul_ui_model::job::JobId;
 use raul_ui_model::mod_groups::Groups;
 use raul_ui_model::pages::collection_fomod::{Recommended, Use};
@@ -38,6 +37,7 @@ use raul_ui_model::pages::mods_install::{
 use raul_ui_model::wizard::{AnswerError, FomodQuestion, GroupRule, OptionKind};
 use raul_ui_service::dto::parse_install_report;
 use raul_ui_service::fomod_session::{self, Answers, Ask as Question, Reply as Said, Worker};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
@@ -45,7 +45,7 @@ use std::time::Instant;
 
 crate::texts!(TEXTS {
     INSTALL = "Install mod…";
-    TITLE = "Install a mod";
+    INSTALL_TITLE = "Install a mod";
     PICK = "Archives in your download folder. Pick one.";
     NONE_FOUND = "No archives in your download folder. Browse to the one you downloaded.";
     LOOKING = "Looking for archives";
@@ -57,7 +57,7 @@ crate::texts!(TEXTS {
     NEXT = "Next";
     BACK = "Back";
     FULL_SIZE = "Full size";
-    CANCEL = "Cancel";
+    CANCEL_INSTALL = "Cancel";
     CLOSE = "Close";
     PICK_ANOTHER = "Pick another";
     READING_ARCHIVE = "Reading {name}";
@@ -900,7 +900,6 @@ impl Panel {
             names.join(" · ")
         })
     }
-
 }
 
 /// The room a dialog's list of archives may take before it scrolls is the pick list's own; the label of the list.
@@ -915,13 +914,7 @@ struct Clock {
 
 impl Panel {
     /// Draws the dialog over the window when it is open: the step the person is at, in a dialog of the components.
-    pub fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        instance: &str,
-        groups: &Groups,
-    ) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, instance: &str, groups: &Groups) {
         if self.state.phase == Phase::Closed {
             return;
         }
@@ -983,7 +976,7 @@ impl Panel {
         let none = self.state.found.is_empty();
         let typing = self.typing;
         let mut picked = None;
-        let out = Dialog::new(TITLE)
+        let out = Dialog::new(INSTALL_TITLE)
             .size(Size::Wide)
             .actions(|ui| {
                 browse.set(
@@ -997,7 +990,7 @@ impl Panel {
                 close.set(
                     Button::new()
                         .kind(ButtonKind::Ghost)
-                        .label(CANCEL)
+                        .label(CANCEL_INSTALL)
                         .show(ui)
                         .clicked(),
                 );
@@ -1013,17 +1006,18 @@ impl Panel {
             .show(ui, |ui| {
                 Text::new().text(PICK).spacing(Spacing::Block).show(ui);
                 if scanning {
-                    Notice::new(NoticeKind::Acc, LOOKING)
-                        .spin(true)
-                        .show(ui);
+                    Notice::new(NoticeKind::Acc, LOOKING).spin(true).show(ui);
                 } else if none {
-                    Text::new().text(NONE_FOUND).spacing(Spacing::Block).show(ui);
+                    Text::new()
+                        .text(NONE_FOUND)
+                        .spacing(Spacing::Block)
+                        .show(ui);
                 }
                 let list = PickList::new(&mut sel, &items, ARCHIVES_LABEL)
                     .scroll(true)
                     .show(ui);
                 if list.response.changed() {
-                    picked = sel.clone();
+                    picked.clone_from(&sel);
                 }
                 if list.choose.is_some() {
                     go.set(true);
@@ -1084,31 +1078,31 @@ impl Panel {
                 );
             })
             .show(ui, |ui| {
-                Text::new().text(PROMPT_LINE).spacing(Spacing::Block).show(ui);
+                Text::new()
+                    .text(PROMPT_LINE)
+                    .spacing(Spacing::Block)
+                    .show(ui);
                 if let Some(message) = &c.rec.message {
                     Notice::new(NoticeKind::Info, FROM_COLLECTION)
                         .inline(true)
                         .details(message.clone())
                         .show(ui);
                 }
-                Rows::new()
-                    .spaced(true)
-                    .label(EXPLAINERS)
-                    .show(ui, |ui| {
-                        for (group, option, why, locked) in c.rec.explainers() {
-                            let mut lines = Vec::new();
-                            lines.extend(why);
-                            if let Some(reason) = locked {
-                                lines.push(LOCKED_LINE.replace("{reason}", &reason));
-                            }
-                            ui.push_id(("mods-install-explain", &group, &option), |ui| {
-                                Row::new()
-                                    .name(format!("{group}: {option}"))
-                                    .sub(lines.join(" · "))
-                                    .show(ui);
-                            });
+                Rows::new().spaced(true).label(EXPLAINERS).show(ui, |ui| {
+                    for (group, option, why, locked) in c.rec.explainers() {
+                        let mut lines = Vec::new();
+                        lines.extend(why);
+                        if let Some(reason) = locked {
+                            lines.push(LOCKED_LINE.replace("{reason}", &reason));
                         }
-                    });
+                        ui.push_id(("mods-install-explain", &group, &option), |ui| {
+                            Row::new()
+                                .name(format!("{group}: {option}"))
+                                .sub(lines.join(" · "))
+                                .show(ui);
+                        });
+                    }
+                });
                 let opts = [
                     ChoiceOpt::new(USE_VALUE_RECOMMENDED, USE_RECOMMENDED, USE_RECOMMENDED_SUB),
                     ChoiceOpt::new(USE_VALUE_MINE, CHOOSE_MYSELF, CHOOSE_MYSELF_SUB),
@@ -1159,7 +1153,7 @@ impl Panel {
                 cancel.set(
                     Button::new()
                         .kind(ButtonKind::Ghost)
-                        .label(CANCEL)
+                        .label(CANCEL_INSTALL)
                         .dis(stopping)
                         .show(ui)
                         .clicked(),
@@ -1176,6 +1170,7 @@ impl Panel {
 
     /// One page of the archive's install options: which page, the big picture of the option pointed at, and the
     /// options of the page, two side by side.
+    #[allow(clippy::too_many_lines)] // the page of options, part by part
     fn asking(&mut self, ui: &mut egui::Ui) -> bool {
         let title = OPTIONS_TITLE.replace("{name}", &self.mod_name());
         let questions: Vec<FomodQuestion> =
@@ -1290,7 +1285,11 @@ impl Panel {
             q.rule,
             GroupRule::SelectExactlyOne | GroupRule::SelectAtMostOne
         );
-        let name = if q.group.is_empty() { OPTIONS } else { &q.group };
+        let name = if q.group.is_empty() {
+            OPTIONS
+        } else {
+            &q.group
+        };
         Text::new()
             .text(format!("{name}. {}", rule_text(q.rule)))
             .spacing(Spacing::Tight)
@@ -1344,7 +1343,7 @@ impl Panel {
                 .show(ui)
         };
         let mut touched = None;
-        let focus = ui.memory(|m| m.focused());
+        let focus = ui.memory(egui::Memory::focused);
         for o in &q.options {
             let id = Choice::id_of(&keys, &o.name);
             let pointed = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
@@ -1555,7 +1554,9 @@ fn clock_bar(
     let elapsed = (now - clock.start).max(0.0);
     clock.eta.observe(elapsed, fraction);
     let left = match clock.eta.left(elapsed) {
-        raul_ui_model::progress::Left::Seconds(n) => Some(n as f64),
+        raul_ui_model::progress::Left::Seconds(n) => {
+            Some(f64::from(u32::try_from(n).unwrap_or(u32::MAX)))
+        }
         raul_ui_model::progress::Left::Over => Some(0.0),
         raul_ui_model::progress::Left::Estimating => None,
     };
@@ -1572,7 +1573,11 @@ fn clock_bar(
         .right(eta_text(left))
         .ind(fraction.is_none());
     if let Some((done, total)) = counts {
-        bar = bar.centre(COUNT_LINE.replace("{done}", &done.to_string()).replace("{total}", &total.to_string()));
+        bar = bar.centre(
+            COUNT_LINE
+                .replace("{done}", &done.to_string())
+                .replace("{total}", &total.to_string()),
+        );
     }
     bar.show(ui);
 }

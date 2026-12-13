@@ -88,9 +88,7 @@ impl<'a> Page<'a> {
                 }
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if let Some(bar) = self.bar {
-                    // A scope of its own: what the bar draws (a status that comes and goes) must not shift the ids
-                    // of the body after it, or a row loses the keyboard focus when the bar changes.
-                    ui.push_id("bar", bar);
+                    bar(ui);
                     ui.add_space(tokens::GAP);
                 }
                 egui::ScrollArea::vertical()

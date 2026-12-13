@@ -15,9 +15,9 @@ mod installed;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{
-    DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLED_STATUS, GENERATED_NOTE, MOVED_STATUS, REGENERATE,
-    REMOVE_ACTION, REMOVE_PROFILES, REMOVED_STATUS,
-    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDONE_STATUS,
+    DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLED_STATUS, GENERATED_NOTE, MOVED_STATUS,
+    REGENERATE, REMOVE_ACTION, REMOVE_PROFILES, REMOVED_STATUS, REMOVED_WITH_LOD_STATUS,
+    TAG_GENERATED, UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -203,10 +203,7 @@ fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_lea
     h.run_steps(2);
     h.get_by_role(egui::Role::SearchInput).type_text("Alpha");
     h.run_steps(8);
-    assert!(
-        has_row(&h, "Alpha"),
-        "the search found the Mod it names"
-    );
+    assert!(has_row(&h, "Alpha"), "the search found the Mod it names");
     assert!(
         h.query_by_label(LOD).is_none(),
         "a search hides the generated LOD"
@@ -483,7 +480,10 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
         alert.accesskit_node().label().unwrap_or_default(),
         alert.accesskit_node().description().unwrap_or_default()
     );
-    assert!(said.contains("Patch.esp"), "the window names what is in the way: {said}");
+    assert!(
+        said.contains("Patch.esp"),
+        "the window names what is in the way: {said}"
+    );
     assert!(!said.contains("--force"), "no flag in the text: {said}");
     assert!(
         said.contains("Turn those Mods off or remove them first"),
@@ -617,14 +617,17 @@ fn open<S>(h: &mut Harness<'_, S>, name: &str) {
 
 /// Whether the row of `name` is drawn.
 fn has_row<S>(h: &Harness<'_, S>, name: &str) -> bool {
-    h.query_by_role_and_label(egui::Role::Button, name).is_some()
+    h.query_by_role_and_label(egui::Role::Button, name)
+        .is_some()
 }
 
 /// The label of the switch of the Mod `name` in the state it is in now.
 fn switch_label<S>(h: &Harness<'_, S>, name: &str) -> String {
     for state in ["enabled", "disabled"] {
         let label = format!("{name} {state}");
-        if h.query_by_role_and_label(egui::Role::Switch, &label).is_some() {
+        if h.query_by_role_and_label(egui::Role::Switch, &label)
+            .is_some()
+        {
             return label;
         }
     }
@@ -640,7 +643,8 @@ fn toggle<S>(h: &mut Harness<'_, S>, name: &str) {
 /// Opens the "Built in" group, which starts folded.
 fn open_built_in(h: &mut Harness<'_, App>) {
     if h.query_by_label("Generated LOD (Default)").is_none() {
-        h.get_by_role_and_label(egui::Role::Button, "Built in").click();
+        h.get_by_role_and_label(egui::Role::Button, "Built in")
+            .click();
         h.run_steps(4);
     }
 }

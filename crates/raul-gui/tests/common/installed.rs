@@ -21,4 +21,3 @@ pub fn undo<S>(h: &mut Harness<'_, S>) {
     h.get_by_role_and_label(Role::MenuItem, "Undo").click();
     h.run_steps(4);
 }
-

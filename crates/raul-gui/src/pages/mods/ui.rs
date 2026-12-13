@@ -5,7 +5,7 @@
 
 use super::view::{
     Answer, BarView, BodyView, BuiltinRow, DialogView, Event, GroupAction, GroupView, ListView,
-    LodRow, ManagedView, RowAction, RowView, TagView, TtwView, UnlistedView, View, MANAGED_FOLD,
+    LodRow, MANAGED_FOLD, ManagedView, RowAction, RowView, TagView, TtwView, UnlistedView, View,
 };
 use crate::pages::parts::{confirm, name, page_acts, rec_snack};
 use crate::ui::add_row::AddRow;
@@ -39,16 +39,16 @@ crate::texts!(TEXTS {
     TESTED = "Tested stable";
     NOT_TESTED = "Not tested yet";
     ENABLED = "enabled";
-    INSTALL = "Install mod…";
+    INSTALL_MOD = "Install mod…";
     UNDO_TITLE = "Undo: {what}";
     BUILT_IN = "Built in";
     BUILT_IN_LOCK = "Cannot be switched off";
     ALWAYS_ON = "Always enabled";
     ALWAYS_ON_TTW = "Always enabled with TTW";
     TTW_TITLE = "Tale of Two Wastelands";
-    TTW_INSTALL = "Install…";
+    TTW_GROUP_INSTALL = "Install…";
     TTW_FOLLOWS = "Fallout 3 DLC";
-    REGENERATE = "Regenerate on the LOD page";
+    REGENERATE_GROUP = "Regenerate on the LOD page";
     DELETE_GENERATED = "Delete the generated LOD";
     MOVING = "Moving";
     MOVING_GROUP = "Moving group";
@@ -81,13 +81,19 @@ impl Events {
     }
 }
 
+/// The width of a list under which the columns of the tags and the meta are left out.
+const NARROW_LIST: f32 = 560.0;
+
 /// The grid of every list of the page (`LIST` in the demo).
-fn list_parts() -> RowParts {
+fn list_parts(ui: &egui::Ui) -> RowParts {
+    // A narrow window has no room for the columns of the tags and the number: the header keeps the room of the
+    // count between the name and the switch, and the rows keep their tags under their names.
+    let narrow = ui.available_width() < NARROW_LIST;
     RowParts {
         grip: true,
-        num: true,
-        tags: Some(Track::Px(200.0)),
-        meta: vec![Track::Px(120.0)],
+        num: !narrow,
+        tags: (!narrow).then_some(Track::Px(200.0)),
+        meta: vec![Track::Px(if narrow { 190.0 } else { 120.0 })],
         sw: true,
         menu: true,
         chev: true,
@@ -187,7 +193,12 @@ fn state_word(on: bool) -> &'static str {
 // The bar
 
 /// The page bar: title, state, Install mod…, search and filter.
-pub fn bar(ui: &mut egui::Ui, bar: &BarView, focus_install: bool, events: &Events) -> Option<egui::Id> {
+pub fn bar(
+    ui: &mut egui::Ui,
+    bar: &BarView,
+    focus_install: bool,
+    events: &Events,
+) -> Option<egui::Id> {
     let mut install_id = None;
     let mut query = bar.query.clone();
     let mut filter = match bar.filter {
@@ -203,9 +214,11 @@ pub fn bar(ui: &mut egui::Ui, bar: &BarView, focus_install: bool, events: &Event
         Opt::new("off", super::FILTER_DISABLED).count(bar.counts[2]),
         Opt::new("att", super::FILTER_ATTENTION).count(bar.counts[3]),
     ];
-    let main = bar
-        .can_install
-        .then(|| page_acts::Act::new(INSTALL).icon(IconName::Plus).dis(!bar.install_ready));
+    let main = bar.can_install.then(|| {
+        page_acts::Act::new(INSTALL_MOD)
+            .icon(IconName::Plus)
+            .dis(!bar.install_ready)
+    });
     let rest: Vec<page_acts::Act> = bar
         .undo
         .iter()
@@ -217,22 +230,28 @@ pub fn bar(ui: &mut egui::Ui, bar: &BarView, focus_install: bool, events: &Event
         })
         .collect();
     let mut pressed = page_acts::Pressed::default();
+    // A narrow window has no room on the line for the chips, the count and the button: the test state is the icon
+    // alone (its words are on hover) and the count is left to the filters' own counts.
+    let narrow = ui.available_width() < NARROW_LIST;
     let mut out = PageBar::new(crate::catalogue::PAGE_MODS).icon(IconName::Mods);
     if let Some(stable) = bar.stable {
         out = out.chips(move |ui| {
-            Status::new()
-                .kind(if stable {
-                    StatusKind::Ok
-                } else {
-                    StatusKind::Warn
-                })
-                .label(if stable { TESTED } else { NOT_TESTED })
-                .show(ui);
+            let words = if stable { TESTED } else { NOT_TESTED };
+            let status = Status::new().kind(if stable {
+                StatusKind::Ok
+            } else {
+                StatusKind::Warn
+            });
+            if narrow {
+                status.title(words).show(ui);
+            } else {
+                status.label(words).show(ui);
+            }
         });
     }
     if let Some(status) = &bar.status {
         out = out.status(status.clone());
-    } else {
+    } else if !narrow {
         let (on, all) = (bar.on, bar.all);
         out = out.status_slot(move |ui| {
             Chip::of(on, all, ENABLED).show(ui);
@@ -246,7 +265,9 @@ pub fn bar(ui: &mut egui::Ui, bar: &BarView, focus_install: bool, events: &Event
     if bar.all > 0 || !bar.query.is_empty() {
         out = out
             .search(|ui| {
-                Search::new(&mut query, super::SEARCH_HINT).ph(super::SEARCH_HINT).show(ui);
+                Search::new(&mut query, super::SEARCH_HINT)
+                    .ph(super::SEARCH_HINT)
+                    .show(ui);
             })
             .filters(|ui| {
                 Seg::new(&mut filter, opts, FILTER).show(ui);
@@ -288,13 +309,18 @@ pub fn body(
 ) {
     match &view.body {
         BodyView::NoInstance => {
-            Text::new().text(super::NO_INSTANCE).spacing(Spacing::Note).show(ui);
+            Text::new()
+                .text(super::NO_INSTANCE)
+                .spacing(Spacing::Note)
+                .show(ui);
             if Button::new().label(super::OPEN_SETTINGS).show(ui).clicked() {
                 events.push(Event::OpenSettings);
             }
         }
         BodyView::Reading => {
-            Notice::new(NoticeKind::Acc, super::READING).spin(true).show(ui);
+            Notice::new(NoticeKind::Acc, super::READING)
+                .spin(true)
+                .show(ui);
         }
         BodyView::List(list) => list_body(ui, list, scratch, snack_revert, events),
     }
@@ -409,7 +435,7 @@ fn managed_group(ui: &mut egui::Ui, g: &ManagedView, list: &ListView, events: &E
     let was = open;
     let (x, of) = (g.x, g.of);
     let out = Group::new(BUILT_IN)
-        .parts(list_parts())
+        .parts(list_parts(ui))
         .open(&mut open)
         .chip(move |ui| {
             Chip::of(x, of, ENABLED).show(ui);
@@ -495,7 +521,7 @@ fn lod_row(ui: &mut egui::Ui, row: &LodRow, list: &ListView, events: &Events) {
                             .kind(ButtonKind::Ghost)
                             .icon(IconName::Refresh)
                             .label(super::REGENERATE)
-                            .title(REGENERATE)
+                            .title(REGENERATE_GROUP)
                             .show(ui)
                             .clicked()
                         {
@@ -522,6 +548,7 @@ fn lod_row(ui: &mut egui::Ui, row: &LodRow, list: &ListView, events: &Events) {
     });
 }
 
+#[allow(clippy::too_many_lines)] // one group of the demo, part by part
 fn ttw_group(ui: &mut egui::Ui, g: &TtwView, list: &ListView, events: &Events) {
     let mut open = g.open;
     let was = open;
@@ -537,7 +564,7 @@ fn ttw_group(ui: &mut egui::Ui, g: &TtwView, list: &ListView, events: &Events) {
     };
     let installed = g.installed;
     let out = Group::new(TTW_TITLE)
-        .parts(list_parts())
+        .parts(list_parts(ui))
         .open(&mut open)
         .chip(move |ui| {
             Chip::of(x, of, ENABLED).show(ui);
@@ -578,7 +605,7 @@ fn ttw_group(ui: &mut egui::Ui, g: &TtwView, list: &ListView, events: &Events) {
                             if Button::new()
                                 .sm(true)
                                 .icon(IconName::Plus)
-                                .label(TTW_INSTALL)
+                                .label(TTW_GROUP_INSTALL)
                                 .show(ui)
                                 .clicked()
                             {
@@ -678,7 +705,9 @@ const NEW_GROUP_ITEM: usize = 3;
 
 fn row_menu(row: &RowView, list: &ListView) -> Vec<MenuItem> {
     let mut items = vec![
-        MenuItem::item(ITEM_UP).icon(IconName::Up).dis(!row.up || list.busy),
+        MenuItem::item(ITEM_UP)
+            .icon(IconName::Up)
+            .dis(!row.up || list.busy),
         MenuItem::item(ITEM_DOWN)
             .icon(IconName::Down)
             .dis(!row.down || list.busy),
@@ -693,7 +722,11 @@ fn row_menu(row: &RowView, list: &ListView) -> Vec<MenuItem> {
         let here = *target == row.group;
         items.push(
             MenuItem::item(target.clone())
-                .icon(if here { IconName::Check } else { IconName::Folder })
+                .icon(if here {
+                    IconName::Check
+                } else {
+                    IconName::Folder
+                })
                 .cur(here)
                 .dis(here || list.busy || !list.idle),
         );
@@ -722,6 +755,7 @@ fn row_action(row: &RowView, list: &ListView, pick: usize) -> Option<RowAction> 
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::similar_names, clippy::ref_option)] // the row, its list and whether it ends it
 fn mod_row(
     ui: &mut egui::Ui,
     row: &RowView,
@@ -748,7 +782,11 @@ fn mod_row(
         let mut pick = None;
         let mut flipped = false;
         let mut builder = Row::new()
-            .grip(if row.changeable { Grip::Yes } else { Grip::Fixed })
+            .grip(if row.changeable {
+                Grip::Yes
+            } else {
+                Grip::Fixed
+            })
             .num(row.place)
             .name(row.name.clone())
             .dim(!row.on)
@@ -831,7 +869,9 @@ fn mod_row(
 
 fn group_menu(g: &GroupView, busy: bool) -> Vec<MenuItem> {
     vec![
-        MenuItem::item(grouping::MENU_RENAME).icon(IconName::Edit).dis(busy),
+        MenuItem::item(grouping::MENU_RENAME)
+            .icon(IconName::Edit)
+            .dis(busy),
         MenuItem::item(grouping::MENU_MOVE_UP)
             .icon(IconName::Up)
             .dis(busy || !g.up),
@@ -847,7 +887,7 @@ fn group_menu(g: &GroupView, busy: bool) -> Vec<MenuItem> {
     ]
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::ref_option)] // the group of the demo, part by part
 fn user_group(
     ui: &mut egui::Ui,
     g: &GroupView,
@@ -873,7 +913,7 @@ fn user_group(
         let mut flipped = false;
         let card = ui.scope(|ui| {
             let mut group = Group::new(g.title.clone())
-                .parts(list_parts())
+                .parts(list_parts(ui))
                 .open(&mut open)
                 .lifted(dragging_group)
                 .drop(dragging_mod && over_group && !g.open && !g.rows.is_empty())
@@ -910,7 +950,10 @@ fn user_group(
                     |row| row.open || dragged == Some(Dragged::Mod(row.name.clone())),
                     |ui, i, row| mod_row(ui, row, list, scratch, hover, rects, events, i + 1 == n),
                     |_, row, rect| {
-                        gaps.push((Target::Row(row.name.clone(), row.group.clone(), row.place), rect));
+                        gaps.push((
+                            Target::Row(row.name.clone(), row.group.clone(), row.place),
+                            rect,
+                        ));
                     },
                 );
                 rects.extend(gaps);
@@ -967,7 +1010,10 @@ fn user_group(
 
 fn unlisted_group(ui: &mut egui::Ui, g: &UnlistedView, events: &Events) {
     ui.push_id("mods-unlisted", |ui| {
-        Text::new().text(g.info.clone()).spacing(Spacing::Note).show(ui);
+        Text::new()
+            .text(g.info.clone())
+            .spacing(Spacing::Note)
+            .show(ui);
         Group::new(g.title.clone())
             .parts(RowParts {
                 tags: Some(Track::Px(200.0)),
@@ -1018,12 +1064,7 @@ fn unlisted_group(ui: &mut egui::Ui, g: &UnlistedView, events: &Events) {
 // What floats over the page
 
 /// The open dialog, over the window.
-pub fn over(
-    ui: &mut egui::Ui,
-    dialog: &DialogView,
-    scratch: &mut Scratch,
-    events: &Events,
-) {
+pub fn over(ui: &mut egui::Ui, dialog: &DialogView, scratch: &mut Scratch, events: &Events) {
     let answer = match dialog {
         DialogView::Remove(c) | DialogView::Group(c) | DialogView::Others(c) => {
             confirm::show(ui, c).map(|a| match a {

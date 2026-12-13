@@ -6,10 +6,10 @@
 use super::{
     COMMANDS_DONE, COMMANDS_PART, DETAIL_INSTALLED, DETAIL_MADE, DETAIL_NOTE, DETAIL_OFF,
     DETAIL_PLUGIN_COUNT, DETAIL_PLUGINS, DETAIL_SIZE, DETAIL_STATUS, DETAIL_WHAT,
-    DETAIL_WHAT_IT_IS, EMPTY_TITLE, GENERATED_LEGACY, GENERATED_NOTE, GENERATED_OFF,
-    Mods, NEEDS_HOVER, STALE_ADVICE, STALE_MAY, STALE_MUST, TAG_ADDON, TAG_ENGINE_PLUGIN,
-    TAG_FILES_ONLY, TAG_GAME, TAG_GENERATED, TAG_MISSING, TAG_NEEDS, TAG_OFF, TAG_SEPARATOR,
-    TTW_BUNDLE, TTW_NAME, TTW_OFF_WORDS, TTW_SUB, TTW_WHAT, UNLISTED_INFO, UNLISTED_TITLE,
+    DETAIL_WHAT_IT_IS, EMPTY_TITLE, GENERATED_LEGACY, GENERATED_NOTE, GENERATED_OFF, Mods,
+    NEEDS_HOVER, STALE_ADVICE, STALE_MAY, STALE_MUST, TAG_ADDON, TAG_ENGINE_PLUGIN, TAG_FILES_ONLY,
+    TAG_GAME, TAG_GENERATED, TAG_MISSING, TAG_NEEDS, TAG_OFF, TAG_SEPARATOR, TTW_BUNDLE, TTW_NAME,
+    TTW_OFF_WORDS, TTW_SUB, TTW_WHAT, UNLISTED_INFO, UNLISTED_TITLE,
 };
 use crate::ui::kv::KvItem;
 use crate::ui::switch::Checked;
@@ -59,6 +59,7 @@ impl TagView {
 }
 
 /// One Mod of the person's groups.
+#[allow(clippy::struct_excessive_bools)] // view data: one flag for each thing the part says
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowView {
     /// The folder name.
@@ -86,6 +87,7 @@ pub struct RowView {
 }
 
 /// What the switch of a group says.
+#[allow(clippy::struct_excessive_bools)] // view data: one flag for each thing the part says
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupView {
     /// The label of the group.
@@ -158,6 +160,7 @@ pub struct ManagedView {
 }
 
 /// The Tale of Two Wastelands group.
+#[allow(clippy::struct_excessive_bools)] // view data: one flag for each thing the part says
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TtwView {
     /// The bundle is installed.
@@ -253,6 +256,7 @@ pub struct BarView {
 }
 
 /// The list of the page.
+#[allow(clippy::struct_excessive_bools)] // view data: one flag for each thing the part says
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListView {
     /// The last problem.
@@ -545,10 +549,15 @@ impl Mods {
             .flat_map(|(i, g)| g.members.iter().map(move |m| (m.as_str(), i)))
             .collect();
         let mut on_in = vec![0_u64; groups.list().len() + 1];
-        for m in self.state.mods.iter().filter(|m| {
-            m.enabled && !m.boundary() && m.name != TTW_MOD && m.generated.is_none()
-        }) {
-            on_in[owner.get(m.name.as_str()).copied().unwrap_or(groups.list().len())] += 1;
+        for m in
+            self.state.mods.iter().filter(|m| {
+                m.enabled && !m.boundary() && m.name != TTW_MOD && m.generated.is_none()
+            })
+        {
+            on_in[owner
+                .get(m.name.as_str())
+                .copied()
+                .unwrap_or(groups.list().len())] += 1;
         }
         let by_name: std::collections::HashMap<&str, &ModEntry> = self
             .state
@@ -575,15 +584,9 @@ impl Mods {
                             on: m.enabled,
                             open,
                             changeable: m.changeable(),
-                            version: facts
-                                .and_then(|f| f.version.clone())
-                                .unwrap_or_default(),
+                            version: facts.and_then(|f| f.version.clone()).unwrap_or_default(),
                             tags: mod_tags(m, facts, needs),
-                            detail: if open {
-                                facts_items(facts)
-                            } else {
-                                Vec::new()
-                            },
+                            detail: if open { facts_items(facts) } else { Vec::new() },
                             up: self.state.step(&m.name, true).is_some(),
                             down: self.state.step(&m.name, false).is_some(),
                             group: s.title.clone(),
@@ -646,12 +649,16 @@ impl Mods {
         let lod: Vec<LodRow> = all_lod
             .iter()
             .filter(|m| {
-                (query.is_empty() || m.name.to_lowercase().contains(&query) || "lod".contains(&query))
+                (query.is_empty()
+                    || m.name.to_lowercase().contains(&query)
+                    || "lod".contains(&query))
                     && match self.filter {
                         Filter::All => true,
                         Filter::On => m.enabled,
                         Filter::Off => !m.enabled,
-                        Filter::Attention => m.generated.as_ref().is_some_and(|g| g.stale.is_some()),
+                        Filter::Attention => {
+                            m.generated.as_ref().is_some_and(|g| g.stale.is_some())
+                        }
                     }
             })
             .filter_map(|m| {
@@ -760,9 +767,7 @@ impl Mods {
             can_toggle: m.installed && !self.state.busy(),
             x: if m.enabled { of as u64 } else { 0 },
             of: of as u64,
-            version: facts
-                .and_then(|f| f.version.clone())
-                .unwrap_or_default(),
+            version: facts.and_then(|f| f.version.clone()).unwrap_or_default(),
             tags,
             detail,
             parts: TTW_DLC

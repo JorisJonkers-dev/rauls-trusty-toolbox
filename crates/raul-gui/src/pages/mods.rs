@@ -10,7 +10,7 @@ use super::home::{BANNER_HIDDEN_TOAST, revert_to_stable, run_stability_test};
 use super::mods_install::{self as install_panel, Panel};
 use super::parts::{confirm, name};
 use super::settings::{Pending, Visits, failure_of, start};
-use super::{Fixture, ModRead, Page, PageCx, Ported, ShellState, Task};
+use super::{Fixture, ModRead, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::changes;
 use eframe::egui;
@@ -23,11 +23,11 @@ use raul_ui_model::mods::ModRow;
 use raul_ui_model::pages::home::TTW_MOD;
 use raul_ui_model::pages::load_order::list_command as plugins_command;
 use raul_ui_model::pages::mods::{
-    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp,
-    StaleRow, State, Unlisted, addons_command, adopt_command, disable_command, dry_run,
-    enable_command, generated_command, in_profile, list_command, move_command, parse_addons,
-    parse_generated, parse_list, parse_report, parse_unlisted, remove_command, reorder_command,
-    separator_command, undo_command, unlisted_command,
+    Anchor, GeneratedList, GeneratedRow, ModEntry, Phase, Problem, SeparatorOp, StaleRow, State,
+    Unlisted, addons_command, adopt_command, disable_command, dry_run, enable_command,
+    generated_command, in_profile, list_command, move_command, parse_addons, parse_generated,
+    parse_list, parse_report, parse_unlisted, remove_command, reorder_command, separator_command,
+    undo_command, unlisted_command,
 };
 use raul_ui_model::pages::mods_install::{self as install_model, Installed, Phase as InstallPhase};
 use raul_ui_model::pages::settings::Command;
@@ -1434,8 +1434,6 @@ impl Mods {
             });
         }
     }
-
-
 }
 
 /// The fold key of Tale of Two Wastelands (a group the Toolbox keeps, so not a label of the list).
@@ -1476,8 +1474,13 @@ fn answer(result: &Result<Output, String>) -> Result<&Output, String> {
 }
 
 impl Page for Mods {
-    fn ported(&mut self) -> Option<&mut dyn Ported> {
-        Some(self)
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        Some(self.draw(ui, shell, cx))
     }
 
     fn attention(&self) -> Option<Attention> {
@@ -2260,11 +2263,15 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        assert!(h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes").is_some());
+        assert!(
+            h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes")
+                .is_some()
+        );
         h.get_by_role_and_label(egui::Role::Button, "Fixes").click();
         h.run_steps(3);
         assert!(
-            h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes").is_none(),
+            h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes")
+                .is_none(),
             "the click did not fold"
         );
         for _ in 0..3 {
@@ -2274,14 +2281,16 @@ mod tests {
                 .publish(Change::new(Topic::Mods, None));
             h.run_steps(4);
             assert!(
-                h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes").is_none(),
+                h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes")
+                    .is_none(),
                 "a change event unfolded the group"
             );
         }
         h.get_by_role_and_label(egui::Role::Button, "Fixes").click();
         h.run_steps(3);
         assert!(
-            h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes").is_some(),
+            h.query_by_role_and_label(egui::Role::Button, "Sample Bug Fixes")
+                .is_some(),
             "the click did not unfold"
         );
     }
@@ -2349,7 +2358,11 @@ mod tests {
     fn the_bar_counts_the_mods_and_the_enabled_ones() {
         let page = Mods::with(listed());
         let bar = page.current_bar();
-        assert_eq!((bar.on, bar.all), (4, 5), "the generated LOD is not a mod of the list");
+        assert_eq!(
+            (bar.on, bar.all),
+            (4, 5),
+            "the generated LOD is not a mod of the list"
+        );
         assert_eq!(bar.status, None);
         let mut one = State::default();
         one.listed("Default".into(), entries(&["Only"]));

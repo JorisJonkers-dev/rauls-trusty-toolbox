@@ -256,32 +256,8 @@ pub struct PageCx<'a> {
     pub repaint: Option<egui::Context>,
 }
 
-/// A page built from the `crate::ui` components, which the frame draws in its own slots (`shell::frame::PageSlots`)
-/// without the legacy adapter: the page's bar, its body and what floats over it. The page keeps its state, builds
-/// the view data of each part from it, draws the part and acts on what the person did.
-pub trait Ported {
-    /// Takes in what happened since the last frame, before anything is drawn: the answers of the page's jobs, what the
-    /// dialogs answered.
-    fn update(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>);
-
-    /// The page's bar, which stays at the top while the body scrolls.
-    fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
-
-    /// The page's body, in the page's scrolling area.
-    fn body(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
-
-    /// What floats over the page area: its dialogs and bars. Drawn last, in the `Ui` of the whole area.
-    fn over(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
-}
-
 /// A page or a flow.
 pub trait Page {
-    /// The page as drawn in the frame's slots, when it is built from the `crate::ui` components; the legacy adapter
-    /// draws every other page ([`Page::ui`]).
-    fn ported(&mut self) -> Option<&mut dyn Ported> {
-        None
-    }
-
     /// Which view it is.
     fn view(&self) -> View;
 
@@ -325,9 +301,23 @@ pub trait Page {
         let _ = (ui, cx);
     }
 
-    /// Draws the page's content, for a page the legacy adapter draws; a ported page draws itself in [`Ported`].
+    /// Draws the page's content inside the old page adapter (`shell::legacy_page`). A page built from `crate::ui`
+    /// draws through [`Page::frame`] instead and leaves this alone.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let _ = (ui, cx);
+    }
+
+    /// Draws the frame of the window with this page in its slots (`shell::frame::PageSlots`) and hands back what the
+    /// person did in the frame. A page built from `crate::ui` gives it; `None`, the default, is a page that still
+    /// runs inside the old adapter.
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        let _ = (ui, shell, cx);
+        None
     }
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.

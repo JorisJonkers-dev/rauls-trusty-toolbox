@@ -2,16 +2,11 @@
 //! The Installed page in the frame's slots: it builds the view data once a frame, draws its bar, its body and its
 //! dialogs from it, and acts on the [`Event`]s that come back.
 
-use super::view::{
-    Answer, DialogView, Event, GroupAction, MANAGED_FOLD, RowAction, View,
-};
-use super::{
-    Ask, BANNER_HIDDEN_TOAST, GroupFilter, Job, Mods, Phase, SeparatorOp, Stage,
-    ui,
-};
+use super::view::{Answer, DialogView, Event, GroupAction, MANAGED_FOLD, RowAction, View};
+use super::{Ask, BANNER_HIDDEN_TOAST, GroupFilter, Job, Mods, Phase, SeparatorOp, Stage, ui};
 use crate::pages::parts::rec_snack;
+use crate::pages::{PageCx, Untested};
 use eframe::egui;
-use crate::pages::{PageCx, Ported, Untested};
 use raul_ui_model::mod_groups as grouping;
 use raul_ui_model::pages::{Flow, PageId, View as Where};
 
@@ -210,7 +205,19 @@ impl Mods {
     }
 }
 
-impl Ported for Mods {
+impl Mods {
+    /// Draws the page in the frame's slots: what happened since the last frame is taken in, the view is built once,
+    /// and the slots draw it and act on what the person pressed.
+    pub(in crate::pages) fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> crate::shell::frame::FrameEvents {
+        self.update(ui.ctx(), cx);
+        crate::shell::frame::show(ui, shell, &mut Slots { page: self, cx })
+    }
+
     fn update(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>) {
         self.keep_folds(ctx, &cx.shell.active_profile);
         let back = self.visits.returned(ctx);
@@ -237,7 +244,11 @@ impl Ported for Mods {
         };
         let events = ui::Events::default();
         let refocus = self.install.take_refocus();
-        let install = ui::bar(ui, &view.bar, refocus, &events);
+        // A scope of its own: what the bar draws (a status that comes and goes) must not shift the ids of the body
+        // after it, or a row loses the keyboard focus when the bar changes.
+        let install = ui
+            .push_id("mods-bar", |ui| ui::bar(ui, &view.bar, refocus, &events))
+            .inner;
         if let Some(id) = install {
             self.install.opened_by(id);
         }
@@ -287,5 +298,25 @@ impl Ported for Mods {
             self.install.ui(ui, cx, &instance, &groups);
         }
         self.apply(cx, events.take());
+    }
+}
+
+/// The page in the frame's slots.
+struct Slots<'a, 'b> {
+    page: &'a mut Mods,
+    cx: &'a mut PageCx<'b>,
+}
+
+impl crate::shell::frame::PageSlots for Slots<'_, '_> {
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        self.page.bar(ui, self.cx);
+    }
+
+    fn body(&mut self, ui: &mut egui::Ui) {
+        self.page.body(ui, self.cx);
+    }
+
+    fn over(&mut self, ui: &mut egui::Ui) {
+        self.page.over(ui, self.cx);
     }
 }

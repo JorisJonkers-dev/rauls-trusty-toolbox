@@ -8,7 +8,7 @@ use super::frame::{self, FrameEvents, PageSlots, ShellView};
 use crate::catalogue as msg;
 use crate::icons::Icon;
 use crate::layout::PAGE_END_ROOM;
-use crate::pages::{NavFacts, Page, PageCx, Ported};
+use crate::pages::{NavFacts, Page, PageCx};
 use crate::theme::Tokens;
 use crate::ui::tokens;
 use crate::widgets;
@@ -56,9 +56,9 @@ impl App {
             repaint: Some(ui.ctx().clone()),
         };
         Self::take_task(&mut self.task_wait, ui, page, view, &mut cx);
-        if let Some(ported) = page.ported() {
-            ported.update(ui.ctx(), &mut cx);
-            return frame::show(ui, shell, &mut PortedSlots { page: ported, cx });
+        // A page built from the components puts itself in the frame's slots.
+        if let Some(events) = page.frame(ui, shell, &mut cx) {
+            return events;
         }
         let mut slots = Legacy {
             page,
@@ -119,26 +119,6 @@ impl PageSlots for Blank {
     fn bar(&mut self, _ui: &mut egui::Ui) {}
     fn body(&mut self, _ui: &mut egui::Ui) {}
     fn over(&mut self, _ui: &mut egui::Ui) {}
-}
-
-/// A ported page in the frame's slots: it draws its own bar, body and what floats over it.
-struct PortedSlots<'a, 'b> {
-    page: &'a mut dyn Ported,
-    cx: PageCx<'b>,
-}
-
-impl PageSlots for PortedSlots<'_, '_> {
-    fn bar(&mut self, ui: &mut egui::Ui) {
-        self.page.bar(ui, &mut self.cx);
-    }
-
-    fn body(&mut self, ui: &mut egui::Ui) {
-        self.page.body(ui, &mut self.cx);
-    }
-
-    fn over(&mut self, ui: &mut egui::Ui) {
-        self.page.over(ui, &mut self.cx);
-    }
 }
 
 /// An old page in the frame's slots.

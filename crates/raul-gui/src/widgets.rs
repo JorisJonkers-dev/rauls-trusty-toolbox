@@ -3851,7 +3851,18 @@ mod tests {
             .expect("the plan of a collection");
         collection.shell.active_profile = "Hardcore survival with every addon".to_owned();
         let h = narrow_window(collection);
-        assert_bar_buttons_inside(&h, &["Enable all", "Open next"]);
+        // The collection has no action bar any more: its buttons sit in the toolbar of its tab, and stay in the window.
+        for label in ["Download all", "Open next", "Look in Downloads"] {
+            let node = h
+                .query_all_by_label_contains(label)
+                .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+                .unwrap_or_else(|| panic!("no toolbar button says {label}"));
+            let rect = node.rect();
+            assert!(
+                rect.left() >= 0.0 && rect.right() <= 640.0 && rect.bottom() <= 800.0,
+                "{label} is cut off: {rect:?}"
+            );
+        }
 
         let ttw = crate::pages::ttw::fixtures()
             .into_iter()

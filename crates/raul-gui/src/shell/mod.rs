@@ -1027,6 +1027,7 @@ mod tests {
             "loading",
             "waiting-for-file",
             "installing",
+            "downloading",
             "sorting",
             "applying",
             "generating",

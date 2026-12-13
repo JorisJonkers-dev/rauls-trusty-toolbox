@@ -11,7 +11,7 @@ use raul_ui_model::dialog::NAME_MAX;
 
 crate::texts!(TEXTS {
     LABEL = "Name";
-    CANCEL = "Cancel";
+    CANCEL_NAME = "Cancel";
 });
 
 /// The dialog's data: what it says and what has been typed in it.
@@ -76,7 +76,7 @@ pub fn show(ui: &mut egui::Ui, name: &mut Name) -> Option<Answer> {
         .actions(|ui| {
             if Button::new()
                 .kind(Kind::Ghost)
-                .label(CANCEL)
+                .label(CANCEL_NAME)
                 .show(ui)
                 .clicked()
             {
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn cancel_and_escape_cancel() {
         let mut h = open(Name::new("New group", "Create group", "x"));
-        h.get_by_label(CANCEL).click();
+        h.get_by_label(CANCEL_NAME).click();
         h.run_steps(3);
         assert_eq!(h.state().answer, Some(Answer::Cancel));
         let mut h = open(Name::new("New group", "Create group", "x"));

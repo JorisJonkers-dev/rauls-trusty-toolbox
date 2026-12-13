@@ -145,7 +145,8 @@ fn settle(h: &mut Harness<'static, App>) {
 
 /// Whether the row of the Mod `name` is on the page.
 fn shown(h: &Harness<'static, App>, name: &str) -> bool {
-    h.query_by_role_and_label(egui::Role::Button, name).is_some()
+    h.query_by_role_and_label(egui::Role::Button, name)
+        .is_some()
 }
 
 fn top(h: &Harness<'static, App>, label: &str) -> f32 {

@@ -240,7 +240,7 @@ pub fn windowed_with<T>(
 
 /// Whether the widget with the keyboard focus lies in `rect`.
 fn holds_focus(ui: &egui::Ui, rect: egui::Rect) -> bool {
-    ui.memory(|m| m.focused())
+    ui.memory(egui::Memory::focused)
         .and_then(|id| ui.ctx().read_response(id))
         .is_some_and(|r| r.rect.intersects(rect))
 }

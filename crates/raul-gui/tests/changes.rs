@@ -4,8 +4,8 @@
 
 use raul_testkit as _;
 
-use eframe::egui::{self, Key};
 use eframe::egui::accesskit::Role;
+use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::changes;
@@ -128,9 +128,7 @@ fn assert_bar_clears_the_list(h: &mut Harness<'_, App>) {
         h.run_steps(2);
     }
     let bar = h.get_by_label("View changes").rect();
-    let last = h
-        .get_by_role_and_label(Role::Button, "New group")
-        .rect();
+    let last = h.get_by_role_and_label(Role::Button, "New group").rect();
     assert!(
         last.max.y <= bar.min.y,
         "the bar ({bar:?}) does not cover the New group row ({last:?})"

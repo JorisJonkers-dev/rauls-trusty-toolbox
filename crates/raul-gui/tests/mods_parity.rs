@@ -425,10 +425,16 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
         "the bar counts the mods, as the demo's does, also when there are none"
     );
     // The extenders are folded until the card is opened; each says how far the engine is.
-    assert!(h.query_all_by_label_contains("Done Extender").next().is_none());
+    assert!(
+        h.query_all_by_label_contains("Done Extender")
+            .next()
+            .is_none()
+    );
     click(&mut h, "Built in");
     assert!(
-        h.query_all_by_label_contains("Done Extender").next().is_some(),
+        h.query_all_by_label_contains("Done Extender")
+            .next()
+            .is_some(),
         "the extender is listed, its name and what it is read as one line"
     );
     assert!(has(&h, "Built in"));
@@ -946,10 +952,7 @@ fn a_refusal_is_shown_in_plain_words_and_the_page_still_shows_what_the_instance_
     let before = f.modlist_bytes("Default");
     drag_header(&mut h, "Fixes", "Looks");
     assert_eq!(f.modlist_bytes("Default"), before);
-    assert!(
-        said(&h, "more than once"),
-        "nvmod's own refusal"
-    );
+    assert!(said(&h, "more than once"), "nvmod's own refusal");
     assert!(
         has(&h, "Fixes") && has(&h, "Looks"),
         "the list is still the Instance's"
@@ -1133,9 +1136,19 @@ fn an_empty_downloads_folder_says_so_and_browse_offers_a_typed_path() {
     h.get_by_role_and_label(egui::Role::TextInput, "Path of the archive")
         .type_text(&archive);
     h.run_steps(2);
-    eprintln!("DBG1 {:?}", h.query_all(egui_kittest::kittest::by()).filter_map(|n| n.accesskit_node().label()).collect::<Vec<_>>());
+    eprintln!(
+        "DBG1 {:?}",
+        h.query_all(egui_kittest::kittest::by())
+            .filter_map(|n| n.accesskit_node().label())
+            .collect::<Vec<_>>()
+    );
     click(&mut h, "Next");
-    eprintln!("DBG2 {:?}", h.query_all(egui_kittest::kittest::by()).filter_map(|n| n.accesskit_node().label()).collect::<Vec<_>>());
+    eprintln!(
+        "DBG2 {:?}",
+        h.query_all(egui_kittest::kittest::by())
+            .filter_map(|n| n.accesskit_node().label())
+            .collect::<Vec<_>>()
+    );
     until(&mut h, "the review", |h| has(h, "Install Typed"));
 }
 
@@ -2270,7 +2283,8 @@ fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
             .accesskit_node()
             .is_focused()
     };
-    h.get_by_role_and_label(egui::Role::Switch, BETA_BOX).focus();
+    h.get_by_role_and_label(egui::Role::Switch, BETA_BOX)
+        .focus();
     h.run_steps(2);
     assert!(beta(&h));
     let ids = |h: &Harness<'static, App>| {
@@ -2290,7 +2304,10 @@ fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
             .next()
             .is_some()
     });
-    assert!(beta(&h), "the focus stayed on the switch when the row moved");
+    assert!(
+        beta(&h),
+        "the focus stayed on the switch when the row moved"
+    );
     assert_eq!(ids(&h), before, "the row and its box keep their identity");
     h.key_press(egui::Key::Space);
     settle(&mut h);
