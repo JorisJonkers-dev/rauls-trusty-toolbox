@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797161018418,
+  "lastUpdate": 1797162559602,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22539,6 +22539,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.818698999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcc0103a350b79b102a1806586b31c607f307428",
+          "message": "feat(modlist): bundle Essentials, Beautiful Lite and Vanilla+ (#1103)\n\nThree more lists ship with raul, each a subset of Beautiful with references only: Essentials (49 mods), Beautiful Lite (77) and Vanilla+ (98), all on Tale of Two Wastelands. They are registered beside Beautiful, so every raul modlist command and the Collections page offer them. Tests hold every entry equal to Beautiful's entry with the same id, so a fix to Beautiful that is not carried over fails by name. Replaces #1068.",
+          "timestamp": "2026-12-13T12:46:37+01:00",
+          "tree_id": "5015870bc256d785b97901ca96d025f29072d4e6",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/dcc0103a350b79b102a1806586b31c607f307428"
+        },
+        "date": 1797162557904,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.496339,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 16.503367,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 65.107566,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 6.555072,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.781924,
             "unit": "ms"
           }
         ]
