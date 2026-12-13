@@ -22,8 +22,8 @@ use eframe::egui::{self, RichText};
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
     Filter, Master, Message, MessageKind, Phase, Place, Plugin, Problem, Section, State,
-    apply_command, disable_command, enable_command, list_command, move_command, preview_command,
-    section_of, undo_command,
+    apply_command, disable_command, enable_command, list_command, lock_command, move_command,
+    preview_command, section_of, undo_command, unlock_command,
 };
 use raul_ui_model::pages::settings::Command;
 use raul_ui_model::pages::{Attention, PageId, Severity, View};
@@ -71,6 +71,11 @@ crate::texts!(TEXTS {
     CHANGING = "Changing the plugin in your load order";
     ENABLED_STATUS = "{name} is on.";
     DISABLED_STATUS = "{name} is off.";
+    TAG_LOCKED = "Locked";
+    LOCK_HOVER = "Lock: Sort leaves it where it is";
+    UNLOCK_HOVER = "Unlock: Sort may move it";
+    LOCKED_STATUS = "{name} is locked: Sort leaves it where it is";
+    UNLOCKED_STATUS = "{name} is unlocked";
     MOVED_STATUS = "{name} moved. Undo puts it back.";
     GRIP_HOVER = "Drag to move {name}. Keyboard: Alt+Up or Alt+Down.";
     GRIP_LABEL = "Move {name}";
@@ -129,6 +134,10 @@ crate::errors!(ERRORS {
         "The plugin could not be moved",
         "Nothing changed. The line below says why."
     );
+    LOCK_FAILED = (
+        "The lock could not be changed",
+        "Nothing changed. The line below says why."
+    );
     CHANGE_FAILED = (
         "The plugin could not be changed",
         "Nothing changed. The line below says why."
@@ -155,6 +164,10 @@ pub struct LoadOrder {
     base_open: bool,
     /// The Tale of Two Wastelands section is unfolded.
     ttw_open: bool,
+    /// The lock button pressed in the last frame: the plugin, its position and whether it locks.
+    lock_click: Option<(String, usize, bool)>,
+    /// The plugin and the 1-based position of a lock or unlock the person asked for, and whether it locks.
+    lock_ask: Option<(String, usize, bool)>,
     /// The plugin and the place a move is about, while its command runs.
     moving: Option<Wanted>,
     /// The plugin whose grip is being dragged.
@@ -177,6 +190,8 @@ enum Job {
     Enable,
     Disable,
     Move,
+    Lock,
+    Unlock,
 }
 
 /// The id of the dialog that asks before the stub of a packed LOD is turned off.
@@ -240,6 +255,14 @@ impl LoadOrder {
                 let (name, to) = self.moving.as_ref()?;
                 move_command(i, name, to)
             }
+            Job::Lock => {
+                let (name, position, _) = self.lock_ask.as_ref()?;
+                lock_command(i, name, *position)
+            }
+            Job::Unlock => {
+                let (name, _, _) = self.lock_ask.as_ref()?;
+                unlock_command(i, name)
+            }
         })
     }
 
@@ -253,7 +276,9 @@ impl LoadOrder {
             Job::Preview => self.state.sorting(),
             Job::Apply => self.state.applying(),
             Job::Undo => self.state.undoing(),
-            Job::Enable | Job::Disable | Job::Move => self.state.changing(),
+            Job::Enable | Job::Disable | Job::Move | Job::Lock | Job::Unlock => {
+                self.state.changing();
+            }
             // Read in the background: it changes nothing the person sees until it answers.
             Job::Doctor => {}
         }
@@ -325,6 +350,23 @@ impl LoadOrder {
                         }
                     }
                 }
+                Job::Lock | Job::Unlock => {
+                    let asked = self.lock_ask.take();
+                    match parse(&result, serde_json::from_value::<serde_json::Value>) {
+                        Ok(_) => {
+                            let name = asked.map_or_else(String::new, |(n, _, _)| n);
+                            let status = if job == Job::Lock {
+                                LOCKED_STATUS
+                            } else {
+                                UNLOCKED_STATUS
+                            };
+                            cx.shell.status = Some(status.replace("{name}", &name));
+                            self.state.changed();
+                            self.run(cx, Job::List);
+                        }
+                        Err(why) => self.state.failed(problem(&LOCK_FAILED, why)),
+                    }
+                }
                 Job::Move => {
                     let moved = self.moving.take();
                     match parse(&result, serde_json::from_value::<serde_json::Value>) {
@@ -344,7 +386,15 @@ impl LoadOrder {
                 }
                 Job::Preview => match parse(&result, serde_json::from_value::<SortReport>) {
                     Ok(r) => {
-                        let (proposed, notes) = preview_of(&r);
+                        let (mut proposed, notes) = preview_of(&r);
+                        for p in &mut proposed {
+                            p.locked = self
+                                .state
+                                .current
+                                .iter()
+                                .find(|c| c.name == p.name)
+                                .and_then(|c| c.locked);
+                        }
                         self.state.previewed(proposed, notes);
                     }
                     Err(why) => self.state.failed(problem(&SORT_FAILED, why)),
@@ -454,6 +504,7 @@ impl LoadOrder {
     fn table(&mut self, ui: &mut egui::Ui, t: &Tokens) -> (Option<(String, bool)>, Option<Wanted>) {
         let mut toggled = None;
         let mut wanted: Option<Wanted> = None;
+        let mut lock_wanted: Option<(String, usize, bool)> = None;
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let can_switch = matches!(self.state.phase, Phase::Listed | Phase::Applied);
         let preview = matches!(self.state.phase, Phase::Preview | Phase::Applying);
@@ -510,6 +561,22 @@ impl LoadOrder {
                 let marked = (moved.is_some() && self.state.phase == Phase::Preview) || lifted;
                 let row = widgets::row_frame(ui, marked, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        // The lock button is the right end; the tags are left of it.
+                        let (icon, name, hover) = if p.locked.is_some() {
+                            (Icon::Off, UNLOCK_HOVER, UNLOCK_HOVER)
+                        } else {
+                            (Icon::Lock, LOCK_HOVER, LOCK_HOVER)
+                        };
+                        if can_switch
+                            && widgets::icon_button_drawn(ui, icon, name)
+                                .on_hover_text(hover)
+                                .clicked()
+                        {
+                            lock_wanted = Some((p.name.clone(), i + 1, p.locked.is_none()));
+                        }
+                        if p.locked.is_some() {
+                            widgets::tag_icon(ui, Tone::Info, Some(Icon::Lock), TAG_LOCKED);
+                        }
                         if let Some(m) = moved {
                             let n = m.from.abs_diff(m.to).to_string();
                             let text = if m.up() { TAG_UP } else { TAG_DOWN };
@@ -575,6 +642,7 @@ impl LoadOrder {
         if let Some(to) = self.dragging(ui, t, &rects) {
             wanted = Some(to);
         }
+        self.lock_click = lock_wanted;
         (toggled, wanted)
     }
 
@@ -933,6 +1001,10 @@ impl Page for LoadOrder {
             } else if let Some(m) = wanted {
                 self.moving = Some(m);
                 self.run(cx, Job::Move);
+            } else if let Some(ask) = self.lock_click.take() {
+                let job = if ask.2 { Job::Lock } else { Job::Unlock };
+                self.lock_ask = Some(ask);
+                self.run(cx, job);
             }
         }
     }
@@ -980,6 +1052,7 @@ fn plugin(row: &PluginRow) -> Plugin {
                 active: m.active,
             })
             .collect(),
+        locked: row.locked,
         ..Plugin::default()
     }
 }
@@ -1043,6 +1116,7 @@ fn preview_of(r: &SortReport) -> (Vec<Plugin>, Vec<Message>) {
                 group: row.group.clone(),
                 messages,
                 masters: Vec::new(),
+                locked: None,
             }
         })
         .collect();

@@ -85,6 +85,32 @@ pub fn move_command(instance: &str, name: &str, to: &Place) -> Command {
     )
 }
 
+/// `raul plugins lock <plugin> <position> --instance <dir>`: holds a plugin at a 1-based position of the Load order; a
+/// sort leaves it there.
+pub fn lock_command(instance: &str, name: &str, position: usize) -> Command {
+    Command::write(
+        "plugins-lock",
+        2,
+        &[
+            "plugins",
+            "lock",
+            name,
+            &position.to_string(),
+            "--instance",
+            instance,
+        ],
+    )
+}
+
+/// `raul plugins unlock <plugin> --instance <dir>`: lets a sort move the plugin again.
+pub fn unlock_command(instance: &str, name: &str) -> Command {
+    Command::write(
+        "plugins-unlock",
+        2,
+        &["plugins", "unlock", name, "--instance", instance],
+    )
+}
+
 /// `raul rollback --instance <dir>`: undoes the last change of the Instance, here the applied sort.
 pub fn undo_command(instance: &str) -> Command {
     Command::write("rollback", 1, &["rollback", "--instance", instance])
@@ -134,6 +160,8 @@ pub struct Plugin {
     pub messages: Vec<Message>,
     /// The masters the plugin declares, as `raul plugins list` read them.
     pub masters: Vec<Master>,
+    /// The 1-based position a sort holds it at, when it is locked.
+    pub locked: Option<usize>,
 }
 
 /// One master a plugin declares.
@@ -761,6 +789,18 @@ mod tests {
         let off = disable_command("/i", "A.esp");
         assert_eq!(off.id, "plugins-disable");
         assert_eq!(off.rest(), ["A.esp", "--instance", "/i"]);
+    }
+
+    #[test]
+    fn lock_and_unlock_are_registry_commands_with_the_position_as_a_word() {
+        let lock = lock_command("/i", "A.esp", 7);
+        assert_eq!(lock.id, "plugins-lock");
+        assert!(lock.writes);
+        assert_eq!(lock.rest(), ["A.esp", "7", "--instance", "/i"]);
+        let unlock = unlock_command("/i", "A.esp");
+        assert_eq!(unlock.id, "plugins-unlock");
+        assert!(unlock.writes);
+        assert_eq!(unlock.rest(), ["A.esp", "--instance", "/i"]);
     }
 
     #[test]

@@ -493,3 +493,30 @@ fn the_reorder_job_takes_next_to_an_entry_or_the_end_as_the_command_line_does() 
         );
     }
 }
+
+#[test]
+fn the_lock_commands_are_direct_jobs_and_a_bad_position_is_a_usage_error() {
+    let words = |w: &[&str]| w.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+    let spec = JobSpec::new(JobId(6), Action::Plugins, Vec::new()).writing();
+    for rest in [
+        words(&["--instance", "/i"]),
+        words(&["A.esp", "--instance", "/i"]),
+        words(&["A.esp", "0", "--instance", "/i"]),
+        words(&["A.esp", "x", "--instance", "/i"]),
+    ] {
+        let job = direct::for_command("plugins-lock", &rest).unwrap();
+        let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+        assert_eq!(out.code, Some(5), "{rest:?}: {out:?}");
+    }
+    let job = direct::for_command("plugins-unlock", &words(&["--instance", "/i"])).unwrap();
+    let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+    assert_eq!(out.code, Some(5), "no plugin named: {out:?}");
+    let nowhere = s(&std::env::temp_dir().join("no-such-instance-for-the-lock"));
+    let job = direct::for_command(
+        "plugins-lock",
+        &words(&["A.esp", "2", "--instance", &nowhere]),
+    )
+    .unwrap();
+    let out = run_direct(&spec, job, &mut |_| {}, &CancelHandle::new());
+    assert_ne!(out.code, Some(0), "{out:?}");
+}

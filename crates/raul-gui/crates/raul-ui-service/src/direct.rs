@@ -332,7 +332,8 @@ pub fn for_command_in(
         "lod-generate" => Some(
             raul_cli::lod_generate_job_in(rest, ctx).map_or_else(DirectJob::usage, lod_generate),
         ),
-        "plugins-enable" | "plugins-disable" | "plugins-move" => Some(
+        "plugins-enable" | "plugins-disable" | "plugins-move" | "plugins-lock"
+        | "plugins-unlock" => Some(
             plugins_change_request(id, rest).map_or_else(DirectJob::usage, |r| plugins_change(&r)),
         ),
         "mods-list" => {
@@ -734,6 +735,24 @@ fn plugins_change_request(
         nvmod_api::plugins::Change::Move {
             name: name.to_owned(),
             to,
+        }
+    } else if verb == "lock" {
+        // `plugins lock <plugin> <position>`: the position is the second word.
+        let position = rest
+            .iter()
+            .skip_while(|w| w.as_str() != name)
+            .skip(1)
+            .find(|w| !w.starts_with("--"))
+            .and_then(|w| w.parse::<usize>().ok())
+            .filter(|p| *p >= 1)
+            .ok_or("plugins lock: the position is a whole number from 1")?;
+        nvmod_api::plugins::Change::Lock {
+            name: name.to_owned(),
+            position,
+        }
+    } else if verb == "unlock" {
+        nvmod_api::plugins::Change::Unlock {
+            name: name.to_owned(),
         }
     } else if verb == "enable" {
         nvmod_api::plugins::Change::Enable {

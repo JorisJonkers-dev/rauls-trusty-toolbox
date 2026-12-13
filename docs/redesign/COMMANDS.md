@@ -95,6 +95,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `init`, `install`, `profile-create` | Setup, Install mod, Profile menu | shown |
 | `mods-list`, `mods-enable`, `mods-disable`, `mods-reorder`, `mods-remove` | Mods list | shown |
 | `plugins-list`, `plugins-enable`, `plugins-disable`, `plugins-move` | Load order | shown |
+| `plugins-lock`, `plugins-unlock` | Load order: the lock button on a plugin row | new in this change (F-LOAD-05) |
 | `sort-preview`, `sort-apply` | Load order | shown |
 | `rollback` | Undo | shown |
 | `lod-plan`, `lod-estimate`, `lod-generate` | LOD | shown |

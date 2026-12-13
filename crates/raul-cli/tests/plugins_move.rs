@@ -143,3 +143,41 @@ fn a_move_above_the_master_is_refused_in_words_and_writes_nothing() {
     let out = f.mv("Nope.esp", "--top", "x");
     assert!(!out.status.success());
 }
+
+#[test]
+fn a_locked_plugin_stays_where_it_is_when_the_list_is_sorted_and_unlock_frees_it() {
+    let f = Fixture::new();
+    let inst = f.instance();
+    // Hold Other.esp at position 2, just behind the base game.
+    f.ok(&["plugins", "lock", "Other.esp", "2", "--instance", s(&inst)]);
+    assert_eq!(
+        f.order("loadorder.txt"),
+        ["FalloutNV.esm", "Other.esp", "Base.esp", "Patch.esp"],
+        "locking moves the plugin to its position"
+    );
+    let listed = f.ok(&["plugins", "list", "--instance", s(&inst), "--json"]);
+    let doc: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let other = doc["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "Other.esp")
+        .unwrap();
+    assert_eq!(other["locked"], 2);
+    // A sort leaves it there.
+    f.ok(&["sort", "--apply", "--instance", s(&inst)]);
+    assert_eq!(f.order("loadorder.txt")[1], "Other.esp");
+    f.ok(&["plugins", "unlock", "Other.esp", "--instance", s(&inst)]);
+    let listed = f.ok(&["plugins", "list", "--instance", s(&inst), "--json"]);
+    let doc: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert!(
+        doc["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["locked"].is_null())
+    );
+    // A bad position is a usage error in words.
+    let out = f.raul(&["plugins", "lock", "Other.esp", "0", "--instance", s(&inst)]);
+    assert!(!out.status.success(), "{out:?}");
+}

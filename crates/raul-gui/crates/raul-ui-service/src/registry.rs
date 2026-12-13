@@ -632,6 +632,22 @@ pub const COMMANDS: &[Command] = &[
         awaits: None,
     },
     Command {
+        id: "plugins-lock",
+        action: Action::Plugins,
+        words: &["lock"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
+        id: "plugins-unlock",
+        action: Action::Plugins,
+        words: &["unlock"],
+        flags: &["--instance", "--profile", "--json"],
+        writes: true,
+        awaits: None,
+    },
+    Command {
         id: "sort-preview",
         action: Action::Sort,
         words: &[],

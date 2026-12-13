@@ -12,8 +12,8 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::{
-    APPLIED_STATUS, DISABLED_STATUS, ENABLED_STATUS, MOVED_STATUS, SORT, SWITCH_ACTION, UNDO,
-    UNDONE_STATUS,
+    APPLIED_STATUS, DISABLED_STATUS, ENABLED_STATUS, LOCK_HOVER, LOCKED_STATUS, MOVED_STATUS, SORT,
+    SWITCH_ACTION, TAG_LOCKED, UNDO, UNDONE_STATUS, UNLOCK_HOVER, UNLOCKED_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -490,4 +490,43 @@ fn dragging_a_grip_onto_another_row_moves_the_plugin_there() {
         order(&f),
         ["FalloutNV.esm", "Other.esp", "Patch.esp", "Base.esp"]
     );
+}
+
+#[test]
+fn the_lock_button_of_a_row_locks_the_plugin_where_it_is_and_unlocks_it_again() {
+    let f = Fixture::new();
+    let jobs = Jobs::new(Arc::new(f.exec())).with_context(f.context());
+    let app = App::new(jobs);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 1000.0])
+        .build_eframe(|cc| {
+            raul_gui::set_up(&cc.egui_ctx);
+            app
+        });
+    settle(&mut h);
+    h.get_all_by_label(msg::PAGE_LOAD_ORDER)
+        .next()
+        .unwrap()
+        .click();
+    settle(&mut h);
+    assert!(h.query_by_label(TAG_LOCKED).is_none());
+    // The first lock button is the first plugin of the mods.
+    h.get_all_by_label(LOCK_HOVER).next().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        h.state_mut().shell_mut().status.as_deref(),
+        Some(LOCKED_STATUS.replace("{name}", "Patch.esp").as_str())
+    );
+    h.get_by_label(TAG_LOCKED);
+    let locked =
+        std::fs::read_to_string(f.path("storage/instance/profiles/Default/lockedorder.txt"))
+            .unwrap();
+    assert!(locked.contains("Patch.esp|"), "{locked}");
+    h.get_by_label(UNLOCK_HOVER).click();
+    settle(&mut h);
+    assert_eq!(
+        h.state_mut().shell_mut().status.as_deref(),
+        Some(UNLOCKED_STATUS.replace("{name}", "Patch.esp").as_str())
+    );
+    assert!(h.query_by_label(TAG_LOCKED).is_none());
 }
