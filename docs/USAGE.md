@@ -20,11 +20,17 @@ raul run nv-rs --instance ~/raul/fnv
 
 ## Collections
 
-A collection names mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries one,
-**Beautiful** (Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look); you can also point
-raul at a collection file of your own.
+A collection names mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries four;
+the last three are cuts of the first, with the same entries:
 
-- `raul modlist list` names the collections raul carries; `raul modlist show beautiful` shows what one holds.
+- **Beautiful** (`beautiful`, 332 mods): Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look.
+- **Essentials** (`essentials`, 49 mods): Tale of Two Wastelands with only the fixes, the essential utilities and the engine optimisations; no look or gameplay changes.
+- **Beautiful Lite** (`beautiful-lite`, 77 mods): Essentials plus lighting, weather and small graphical changes, without the large texture packs, the LOD builds and the world overhauls.
+- **Vanilla+** (`vanilla-plus`, 98 mods): Essentials plus extra utilities, interface, movement and travel, and quality-of-life changes that keep the game's rules.
+
+You can also point raul at a collection file of your own.
+
+- `raul modlist list` names the collections raul carries; `raul modlist show essentials` shows what one holds. Every command below takes any of the four ids.
 - `raul modlist plan beautiful --instance <dir>` says which of its Mods the Profile has, and for each one it lacks gives
   the Nexus page or other link, or says what to do by hand, in the order the Mods are installed in. Nothing is written
   and nothing is fetched; you download the files yourself.
