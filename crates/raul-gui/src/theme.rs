@@ -290,6 +290,10 @@ pub const BASE: f32 = 14.0;
 pub const BASE_LARGER: f32 = 15.5;
 /// The family of the semibold Inter face (see [`crate::fonts`]).
 pub const SEMIBOLD: &str = "inter-semibold";
+/// The family of the medium Inter face (`font-weight: 500`).
+pub const MEDIUM: &str = "inter-medium";
+/// The family of the bold Inter face (`font-weight: 700` and bolder).
+pub const BOLD: &str = "inter-bold";
 
 /// The text style of a page title (1.55 rem, semibold).
 pub fn title_style() -> TextStyle {

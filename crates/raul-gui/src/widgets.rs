@@ -1962,18 +1962,6 @@ pub struct PageHeader<'a> {
     pub status: Option<Tone>,
     /// A status pill at the right, such as "Not tested yet".
     pub pill: Option<(Tone, &'a str)>,
-    /// The active profile's name, when the header carries the profile chip.
-    pub profile: Option<&'a str>,
-}
-
-/// The user glyph of the profile chip: the demo's `user` icon, `16` points across, centred in `rect`.
-pub(crate) fn user_icon(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
-    icons::paint(
-        p,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
-        Icon::User,
-        colour,
-    );
 }
 
 /// The demo's icon of a profile-menu action: a plus, two sheets, a pencil, a bin, or the user of a profile.
@@ -2001,78 +1989,6 @@ pub(crate) fn action_icon(
         action_icon_of(action),
         colour,
     );
-}
-
-/// A downward chevron: the demo's `chevd` at 14, centred in `rect`.
-fn chevron_down(p: &egui::Painter, rect: egui::Rect, colour: Color32) {
-    icons::paint(
-        p,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0)),
-        Icon::Chevd,
-        colour,
-    );
-}
-
-/// The profile chip (`.tchip` in the top bar, `.ppill` in a page header): a user glyph, the muted word "Profile",
-/// the profile's name and a chevron. `filled` draws the header's resting `raise2` fill; the top bar's chip only
-/// fills on hover. The caller opens the profile menu from the returned response.
-pub fn profile_chip(ui: &mut egui::Ui, label: &str, name: &str, filled: bool) -> egui::Response {
-    let t = theme::display(ui.ctx()).tokens();
-    let base = theme::base(ui.ctx());
-    let mut job = egui::text::LayoutJob::default();
-    job.append(
-        label,
-        0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(base), t.muted.color()),
-    );
-    job.append(
-        name,
-        7.0,
-        egui::TextFormat::simple(semibold(base), t.text.color()),
-    );
-    let galley = ui.painter().layout_job(job);
-    let height = if filled { 32.0 } else { 36.0 };
-    let width = 12.0 + 16.0 + 6.0 + galley.size().x + 6.0 + 14.0 + 10.0;
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
-    let response = hand(response);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label} {name}"))
-    });
-    let p = ui.painter();
-    if filled {
-        let fill = if response.hovered() {
-            t.hover
-        } else {
-            t.raise2
-        };
-        p.rect_filled(rect, height / 2.0, fill.color());
-    } else if response.hovered() || response.has_focus() {
-        p.rect_filled(rect, 10.0, t.raise2.color());
-    }
-    user_icon(
-        p,
-        egui::Rect::from_center_size(
-            egui::pos2(rect.left() + 12.0 + 8.0, rect.center().y),
-            egui::vec2(16.0, 16.0),
-        ),
-        t.muted.color(),
-    );
-    let text_x = rect.left() + 12.0 + 16.0 + 6.0;
-    let text_size = galley.size();
-    p.galley(
-        egui::pos2(text_x, rect.center().y - text_size.y / 2.0),
-        galley,
-        t.muted.color(),
-    );
-    chevron_down(
-        p,
-        egui::Rect::from_center_size(
-            egui::pos2(rect.right() - 10.0 - 7.0, rect.center().y),
-            egui::vec2(14.0, 14.0),
-        ),
-        t.muted.color(),
-    );
-    response
 }
 
 /// The small info mark after a title (the demo's `info` glyph, 16 points): a ringed "i" in the muted colour whose
@@ -2178,9 +2094,8 @@ pub struct SubPart<'a> {
     pub tone: Option<Tone>,
 }
 
-/// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill and the
-/// profile chip. Returns the chip's response when the header carries one, so the caller can open the profile menu.
-pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::Response> {
+/// A page's header (`.phdr`): the icon tile, the title, the muted sub line, and at the right the status pill.
+pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) {
     let t = theme::display(ui.ctx()).tokens();
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
@@ -2196,14 +2111,13 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
             let glyph = egui::Rect::from_center_size(tile.center(), egui::vec2(26.0, 26.0));
             match header.icon {
                 Some(icon) => icons::paint(ui.painter(), glyph, icon, t.accent.color()),
-                None => crate::shell::nav_icon(ui.painter(), glyph, header.page, t.accent.color()),
+                None => {
+                    crate::shell::nav::nav_icon(ui.painter(), glyph, header.page, t.accent.color());
+                }
             }
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let chip = header
-                    .profile
-                    .map(|name| profile_chip(ui, crate::catalogue::PROFILE, name, true));
                 if let Some((tone, text)) = header.pill {
                     // The demo's stable and untested chips carry a shield and a triangle.
                     let icon = match tone {
@@ -2245,12 +2159,9 @@ pub fn page_header(ui: &mut egui::Ui, header: &PageHeader<'_>) -> Option<egui::R
                         sub_parts(ui, t, header.parts);
                     }
                 });
-                chip
-            })
-            .inner
+            });
         },
-    )
-    .inner
+    );
 }
 
 /// The parts of a sub line one after the other, each in its tone, joined by a muted dot.

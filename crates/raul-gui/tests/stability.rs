@@ -413,9 +413,11 @@ fn the_page_has_one_chip_and_one_title_and_the_choice_sits_in_the_middle_of_the_
         "the card has no title of its own"
     );
     assert_eq!(
-        h.query_all_by_label(msg::PAGE_STABILITY).count(),
+        h.query_all_by_label(msg::PAGE_STABILITY)
+            .filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Main)
+            .count(),
         2,
-        "the title of the page: the sidebar and the header"
+        "the title of the page: the sidebar and the header (the page area is called by it too)"
     );
     // The card's content spans from the note at its left to Run at its right; the choice is centred on that.
     let note = h.get_by_label_contains("Loads 80 places").rect();

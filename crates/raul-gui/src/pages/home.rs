@@ -2274,9 +2274,12 @@ mod tests {
     fn the_top_bar_says_starting_and_offers_no_play_while_raul_run_is_on_its_way() {
         let exec = Arc::new(Recording::default());
         let mut h = harness("starting", exec.clone());
-        h.run();
+        // The busy Play turns while the run is on its way, so the window does not settle.
+        h.run_steps(6);
+        // A busy button's dots stand for the ellipsis, so its name is the word alone.
         assert!(
-            h.query_by_label(PLAY_STARTING).is_some(),
+            h.query_all_by_label(PLAY_STARTING.trim_end_matches('\u{2026}'))
+                .any(|n| n.rect().bottom() <= crate::ui::top_bar::ROW_H),
             "the top bar says the game is starting"
         );
         assert!(
@@ -2483,20 +2486,21 @@ mod tests {
     }
 
     #[test]
-    fn the_stability_nav_badge_follows_the_same_fact_as_the_mod_setup_row() {
+    fn the_stability_nav_dot_follows_the_same_fact_as_the_mod_setup_row() {
         use crate::pages::Page;
-        use crate::shell::{NavBadge, nav_badge};
+        use crate::shell::nav::nav_dot;
+        use crate::ui::types::Sev;
         let mut home = stale_lod_home();
         let facts = home.nav_facts();
         assert_eq!(
-            nav_badge(PageId::Stability, None, &facts),
-            Some(NavBadge::Count(widgets::Tone::Warn, 1)),
+            nav_dot(PageId::Stability, None, &facts).map(|d| d.sev),
+            Some(Sev::Warn),
             "an untested setup"
         );
         let setup = home.setup().unwrap();
         home.stability
             .record_pass(signature(&setup), "run".into(), 1);
-        assert_eq!(nav_badge(PageId::Stability, None, &home.nav_facts()), None);
+        assert_eq!(nav_dot(PageId::Stability, None, &home.nav_facts()), None);
     }
 
     #[test]

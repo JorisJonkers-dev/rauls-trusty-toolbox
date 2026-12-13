@@ -25,9 +25,10 @@ pub(crate) fn end_size(ctx: &egui::Context, id: egui::Id) -> Option<egui::Vec2> 
 }
 
 /// Draws `add` left to right so that it ends at the right edge of `rect`, centred on its height (the demo's
-/// `margin-left: auto`). The width of a slot is known once it is drawn: the first frame lays it out unseen, the
-/// next one draws it in place. Takes no room in `ui`; returns the response of the slot's `Ui` and what `add`
-/// returned.
+/// `margin-left: auto`). The width of a slot is known once it is drawn: a pass that meets a slot it has not measured
+/// lays it out unseen and asks egui to throw the pass away, and the pass egui runs again at once draws it in place, so
+/// the first frame that is shown has it. A slot whose size changed is drawn where the old size put it, and in place
+/// from the next frame. Takes no room in `ui`; returns the response of the slot's `Ui` and what `add` returned.
 pub(crate) fn end_aligned<R>(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -54,6 +55,9 @@ pub(crate) fn end_aligned<R>(
     drop(child);
     if known.is_none_or(|size| (size - drawn.size()).abs().max_elem() > 0.5) {
         state::set(ui.ctx(), id, drawn.size());
+        if known.is_none() {
+            ui.ctx().request_discard("the end of a row was measured");
+        }
         ui.ctx().request_repaint();
     }
     let response = ui
@@ -268,6 +272,38 @@ mod tests {
         assert_eq!(seen[0], None);
         // A row that centres its content is as high as its room.
         assert_eq!(seen.last().copied().flatten(), Some(egui::vec2(50.0, 40.0)));
+    }
+
+    #[test]
+    fn an_end_aligned_slot_is_in_place_in_the_first_frame_that_is_shown() {
+        let id = egui::Id::unique("first-frame");
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(testing::SIZE)
+            .with_context_setup(crate::set_up)
+            .build_ui_state(
+                move |ui, seen: &mut Vec<(u64, bool, f32, f32)>| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(300.0, 40.0), egui::Sense::hover());
+                    let frame = ui.ctx().cumulative_frame_nr();
+                    let (response, visible) =
+                        end_aligned(ui, id, rect, egui::UiBuilder::new(), |ui| {
+                            ui.allocate_exact_size(egui::vec2(50.0, 20.0), egui::Sense::hover());
+                            ui.is_visible()
+                        });
+                    seen.push((frame, visible, response.rect.right(), rect.right()));
+                },
+                Vec::new(),
+            );
+        h.step();
+        let seen = h.state();
+        let first = seen[0].0;
+        let shown = seen
+            .iter()
+            .rev()
+            .find(|s| s.0 == first)
+            .expect("the first frame drew the slot");
+        assert!(shown.1, "the pass that is shown draws the slot: {seen:?}");
+        testing::assert_close(shown.2, shown.3);
     }
 
     #[test]

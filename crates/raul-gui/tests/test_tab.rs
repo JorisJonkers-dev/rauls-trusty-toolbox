@@ -2807,9 +2807,13 @@ fn take_pictures_waits_only_for_a_run_of_the_game_and_names_which() {
     assert!(!is_disabled(&h, "Take pictures"));
 }
 
-/// The rect of the picture holder (the placeholder or the picture): the one image on the page.
+/// The rect of the picture holder (the placeholder or the picture): the one image on the page. The sidebar's
+/// attention dots are images too; they are not on the page.
 fn holder_rect(h: &Harness<'static, App>) -> egui::Rect {
-    let found: Vec<_> = h.query_all_by_role(egui::accesskit::Role::Image).collect();
+    let found: Vec<_> = h
+        .query_all_by_role(egui::accesskit::Role::Image)
+        .filter(|n| n.rect().left() >= raul_gui::shell::frame::SIDEBAR_W)
+        .collect();
     assert_eq!(found.len(), 1, "one holder: {}", found.len());
     found[0].rect()
 }

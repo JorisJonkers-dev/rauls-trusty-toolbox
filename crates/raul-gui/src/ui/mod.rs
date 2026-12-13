@@ -26,7 +26,7 @@
 //!
 //! **Tokens.** Every colour, size, radius, gap, shadow and font comes from [`tokens`]: `tokens::colors(ui)` for
 //! the colours, the constants (`tokens::BTN_H`, `tokens::R_ROW`, `tokens::GAP_M`) for sizes, `tokens::regular`,
-//! `semibold` and `mono` for fonts in CSS px (`tokens::rem(0.84)` for a `rem` size), `tokens::motion(ui)` for
+//! `medium`, `semibold`, `bold` and `mono` for fonts in CSS px (`tokens::rem(0.84)` for a `rem` size), `tokens::motion(ui)` for
 //! timings (reduced motion is already in them). A size the demo writes as a bare number in a component's
 //! `<style>` is a `pub const` in the component's file. A disabled control is drawn with `tokens::faded` at
 //! `tokens::DISABLED`; high contrast (`colors.high_contrast`) adds the demo's 1 px `line` border.
@@ -45,10 +45,10 @@
 //!
 //! **Demo.** Each file has `pub fn demo(ui: &mut egui::Ui)` showing its variants and states, as the demo's
 //! gallery does; it keeps its sample state with [`state::with`]. [`COMPONENTS`] already lists every component, so
-//! the gallery (`cargo run --example ui_gallery`) picks a port up without any other file changing.
+//! the gallery (`cargo run --example ui_gallery`, `examples/ui_gallery/`) picks a port up without any other file changing.
 //!
 //! **Tests.** In the component's own file, in `#[cfg(test)] mod tests`, with the helpers of `ui::testing`
-//! (`harness`, `harness_state`, `harness_in`, `probe`, `node`, `rects`, `text_colour`, `assert_close`): behaviour
+//! (`harness`, `harness_state`, `harness_in`, `probe`, `node`, `rects`, `text_colour`, `text_font`, `assert_close`): behaviour
 //! and the accessibility tree (label, role, state, a click reaches the page, disabled does not fire, sizes equal
 //! the tokens), never pixels or screenshots. An animated component never settles: step with `run_steps`. Every
 //! variant is covered; the floor is 90 % of the lines.

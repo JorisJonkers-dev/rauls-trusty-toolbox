@@ -56,6 +56,11 @@ impl Game {
 }
 
 fn open(name: &str, game: std::sync::Arc<Game>) -> Harness<'static, App> {
+    open_sized(name, game, [1280.0, 1000.0])
+}
+
+/// [`open`] in a window of `size`: one tall enough for every control of the page, so a click reaches each.
+fn open_sized(name: &str, game: std::sync::Arc<Game>, size: [f32; 2]) -> Harness<'static, App> {
     let fixture = pages::fixtures()
         .into_iter()
         .find(|f| {
@@ -68,12 +73,10 @@ fn open(name: &str, game: std::sync::Arc<Game>) -> Harness<'static, App> {
         fixture,
         Jobs::new(game).scripted(&["game-show", "game-set"]),
     );
-    Harness::builder()
-        .with_size([1280.0, 1000.0])
-        .build_eframe(|cc| {
-            raul_gui::set_up(&cc.egui_ctx);
-            app
-        })
+    Harness::builder().with_size(size).build_eframe(|cc| {
+        raul_gui::set_up(&cc.egui_ctx);
+        app
+    })
 }
 
 /// Lets the frames and the jobs settle, as a person waiting for the page would.
@@ -291,7 +294,7 @@ fn the_choice_controls_write_the_draft() {
 #[test]
 fn the_switches_and_sliders_write_the_draft() {
     let game = std::sync::Arc::new(Game::default());
-    let mut h = open("options", game.clone());
+    let mut h = open_sized("options", game.clone(), [1280.0, 2000.0]);
     settle(&mut h);
     for label in [
         "Music",

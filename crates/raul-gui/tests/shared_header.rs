@@ -72,7 +72,6 @@ fn header<'a>(
         sub: "plain sub",
         status: None,
         pill: None,
-        profile: None,
     }
 }
 

@@ -3,8 +3,7 @@
 //! running job shows a spinner, and attention shows as the shared dot.
 //!
 //! The demo's legacy script hears a press through `data-act="nav"`; here [`SidebarOutput::nav`] names the page
-//! that was pressed. The demo's medium weight (500) of an item is the regular face here: the app has no medium
-//! one.
+//! that was pressed.
 
 use super::dot::Dot;
 use super::icon::{self, Icon};
@@ -101,7 +100,7 @@ impl<'a> Sidebar<'a> {
 
 /// Draws the heading of a group.
 fn head(ui: &mut egui::Ui, c: &Colors, width: f32, text: &str) {
-    let font = tokens::semibold(ui, HEAD_FONT);
+    let font = tokens::bold(ui, HEAD_FONT);
     let format = egui::text::TextFormat {
         extra_letter_spacing: HEAD_SPACING * font.size,
         font_id: font,
@@ -159,7 +158,7 @@ fn entry(ui: &mut egui::Ui, c: &Colors, width: f32, item: &NavItem, cur: &str) -
             );
         let galley = ui.painter().layout_no_wrap(
             item.label.clone(),
-            tokens::regular(ui, tokens::FS),
+            tokens::medium(ui, tokens::FS),
             colour,
         );
         let text_at = egui::pos2(
@@ -380,6 +379,16 @@ mod tests {
         let head = testing::node(&h, egui::Role::Label, "PLAY").rect();
         testing::assert_close(head.top() - side.top(), PAD.y);
         testing::assert_close(home.top(), head.bottom());
+    }
+
+    #[test]
+    fn the_headings_are_bold_and_the_pages_medium_as_in_the_demo() {
+        let groups = groups();
+        let h = harness(&groups);
+        let family = |text: &str| testing::text_font(&h, text).map(|f| f.family);
+        assert_eq!(family("PLAY"), Some(testing::face(theme::BOLD)));
+        assert_eq!(family("Home"), Some(testing::face(theme::MEDIUM)));
+        assert_eq!(family("Game"), Some(testing::face(theme::MEDIUM)));
     }
 
     #[test]

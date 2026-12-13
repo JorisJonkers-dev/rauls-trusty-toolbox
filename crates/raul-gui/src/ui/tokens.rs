@@ -274,11 +274,27 @@ pub fn regular(ui: &egui::Ui, px: f32) -> FontId {
     FontId::new(px * text_scale(ui.ctx()), FontFamily::Proportional)
 }
 
-/// The semibold face at `px` CSS px (`font-weight: 600` and bolder).
+/// The medium face at `px` CSS px (`font-weight: 500`).
+pub fn medium(ui: &egui::Ui, px: f32) -> FontId {
+    FontId::new(
+        px * text_scale(ui.ctx()),
+        FontFamily::Name(theme::MEDIUM.into()),
+    )
+}
+
+/// The semibold face at `px` CSS px (`font-weight: 600`).
 pub fn semibold(ui: &egui::Ui, px: f32) -> FontId {
     FontId::new(
         px * text_scale(ui.ctx()),
         FontFamily::Name(theme::SEMIBOLD.into()),
+    )
+}
+
+/// The bold face at `px` CSS px (`font-weight: 700` and bolder, and `<b>`).
+pub fn bold(ui: &egui::Ui, px: f32) -> FontId {
+    FontId::new(
+        px * text_scale(ui.ctx()),
+        FontFamily::Name(theme::BOLD.into()),
     )
 }
 
