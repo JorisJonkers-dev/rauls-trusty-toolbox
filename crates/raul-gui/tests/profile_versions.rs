@@ -144,13 +144,17 @@ fn make_current_asks_first_and_then_runs_revert_on_that_version() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
-    h.get_by_label("Revert…").click();
+    h.get_by_label("Restore").click();
     h.run_steps(4);
     assert!(
         recorder.versions("revert").is_empty(),
         "nothing runs before the dialog is answered"
     );
-    h.get_by_label("Revert").click();
+    // The row's button and the dialog's: the dialog is drawn last.
+    h.get_all_by_label("Restore")
+        .last()
+        .expect("the dialog's button")
+        .click();
     settle(&mut h);
     assert_eq!(
         recorder.versions("revert"),
@@ -167,6 +171,8 @@ fn delete_asks_and_runs_nothing_when_cancelled() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
+    h.get_by_label("More: First version").click();
+    h.run_steps(3);
     h.get_by_label("Delete version…").click();
     h.run_steps(4);
     h.get_by_label("Cancel").click();
@@ -179,8 +185,12 @@ fn delete_runs_the_delete_once_confirmed() {
     let (app, recorder) = app();
     let mut h = harness(app);
     h.run_steps(6);
+    h.get_by_label("More: First version").click();
+    h.run_steps(3);
     h.get_by_label("Delete version…").click();
     h.run_steps(4);
+    // The dialog says what it frees and what goes, and the person confirms.
+    h.get_by_label("Deleted");
     h.get_by_label("Delete version").click();
     settle(&mut h);
     assert_eq!(
@@ -205,7 +215,10 @@ fn create_saves_a_version_under_the_typed_name() {
     h.run_steps(4);
     h.get_by_label("Create new version…").click();
     h.run_steps(4);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    // The page's search field and the dialog's name field: the dialog is drawn last.
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .last()
+        .expect("the name field")
         .type_text("Without flora");
     h.run_steps(4);
     h.get_by_label("Create").click();
@@ -635,7 +648,7 @@ impl Exec for SlowSave {
 }
 
 #[test]
-fn a_version_saved_from_the_bar_shows_on_the_page_at_once_and_opened() {
+fn a_version_saved_from_the_bar_shows_on_the_page_at_once() {
     let exec = Arc::new(SlowSave::default());
     let jobs = Jobs::new(exec.clone()).scripted(&[
         "config-list",
@@ -651,8 +664,6 @@ fn a_version_saved_from_the_bar_shows_on_the_page_at_once_and_opened() {
     let mut h = harness(App::fixture(fixture, jobs));
     h.run_steps(6);
     assert!(h.query_by_label("Without flora").is_none());
-    // "Mods" heads the details of an opened version (and may name other things on the screen).
-    let shut = h.query_all_by_label("Mods").count();
     h.get_all_by_label("View changes")
         .next()
         .expect("a View changes button")
@@ -660,7 +671,10 @@ fn a_version_saved_from_the_bar_shows_on_the_page_at_once_and_opened() {
     h.run_steps(4);
     h.get_by_label("Create new version…").click();
     h.run_steps(4);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    // The page's search field and the dialog's name field: the dialog is drawn last.
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .last()
+        .expect("the name field")
         .type_text("Without flora");
     h.run_steps(4);
     h.get_by_label("Create").click();
@@ -671,10 +685,5 @@ fn a_version_saved_from_the_bar_shows_on_the_page_at_once_and_opened() {
     assert!(
         h.query_by_label("Without flora").is_some(),
         "the new version is on the page once the save ends"
-    );
-    assert_eq!(
-        h.query_all_by_label("Mods").count(),
-        shut + 1,
-        "and it is the one opened"
     );
 }
