@@ -242,7 +242,8 @@ impl TimeBar {
         entries
     }
 
-    /// Paints `entries` side by side, centred in a line of their own.
+    /// Paints `entries` side by side, centred in a line of their own; entries that do not fit the width go on
+    /// the lines under it.
     fn centred(ui: &mut egui::Ui, entries: Vec<Entry>, gap: f32) {
         let width_of = |entry: &Entry| {
             let lead = match entry.lead {
@@ -251,47 +252,65 @@ impl TimeBar {
             };
             lead + entry.galley.size().x
         };
-        let total: f32 = entries.iter().map(width_of).sum::<f32>()
-            + gap * entries.len().saturating_sub(1) as f32;
-        let height = entries
-            .iter()
-            .map(|entry| entry.galley.size().y)
-            .fold(0.0, f32::max);
-        let (line, response) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), height),
-            egui::Sense::hover(),
-        );
-        let mid = line.center().y;
-        let mut x = line.center().x - total / 2.0;
-        for (n, entry) in entries.into_iter().enumerate() {
+        let room = ui.available_width();
+        let mut lines: Vec<Vec<Entry>> = Vec::new();
+        let mut used = 0.0_f32;
+        for entry in entries {
             let width = width_of(&entry);
-            let text_x = match entry.lead {
-                Lead::Dot(colour) => {
-                    ui.painter()
-                        .circle_filled(egui::pos2(x + DOT / 2.0, mid), DOT / 2.0, colour);
-                    x + DOT + LEAD_GAP.0
+            match lines.last_mut() {
+                Some(line) if used + gap + width <= room => {
+                    used += gap + width;
+                    line.push(entry);
                 }
-                Lead::Icon(name, colour) => {
-                    let square = egui::Rect::from_min_size(
-                        egui::pos2(x, mid - COUNT_ICON / 2.0),
-                        egui::Vec2::splat(COUNT_ICON),
-                    );
-                    Icon::new(name).color(colour).paint(ui, square);
-                    x + COUNT_ICON + LEAD_GAP.1
+                _ => {
+                    used = width;
+                    lines.push(vec![entry]);
                 }
-            };
-            let size = entry.galley.size();
-            ui.painter().galley(
-                egui::pos2(text_x, mid - size.y / 2.0),
-                entry.galley,
-                Color32::PLACEHOLDER,
-            );
-            let whole = egui::Rect::from_min_max(
-                egui::pos2(x, line.top()),
-                egui::pos2(x + width, line.bottom()),
-            );
-            row::text_node(ui, whole, response.id.with(n), &entry.text);
-            x += width + gap;
+            }
+        }
+        let mut n = 0;
+        for line_entries in lines {
+            let total: f32 = line_entries.iter().map(width_of).sum::<f32>()
+                + gap * line_entries.len().saturating_sub(1) as f32;
+            let height = line_entries
+                .iter()
+                .map(|entry| entry.galley.size().y)
+                .fold(0.0, f32::max);
+            let (line, response) =
+                ui.allocate_exact_size(egui::vec2(room, height), egui::Sense::hover());
+            let mid = line.center().y;
+            let mut x = line.center().x - total / 2.0;
+            for entry in line_entries {
+                let width = width_of(&entry);
+                let text_x = match entry.lead {
+                    Lead::Dot(colour) => {
+                        ui.painter()
+                            .circle_filled(egui::pos2(x + DOT / 2.0, mid), DOT / 2.0, colour);
+                        x + DOT + LEAD_GAP.0
+                    }
+                    Lead::Icon(name, colour) => {
+                        let square = egui::Rect::from_min_size(
+                            egui::pos2(x, mid - COUNT_ICON / 2.0),
+                            egui::Vec2::splat(COUNT_ICON),
+                        );
+                        Icon::new(name).color(colour).paint(ui, square);
+                        x + COUNT_ICON + LEAD_GAP.1
+                    }
+                };
+                let size = entry.galley.size();
+                ui.painter().galley(
+                    egui::pos2(text_x, mid - size.y / 2.0),
+                    entry.galley,
+                    Color32::PLACEHOLDER,
+                );
+                let whole = egui::Rect::from_min_max(
+                    egui::pos2(x, line.top()),
+                    egui::pos2(x + width, line.bottom()),
+                );
+                row::text_node(ui, whole, response.id.with(n), &entry.text);
+                x += width + gap;
+                n += 1;
+            }
         }
     }
 
