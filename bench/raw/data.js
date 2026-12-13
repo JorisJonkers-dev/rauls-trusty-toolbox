@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797194400726,
+  "lastUpdate": 1797198373595,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22784,6 +22784,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.020757,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "54f613a0e96338114e04c680a4f845f3638e36dc",
+          "message": "feat(load-order): draw the Load order page with the ui components (#1113)\n\nThe Load order page is built from view data with the shared ui components and gives its frame through Page::frame, like Collections and Installed. Status gains a wrap option for long masterlist messages. The old drawing code is deleted; the page fits the 402 point window.",
+          "timestamp": "2026-12-13T22:43:51+01:00",
+          "tree_id": "abb6824d584bb6e91dd746788494b2d741f5e9f5",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/54f613a0e96338114e04c680a4f845f3638e36dc"
+        },
+        "date": 1797198372046,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.700524,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.811112,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 50.377882,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.089057,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.4874659999999995,
             "unit": "ms"
           }
         ]
