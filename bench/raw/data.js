@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797115065877,
+  "lastUpdate": 1797150261801,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22196,6 +22196,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.038985,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7cc1d0c6f0ab37d248d7765beca6de248dcc6c9d",
+          "message": "feat: land the December try build (job bar, stability, LOD, collections, design demo) (#1091)\n\nLands the December try build in main as one change, with main merged in and the fixes its first full CI run needed.\n\nJobs and progress: every long job draws one shared job bar with step, time and percentage; running jobs show in the sidebar and as one snackbar each; quitting stops every running job.\nStability tests: a Rapid test beside the Extended test, one stability block, a log with real times, Export log and a run picker.\nLOD: staleness is checked in the background, one answer to whether the LOD is current, plugins with missing masters are left out and named.\nCollections and mods: a collection's mods land in its groups, manual downloads are picked up, every download run says how it ended, pages follow app-wide change events.\nBenchmarks: modes, settings and routes; navigation routes between pages.\nUpdates and keys: the Mac app restarts as a new instance, a local build offers no updates, a started raul takes the Nexus key on stdin.\nComponents: lodwright-rs, loot-rs, nvmod-rs and ttwright-rs move to their latest main.\nDesign demo: the Vue design demo (docs/design/demo-vue) with its CI job.\n\nLands #955, #973, #975, #976, #977, #978, #979, #998, #1005, #1007, #1008, #1009, #1010, #1012, #1013, #1014, #1015, #1019, #1026, #1031, #1032, #1033, #1041, #1042, #1047, #1048, #1054, #1056, #1059.",
+          "timestamp": "2026-12-13T09:21:36+01:00",
+          "tree_id": "91adbce420b30b3e567b84770fd8ea3c1d659b32",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7cc1d0c6f0ab37d248d7765beca6de248dcc6c9d"
+        },
+        "date": 1797150260199,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.9516020000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 19.296644,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 60.91758,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.126603,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.985781999999999,
             "unit": "ms"
           }
         ]
