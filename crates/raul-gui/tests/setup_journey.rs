@@ -890,7 +890,7 @@ fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(has(&h, "Setup · step 1 of 8"));
+    assert!(has(&h, "Setup steps, step 1 of 8"));
     for node in h.query_all_by_role(egui::accesskit::Role::Button) {
         let name = node.accesskit_node().label().unwrap_or_default();
         assert!(

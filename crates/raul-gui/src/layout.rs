@@ -5,9 +5,10 @@
 //!
 //! Which to use where:
 //!
-//! * The window's content area is drawn by the shell: [`PAGE_MARGIN_X`] at both sides, [`PAGE_MARGIN_TOP`] above
-//!   the header, [`HEADER_GAP`] below it and [`PAGE_END_ROOM`] after the last block, so the last row can be scrolled
-//!   clear of the floating action bar. The wizard is a column of [`WIZARD_WIDTH`] at most.
+//! * The window's content area is drawn by the shell (`shell::frame`): the page area's padding (`ui::tokens::PAD`
+//!   above, the gutter `shell::frame::gutter` at both sides), [`HEADER_GAP`] below an old page's header and
+//!   [`PAGE_END_ROOM`] after the last block, so the last row can be scrolled clear of the floating action bar. The
+//!   wizard is a column of [`WIZARD_WIDTH`] at most.
 //! * Blocks of the page sit [`CARD_GAP`] apart: `widgets::card` (radius [`CARD_RADIUS`], padding [`CARD_PADDING_X`]
 //!   by [`CARD_PADDING_Y`]), the blocks of `blocks`, and a section (`div.sec`, padding [`SECTION_PADDING`]).
 //! * Inside a card or section a header is followed by its rows after [`SECTION_HEADER_GAP`], and rows are
@@ -19,10 +20,6 @@
 //! * Content that is not a row or a card (an error, a read on its way, nothing to show, a notice, plain text) goes
 //!   in the blocks of `blocks`, which are cards of this set.
 
-/// `.mscroll` padding left and right: the gap between the sidebar or the window edge and the page content.
-pub const PAGE_MARGIN_X: f32 = 24.0;
-/// `.mscroll` padding above the page header.
-pub const PAGE_MARGIN_TOP: f32 = 18.0;
 use eframe::egui;
 
 /// Where the room of the page ends, in the coordinates of the page's content as it is drawn now: the bottom of the
@@ -99,9 +96,6 @@ pub const TITLE_MARGIN_BOTTOM: f32 = 8.0;
 pub const TITLE_DESC_GAP: f32 = 1.0;
 /// The gap below a step's description.
 pub const DESC_MARGIN_BOTTOM: f32 = 10.0;
-
-/// The brand mark in the top bar (`ic('app', 22)`).
-pub const LOGO_SIZE: f32 = 22.0;
 
 /// `.stp` circle: a step's numbered disc.
 pub const STEP_CIRCLE: f32 = 28.0;

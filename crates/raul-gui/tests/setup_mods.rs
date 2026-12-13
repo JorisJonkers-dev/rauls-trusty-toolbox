@@ -154,18 +154,3 @@ fn get_your_key_opens_the_nexus_key_page_in_a_new_tab() {
         .any(|c| matches!(c, eframe::egui::OutputCommand::OpenUrl(u) if u.url.contains("nexusmods.com") && u.new_tab));
     assert!(opened, "the key page opens in a new tab");
 }
-
-#[test]
-fn a_page_without_its_own_top_line_shows_its_state_line() {
-    for page in pages::registry() {
-        if page.view().slug() == "setup" {
-            continue;
-        }
-        assert_eq!(
-            page.top_line(),
-            page.state_line(),
-            "{}: the default top line is the state line",
-            page.view().slug()
-        );
-    }
-}

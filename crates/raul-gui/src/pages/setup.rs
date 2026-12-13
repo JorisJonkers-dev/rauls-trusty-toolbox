@@ -1771,12 +1771,7 @@ impl Page for Setup {
     }
 
     fn state_line(&self) -> String {
-        // One counter: the same words the top bar carries, so no second "step N of M" can drift from it.
-        self.top_line()
-    }
-
-    fn top_line(&self) -> String {
-        // Welcome has no count: the top bar says only Setup there.
+        // Welcome has no count.
         if self.state.step == Step::Welcome {
             return String::new();
         }
@@ -4566,8 +4561,11 @@ mod tests {
         let exec = Arc::new(Script::default());
         let mut h = harness(configured(&storage), &exec);
         press(&mut h, START);
-        // The top bar carries the step; the page has no header of its own.
-        assert!(h.query_by_label_contains("Setup · step 1 of 8").is_some());
+        // The step bar carries the step; the page has no header of its own.
+        assert!(
+            h.query_by_label_contains("Setup steps, step 1 of 8")
+                .is_some()
+        );
         press(&mut h, NEXT);
         // Storage: the free space was read, and the step goes on.
         press(&mut h, NEXT);
@@ -4691,22 +4689,37 @@ mod tests {
             h.query_by_label_contains("Setup steps, step 5 of 7: Profile")
                 .is_some()
         );
-        assert!(h.query_by_label_contains("Setup · step 5 of 7").is_some());
     }
 
     #[test]
-    fn the_wizards_bars_are_the_demos_logo_and_step_and_setup_or_working() {
+    fn the_wizards_bars_are_the_demos_logo_and_setup_chip_and_setup_or_working() {
         let exec = Arc::new(Script::default());
         let mut h = harness(made(Step::Game), &exec);
         h.run_steps(4);
-        assert!(h.query_by_label_contains("Setup · step 1 of 8").is_some());
-        for gone in ["Play", "About", "Search", "Engine"] {
+        // The demo's top bar during setup: the brand and a Setup chip, no step line.
+        assert!(h.query_by_label_contains("Setup · step").is_none());
+        for gone in [
+            "Play",
+            "About",
+            "Search (Ctrl K)",
+            "Engine",
+            "Back (Alt+Left)",
+        ] {
             assert!(
                 h.query_by_label(gone).is_none(),
                 "{gone} is not in the top or status bar during setup"
             );
         }
-        assert!(h.query_by_label("Setup").is_some());
+        assert!(
+            h.query_all_by_role_and_label(egui::accesskit::Role::Label, crate::ui::top_bar::SETUP)
+                .any(|n| n.rect().bottom() <= crate::ui::top_bar::ROW_H),
+            "the Setup chip in the top bar"
+        );
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::Main, "Setup")
+                .is_some(),
+            "the page area is called Setup"
+        );
     }
 
     #[test]
@@ -6023,13 +6036,13 @@ mod tests {
         );
     }
 
-    /// B66: the footer and the top bar count the steps the same way.
+    /// The state line counts the steps; Welcome has no count.
     #[test]
-    fn the_footer_and_the_top_bar_count_alike() {
+    fn the_state_line_counts_the_steps_and_welcome_has_none() {
         let mut page = Setup::with(made(Step::Game));
-        assert_eq!(page.state_line(), page.top_line(), "one counter");
+        assert!(page.state_line().contains(" of "), "{}", page.state_line());
         page.state.step = Step::Welcome;
-        assert_eq!(page.top_line(), String::new(), "Welcome has no count");
+        assert_eq!(page.state_line(), String::new(), "Welcome has no count");
     }
 
     /// B54: a search whose thread is gone without an answer is not waited for — the channel is disconnected, so it

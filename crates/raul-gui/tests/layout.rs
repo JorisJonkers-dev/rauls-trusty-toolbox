@@ -31,7 +31,13 @@ const WINDOW: [f32; 2] = [1280.0, 800.0];
 /// The height the measurement draws a page in: tall enough for the longest page, so every block is drawn. A card
 /// that starts below the bottom of a short window is not drawn at all, and its rows would count as loose.
 const MEASURE_HEIGHT: f32 = 3200.0;
-const SIDEBAR: f32 = 216.0;
+/// The sidebar's column (`App.vue`: `grid-template-columns: 184px 1fr`).
+const SIDEBAR: f32 = raul_gui::shell::frame::SIDEBAR_W;
+
+/// The side padding of the page area beside the sidebar (`--gut`).
+fn gut() -> f32 {
+    raul_gui::shell::frame::gutter(WINDOW[0] - SIDEBAR)
+}
 
 /// The width the sidebar takes: the wizard has none.
 fn sidebar(slug: &str) -> f32 {
@@ -173,7 +179,7 @@ fn measure(
     if let Some(tile) = tile {
         for p in narrow {
             let under_header = (p.top() - tile.bottom() - layout::HEADER_GAP).abs() < 0.6;
-            let at_edge = (p.left() - (SIDEBAR + layout::PAGE_MARGIN_X)).abs() < 0.6;
+            let at_edge = (p.left() - (SIDEBAR + gut())).abs() < 0.6;
             if under_header && at_edge {
                 pills.push(p);
             }
@@ -228,13 +234,10 @@ fn problems(
     let mut out = Vec::new();
     let content = WINDOW[0] - sidebar(slug);
     let (left, right) = if slug == "setup" {
-        let side = ((content - layout::WIZARD_WIDTH) / 2.0).max(layout::PAGE_MARGIN_X);
+        let side = ((content - layout::WIZARD_WIDTH) / 2.0).max(raul_gui::ui::tokens::PAD);
         (sidebar(slug) + side, WINDOW[0] - side)
     } else {
-        (
-            SIDEBAR + layout::PAGE_MARGIN_X,
-            WINDOW[0] - layout::PAGE_MARGIN_X,
-        )
+        (SIDEBAR + gut(), WINDOW[0] - gut())
     };
     let inside = |outer: &Block, inner: &Block| {
         outer.rect.contains_rect(inner.rect) && outer.rect != inner.rect
@@ -412,9 +415,10 @@ fn every_page_fixture_follows_the_layout_constants_or_is_on_the_list() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The top of the action bar in the 1280 by 800 window: the content area ends 32 above the window's bottom (the
-/// status bar), and the bar floats `ABAR_BOTTOM` above that, `ABAR_HEIGHT` high.
-const BAR_TOP: f32 = WINDOW[1] - 32.0 - layout::ABAR_BOTTOM - layout::ABAR_HEIGHT;
+/// The top of the action bar in the 1280 by 800 window: the content area ends a footer above the window's bottom,
+/// and the bar floats `ABAR_BOTTOM` above that, `ABAR_HEIGHT` high.
+const BAR_TOP: f32 =
+    WINDOW[1] - raul_gui::ui::footer::HEIGHT - layout::ABAR_BOTTOM - layout::ABAR_HEIGHT;
 
 #[test]
 fn the_end_of_every_page_can_be_scrolled_clear_of_the_action_bar() {

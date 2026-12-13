@@ -54,9 +54,6 @@ macro_rules! errors {
 
 texts!(SHELL {
     BRAND = "Raul's Toolbox";
-    NEW_VEGAS = "New Vegas";
-    NOT_SET = "Not set";
-    ENGINE = "Engine";
     PROFILE = "Profile";
     PROFILES = "Profiles";
     DEFAULT_PROFILE = "Default";
@@ -65,7 +62,6 @@ texts!(SHELL {
     NOT_TESTED_NOTE = "not tested";
     UPDATE_AVAILABLE = "Update available";
     NEW_PROFILE = "New profile…";
-    SEARCH = "Search or go to…";
     SEARCH_HINT = "Ctrl K";
     PLAY = "Play";
     GO_TO = "Go to";
@@ -113,7 +109,6 @@ texts!(SHELL {
     RAUL_HOME = "Everything checks out. Go on, the Mojave is waiting.";
     RAUL_WIZARD = "Let's get you set up. It only takes a minute.";
     RAUL_ALL_CLEAR = "Nothing needs fixing.";
-    JOB_RUNNING = "running";
     JOB_DONE = "finished";
     COPY_DETAILS = "Copy details";
     OPEN_LOG = "Open log";

@@ -99,14 +99,14 @@ fn the_bar_is_centred_on_a_page_with_no_action_bar() {
     f.shell.unsaved = Some(changes::sample());
     let mut h = harness(1280.0, f);
     h.run_steps(8);
-    // The content is the window less the sidebar (216 points): the bar is centred in it.
+    // The content is the window less the sidebar (`App.vue`: 184 points): the bar is centred in it.
     let bar = h.get_by_label("View changes").rect();
     let frame = h
         .query_by_label("You have unsaved changes")
         .expect("the note")
         .rect();
     let centre = f32::midpoint(frame.min.x, bar.max.x + 6.0);
-    let content_centre = f32::midpoint(216.0, 1280.0);
+    let content_centre = f32::midpoint(raul_gui::shell::frame::SIDEBAR_W, 1280.0);
     assert!(
         (centre - content_centre).abs() < 40.0,
         "centred in the content, at {centre}"

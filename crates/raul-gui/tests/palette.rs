@@ -60,7 +60,7 @@ fn ctrl_k_opens_the_palette_and_escape_closes_it() {
 #[test]
 fn clicking_the_top_bar_search_opens_the_palette() {
     let mut h = harness();
-    h.get_by_label("Search or go to…").click();
+    h.get_by_label(raul_gui::ui::top_bar::SEARCH).click();
     h.run_steps(3);
     assert!(h.query_by_label("Install mod…").is_some());
 }

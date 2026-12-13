@@ -66,7 +66,11 @@ pub fn definitions() -> FontDefinitions {
         .entry(FontFamily::Proportional)
         .or_default()
         .insert(0, "inter".into());
-    for name in [crate::theme::MEDIUM, crate::theme::SEMIBOLD, crate::theme::BOLD] {
+    for name in [
+        crate::theme::MEDIUM,
+        crate::theme::SEMIBOLD,
+        crate::theme::BOLD,
+    ] {
         let mut family = vec![name.to_owned()];
         family.extend(fallback.iter().cloned());
         fonts.families.insert(FontFamily::Name(name.into()), family);
@@ -109,7 +113,11 @@ mod tests {
                 .map(String::as_str),
             Some("inter")
         );
-        for name in [crate::theme::MEDIUM, crate::theme::SEMIBOLD, crate::theme::BOLD] {
+        for name in [
+            crate::theme::MEDIUM,
+            crate::theme::SEMIBOLD,
+            crate::theme::BOLD,
+        ] {
             let family = &fonts.families[&FontFamily::Name(name.into())];
             assert_eq!(family.first().map(String::as_str), Some(name));
             assert!(family.len() > 1, "{name}: a fallback for missing glyphs");

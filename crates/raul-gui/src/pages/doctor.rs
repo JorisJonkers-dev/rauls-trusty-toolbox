@@ -990,10 +990,12 @@ mod tests {
             .expect("the Doctor item is in the sidebar")
     }
 
+    /// Whether an attention dot (a warning or a problem) is drawn inside the sidebar item `item`.
     fn has_badge(h: &Harness<'_, App>, item: egui::Rect) -> bool {
-        (1..10).any(|n| {
-            h.query_all_by_label(&n.to_string())
-                .any(|badge| item.contains_rect(badge.rect()))
+        use egui_kittest::kittest::NodeT;
+        h.query_all_by_role(egui::accesskit::Role::Image).any(|n| {
+            let words = n.accesskit_node().label().unwrap_or_default();
+            (words.contains("warning") || words.contains("problem")) && item.contains_rect(n.rect())
         })
     }
 
@@ -1200,9 +1202,14 @@ mod tests {
 
     #[test]
     fn the_demo_results_read_three_warnings_and_the_running_one_seven_of_twelve() {
+        use egui_kittest::kittest::NodeT;
         let mut h = harness("demo-results");
         h.run_steps(2);
-        assert!(h.query_by_label("3 warnings").is_some());
+        // The page's own line; the sidebar's dot says the same of the Doctor item.
+        assert!(
+            h.query_all_by_label("3 warnings")
+                .any(|n| n.accesskit_node().role() != egui::accesskit::Role::Image)
+        );
         assert!(h.query_by_label("0.24.0 · OK").is_some());
         assert!(h.query_by_label("0.6.0 · newest").is_some());
         assert!(h.query_by_label("11 GB free").is_some());
