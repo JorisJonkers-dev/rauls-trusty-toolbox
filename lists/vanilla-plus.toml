@@ -68,15 +68,15 @@ source = { type = "nexus", game = "newvegas", mod = 58277, file_name = "JIP LN S
 id = "johnnyguitar-nvse"
 name = "JohnnyGuitar NVSE"
 group = "essential-mods"
-version = "5.20"
-source = { type = "nexus", game = "newvegas", mod = 66927, file_name = "JohnnyGuitar NVSE-66927-5-20-1765115538.7z", uploaded = 1765115538 }
+version = "5.28"
+source = { type = "nexus", game = "newvegas", mod = 66927, file = 1000175713, file_name = "JohnnyGuitar NVSE 66927 5.28 2026-05-30T08-10Z XdsyTJhw.zip" }
 
 [[mods]]
 id = "showoff-xnvse"
 name = "ShowOff xNVSE"
 group = "essential-mods"
-version = "1.83"
-source = { type = "nexus", game = "newvegas", mod = 72541, file_name = "ShowOff xNVSE-72541-1-83-1771445557.7z", uploaded = 1771445557 }
+version = "1.84"
+source = { type = "nexus", game = "newvegas", mod = 72541, file_name = "ShowOff xNVSE-72541-1-84-1774735121.zip", uploaded = 1774735121 }
 
 [[mods]]
 id = "showoff-ini"
@@ -103,8 +103,8 @@ source = { type = "nexus", game = "newvegas", mod = 66537, file_name = "NVTF - I
 id = "istewieai-tweaks"
 name = "IStewieAI Tweaks"
 group = "essential-mods"
-version = "9.81"
-source = { type = "nexus", game = "newvegas", mod = 66347, file_name = "Stewie Tweaks-66347-9-81-1766438632.zip", uploaded = 1766438632 }
+version = "10.05"
+source = { type = "nexus", game = "newvegas", mod = 66347, file = 1000183395, file_name = "Stewie Tweaks 66347 10.05 2026-10-19T19-03Z ohyF293b.zip" }
 
 [[mods]]
 id = "istewieai-engine-optimizations"
@@ -150,15 +150,15 @@ source = { type = "nexus", game = "newvegas", mod = 57174, file_name = "UIO - Us
 id = "mod-limit-fix"
 name = "Mod Limit Fix"
 group = "essential-mods"
-version = "3.1"
-source = { type = "nexus", game = "newvegas", mod = 68714, file_name = "MLF-68714-3-1-1691312308.zip", uploaded = 1691312308 }
+version = "7"
+source = { type = "nexus", game = "newvegas", mod = 68714, file = 1000180828, file_name = "MLF 68714 7 2026-09-04T23-57Z H1QaWOgP.7z" }
 
 [[mods]]
 id = "yvile-crash-logger"
 name = "Yvile Crash Logger"
 group = "essential-mods"
-version = "5.16"
-source = { type = "nexus", game = "newvegas", mod = 82540, file_name = "Crash Logger-82540-5-16-1767026938.7z", uploaded = 1767026938 }
+version = "5.17a"
+source = { type = "nexus", game = "newvegas", mod = 82540, file_name = "Crash Logger-82540-5-17a-1773992631.zip", uploaded = 1773992631 }
 
 [[mods]]
 id = "improved-console"
@@ -199,8 +199,8 @@ source = { type = "nexus", game = "newvegas", mod = 85267, file_name = "zlib Upd
 id = "cell-offset-generator-nvse"
 name = "Cell Offset Generator - NVSE"
 group = "extra-utilities"
-version = "1.06"
-source = { type = "nexus", game = "newvegas", mod = 92182, file_name = "Cell Offset Generator - NVSE-92182-1-06-1769889197.7z", uploaded = 1769889197 }
+version = "1.08"
+source = { type = "nexus", game = "newvegas", mod = 92182, file_name = "Cell Offset Generator - NVSE-92182-1-08-1779214450.7z", uploaded = 1779214450 }
 
 [[mods]]
 id = "shader-loader-nvse"
@@ -283,8 +283,8 @@ source = { type = "nexus", game = "newvegas", mod = 81200, file_name = "Depth of
 id = "external-emittance-fix"
 name = "External Emittance Fix"
 group = "fixes"
-version = "1.3"
-source = { type = "nexus", game = "newvegas", mod = 80443, file_name = "External Emittance Fix-80443-1-3-1771546941.7z", uploaded = 1771546941 }
+version = "1.31"
+source = { type = "nexus", game = "newvegas", mod = 80443, file_name = "External Emittance Fix-80443-1-31-1772535555.7z", uploaded = 1772535555 }
 
 [[mods]]
 id = "fallout-alpha-rendering-tweaks"
@@ -412,8 +412,8 @@ source = { type = "nexus", game = "newvegas", mod = 81003, file_name = "Navmesh 
 id = "mac-ten"
 name = "MAC-TEN"
 group = "optimizations-2"
-version = "14.5"
-source = { type = "nexus", game = "newvegas", mod = 83815, file_name = "MAC-10-83815-14-5-1768005024.zip", uploaded = 1768005024 }
+version = "16.0"
+source = { type = "nexus", game = "newvegas", mod = 83815, file = 1000185219, file_name = "MAC-10 83815 16.0 2026-11-19T02-05Z EkD8U8p3.zip" }
 
 [[mods]]
 id = "mac-ten-fo3-ttw"
@@ -469,9 +469,9 @@ source = { type = "nexus", game = "newvegas", mod = 79516, file_name = "Fog-base
 id = "new-vegas-interior-optimization-project"
 name = "New Vegas Interior Optimization Project"
 group = "optimizations-2"
-version = "1.07"
+version = "1.091"
 plugins = ["FNV_Optimization TTW.esm", "FNV_Optimization.esm"]
-source = { type = "nexus", game = "newvegas", mod = 96267, file_name = "New Vegas Interior Optimization Project-96267-1-07-1772221060.7z", uploaded = 1772221060 }
+source = { type = "nexus", game = "newvegas", mod = 96267, file_name = "New Vegas Interior Optimization Project-96267-1-091-1772823804.7z", uploaded = 1772823804 }
 
 [[mods]]
 id = "fallout-3-interior-optimization-project"
@@ -493,8 +493,8 @@ source = { type = "nexus", game = "newvegas", mod = 42507, file_name = "The Mod 
 id = "mcm-extender"
 name = "MCM Extender"
 group = "user-interface"
-version = "1.5.3"
-source = { type = "nexus", game = "newvegas", mod = 93642, file_name = "MCM Extender-93642-1-5-3-1771454275.zip", uploaded = 1771454275 }
+version = "1.6.3"
+source = { type = "nexus", game = "newvegas", mod = 93642, file_name = "MCM Extender-93642-1-6-3-1781035483.zip", uploaded = 1781035483 }
 
 [[mods]]
 id = "vanilla-ui-plus-new-vegas"
