@@ -6,23 +6,22 @@
 //! writes and can be cancelled; `watch --once` takes in the files of the download folders that match the list. Opening
 //! a page opens the address the plan names, as `raul modlist fetch --open` does. Nothing is made up: an archive's name,
 //! size and page are the list's own, and a mod the list gives no size for shows none.
+//!
+//! The page is built from `crate::ui` (the demo's Collections page): this file keeps what it knows and what it does;
+//! `view.rs` turns that into plain view data, `slots.rs` and `dialogs.rs` draw it in the frame's slots and collect what
+//! the person pressed, and `rows.rs` draws the mods in their groups (the setup wizard's Mods step shares it).
 
 use super::collection_choices::{self as choices, Waiting};
-use super::home::{Mark, icon};
-use super::settings::{Pending, Visits, error_block, failure_of, start, waiting};
+use super::settings::{Pending, Visits, failure_of, start};
 use super::{Page, PageCx};
-use crate::blocks;
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
-use crate::icons::{self, Icon};
-use crate::layout;
 use crate::picker::{Ask, Reply};
 use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Tone};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_ui_model::dialog::{NameError, validate_name};
 use raul_ui_model::events::FILL_STARTING;
-use raul_ui_model::job::JobId;
+use raul_ui_model::job::{JobId, JobView};
 use raul_ui_model::pages::load_order;
 use raul_ui_model::pages::mod_lists::{
     self as model, Counts, FillOutcome, Filter, Install, ListDoc, Plan, PlanRow, Row, RunOverlay,
@@ -37,10 +36,18 @@ use raul_ui_service::collection_install::{
 };
 use raul_ui_service::dto::SortReport;
 
+mod dialogs;
+mod rows;
+mod slots;
+mod view;
+
+pub(super) use rows::{Event, PlanView, RowFetch, RowMarks, filter_bar, plan_groups};
+use view::{Act, Clock, Tab};
+
 crate::texts!(TEXTS {
     ML_INSTALL_JOB = "Installing the collection";
     ML_IMPORT = "Import collection…";
-    ML_ADD_NEXUS = "Add from Nexus…";
+    ML_ADD_NEXUS = "Install from Nexus…";
     ML_EXPORT = "Export profile…";
     ML_COUNT_ONE = "1 collection";
     ML_COUNT = "{n} collections";
@@ -54,18 +61,16 @@ crate::texts!(TEXTS {
     ML_MODS = "{n} mods";
     ML_MOD_ONE = "1 mod";
     ML_NEEDS_TTW = "Requires TTW";
-    ML_BACK = "Back to Collections";
     ML_SEARCH = "Search the collection";
     ML_NO_MATCH = "No mods match.";
     ML_NO_MATCH_FOR = "No mods match “{q}”.";
     ML_CLEAR = "Clear filters";
-    ML_NO_MODS = "This list has no mods.";
+    ML_NO_MODS = "This collection has no mods.";
     ML_GROUP_PRESENT = "{n} of {m} present";
     ML_GROUP_FILTERED = "{n} of {m}";
     ML_UNGROUPED = "Mods";
     ML_OFF = "Disabled";
-    ML_ENABLE_ALL = "Enable all";
-    ML_ENABLE_SOME = "Enable {n} of {total}";
+    ML_ENABLE_ALL = "Enable all ({n})";
     ML_AUTO_ENABLE = "Enable the rest when they arrive";
     ML_WAITING_FOR = "Waiting for {master}";
     ML_SHOW_LOG = "Show log";
@@ -78,7 +83,6 @@ crate::texts!(TEXTS {
     ML_ENABLED_IN = "{n} enabled in {profile}";
     ML_SWITCH = "Enabled in the profile";
     ML_PRESENT = "Present";
-    ML_IN_DOWNLOADS = "In downloads";
     ML_FAILED = "Failed";
     ML_ASKS = "Asks questions";
     ML_OPEN_PAGE = "Open page";
@@ -179,7 +183,7 @@ crate::texts!(TEXTS {
     ML_EXPORT_TITLE = "Where to save the Mod list";
     ML_NO_DIALOG = "No file dialog opens on this machine.";
     ML_EXPORTED = "The profile is exported as a Mod list";
-    ML_NEXUS_ADD = "Add from Nexus";
+    ML_NEXUS_ADD = "Install from Nexus";
     ML_NEXUS_ASK = "Paste the link of a collection from Nexus Mods.";
     ML_LINK = "Collection link";
     ML_LINK_HINT = "nexusmods.com/games/newvegas/collections/…";
@@ -188,13 +192,13 @@ crate::texts!(TEXTS {
     ML_CHECKING_SUB = "Asking Nexus Mods. Nothing changes until you choose.";
     ML_REVISION = "Revision {n}";
     ML_MODS_SIZE = "{n} mods · {size}";
-    ML_ADD_AS = "Add it as";
-    ML_ADD_TO = "Add to {profile}";
+    ML_ADD_AS = "Install it as";
+    ML_ADD_TO = "Install into {profile}";
     ML_NEW_PROFILE = "New profile with everything enabled";
     ML_PROFILE_NAME = "Profile name";
     ML_NAME_EMPTY = "Give the new profile a name.";
     ML_NAME_TAKEN = "A profile with this name already exists.";
-    ML_ADD_COLLECTION = "Add collection";
+    ML_ADD_COLLECTION = "Install collection";
     ML_ADD_NEEDS_TTW = "Enable Tale of Two Wastelands for this profile to add it.";
     ML_ADD_NOTE = "It downloads, installs, sorts the load order and builds the LOD with the default settings.";
     ML_EXPORT_NAME = "Name of the collection";
@@ -248,7 +252,58 @@ crate::texts!(TEXTS {
     ML_PAGES_OPENED_ONE = "1 page opened in your browser";
     ML_CANNOT_OPEN = "The address of {name} cannot be opened: it is not an http or https link";
     ML_STOPPING = "Stopping…";
-    ML_LEAVE_PAGE = "you can leave this page";
+    ML_MORE = "More actions";
+    ML_TTW_CHIP = "TTW";
+    ML_TAB_OVERVIEW = "Overview";
+    ML_TAB_DOWNLOAD = "To download";
+    ML_TAB_INSTALL = "Not installed";
+    ML_TAB_INSTALLED = "Installed";
+    ML_TAB_LOG = "Run log";
+    ML_ALL = "All";
+    ML_SHOW_DISABLED = "Show disabled";
+    ML_STATE_READY = "Not installed";
+    ML_STATE_BUILT = "Built by the Toolbox";
+    ML_STATE_DOWNLOAD = "To download";
+    ML_STATE_HAND = "Manual";
+    ML_DOWNLOAD_ALL = "Download all ({n})";
+    ML_NEXT_STEP = "Next step";
+    ML_NEXT_NOTHING = "Nothing left to do";
+    ML_NEXT_INSTALL = "Install {mods}";
+    ML_NEXT_DOWNLOAD = "Download {mods}";
+    ML_NEXT_HAND = "{n} need manual action";
+    ML_OPEN = "Open";
+    ML_LAST_RUN = "Last run";
+    ML_LAST_NONE = "No run yet";
+    ML_LAST_RUNNING = "Running";
+    ML_LAST_STOPPED = "Stopped";
+    ML_LAST_FAILED = "Failed";
+    ML_LAST_DONE = "Finished · {n} installed";
+    ML_GROUPS = "Groups";
+    ML_ABOUT = "About";
+    ML_ABOUT_DESC = "Description";
+    ML_ABOUT_SOURCE = "Source";
+    ML_ABOUT_MINE = "Your collection";
+    ML_ABOUT_MODS = "Mods";
+    ML_ABOUT_TTW = "Tale of Two Wastelands";
+    ML_REQUIRED = "Required";
+    ML_NOT_NEEDED = "Not needed";
+    ML_LEGEND_INSTALLED = "Installed";
+    ML_LEGEND_READY = "Not installed";
+    ML_LEGEND_DOWNLOAD = "To download";
+    ML_LEGEND_HAND = "Manual";
+    ML_OF_INSTALLED = "{x} of {t} installed · {r} remaining";
+    ML_GROUP_INSTALLED = "{n} of {t} installed";
+    ML_NO_RUN_YET = "No run yet. Install the collection to see what happened.";
+    ML_EMPTY_DOWNLOAD = "Nothing is left to download.";
+    ML_EMPTY_INSTALL = "No archive waits to be installed.";
+    ML_EMPTY_INSTALLED = "No mod of this collection is installed yet.";
+    ML_INSTALLING_LIST = "Installing {name}";
+    ML_DOWNLOADING_LIST = "Downloading {name}";
+    ML_COPY_DETAILS = "Copy details";
+    ML_REVISION_LABEL = "Revision";
+    ML_MODS_LABEL = "Mods";
+    ML_BACK_BUTTON = "Back";
+    ML_ASKING_NEXUS = "Asking Nexus Mods";
 });
 
 crate::errors!(ERRORS {
@@ -315,8 +370,6 @@ const INSTALL_DIALOG: &str = "mod-list-install";
 const WAIT_MINUTES: u32 = 30;
 /// The same in seconds, on the clock of the shell.
 const WAIT_FOR: f64 = WAIT_MINUTES as f64 * 60.0;
-/// The height of the download's status slot: the progress card of the widget, and room around it.
-const STATUS_HEIGHT: f32 = 112.0;
 
 /// The steps a list's note for a hand entry says, one for each sentence, for a numbered list.
 fn hand_steps(how: &str) -> Vec<String> {
@@ -334,11 +387,8 @@ type Marks = std::collections::BTreeMap<std::path::PathBuf, (u64, Option<std::ti
 /// Seconds "Found the file" stays on a row.
 const FOUND_FOR: f64 = 2.0;
 /// The height of a row of the plan with its one line (`min-height:52px`).
-const ROW_HEIGHT: f32 = 52.0;
 /// The line height of the facts under an open row.
-const FACT_LINE: f32 = 22.0;
 /// The width of the label column of the facts under an open row.
-const FACT_LABEL: f32 = 130.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
@@ -570,6 +620,7 @@ fn slug(name: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NexusAct {
     Cancel,
+    Back,
     Check,
     Add,
 }
@@ -590,97 +641,6 @@ enum ExportAct {
     Cancel,
     Choose,
     Export,
-}
-
-/// A dialog of the Collections page, drawn as the app's dialogs are (the demo's `.dlg` over a scrim): a modal with
-/// the raise fill, a 20 px radius and the title in the title style. `width` is the demo's `.dlg` width.
-fn modal(
-    ui: &egui::Ui,
-    t: &Tokens,
-    id: &'static str,
-    title: &str,
-    width: f32,
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    let frame = egui::Frame::new()
-        .fill(t.raise.color())
-        .corner_radius(20)
-        .inner_margin(egui::Margin::symmetric(22, 20))
-        .shadow(egui::Shadow {
-            offset: [0, 12],
-            blur: 40,
-            spread: 0,
-            color: egui::Color32::from_black_alpha(150),
-        });
-    egui::Modal::new(egui::Id::unique(("mod-lists", id)))
-        .frame(frame)
-        .backdrop_color(egui::Color32::from_black_alpha(140))
-        .show(ui.ctx(), |ui| {
-            let base = crate::theme::base(ui.ctx());
-            ui.set_width(width.min(ui.ctx().content_rect().width() - 70.0));
-            ui.add(
-                egui::Label::new(
-                    RichText::new(title)
-                        .text_style(crate::theme::title_style())
-                        .size(base * 1.25),
-                )
-                .wrap(),
-            );
-            ui.add_space(6.0);
-            body(ui);
-        });
-}
-
-/// One band of the Export dialog (the demo's `.rows .r`): its label, then the chips that name what goes in or what
-/// stays out, right-aligned. The `stays_out` chips are green with a lock.
-fn export_row(ui: &mut egui::Ui, t: &Tokens, label: &str, chips: &[&str], stays_out: bool) {
-    band(ui, t, |ui| {
-        ui.label(RichText::new(label).strong());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            for chip in chips.iter().rev() {
-                if stays_out {
-                    widgets::tag_icon(ui, Tone::Ok, Some(Icon::Lock), chip);
-                } else {
-                    widgets::tag(ui, Tone::Neutral, chip);
-                }
-            }
-        });
-    });
-}
-
-/// The Save to band of the Export dialog: the folder the collection goes to, in mono at the right, and Choose.
-fn export_save_row(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    form: &ExportForm,
-    action: &mut Option<ExportAct>,
-) {
-    band(ui, t, |ui| {
-        ui.label(RichText::new(ML_SAVE_TO).strong());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Ghost, ML_CHOOSE).clicked() {
-                *action = Some(ExportAct::Choose);
-            }
-            let shown = form
-                .folder
-                .as_ref()
-                .map_or_else(String::new, |f| f.display().to_string());
-            ui.label(RichText::new(shown).monospace().color(t.muted.color()));
-        });
-    });
-}
-
-/// A full-width band of the Export dialog: the raise2 fill, a 12 px radius, one line of content.
-fn band(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new()
-        .fill(t.raise2.color())
-        .corner_radius(12)
-        .inner_margin(egui::Margin::symmetric(14, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.set_min_height(36.0);
-            ui.horizontal(add);
-        });
 }
 
 /// The picker tag of the Import collection… file dialog.
@@ -863,6 +823,11 @@ pub struct ModLists {
     live: crate::live::Live,
     /// The next install leaves every Mod with install options for the person ("Ask me for each").
     ask_each: bool,
+    /// The tab of the open collection.
+    tab: Tab,
+    /// The pace of the install that runs, and of the download that runs, for the time left.
+    install_clock: Clock,
+    download_clock: Clock,
 }
 
 /// What the Collections tab counts: the Mods of the Profile and the archives in the store.
@@ -883,6 +848,12 @@ impl ModLists {
         tab.wait_list.clone_from(&tab.state.open);
         tab.rebuild();
         tab
+    }
+
+    /// The page on its tab `tab`.
+    fn on(mut self, tab: Tab) -> ModLists {
+        self.tab = tab;
+        self
     }
 
     fn doc(&self, id: &str) -> Option<&ListDoc> {
@@ -993,6 +964,7 @@ impl ModLists {
             self.leave_waits();
         }
         self.state.open = Some(id.to_owned());
+        self.tab = Tab::Overview;
         self.view.reset();
         self.reload(cx);
     }
@@ -1822,146 +1794,6 @@ impl ModLists {
         self.run_read(cx, Job::Watch, &command);
     }
 
-    /// Every manual action the list still needs, in one place: why it is manual, the page, the file to get, the
-    /// steps, and where it stands (waiting, found in Downloads, done). An entry with no file to look for, or one that
-    /// ends in an installer to run, is marked done by the person; the mark is kept with the page's folds.
-    #[allow(clippy::too_many_lines)] // the section's header and one row of text and buttons per entry
-    fn by_hand_section(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, list: &str) {
-        let scope = format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
-        let rows: Vec<PlanRow> = self
-            .rows
-            .iter()
-            .filter(|r| {
-                r.item.from == Where::ByHand
-                    && r.item.enabled
-                    && !matches!(r.row, Row::Present | Row::Off)
-            })
-            .cloned()
-            .collect();
-        if rows.is_empty() {
-            return;
-        }
-        let marked = |ctx: &egui::Context, id: &str| {
-            super::settings::group_fold(ctx, &scope, id) == Some(true)
-        };
-        let left = rows
-            .iter()
-            .filter(|r| !marked(ui.ctx(), &r.item.id))
-            .count();
-        let mut open: Option<PlanRow> = None;
-        let mut mark: Option<(String, bool)> = None;
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header(ui, ML_HAND_TITLE);
-            count_at(
-                ui,
-                t,
-                &head.rect,
-                &ML_HAND_COUNT
-                    .replace("{n}", &left.to_string())
-                    .replace("{m}", &rows.len().to_string()),
-            );
-            for row in &rows {
-                let done = marked(ui.ctx(), &row.item.id);
-                let needs_action = row.item.file.is_none()
-                    || row
-                        .item
-                        .how
-                        .as_deref()
-                        .is_some_and(|h| h.to_lowercase().contains("installer"));
-                widgets::row_frame(ui, false, |ui| {
-                    let full = ui.available_width();
-                    // The words on the left, as a block; the status and the buttons on the right, centred on the row.
-                    let words = ui.scope(|ui| {
-                        ui.set_max_width((full - 330.0).max(200.0));
-                        ui.label(RichText::new(&row.item.name).strong());
-                        let why = match row.page.as_deref().and_then(model::site_of) {
-                            Some(site) => ML_HAND_WHY_SITE.replace("{site}", &site),
-                            None => ML_HAND_WHY_NONE.to_owned(),
-                        };
-                        ui.label(RichText::new(why).color(t.text.color()));
-                        if let Some(file) = row.item.file.as_deref() {
-                            egui::Frame::new()
-                                .fill(t.sunk.color())
-                                .corner_radius(4.0)
-                                .inner_margin(egui::Margin::symmetric(6, 2))
-                                .show(ui, |ui| {
-                                    ui.add(
-                                        egui::Label::new(RichText::new(file).monospace()).wrap(),
-                                    );
-                                });
-                        }
-                        if let Some(how) = &row.item.how {
-                            ui.add_space(4.0);
-                            for (n, step) in hand_steps(how).iter().enumerate() {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(format!("{}. {step}", n + 1))
-                                            .color(t.text.color()),
-                                    )
-                                    .wrap(),
-                                );
-                            }
-                        }
-                    });
-                    let rect = words.response.rect;
-                    let right = ui.max_rect().right();
-                    let cell = egui::Rect::from_min_max(
-                        egui::pos2(right - 320.0, rect.top()),
-                        egui::pos2(right, rect.bottom()),
-                    );
-                    ui.scope_builder(
-                        egui::UiBuilder::new()
-                            .max_rect(cell)
-                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                        |ui| {
-                            if done {
-                                if widgets::small_button(ui, ButtonKind::Ghost, ML_NOT_DONE)
-                                    .clicked()
-                                {
-                                    mark = Some((row.item.id.clone(), false));
-                                }
-                                widgets::tag(ui, Tone::Ok, ML_HAND_DONE);
-                            } else {
-                                if needs_action
-                                    && widgets::small_button(
-                                        ui,
-                                        ButtonKind::Secondary,
-                                        ML_MARK_DONE,
-                                    )
-                                    .clicked()
-                                {
-                                    mark = Some((row.item.id.clone(), true));
-                                }
-                                if row.row == Row::Ready && !needs_action {
-                                    widgets::tag(ui, Tone::Accent, ML_HAND_FOUND);
-                                } else {
-                                    widgets::tag(ui, Tone::Warn, ML_HAND_WAITING);
-                                }
-                            }
-                            if row.page.is_some()
-                                && widgets::small_button_icon(
-                                    ui,
-                                    ButtonKind::Quiet,
-                                    Some(Icon::Ext),
-                                    ML_SOURCE_LINK,
-                                )
-                                .clicked()
-                            {
-                                open = Some(row.clone());
-                            }
-                        },
-                    );
-                });
-            }
-        });
-        if let Some(row) = open {
-            self.open_page(cx, ui, &row, row.row == Row::ToDownload);
-        }
-        if let Some((id, on)) = mark {
-            super::settings::set_group_fold(ui.ctx(), &scope, &id, on);
-        }
-    }
-
     /// Asks for a look in the download folders when the list was just opened, and when the window gets the focus
     /// back (the file may have been saved while it was away). The look also downloads what has a direct link.
     fn note_look_triggers(&mut self, cx: &PageCx<'_>) {
@@ -2211,18 +2043,18 @@ impl ModLists {
 
     /// Opens the address of `row` in the browser. One that is not a web link is said to be one that cannot be opened.
     /// Returns whether it was opened.
-    fn browse(cx: &mut PageCx<'_>, ui: &egui::Ui, row: &PlanRow) -> bool {
+    fn browse(cx: &mut PageCx<'_>, ctx: &egui::Context, row: &PlanRow) -> bool {
         let Some(url) = row.page.as_deref().filter(|u| model::openable(u)) else {
             cx.shell
                 .toast(ML_CANNOT_OPEN.replace("{name}", &row.item.name));
             return false;
         };
-        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        ctx.open_url(egui::OpenUrl::new_tab(url));
         true
     }
 
-    fn open_page(&mut self, cx: &mut PageCx<'_>, ui: &egui::Ui, row: &PlanRow, watch: bool) {
-        if !Self::browse(cx, ui, row) {
+    fn open_page(&mut self, cx: &mut PageCx<'_>, ctx: &egui::Context, row: &PlanRow, watch: bool) {
+        if !Self::browse(cx, ctx, row) {
             return;
         }
         if row.item.from == Where::ByHand {
@@ -2240,10 +2072,13 @@ impl ModLists {
 
     // ---- drawing ----
 
-    /// The page's content.
-    fn content(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    // ---- the frame ----
+
+    /// What the page does before it draws: reads what the jobs answered, follows the Profile, takes in the answers of the
+    /// dialogs and watches the download folders.
+    fn step(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let back = self.visits.returned(ui.ctx());
+        let back = self.visits.returned(ctx);
         let before = self.reads_for.clone();
         self.follow(cx);
         // A new Instance or Profile was just read from the start; the same one is read again on return.
@@ -2254,7 +2089,7 @@ impl ModLists {
         self.take_landed(cx);
         self.auto_enable(cx);
         self.take_choices(cx);
-        self.choices.ui(ui.ctx(), cx, &t);
+        self.choices.ui(ctx, cx, &t);
         self.follow_changes(cx);
         let ask_each = matches!(
             cx.dialogs.take_pick(INSTALL_DIALOG),
@@ -2267,55 +2102,271 @@ impl ModLists {
         self.read_key(cx);
         self.tick_watch(cx);
         self.take_picks(cx);
-        if cx.shell.instance.is_none() {
-            blocks::notice_card(ui, &t, Mark::Info, ML_MINE, ML_NO_INSTANCE, |ui| {
-                if widgets::button(ui, ButtonKind::Ghost, ML_OPEN_SETTINGS).clicked() {
-                    cx.shell.go_to = Some(View::Page(PageId::Settings));
-                }
-            });
-            return;
+        if matches!(self.state.run, Run::Running { .. }) || self.pending.has(Job::Install) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
-        let mut import_answer = None;
-        // A failed download is told under the rows, where the run's other cards are: one above them would move every
-        // row when the run ends.
-        let late = self.download_problem_is_late();
-        if let Some((e, why)) = self.problem.as_ref().filter(|_| !late) {
-            error_block(ui, &t, e, Some(why));
-            if is_import_error(e) {
-                let gap = (layout::CARD_GAP - ui.spacing().item_spacing.y).max(0.0);
-                ui.add_space(gap);
-                widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal(|ui| {
-                        if widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked() {
-                            import_answer = Some(false);
-                        }
-                        if widgets::button(ui, ButtonKind::Primary, ML_PICK_ANOTHER).clicked() {
-                            import_answer = Some(true);
-                        }
-                    });
-                });
-                ui.add_space(gap);
+        if let Some(open) = &self.state.open {
+            self.view.scope = format!("collections\u{1f}{}\u{1f}{open}", cx.shell.active_profile);
+        }
+        let now = cx.shell.now;
+        let install = self
+            .install_job
+            .filter(|_| matches!(self.state.run, Run::Running { .. }));
+        let fraction = install
+            .and_then(|id| cx.jobs.table().get(id))
+            .and_then(JobView::progress_fraction);
+        self.install_clock.observe(install, now, fraction);
+        let fetch = match &self.download {
+            Fetch::Running { job, .. } => Some(*job),
+            _ => None,
+        };
+        let fraction = fetch
+            .and_then(|id| cx.jobs.table().get(id))
+            .and_then(JobView::progress_fraction);
+        self.download_clock.observe(fetch, now, fraction);
+    }
+
+    /// Draws the page in the frame's slots and acts on what the person pressed.
+    fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> crate::shell::frame::FrameEvents {
+        let ctx = ui.ctx().clone();
+        self.step(&ctx, cx);
+        let snap = self.snapshot(cx);
+        let tokens = *cx.tokens;
+        let (events, acts) = {
+            let mut slots = slots::Slots {
+                snap: &snap,
+                plan: &mut self.view,
+                nexus: &mut self.nexus,
+                export: &mut self.export,
+                tokens,
+                unsaved: cx.shell.unsaved.as_mut(),
+                acts: std::cell::RefCell::new(Vec::new()),
+            };
+            let events = crate::shell::frame::show(ui, shell, &mut slots);
+            (events, slots.acts.into_inner())
+        };
+        self.apply(&ctx, cx, acts);
+        events
+    }
+
+    /// Acts on what was pressed in the last frame, in the order it was pressed.
+    fn apply(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>, acts: Vec<Act>) {
+        for act in acts {
+            self.act(ctx, cx, act);
+        }
+    }
+
+    #[allow(clippy::too_many_lines)] // one arm for each press the page offers
+    fn act(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>, act: Act) {
+        match act {
+            Act::OpenList(id) => self.open_list(cx, &id),
+            Act::Back => {
+                self.leave_waits();
+                self.state.open = None;
+                self.rows.clear();
+                self.state.plan = None;
+                self.state.preview = None;
             }
-        }
-        match import_answer {
-            Some(true) => {
+            Act::Tab(tab) => self.tab = tab,
+            Act::Import => self.pick_import(cx),
+            Act::ImportAgain => {
                 self.problem = None;
                 self.pick_import(cx);
             }
-            Some(false) => self.problem = None,
-            None => {}
+            Act::ImportClose => self.problem = None,
+            Act::NexusOpen => self.nexus = Some(NexusAdd::default()),
+            Act::ExportOpen => {
+                self.export = Some(ExportForm {
+                    name: Self::profile(cx).unwrap_or_default(),
+                    ..ExportForm::default()
+                });
+            }
+            Act::OpenSettings => cx.shell.go_to = Some(View::Page(PageId::Settings)),
+            Act::AddTtw => cx.shell.go_to = Some(View::Flow(Flow::Ttw)),
+            Act::Install => {
+                let counts = Counts::of(&self.rows);
+                if counts.installable() > 0 {
+                    self.ask_install(cx, &counts);
+                } else {
+                    self.ask_choices(cx, None);
+                }
+            }
+            Act::DownloadAll | Act::ResumeDownload => self.start_download(cx),
+            Act::CancelDownload => self.stop_download(cx),
+            Act::CancelInstall => {
+                if let Some(job) = self.install_job {
+                    if cx.jobs.cancel(job).is_ok() {
+                        self.stop_asked = Some(job);
+                    } else {
+                        self.problem = Some((ML_INSTALL_FAILED, ML_CANCEL.to_owned()));
+                    }
+                }
+            }
+            Act::EnableAll => {
+                let off = self.enable_now();
+                // From here on what arrives is switched on too (unless the person turned that off).
+                self.enabled_asked.extend(off.iter().cloned());
+                self.enabled_asked.insert(String::new());
+                self.switch_names(cx, &off, true);
+            }
+            Act::OpenNext => {
+                let rows: Vec<PlanRow> = model::next_pages(&self.rows, &self.state.waiting)
+                    .into_iter()
+                    .cloned()
+                    .collect();
+                let mut opened = 0;
+                for row in &rows {
+                    if Self::browse(cx, ctx, row) {
+                        self.begin_wait(&row.item.id, cx.shell.now);
+                        opened += 1;
+                    }
+                }
+                match opened {
+                    0 => {}
+                    1 => cx.shell.toast(ML_PAGES_OPENED_ONE),
+                    n => cx
+                        .shell
+                        .toast(ML_PAGES_OPENED.replace("{n}", &n.to_string())),
+                }
+            }
+            Act::Look => {
+                self.look_asked = true;
+                self.look_fetch = true;
+            }
+            Act::StopWatching => {
+                self.end_waits();
+                cx.shell.toast(ML_STOPPED_WATCHING);
+            }
+            Act::Resume | Act::RetryAll => self.start_install(cx),
+            Act::Discard | Act::Done => self.state.run = Run::Idle,
+            Act::DiscardDownload => self.download = Fetch::Idle,
+            Act::CloseDownload => {
+                self.download = Fetch::Idle;
+                self.report = None;
+            }
+            Act::ShowMissing => {
+                self.tab = Tab::Download;
+                self.view.query.clear();
+            }
+            Act::Choose => self.ask_choices(cx, None),
+            Act::Sort => cx.shell.go_to = Some(View::Page(PageId::LoadOrder)),
+            Act::Mark(id, on) => {
+                if let Some(list) = self.state.open.clone() {
+                    let scope =
+                        format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
+                    super::settings::set_group_fold(ctx, &scope, &id, on);
+                }
+            }
+            Act::HandOpen(id) => {
+                if let Some(row) = self.rows.iter().find(|r| r.item.id == id).cloned() {
+                    self.open_page(cx, ctx, &row, false);
+                }
+            }
+            Act::HideLog => self.log_file = None,
+            Act::CopyLog(text) => ctx.copy_text(text),
+            Act::Row(ev, i) => self.row_event(ctx, cx, ev, i),
+            Act::Nexus(act) => self.nexus_act(cx, act),
+            Act::Export(act) => self.export_act(cx, act),
         }
-        if matches!(self.state.run, Run::Running { .. }) || self.pending.has(Job::Install) {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(500));
+    }
+
+    /// What the person asked of one row.
+    fn row_event(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>, ev: Event, i: usize) {
+        let Some(row) = self.rows.get(i).cloned() else {
+            return;
+        };
+        match ev {
+            Event::ShowLog => {
+                let file = row.item.file.clone();
+                self.log_file = if self.log_file == file { None } else { file };
+            }
+            Event::CopyReason => {
+                if let Some(raw) = row.item.file.as_ref().and_then(|f| self.fill_failed.get(f)) {
+                    ctx.copy_text(raw.clone());
+                    cx.shell.toast(ML_REASON_COPIED);
+                }
+            }
+            Event::Open => {
+                let watch = row.row == Row::ToDownload;
+                self.open_page(cx, ctx, &row, watch);
+            }
+            Event::Switch(on) => {
+                self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
+            }
+            Event::Download => self.ask_one(cx, &row.item.id),
+            Event::Install => self.install_row(cx, &row.item.id),
+            Event::Answer => self.ask_choices(cx, Some(&row.item.id)),
+            Event::Toggle => {}
         }
-        if self.state.open.is_some() && self.open_doc().is_some() {
-            self.plan_view(ui, cx, &t);
-        } else {
-            self.choose(ui, cx, &t);
+    }
+
+    /// What the person pressed in the Install from Nexus… dialog.
+    fn nexus_act(&mut self, cx: &mut PageCx<'_>, act: NexusAct) {
+        let Some(mut add) = self.nexus.take() else {
+            return;
+        };
+        match act {
+            NexusAct::Cancel => {
+                if add.saving {
+                    self.drop_save(cx);
+                }
+            }
+            NexusAct::Back => {
+                add.check = None;
+                add.failure = None;
+                self.nexus = Some(add);
+            }
+            NexusAct::Check => {
+                add.checking = true;
+                add.failure = None;
+                let link = add.link.trim().to_owned();
+                self.nexus = Some(add);
+                self.run_read(cx, Job::NexusCheck, &model::nexus_check_command(&link));
+            }
+            NexusAct::Add => {
+                let command = model::nexus_save_command(add.link.trim(), add.new_profile);
+                match start(cx, &command) {
+                    Ok(job) => {
+                        add.saving = true;
+                        self.save_job = Some(job);
+                        self.pending.add(Job::NexusSave, job);
+                    }
+                    Err(e) => self.problem = Some((e, command.shown())),
+                }
+                self.nexus = Some(add);
+            }
         }
-        self.nexus_window(ui, cx, &t);
-        self.export_window(ui, cx, &t);
+    }
+
+    /// What the person pressed in the Export profile… dialog.
+    fn export_act(&mut self, cx: &mut PageCx<'_>, act: ExportAct) {
+        let Some(mut form) = self.export.take() else {
+            return;
+        };
+        match act {
+            ExportAct::Cancel => {}
+            ExportAct::Choose => {
+                form.picking = true;
+                if cx.shell.picker.available() {
+                    let ask = Ask::folder(ML_EXPORT_TITLE, None);
+                    cx.shell.picker.ask(EXPORT_PICK, ask, cx.repaint.clone());
+                } else {
+                    self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
+                    form.picking = false;
+                }
+                self.export = Some(form);
+            }
+            ExportAct::Export => {
+                // The dialog stays, with its busy button, until the file is written (the answer closes it).
+                self.export_to(cx, &form);
+                self.export = Some(form);
+            }
+        }
     }
 
     /// Whether the problem is a failed download of the open list, which is drawn under the rows.
@@ -2325,193 +2376,6 @@ impl ModLists {
             .is_some_and(|(e, _)| *e == ML_DOWNLOAD_FAILED)
             && self.state.open.is_some()
             && self.open_doc().is_some()
-    }
-
-    /// The page's key banner: the heading, its line and a Settings button, for a missing key (which Settings saved is
-    /// not asked for again), a Free account, a refused key or a key that is not checked yet. Returns whether Settings
-    /// was asked for.
-    fn key_banner(ui: &mut egui::Ui, t: &Tokens, title: &str, body: &str) -> bool {
-        if body.is_empty() {
-            blocks::notice_card(ui, t, Mark::Working, title, "", |_| ());
-            return false;
-        }
-        blocks::notice_card(ui, t, Mark::Info, title, body, |ui| {
-            widgets::button(ui, ButtonKind::Primary, ML_OPEN_SETTINGS).clicked()
-        })
-    }
-
-    /// The buttons of the floating bar, right to left: the collection's own when one is open, else the page's.
-    #[allow(clippy::too_many_lines)] // the page's bar, or the collection's: each button with its state
-    fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if self.open_doc().is_none() {
-            // The page's own bar, right to left: Import collection…, Add from Nexus…, Export profile….
-            let import =
-                widgets::bar_button(ui, true, ButtonKind::Primary, Some(Icon::Plus), ML_IMPORT)
-                    .clicked();
-            let nexus =
-                widgets::bar_button(ui, true, ButtonKind::Ghost, Some(Icon::Link), ML_ADD_NEXUS)
-                    .clicked();
-            let export =
-                widgets::bar_button(ui, true, ButtonKind::Quiet, Some(Icon::Up), ML_EXPORT)
-                    .clicked();
-            if import {
-                self.pick_import(cx);
-            }
-            if nexus {
-                self.nexus = Some(NexusAdd::default());
-            }
-            if export {
-                self.export = Some(ExportForm {
-                    name: Self::profile(cx).unwrap_or_default(),
-                    ..ExportForm::default()
-                });
-            }
-            return;
-        }
-        let counts = Counts::of(&self.rows);
-        let running = matches!(self.state.run, Run::Running { .. });
-        let need = self.needs_ttw();
-        let n = counts.installable() + counts.asking;
-        let label = match n {
-            0 => ML_INSTALL.to_owned(),
-            1 => ML_INSTALL_ONE.to_owned(),
-            n => ML_INSTALL_N.replace("{n}", &n.to_string()),
-        };
-        if running {
-            let stopping = self.stopping();
-            let label = if stopping { ML_STOPPING } else { ML_CANCEL };
-            if widgets::bar_button(ui, !stopping, ButtonKind::Ghost, None, label).clicked()
-                && let Some(job) = self.install_job
-            {
-                if cx.jobs.cancel(job).is_ok() {
-                    self.stop_asked = Some(job);
-                } else {
-                    self.problem = Some((ML_INSTALL_FAILED, ML_CANCEL.to_owned()));
-                }
-            }
-            return;
-        }
-        // The automatic download is on the page while mods are missing. Without a Premium key it is shown disabled, and
-        // the notice of the page says why.
-        let missing = self
-            .rows
-            .iter()
-            .filter(|r| r.row == Row::ToDownload && r.item.from == Where::Nexus)
-            .count();
-        if missing > 0 {
-            let busy = self.pending.has(Job::Download);
-            let one_busy = self.one_run.is_some() || !self.one_queue.is_empty();
-            let premium = key_reason(cx.shell.nexus_key.as_ref()).is_ok();
-            let label = if busy {
-                ML_DOWNLOADING.to_owned()
-            } else if missing == 1 {
-                ML_DOWNLOAD_ONE.to_owned()
-            } else {
-                ML_DOWNLOAD_N.replace("{n}", &missing.to_string())
-            };
-            if widgets::bar_button(
-                ui,
-                premium && !busy && !one_busy,
-                ButtonKind::Secondary,
-                Some(Icon::Dl),
-                &label,
-            )
-            .clicked()
-            {
-                self.start_download(cx);
-            }
-            // The run's Cancel is here, beside the button that says it runs: no card comes in above the rows.
-            if let Fetch::Running { stopping, .. } = self.download {
-                let word = if stopping { ML_STOPPING } else { ML_CANCEL };
-                if widgets::bar_button(ui, !stopping, ButtonKind::Ghost, None, word).clicked() {
-                    self.stop_download(cx);
-                }
-            }
-        }
-        let go = widgets::bar_button(
-            ui,
-            !need && n > 0 && self.inst_run.is_none(),
-            ButtonKind::Primary,
-            Some(Icon::Dl),
-            &label,
-        );
-        if go.clicked() {
-            if counts.installable() > 0 {
-                self.ask_install(cx, &counts);
-            } else {
-                self.ask_choices(cx, None);
-            }
-        }
-        let off = self.enable_now();
-        let profile = Self::profile(cx).unwrap_or_default();
-        let busy = self.pending.has(Job::Switch);
-        let enable_label = if busy {
-            ML_ENABLING.to_owned()
-        } else {
-            let all = self.switched_off().len();
-            if off.len() == all {
-                ML_ENABLE_ALL.replace("{profile}", &profile)
-            } else {
-                ML_ENABLE_SOME
-                    .replace("{n}", &off.len().to_string())
-                    .replace("{total}", &self.rows.len().to_string())
-            }
-        };
-        let enable_all = widgets::bar_button(
-            ui,
-            !off.is_empty() && !busy,
-            ButtonKind::Ghost,
-            Some(Icon::Check),
-            &enable_label,
-        )
-        .clicked();
-        if enable_all {
-            // From here on what arrives is switched on too (unless the person turned that off).
-            self.enabled_asked.extend(off.iter().cloned());
-            self.enabled_asked.insert(String::new());
-            self.switch_names(cx, &off, true);
-        }
-        let next = model::next_pages(&self.rows, &self.state.waiting);
-        if !next.is_empty()
-            && !matches!(self.download, Fetch::Running { .. })
-            && widgets::bar_button(
-                ui,
-                true,
-                ButtonKind::Ghost,
-                Some(Icon::Ext),
-                &ML_OPEN_NEXT.replace("{n}", &next.len().to_string()),
-            )
-            .clicked()
-        {
-            let rows: Vec<PlanRow> = next.into_iter().cloned().collect();
-            let mut opened = 0;
-            for row in &rows {
-                if Self::browse(cx, ui, row) {
-                    self.begin_wait(&row.item.id, cx.shell.now);
-                    opened += 1;
-                }
-            }
-            match opened {
-                0 => {}
-                1 => cx.shell.toast(ML_PAGES_OPENED_ONE),
-                n => cx
-                    .shell
-                    .toast(ML_PAGES_OPENED.replace("{n}", &n.to_string())),
-            }
-        }
-        if model::has_files_to_get(&self.rows)
-            && widgets::bar_button(
-                ui,
-                !self.pending.has(Job::Watch),
-                ButtonKind::Ghost,
-                Some(Icon::Dl),
-                ML_LOOK_IN_DOWNLOADS,
-            )
-            .clicked()
-        {
-            self.look_asked = true;
-            self.look_fetch = true;
-        }
     }
 
     /// Whether the open list needs Tale of Two Wastelands and the profile does not have it: the list's own
@@ -2628,239 +2492,6 @@ impl ModLists {
         self.run_read(cx, Job::Export, &command);
     }
 
-    /// The Add from Nexus dialog: the link, Check, and what the check says before anything is added.
-    #[allow(clippy::too_many_lines)] // the dialog's three states, each a few widgets
-    fn nexus_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(mut add) = self.nexus.take() else {
-            return;
-        };
-        let profile = Self::profile(cx).unwrap_or_default();
-        let ttw_ready = self
-            .state
-            .enabled
-            .iter()
-            .any(|(n, on)| *on && n.to_ascii_lowercase().contains("tale of two wastelands"));
-        let names: Vec<String> = cx.shell.profile_names.clone();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        // A cancelled save that has not ended yet still holds the one place for a job that writes.
-        let still_saving = !add.saving && self.pending.has(Job::NexusSave);
-        let mut action: Option<NexusAct> = None;
-        modal(ui, t, "mod-list-nexus", ML_NEXUS_ADD, 476.0, |ui| {
-            ui.label(ML_NEXUS_ASK);
-            match add.check.clone() {
-                None => {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(ML_LINK).strong());
-                    let link = crate::widgets::TextField::new(&mut add.link, ML_LINK_HINT).show(ui);
-                    link.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_LINK)
-                    });
-                    if add.checking {
-                        ui.label(RichText::new(ML_CHECKING).strong());
-                        ui.label(RichText::new(ML_CHECKING_SUB).color(t.muted.color()));
-                    }
-                }
-                Some(c) => {
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(&c.name)
-                            .strong()
-                            .size(crate::theme::base(ui.ctx()) * 1.1),
-                    );
-                    let size = model::size_words(c.bytes);
-                    ui.label(
-                        RichText::new(format!(
-                            "{} · {}",
-                            ML_REVISION.replace("{n}", &c.revision.to_string()),
-                            ML_MODS_SIZE
-                                .replace("{n}", &c.mods.to_string())
-                                .replace("{size}", &size)
-                        ))
-                        .color(t.muted.color()),
-                    );
-                    if c.needs_ttw && !ttw_ready {
-                        ui.label(RichText::new(ML_ADD_NEEDS_TTW).color(t.warn.color()));
-                    }
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(ML_ADD_AS).strong());
-                    ui.radio_value(
-                        &mut add.new_profile,
-                        false,
-                        ML_ADD_TO.replace("{profile}", &profile),
-                    );
-                    ui.radio_value(&mut add.new_profile, true, ML_NEW_PROFILE);
-                    if add.new_profile {
-                        ui.label(ML_PROFILE_NAME);
-                        let name =
-                            crate::widgets::TextField::new(&mut add.profile_name, "").show(ui);
-                        name.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_PROFILE_NAME)
-                        });
-                        if let Err(why) = validate_name(&add.profile_name, &names, None) {
-                            let text = match why {
-                                NameError::Empty => ML_NAME_EMPTY,
-                                _ => ML_NAME_TAKEN,
-                            };
-                            ui.label(RichText::new(text).color(t.warn.color()));
-                        }
-                    }
-                    ui.label(RichText::new(ML_ADD_NOTE).color(t.muted.color()));
-                }
-            }
-            if let Some(why) = add.failure.clone() {
-                error_block(ui, t, &ML_NEXUS_CHECK_FAILED, Some(&why));
-            }
-            ui.add_space(8.0);
-            widgets::dialog_footer(ui, |ui| {
-                match add.check.clone() {
-                    None => {
-                        let ready = !add.link.trim().is_empty() && !add.checking;
-                        let label = if add.checking {
-                            ML_CHECKING_BUTTON
-                        } else {
-                            ML_CHECK
-                        };
-                        ui.add_enabled_ui(ready, |ui| {
-                            if widgets::button(ui, ButtonKind::Primary, label).clicked() {
-                                action = Some(NexusAct::Check);
-                            }
-                        });
-                    }
-                    Some(c) => {
-                        let name_ok = !add.new_profile
-                            || validate_name(&add.profile_name, &names, None).is_ok();
-                        let ready =
-                            name_ok && !add.saving && !still_saving && (!c.needs_ttw || ttw_ready);
-                        let label = if add.saving {
-                            ML_ADDING
-                        } else {
-                            ML_ADD_COLLECTION
-                        };
-                        ui.add_enabled_ui(ready, |ui| {
-                            if widgets::button(ui, ButtonKind::Primary, label).clicked() {
-                                action = Some(NexusAct::Add);
-                            }
-                        });
-                    }
-                }
-                if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                    action = Some(NexusAct::Cancel);
-                }
-            });
-        });
-        match action {
-            Some(NexusAct::Cancel) => {
-                if add.saving {
-                    self.drop_save(cx);
-                }
-            }
-            Some(NexusAct::Check) => {
-                add.checking = true;
-                add.failure = None;
-                let link = add.link.trim().to_owned();
-                self.nexus = Some(add);
-                self.run_read(cx, Job::NexusCheck, &model::nexus_check_command(&link));
-            }
-            Some(NexusAct::Add) => {
-                let command = model::nexus_save_command(add.link.trim(), add.new_profile);
-                match start(cx, &command) {
-                    Ok(job) => {
-                        add.saving = true;
-                        self.save_job = Some(job);
-                        self.pending.add(Job::NexusSave, job);
-                    }
-                    Err(e) => self.problem = Some((e, command.shown())),
-                }
-                self.nexus = Some(add);
-            }
-            None => self.nexus = Some(add),
-        }
-    }
-
-    /// The Export profile… dialog: the name the Mod list carries, then the folder it is saved in.
-    fn export_window(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(mut form) = self.export.take() else {
-            return;
-        };
-        let profile = Self::profile(cx).unwrap_or_default();
-        let mut action = None;
-        modal(
-            ui,
-            t,
-            "mod-list-export",
-            &ML_EXPORT_FOR.replace("{profile}", &profile),
-            760.0,
-            |ui| {
-                export_row(
-                    ui,
-                    t,
-                    ML_GOES_IN,
-                    &[
-                        ML_MODS_ORDER,
-                        ML_ENABLED_STATE,
-                        ML_PLUGIN_NAMES,
-                        ML_NEXUS_IDS,
-                    ],
-                    false,
-                );
-                export_row(ui, t, ML_STAYS_OUT, &[ML_MOD_FILES, ML_GAME_FILES], true);
-                ui.add_space(12.0);
-                ui.label(RichText::new(ML_EXPORT_NAME).strong());
-                let name = crate::widgets::TextField::new(&mut form.name, "").show(ui);
-                name.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, ML_EXPORT_NAME)
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(ML_MADE_FOR).color(t.muted.color()));
-                    let labels = [ML_NEW_VEGAS.to_owned(), ML_WITH_TTW.to_owned()];
-                    if let Some(i) = widgets::segmented(ui, &labels, usize::from(form.ttw)) {
-                        form.ttw = i == 1;
-                    }
-                });
-                ui.add_space(12.0);
-                export_save_row(ui, t, &form, &mut action);
-                ui.add_space(8.0);
-                widgets::dialog_footer(ui, |ui| {
-                    let busy = self.pending.has(Job::Export);
-                    let ready = !form.name.trim().is_empty()
-                        && form.folder.is_some()
-                        && !form.picking
-                        && !busy;
-                    let label = if busy { ML_EXPORTING } else { ML_EXPORT_SAVE };
-                    ui.add_enabled_ui(ready, |ui| {
-                        if widgets::button(ui, ButtonKind::Primary, label).clicked() {
-                            action = Some(ExportAct::Export);
-                        }
-                    });
-                    if widgets::button(ui, ButtonKind::Quiet, ML_CANCEL).clicked() {
-                        action = Some(ExportAct::Cancel);
-                    }
-                });
-            },
-        );
-        match action {
-            Some(ExportAct::Cancel) => {}
-            Some(ExportAct::Choose) => {
-                form.picking = true;
-                if cx.shell.picker.available() {
-                    let ask = Ask::folder(ML_EXPORT_TITLE, None);
-                    cx.shell.picker.ask(EXPORT_PICK, ask, cx.repaint.clone());
-                } else {
-                    self.problem = Some((ML_EXPORT_FAILED, ML_NO_DIALOG.to_owned()));
-                    form.picking = false;
-                }
-                self.export = Some(form);
-            }
-            Some(ExportAct::Export) => {
-                // The dialog stays, with its busy button, until the file is written (the answer closes it).
-                self.export_to(cx, &form);
-                self.export = Some(form);
-            }
-            None => self.export = Some(form),
-        }
-    }
-
     fn needs_ttw(&self) -> bool {
         let Some(doc) = self.open_doc() else {
             return false;
@@ -2870,622 +2501,6 @@ impl ModLists {
                 .rows
                 .iter()
                 .any(|r| r.item.from == Where::Tool && r.row != Row::Present)
-    }
-
-    fn choose(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        if self.state.lists.is_empty() && self.problem.is_none() && !self.fixed {
-            waiting(ui, t, ML_READING, &model::list_command());
-            return;
-        }
-        self.run_banner(ui, cx, t);
-        if let Some(id) = &self.showing
-            && !self.state.lists.iter().any(|l| l.id == *id)
-        {
-            blocks::notice_card(ui, t, Mark::Working, ML_READING_FILE, "", |_| ());
-        }
-        let mut opened = None;
-        let bundled = self.state.lists.iter().filter(|l| l.bundled).count();
-        let profile = cx.shell.active_profile.clone();
-        let scope = |name: &str| format!("collections\u{1f}{profile}\u{1f}{name}");
-        super::settings::section_counted(ui, &scope("bundled"), ML_BUNDLED, Some(bundled), |ui| {
-            for list in self.state.lists.iter().filter(|l| l.bundled) {
-                let doc = self.doc(&list.id);
-                let need = doc.is_some_and(ListDoc::needs_ttw);
-                let size = doc.and_then(ListDoc::total_bytes).map(model::size_words);
-                let sub = doc.and_then(|d| d.description.clone()).unwrap_or_default();
-                let click = tall_click_row(ui, t, &list.name, &sub, |ui| {
-                    if need {
-                        widgets::tag_icon(ui, Tone::Neutral, Some(Icon::Ttw), ML_NEEDS_TTW);
-                    }
-                    widgets::tag(ui, Tone::Neutral, &mods_words(list.mods));
-                    if let Some(size) = &size {
-                        widgets::tag(ui, Tone::Neutral, size);
-                    }
-                });
-                if click {
-                    opened = Some(list.id.clone());
-                }
-            }
-        });
-        let mine: Vec<model::Summary> = self
-            .state
-            .lists
-            .iter()
-            .filter(|l| !l.bundled)
-            .cloned()
-            .collect();
-        let (mut import, mut nexus) = (false, false);
-        super::settings::section_counted(ui, &scope("mine"), ML_MINE, Some(mine.len()), |ui| {
-            if mine.is_empty() {
-                blocks::empty_state(ui, t, ML_NONE_OF_YOUR_OWN);
-                ui.horizontal(|ui| {
-                    import = widgets::button(ui, ButtonKind::Ghost, ML_IMPORT_EMPTY).clicked();
-                    nexus = widgets::button(ui, ButtonKind::Ghost, ML_IMPORT_FROM_NEXUS).clicked();
-                });
-            }
-            for list in &mine {
-                let click = tall_click_row(ui, t, &list.name, "", |ui| {
-                    widgets::tag(ui, Tone::Neutral, &mods_words(list.mods));
-                });
-                if click {
-                    opened = Some(list.id.clone());
-                }
-            }
-        });
-        if import {
-            self.pick_import(cx);
-        }
-        if nexus {
-            self.nexus = Some(NexusAdd::default());
-        }
-        if let Some(id) = opened {
-            self.open_list(cx, &id);
-        }
-    }
-
-    /// The banner of an install that runs or ended, while its list is not the one that is open.
-    fn run_banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let (list, text, mark) = match &self.state.run {
-            Run::Running { list, .. } if self.stopping() => {
-                (list.clone(), ML_STOPPING, Mark::Working)
-            }
-            Run::Running { list, .. } => (list.clone(), ML_INSTALLING, Mark::Working),
-            Run::Stopped { list, .. } => (list.clone(), ML_STOPPED_TITLE, Mark::Warning),
-            Run::Failed { list, .. } => (list.clone(), ML_INSTALL_FAILED.what, Mark::Problem),
-            Run::Done { .. } | Run::Idle => return,
-        };
-        let name = self.doc(&list).map_or(list.clone(), |d| d.name.clone());
-        let title = format!("{text} · {name}");
-        let shown = blocks::notice_card(ui, t, mark, &title, "", |ui| {
-            widgets::button(ui, ButtonKind::Primary, ML_SHOW).clicked()
-        });
-        if shown {
-            self.open_list(cx, &list);
-        }
-    }
-
-    #[allow(clippy::too_many_lines)] // one view: the head, the banners, the tiles, the search and the groups
-    fn plan_view(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let Some(doc) = self.open_doc().cloned() else {
-            return;
-        };
-        let counts = Counts::of(&self.rows);
-        let need = self.needs_ttw();
-        let mut back = false;
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                back = back_button(ui, t);
-                ui.vertical(|ui| {
-                    ui.add(egui::Label::new(
-                        RichText::new(&doc.name)
-                            .size(crate::theme::base(ui.ctx()) * 1.35)
-                            .strong(),
-                    ));
-                    if let Some(d) = &doc.description {
-                        ui.add(egui::Label::new(RichText::new(d).color(t.muted.color())).wrap());
-                    }
-                    // The tags have a row of their own under the name and the description (the demo's header), so
-                    // they wrap instead of sitting on the words.
-                    ui.add_space(6.0);
-                    ui.horizontal_wrapped(|ui| {
-                        widgets::tag(ui, Tone::Neutral, &mods_words(doc.mods.len()));
-                        if let Some(size) = doc.total_bytes() {
-                            widgets::tag(ui, Tone::Neutral, &model::size_words(size));
-                        }
-                        if self.state.plan.is_some() && !self.state.enabled.is_empty() {
-                            let on = self
-                                .rows
-                                .iter()
-                                .filter(|r| self.profile_on(r) == Some(true))
-                                .count();
-                            let line = ML_ENABLED_IN
-                                .replace("{n}", &on.to_string())
-                                .replace("{profile}", &Self::profile(cx).unwrap_or_default());
-                            widgets::tag(ui, Tone::Neutral, &line);
-                        }
-                        if doc.needs_ttw() {
-                            let tone = if need { Tone::Warn } else { Tone::Ok };
-                            widgets::tag_icon(ui, tone, Some(Icon::Ttw), ML_NEEDS_TTW);
-                        }
-                    });
-                });
-            });
-        });
-        if back {
-            self.leave_waits();
-            self.state.open = None;
-            self.rows.clear();
-            self.state.plan = None;
-            self.state.preview = None;
-            return;
-        }
-        self.run_banner_inside(ui, cx, t, &doc);
-        if need {
-            let add = blocks::notice_card(
-                ui,
-                t,
-                Mark::Warning,
-                &ML_TTW_TITLE.replace("{list}", &doc.name),
-                ML_TTW_BODY,
-                |ui| widgets::button(ui, ButtonKind::Primary, ML_ADD_TTW).clicked(),
-            );
-            if add {
-                cx.shell.go_to = Some(View::Flow(Flow::Ttw));
-            }
-        }
-        if self.state.plan.is_none() || self.state.preview.is_none() {
-            if self.problem.is_none() {
-                waiting(
-                    ui,
-                    t,
-                    ML_READING_PLAN,
-                    &model::plan_command(&doc.id, "", None),
-                );
-            }
-            return;
-        }
-        // The reason automatic downloads are not offered. The page reads the key Settings saved (or one set elsewhere):
-        // when it is there, the request for a key is not shown. A Free account, a refused key and a key that is not
-        // checked yet each say what they mean, until the key changes.
-        if counts.to_download > 0
-            && let Err((title, body)) = key_reason(cx.shell.nexus_key.as_ref())
-            && Self::key_banner(ui, t, title, body)
-        {
-            cx.shell.go_to = Some(View::Page(PageId::Settings));
-        }
-        if !self.state.waiting.is_empty() && self.waiting_list_is_open() {
-            let stop =
-                blocks::notice_card(ui, t, Mark::Working, ML_WATCH_TITLE, ML_WATCH_BODY, |ui| {
-                    widgets::button(ui, ButtonKind::Quiet, ML_STOP_WATCHING).clicked()
-                });
-            if stop {
-                self.end_waits();
-                cx.shell.toast(ML_STOPPED_WATCHING);
-            }
-        }
-        self.download_status(ui, cx, t, &counts);
-        filter_bar(ui, t, &mut self.view, &counts);
-        self.groups(ui, cx, t, &doc);
-        // The by-hand entries can be many: they come under the rows, so the chips and the rows are never pushed away.
-        self.by_hand_section(ui, cx, t, &doc.id);
-        // What a download came to is under the rows, so the rows stay where they are as a run starts and ends.
-        self.download_banner(ui, cx, t, &doc.id);
-        self.file_log(ui, cx);
-        if self.download_problem_is_late()
-            && let Some((e, why)) = &self.problem
-        {
-            error_block(ui, t, e, Some(why));
-        }
-    }
-
-    /// The card of a download that was cancelled, with the way on, or one that ended, with what came of it. A run
-    /// that is going is in the action bar (Cancel and the progress), not here.
-    /// The log of the file a row opened: the words the command gave, selectable, with Copy.
-    fn file_log(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let Some(file) = self.log_file.clone() else {
-            return;
-        };
-        let mut lines: Vec<String> = Vec::new();
-        if let Fetch::Running { job, .. } = &self.download
-            && let Some(j) = cx.jobs.table().get(*job)
-        {
-            lines.extend(j.log_tail.iter().filter(|l| l.contains(&file)).cloned());
-        }
-        if let Some(raw) = self.fill_failed.get(&file)
-            && !lines.iter().any(|l| l.contains(raw.as_str()))
-        {
-            lines.push(format!("failed: {file}: {raw}"));
-        }
-        let text = lines.join("\n");
-        let mut close = false;
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(&file).strong());
-                if widgets::small_button(ui, ButtonKind::Quiet, ML_HIDE_LOG).clicked() {
-                    close = true;
-                }
-                if widgets::small_button(ui, ButtonKind::Quiet, ML_COPY_LOG).clicked() {
-                    ui.ctx().copy_text(text.clone());
-                }
-            });
-            ui.add(egui::Label::new(RichText::new(&text).monospace()).selectable(true));
-        });
-        if close {
-            self.log_file = None;
-        }
-    }
-
-    /// The summary of a run: what came in, what was there already and what failed or waits for a hand, each list
-    /// open on a click with the mod, the file and why.
-    fn report_card(ui: &mut egui::Ui, t: &Tokens, report: &RunReport) {
-        widgets::card(ui, |ui| {
-            ui.label(
-                RichText::new(
-                    ML_REPORT_TITLE
-                        .replace("{d}", &report.downloaded.len().to_string())
-                        .replace("{t}", &report.there.len().to_string())
-                        .replace("{f}", &report.failed.len().to_string())
-                        .replace("{h}", &report.by_hand.len().to_string()),
-                )
-                .strong(),
-            );
-            let lines = |ui: &mut egui::Ui, id: &str, head: String, rows: Vec<String>| {
-                if rows.is_empty() {
-                    return;
-                }
-                egui::CollapsingHeader::new(head)
-                    .id_salt(("run-report", id))
-                    .show(ui, |ui| {
-                        for row in rows {
-                            ui.label(RichText::new(row).color(t.text.color()));
-                        }
-                    });
-            };
-            lines(
-                ui,
-                "downloaded",
-                format!("{ML_REPORT_DOWNLOADED} ({})", report.downloaded.len()),
-                report.downloaded.clone(),
-            );
-            lines(
-                ui,
-                "there",
-                format!("{ML_REPORT_THERE} ({})", report.there.len()),
-                report.there.clone(),
-            );
-            lines(
-                ui,
-                "failed",
-                format!("{ML_REPORT_FAILED} ({})", report.failed.len()),
-                report
-                    .failed
-                    .iter()
-                    .map(|(f, why)| format!("{f}: {}", model::plain_reason(why)))
-                    .collect(),
-            );
-            lines(
-                ui,
-                "hand",
-                format!("{ML_REPORT_HAND} ({})", report.by_hand.len()),
-                report
-                    .by_hand
-                    .iter()
-                    .map(|(m, why)| format!("{m}: {why}"))
-                    .collect(),
-            );
-        });
-    }
-
-    fn download_banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, open: &str) {
-        match self.download.clone() {
-            Fetch::Stopped { list } if list == open => {
-                let (discard, resume) = blocks::notice_card(
-                    ui,
-                    t,
-                    Mark::Warning,
-                    ML_DOWNLOAD_STOPPED_TITLE,
-                    ML_DOWNLOAD_STOPPED_BODY,
-                    |ui| {
-                        let resume = widgets::button_icon(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(Icon::Play),
-                            ML_RESUME,
-                        )
-                        .clicked();
-                        let discard = widgets::button(ui, ButtonKind::Quiet, ML_DISCARD).clicked();
-                        (discard, resume)
-                    },
-                );
-                if discard {
-                    self.download = Fetch::Idle;
-                }
-                if resume {
-                    self.start_download(cx);
-                }
-            }
-            Fetch::Ended { list, outcome } if list == open => {
-                let (title, body) = outcome_text(&outcome);
-                let mark = if outcome.failed.is_empty()
-                    && outcome.by_hand.is_empty()
-                    && outcome.stopped.is_none()
-                {
-                    Mark::Ok
-                } else {
-                    Mark::Warning
-                };
-                if blocks::notice_card(ui, t, mark, &title, &body, |ui| {
-                    widgets::button(ui, ButtonKind::Quiet, ML_CLOSE).clicked()
-                }) {
-                    self.download = Fetch::Idle;
-                    self.report = None;
-                }
-                if let Some(report) = &self.report {
-                    Self::report_card(ui, t, report);
-                }
-            }
-            Fetch::Idle | Fetch::Running { .. } | Fetch::Stopped { .. } | Fetch::Ended { .. } => {}
-        }
-    }
-
-    /// The run card of the open list: progress, a stop, the summary, or the way on after a problem.
-    fn run_banner_inside(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        doc: &ListDoc,
-    ) {
-        let counts = Counts::of(&self.rows);
-        match self.state.run.clone() {
-            Run::Running { list, total } if list == doc.id => {
-                let job = self
-                    .install_job
-                    .and_then(|id| cx.jobs.table().get(id))
-                    .cloned();
-                let heading = if self.stopping() {
-                    ML_STOPPING
-                } else {
-                    ML_INSTALLING
-                };
-                let run = self.install_job.map_or(0, |j| j.0);
-                widgets::card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        icon(ui, t, Mark::Working);
-                        ui.label(RichText::new(heading).strong());
-                        ui.label(RichText::new(ML_LEAVE_PAGE).color(t.muted.color()));
-                    });
-                    ui.add_space(8.0);
-                    install_bar(ui, run, job.as_ref(), total);
-                });
-            }
-            Run::Stopped { list, total, done } if list == doc.id => {
-                // With no count of what was to go in, none is said of what went in.
-                let body = done.filter(|_| total > 0).map_or_else(
-                    || ML_STOPPED_BODY.to_owned(),
-                    |d| {
-                        ML_STOPPED_AT
-                            .replace("{done}", &d.to_string())
-                            .replace("{total}", &total.to_string())
-                    },
-                );
-                let (discard, resume) =
-                    blocks::notice_card(ui, t, Mark::Warning, ML_STOPPED_TITLE, &body, |ui| {
-                        let resume = widgets::button_icon(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(Icon::Play),
-                            ML_RESUME,
-                        )
-                        .clicked();
-                        let discard = widgets::button(ui, ButtonKind::Quiet, ML_DISCARD).clicked();
-                        (discard, resume)
-                    });
-                if discard {
-                    self.state.run = Run::Idle;
-                }
-                if resume {
-                    self.start_install(cx);
-                }
-            }
-            Run::Failed { list, why } if list == doc.id => {
-                let (dismiss, again) =
-                    blocks::notice_card(ui, t, Mark::Problem, ML_INSTALL_FAILED.what, &why, |ui| {
-                        let again = widgets::button(ui, ButtonKind::Primary, ML_RESUME).clicked();
-                        let dismiss = widgets::button(ui, ButtonKind::Quiet, ML_DISCARD).clicked();
-                        (dismiss, again)
-                    });
-                if dismiss {
-                    self.state.run = Run::Idle;
-                }
-                if again {
-                    self.start_install(cx);
-                }
-            }
-            Run::Done {
-                list,
-                installed,
-                off,
-                failed,
-                asking,
-            } if list == doc.id => {
-                self.done_card(ui, cx, t, (installed, off, failed, asking), &counts);
-            }
-            _ => {}
-        }
-    }
-
-    #[allow(clippy::too_many_lines)] // one card: its title, a row for each thing left, and Done
-    fn done_card(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        (installed, off, failed, asking): (usize, usize, usize, usize),
-        counts: &Counts,
-    ) {
-        let mut title = match installed {
-            0 => ML_DONE_NONE.to_owned(),
-            1 => ML_DONE_ONE.to_owned(),
-            n => ML_DONE_TITLE.replace("{n}", &n.to_string()),
-        };
-        if off > 0 {
-            title = ML_DONE_OFF
-                .replace("{title}", &title)
-                .replace("{off}", &off.to_string());
-        }
-        let mut show_missing = false;
-        let mut choose = false;
-        let mut retry = false;
-        let mut sort = false;
-        let mut done = false;
-        let order = self.order;
-        let checking = self.pending.has(Job::Order);
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                icon(ui, t, if failed > 0 { Mark::Warning } else { Mark::Ok });
-                ui.label(RichText::new(title).strong());
-            });
-            let line = |ui: &mut egui::Ui,
-                        name: &str,
-                        tone: Tone,
-                        value: &str,
-                        button: Option<&str>|
-             -> bool {
-                let mut clicked = false;
-                widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(name);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if let Some(b) = button {
-                                clicked = widgets::small_button(ui, ButtonKind::Ghost, b).clicked();
-                            }
-                            widgets::status_text(ui, tone, value);
-                        });
-                    });
-                });
-                clicked
-            };
-            show_missing = line(
-                ui,
-                ML_STILL_TO_DOWNLOAD,
-                if counts.to_download > 0 {
-                    Tone::Warn
-                } else {
-                    Tone::Ok
-                },
-                &counts.to_download.to_string(),
-                (counts.to_download > 0).then_some(ML_SHOW),
-            );
-            if asking > 0 {
-                choose = line(
-                    ui,
-                    ML_WAITING_ANSWERS,
-                    Tone::Info,
-                    &asking.to_string(),
-                    Some(choices::CHOOSE),
-                );
-            }
-            if failed > 0 {
-                retry = line(
-                    ui,
-                    ML_FAILED_ROW,
-                    Tone::Err,
-                    &failed.to_string(),
-                    Some(ML_RETRY_ALL),
-                );
-            }
-            // A sorted order needs no row.
-            if installed > 0 {
-                match order {
-                    Order::Sorted => {}
-                    Order::Unsorted => {
-                        sort = line(ui, ML_PLUGINS, Tone::Warn, ML_NOT_SORTED, Some(ML_SORT));
-                    }
-                    Order::Unknown if checking => {
-                        line(ui, ML_PLUGINS, Tone::Neutral, ML_CHECKING_BUTTON, None);
-                    }
-                    Order::Unknown => {
-                        sort = line(
-                            ui,
-                            ML_PLUGINS,
-                            Tone::Neutral,
-                            ML_SORT_UNKNOWN,
-                            Some(ML_SORT),
-                        );
-                    }
-                }
-            }
-            ui.add_space(4.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), widgets::sizes::BUTTON_HEIGHT),
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| {
-                    done = widgets::button(ui, ButtonKind::Primary, ML_DONE).clicked();
-                },
-            );
-        });
-        if show_missing {
-            self.view.filter = Filter::ToDownload;
-            self.view.query.clear();
-        }
-        if retry {
-            self.start_install(cx);
-        }
-        if choose {
-            self.ask_choices(cx, None);
-        }
-        if sort {
-            cx.shell.go_to = Some(View::Page(PageId::LoadOrder));
-        }
-        if done {
-            self.state.run = Run::Idle;
-        }
-    }
-
-    /// The status slot where the four stat tiles were (the chips under it carry the totals): the download's big
-    /// progress while a run goes, else blank space of the same height, so the rows never move as a run starts or
-    /// ends. It is kept for as long as something is to download or a run has a card, and not drawn before.
-    fn download_status(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        _counts: &Counts,
-    ) {
-        let running = matches!(self.download, Fetch::Running { .. });
-        // The slot takes space only while a run goes, from the click to the end: what the run came to is the card
-        // under the rows.
-        if !running {
-            return;
-        }
-        let top = ui.cursor().top();
-        if let Fetch::Running { job, stopping, .. } = self.download {
-            let (phase, fraction, counts) = cx.jobs.table().get(job).map_or_else(
-                || (String::new(), None, None),
-                |j| (j.phase.clone(), j.progress_fraction(), j.counts()),
-            );
-            let step = if phase.is_empty() {
-                FILL_STARTING.to_owned()
-            } else if stopping {
-                ML_STOPPING.to_owned()
-            } else {
-                phase
-            };
-            widgets::card(ui, |ui| {
-                widgets::job_progress_timed_counted(
-                    ui,
-                    ("fill", job),
-                    fraction,
-                    &step,
-                    None,
-                    counts,
-                );
-            });
-        }
-        let _ = t;
-        let used = ui.cursor().top() - top;
-        ui.add_space((STATUS_HEIGHT - used).max(0.0));
     }
 
     /// Whether the Profile enables the Mod of a present row, when the Profile's Mods are known.
@@ -3548,81 +2563,6 @@ impl ModLists {
         self.run_read(cx, Job::Switch, &command);
     }
 
-    #[allow(clippy::too_many_lines)] // the groups, their rows and the events they send
-    fn groups(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens, doc: &ListDoc) {
-        let locked = self.switches_locked();
-        let marks: Vec<RowMarks> = self
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(idx, row)| {
-                let key = &row.item.id;
-                RowMarks {
-                    fetch: self.row_fetch(cx, row),
-                    master: model::waiting_for(&self.rows, &self.masters, idx),
-                    on: self.profile_on(row),
-                    locked,
-                    waiting: self.state.waiting.contains(key),
-                    timed_out: self.state.timed_out.contains(key),
-                    found: self.found.iter().any(|(f, _)| f == key),
-                    wrong: self
-                        .state
-                        .wrong
-                        .iter()
-                        .find(|(w, _)| w == key)
-                        .map(|(_, why)| why.clone())
-                        .or_else(|| {
-                            matches!(row.row, Row::ToDownload | Row::Ready)
-                                .then(|| self.one_failed.get(&row.item.id).cloned())
-                                .flatten()
-                        })
-                        .or_else(|| {
-                            let file = row.item.file.as_ref()?;
-                            let raw = self.fill_failed.get(file)?;
-                            (row.row == Row::ToDownload).then(|| model::plain_reason(raw))
-                        })
-                        .or_else(|| {
-                            // A mod the run could not choose a file for says why, and waits for a hand.
-                            let why = self.unresolved.get(&row.item.name)?;
-                            (row.row == Row::ToDownload).then(|| why.clone())
-                        }),
-                    custom: self.choices.is_custom(key),
-                }
-            })
-            .collect();
-        self.view.scope = format!(
-            "collections\u{1f}{}\u{1f}{}",
-            cx.shell.active_profile, doc.id
-        );
-        for (ev, i) in plan_groups(ui, t, &mut self.view, doc, &self.rows, &marks) {
-            let row = self.rows[i].clone();
-            match ev {
-                Event::ShowLog => {
-                    let file = row.item.file.clone();
-                    self.log_file = if self.log_file == file { None } else { file };
-                }
-                Event::CopyReason => {
-                    if let Some(raw) = row.item.file.as_ref().and_then(|f| self.fill_failed.get(f))
-                    {
-                        ui.ctx().copy_text(raw.clone());
-                        cx.shell.toast(ML_REASON_COPIED);
-                    }
-                }
-                Event::Open => {
-                    let watch = row.row == Row::ToDownload;
-                    self.open_page(cx, ui, &row, watch);
-                }
-                Event::Switch(on) => {
-                    self.switch_names(cx, std::slice::from_ref(&row.item.name), on);
-                }
-                Event::Download => self.ask_one(cx, &row.item.id),
-                Event::Install => self.install_row(cx, &row.item.id),
-                Event::Answer => self.ask_choices(cx, Some(&row.item.id)),
-                Event::Toggle => {}
-            }
-        }
-    }
-
     /// What a row's own Download is doing: nothing to offer, its button, waiting its turn, or running.
     fn row_fetch(&self, cx: &PageCx<'_>, row: &PlanRow) -> RowFetch {
         if row.row == Row::Ready {
@@ -3669,300 +2609,6 @@ impl ModLists {
     }
 }
 
-/// What the plan view keeps between frames: the search, the filter, the groups folded, and the rows
-/// opened. The Collections page and the setup wizard's Mods step show the same plan with it.
-#[derive(Debug, Default)]
-pub(super) struct PlanView {
-    query: String,
-    filter: Filter,
-    /// Where the group folds are kept: the page, the profile and the list, so each remembers its own.
-    pub(super) scope: String,
-    expanded: Vec<String>,
-    /// The groups the person folded while a search or filter showed them all: only until the search or filter ends,
-    /// when the folds kept in `scope` apply again.
-    shut_while_filtered: std::collections::BTreeSet<String>,
-}
-
-impl PlanView {
-    /// The view of a list that was just opened: nothing searched or filtered, the groups as they start.
-    pub(super) fn reset(&mut self) {
-        self.query.clear();
-        self.filter = Filter::All;
-        self.expanded.clear();
-        self.shut_while_filtered.clear();
-    }
-}
-
-/// What the page knows of one row beside its facts: the Profile's switch, and what an install did with it.
-#[derive(Debug, Default)]
-#[allow(clippy::struct_excessive_bools)] // each is a fact about the row: locked, waiting, found, timed out
-pub(super) struct RowMarks {
-    /// Whether the Profile enables the Mod, when it has it; no switch is drawn for None.
-    pub(super) on: Option<bool>,
-    /// Whether the switch is off for now: something is writing the Profile.
-    pub(super) locked: bool,
-    /// Whether the page waits for the file of the Mod.
-    pub(super) waiting: bool,
-    /// Whether a file of the Mod was found a moment ago.
-    pub(super) found: bool,
-    /// Whether the wait for the file of the Mod ran out.
-    pub(super) timed_out: bool,
-    /// Why the file of the Mod was refused.
-    pub(super) wrong: Option<String>,
-    /// The Mod whose files this one's plugins need and which is not in the Profile yet.
-    pub(super) master: Option<String>,
-    /// What the row's own Download is doing.
-    pub(super) fetch: RowFetch,
-    /// Whether the Mod was installed with other install options than the collection recommends.
-    pub(super) custom: bool,
-}
-
-/// What the row's own Download is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(super) enum RowFetch {
-    /// None is offered: the row has no Nexus file to fetch, or is not one to download.
-    #[default]
-    None,
-    /// The Download button.
-    Idle,
-    /// A Ready row's Install button.
-    Install,
-    /// The Install button, off: something else is writing the Profile.
-    InstallBlocked,
-    /// Installing this one.
-    Installing,
-    /// The Download button, off: no Premium key, or the whole list is being downloaded.
-    Blocked,
-    /// Asked, and waiting for the ones before it.
-    Queued,
-    /// Running, with the share done when the job knows it.
-    Running(Option<f32>),
-}
-
-/// The search field and the filter, as chips in a wide window and as buttons in a narrow one.
-pub(super) fn filter_bar(ui: &mut egui::Ui, t: &Tokens, view: &mut PlanView, c: &Counts) {
-    let labels: Vec<String> = Filter::ALL
-        .iter()
-        .map(|f| format!("{} {}", f.label(), f.count(c)))
-        .collect();
-    let at = Filter::ALL
-        .iter()
-        .position(|f| *f == view.filter)
-        .unwrap_or(0);
-    // The five chips as one control need about 450 points; a narrower window wraps them as buttons.
-    let wide = ui.available_width() >= 760.0;
-    let picked = blocks::search_bar(ui, t, &mut view.query, ML_SEARCH, 240.0, |ui| {
-        if wide {
-            widgets::segmented(ui, &labels, at)
-        } else {
-            chips(ui, &labels, at)
-        }
-    });
-    if let Some(i) = picked {
-        view.filter = Filter::ALL[i];
-        if matches!(view.filter, Filter::Ready | Filter::ToDownload) {
-            view.query.clear();
-        }
-    }
-}
-
-/// The groups of the plan, each a card with its rows: `rows` is the list's Mods in order and `marks` has one entry per
-/// row. Folding and opening a row are kept in `view`; the events a row asks the page for come back.
-#[allow(clippy::too_many_lines)] // the groups, each a card with its rows, shared by both plan views
-pub(super) fn plan_groups(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    view: &mut PlanView,
-    doc: &ListDoc,
-    rows: &[PlanRow],
-    marks: &[RowMarks],
-) -> Vec<(Event, usize)> {
-    let filtered = !view.query.is_empty() || view.filter != Filter::All;
-    if !filtered {
-        view.shut_while_filtered.clear();
-    }
-    // The list's groups, then one section of its own for the Mods that name no group of the list (a Mod of no group
-    // has the id `""` here). A group the list gives no Mods to is no section at all.
-    let known = |gid: &Option<String>| {
-        gid.as_ref()
-            .is_some_and(|g| doc.groups.iter().any(|d| d.id == *g))
-    };
-    let mut groups: Vec<(String, String)> = doc
-        .groups
-        .iter()
-        .map(|g| (g.id.clone(), g.title.clone()))
-        .collect();
-    if rows.iter().any(|r| !known(&r.item.group)) {
-        groups.push((String::new(), ML_UNGROUPED.to_owned()));
-    }
-    if doc.mods.is_empty() {
-        blocks::empty_state(ui, t, ML_NO_MODS);
-        return Vec::new();
-    }
-    if filtered
-        && !rows
-            .iter()
-            .any(|r| model::matches(r, &view.query, view.filter))
-    {
-        let text = if view.query.is_empty() {
-            ML_NO_MATCH.to_owned()
-        } else {
-            ML_NO_MATCH_FOR.replace("{q}", &view.query)
-        };
-        let clear = blocks::notice_card(ui, t, Mark::Info, &text, "", |ui| {
-            widgets::button(ui, ButtonKind::Ghost, ML_CLEAR).clicked()
-        });
-        if clear {
-            view.query.clear();
-            view.filter = Filter::All;
-        }
-        return Vec::new();
-    }
-    let mut events: Vec<(Event, usize)> = Vec::new();
-    for (gi, (gid, title)) in groups.iter().enumerate() {
-        let members: Vec<usize> = rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| {
-                if gid.is_empty() {
-                    !known(&r.item.group)
-                } else {
-                    r.item.group.as_deref() == Some(gid.as_str())
-                }
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if members.is_empty() {
-            continue;
-        }
-        let visible: Vec<usize> = members
-            .iter()
-            .copied()
-            .filter(|i| model::matches(&rows[*i], &view.query, view.filter))
-            .collect();
-        if filtered && visible.is_empty() {
-            continue;
-        }
-        // With no search or filter the fold the person kept wins. A search or filter shows the groups open so nothing it
-        // finds is hidden, yet a click on a header still folds the group until the search or filter ends.
-        let open = if filtered {
-            !view.shut_while_filtered.contains(gid)
-        } else {
-            super::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0)
-        };
-        let part: &[usize] = if open { &visible } else { &[] };
-        let present = members
-            .iter()
-            .filter(|i| rows[**i].row == Row::Present)
-            .count();
-        let counted = if filtered {
-            ML_GROUP_FILTERED
-                .replace("{n}", &visible.len().to_string())
-                .replace("{m}", &members.len().to_string())
-        } else {
-            ML_GROUP_PRESENT
-                .replace("{n}", &present.to_string())
-                .replace("{m}", &members.len().to_string())
-        };
-        let mut fold = false;
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header_open(ui, title, Some(open));
-            count_at(ui, t, &head.rect, &counted);
-            fold = head.clicked();
-            for i in part {
-                let row = &rows[*i];
-                let key = row.item.id.clone();
-                let mark = &marks[*i];
-                let state = RowView {
-                    on: mark.on,
-                    waiting: mark.waiting,
-                    found: mark.found,
-                    timed_out: mark.timed_out,
-                    wrong: mark.wrong.clone(),
-                    master: mark.master.clone(),
-                    fetch: mark.fetch,
-                    custom: mark.custom,
-                    open: view.expanded.contains(&key),
-                    list_len: doc.mods.len(),
-                    group: title.clone(),
-                    query: view.query.clone(),
-                };
-                if let Some(ev) = plan_row(ui, t, row, &state, mark.locked) {
-                    events.push((ev, *i));
-                }
-            }
-        });
-        if fold && filtered {
-            if open {
-                view.shut_while_filtered.insert(gid.clone());
-            } else {
-                view.shut_while_filtered.remove(gid);
-            }
-        } else if fold {
-            super::settings::set_group_fold(ui.ctx(), &view.scope, gid, !open);
-        }
-    }
-    let mut asked = Vec::new();
-    for (ev, i) in events {
-        match ev {
-            Event::Toggle => {
-                let id = rows[i].item.id.clone();
-                if let Some(at) = view.expanded.iter().position(|e| *e == id) {
-                    view.expanded.remove(at);
-                } else {
-                    view.expanded.push(id);
-                }
-            }
-            other => asked.push((other, i)),
-        }
-    }
-    asked
-}
-
-pub(super) enum Event {
-    /// Folds the row open or shut.
-    Toggle,
-    /// Opens the page the row names.
-    Open,
-    /// Answers the install questions of the row.
-    Answer,
-    /// The row's switch: enable (true) or disable (false) this Mod in the Profile.
-    Switch(bool),
-    /// Opens or closes the log of the row's file.
-    ShowLog,
-    /// Copies the words the command gave for the failure.
-    CopyReason,
-    /// The row's own Download: this one Mod's file only.
-    Download,
-    /// The row's own Install: this one Mod's downloaded file only.
-    Install,
-}
-
-#[allow(clippy::struct_excessive_bools)] // each is a fact about the row: the Profile's switch, waiting, found, timed out
-struct RowView {
-    /// Whether the Profile enables the Mod, when it has it.
-    on: Option<bool>,
-    waiting: bool,
-    found: bool,
-    timed_out: bool,
-    wrong: Option<String>,
-    master: Option<String>,
-    fetch: RowFetch,
-    custom: bool,
-    open: bool,
-    list_len: usize,
-    group: String,
-    query: String,
-}
-
-fn mods_words(n: usize) -> String {
-    if n == 1 {
-        ML_MOD_ONE.to_owned()
-    } else {
-        ML_MODS.replace("{n}", &n.to_string())
-    }
-}
-
 /// What a finished command printed, read by `parse`, or why it could not be read.
 pub(super) fn read<T>(
     result: &Result<Output, String>,
@@ -3979,575 +2625,6 @@ pub(super) fn read<T>(
 fn read_install(result: &Result<Output, String>) -> Result<Install, String> {
     let out = result.as_ref().map_err(Clone::clone)?;
     model::parse_install(&model::install_text(&out.stdout)).map_err(|_| failure_of(out))
-}
-
-/// The filter chips as separate buttons that wrap; the chosen one is the primary one. Returns the one clicked.
-fn chips(ui: &mut egui::Ui, labels: &[String], at: usize) -> Option<usize> {
-    let mut picked = None;
-    for (i, label) in labels.iter().enumerate() {
-        let kind = if i == at {
-            ButtonKind::Primary
-        } else {
-            ButtonKind::Ghost
-        };
-        if widgets::small_button(ui, kind, label).clicked() {
-            picked = Some(i);
-        }
-    }
-    picked
-}
-
-/// A count at the right of a section header, left of its fold button.
-fn count_at(ui: &mut egui::Ui, t: &Tokens, header: &egui::Rect, text: &str) {
-    let right = header.right() - widgets::sizes::SECTION_PADDING - widgets::sizes::FOLD_SIZE - 10.0;
-    let width = 160.0;
-    let area = egui::Rect::from_min_max(
-        egui::pos2(right - width, header.top()),
-        egui::pos2(right, header.bottom()),
-    );
-    // Against the fold button whatever the length of the words. A child of its own leaves the cursor under the header.
-    let at_right = egui::UiBuilder::new()
-        .max_rect(area)
-        .layout(egui::Layout::right_to_left(egui::Align::Center));
-    ui.new_child(at_right)
-        .label(RichText::new(text).color(t.muted.color()));
-}
-
-/// Places `label` in `at`, aligned to the left and the top of it. A label put in a rect takes the alignment of the
-/// layout around it, which centres the text of a row in a centred card.
-fn put_left(ui: &mut egui::Ui, at: egui::Rect, label: egui::Label) {
-    let at_left = egui::UiBuilder::new()
-        .max_rect(at)
-        .layout(egui::Layout::top_down(egui::Align::Min));
-    ui.scope_builder(at_left, |ui| {
-        ui.add(label);
-    });
-}
-
-/// The round back button of the list's head.
-fn back_button(ui: &mut egui::Ui, t: &Tokens) -> bool {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(widgets::sizes::ICON_BUTTON, widgets::sizes::ICON_BUTTON),
-        egui::Sense::click(),
-    );
-    let response = widgets::hand(response);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ML_BACK));
-    let fill = if response.hovered() {
-        t.hover
-    } else {
-        t.raise2
-    };
-    ui.painter()
-        .circle_filled(rect.center(), rect.width() / 2.0, fill.color());
-    icons::paint_turned(
-        ui.painter(),
-        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
-        Icon::Chev,
-        t.text.color(),
-        std::f32::consts::PI,
-    );
-    response.on_hover_text(ML_BACK).clicked()
-}
-
-/// A tall row (`min-height:64px`) that is one click target: a title, a muted line under it, `end` at the right and a
-/// chevron. Returns whether it was clicked.
-fn tall_click_row(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    title: &str,
-    sub: &str,
-    end: impl FnOnce(&mut egui::Ui),
-) -> bool {
-    let base = crate::theme::base(ui.ctx());
-    let height = layout::ROW_TALL_HEIGHT;
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::click(),
-    );
-    let response = widgets::hand(response);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-    let fill = if response.hovered() {
-        t.hover
-    } else {
-        t.raise2
-    };
-    ui.painter()
-        .rect_filled(rect, f32::from(layout::ROW_RADIUS), fill.color());
-    let inner = rect.shrink2(egui::vec2(layout::ROW_PADDING_X, 0.0));
-    let mut trailing = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    let (chev, _) = trailing.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-    icons::paint(trailing.painter(), chev, Icon::Chev, t.muted.color());
-    end(&mut trailing);
-    let left = trailing.min_rect().left() - layout::ROW_PARTS_GAP;
-    let painter = ui.painter().with_clip_rect(egui::Rect::from_min_max(
-        rect.min,
-        egui::pos2(left, rect.bottom()),
-    ));
-    let title_galley = painter.layout_no_wrap(
-        title.to_owned(),
-        egui::FontId::proportional(base),
-        t.text.color(),
-    );
-    let sub_galley = (!sub.is_empty()).then(|| {
-        painter.layout_no_wrap(
-            sub.to_owned(),
-            egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
-            t.muted.color(),
-        )
-    });
-    let block = title_galley.size().y
-        + sub_galley
-            .as_ref()
-            .map_or(0.0, |g| widgets::sizes::ROW_SUB_GAP + g.size().y);
-    let y = rect.center().y - block / 2.0;
-    let x = rect.left() + layout::ROW_PADDING_X;
-    let title_h = title_galley.size().y;
-    painter.galley(egui::pos2(x, y), title_galley, t.text.color());
-    if let Some(sub) = sub_galley {
-        painter.galley(
-            egui::pos2(x, y + title_h + widgets::sizes::ROW_SUB_GAP),
-            sub,
-            t.muted.color(),
-        );
-    }
-    response.clicked()
-}
-
-/// One row of the plan: its number, name, tags, state and action; opened, the facts of the mod under it.
-#[allow(clippy::too_many_lines)] // one row, drawn in one place so its parts line up
-fn plan_row(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    row: &PlanRow,
-    view: &RowView,
-    locked: bool,
-) -> Option<Event> {
-    let base = crate::theme::base(ui.ctx());
-    let facts = if view.open {
-        fact_lines(row, view)
-    } else {
-        Vec::new()
-    };
-    let width = ui.available_width();
-    let facts_width = (width - layout::ROW_PADDING_X * 2.0 - FACT_LABEL).max(120.0);
-    let fact_galleys: Vec<_> = facts
-        .iter()
-        .map(|(label, value)| {
-            let l = ui.painter().layout_no_wrap(
-                label.clone(),
-                egui::FontId::proportional(base),
-                t.muted.color(),
-            );
-            let v = ui.painter().layout(
-                value.clone(),
-                egui::FontId::proportional(base),
-                t.text.color(),
-                facts_width,
-            );
-            (l, v)
-        })
-        .collect();
-    let facts_height: f32 = fact_galleys
-        .iter()
-        .map(|(_, v)| v.size().y.max(FACT_LINE))
-        .sum::<f32>()
-        + if facts.is_empty() { 0.0 } else { 12.0 };
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(width, ROW_HEIGHT + facts_height),
-        egui::Sense::click(),
-    );
-    let response = widgets::hand(response);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Button, true, view.open, row.item.name.as_str())
-    });
-    let fill = if view.open {
-        t.sel
-    } else if response.hovered() {
-        t.hover
-    } else {
-        t.raise2
-    };
-    ui.painter()
-        .rect_filled(rect, f32::from(layout::ROW_RADIUS), fill.color());
-    let line = egui::Rect::from_min_size(rect.min, egui::vec2(width, ROW_HEIGHT));
-    let inner = line.shrink2(egui::vec2(layout::ROW_PADDING_X, 0.0));
-    let mut event = response.clicked().then_some(Event::Toggle);
-    let mut trailing = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    trailing.spacing_mut().item_spacing.x = 8.0;
-    // The chevron, then the action, the state and the tags, right to left.
-    let (chev, _) = trailing.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-    icons::paint_turned(
-        trailing.painter(),
-        chev,
-        Icon::Chev,
-        t.muted.color(),
-        if view.open {
-            std::f32::consts::FRAC_PI_2
-        } else {
-            0.0
-        },
-    );
-    let mut sub: Option<String> = None;
-    match &row.row {
-        Row::Failed(why) => sub = Some(why.clone()),
-        Row::Asks => sub = Some(ML_ASKS_SUB.to_owned()),
-        _ => {}
-    }
-    if let Some(master) = &view.master {
-        sub = Some(ML_WAITING_FOR.replace("{master}", master));
-    }
-    // The row's own Download: the button goes at the right end of the action, left of the row's other buttons.
-    let download = |trailing: &mut egui::Ui| match view.fetch {
-        RowFetch::Idle => widgets::small_button_icon(
-            trailing,
-            ButtonKind::Secondary,
-            Some(Icon::Dl),
-            ML_DOWNLOAD_ROW,
-        )
-        .clicked(),
-        RowFetch::Blocked => {
-            trailing.add_enabled_ui(false, |ui| {
-                widgets::small_button_icon(
-                    ui,
-                    ButtonKind::Secondary,
-                    Some(Icon::Dl),
-                    ML_DOWNLOAD_ROW,
-                );
-            });
-            false
-        }
-        _ => false,
-    };
-    if row.row == Row::ToDownload {
-        if let RowFetch::Running(fraction) = view.fetch {
-            let text = fraction.map_or_else(
-                || format!("{ML_ROW_DOWNLOADING}…"),
-                |f| format!("{ML_ROW_DOWNLOADING} {} %", (f * 100.0).round()),
-            );
-            widgets::status_text(&mut trailing, Tone::Accent, &text);
-            widgets::progress_sized(&mut trailing, 80.0, fraction, Tone::Accent);
-        } else if view.fetch == RowFetch::Queued {
-            widgets::status_text(&mut trailing, Tone::Neutral, ML_ROW_QUEUED);
-        } else if view.waiting {
-            widgets::status_text(&mut trailing, Tone::Accent, ML_WAITING_FOR_FILE);
-        } else if view.found {
-            widgets::status_text(&mut trailing, Tone::Ok, ML_FOUND_FILE);
-        } else if view.timed_out {
-            widgets::status_text(&mut trailing, Tone::Warn, ML_NOT_FOUND_YET);
-            if download(&mut trailing) {
-                event = Some(Event::Download);
-            }
-            if widgets::small_button(&mut trailing, ButtonKind::Secondary, ML_RETRY).clicked() {
-                event = Some(Event::Open);
-            }
-            sub = Some(ML_TIMED_OUT_SUB.replace("{min}", &WAIT_MINUTES.to_string()));
-        } else if let Some(why) = &view.wrong {
-            if download(&mut trailing) {
-                event = Some(Event::Download);
-            }
-            if widgets::small_button_icon(
-                &mut trailing,
-                ButtonKind::Ghost,
-                Some(Icon::Ext),
-                ML_OPEN_AGAIN,
-            )
-            .clicked()
-            {
-                event = Some(Event::Open);
-            }
-            if widgets::small_button(&mut trailing, ButtonKind::Quiet, ML_SHOW_LOG).clicked() {
-                event = Some(Event::ShowLog);
-            }
-            if widgets::small_button(&mut trailing, ButtonKind::Quiet, ML_COPY_REASON).clicked() {
-                event = Some(Event::CopyReason);
-            }
-            sub = Some(why.clone());
-        } else if row.item.from == Where::ByHand {
-            if row.page.is_some()
-                && widgets::small_button_icon(
-                    &mut trailing,
-                    ButtonKind::Quiet,
-                    Some(Icon::Ext),
-                    ML_SOURCE_LINK,
-                )
-                .clicked()
-            {
-                event = Some(Event::Open);
-            }
-            sub = row
-                .item
-                .how
-                .clone()
-                .or_else(|| ModLists::hand_wait_words(row))
-                .or_else(|| Some(ML_HAND_NO_SOURCE.to_owned()));
-        } else {
-            if download(&mut trailing) {
-                event = Some(Event::Download);
-            }
-            if row.page.is_some()
-                && widgets::small_button_icon(
-                    &mut trailing,
-                    ButtonKind::Secondary,
-                    Some(Icon::Ext),
-                    ML_OPEN_PAGE,
-                )
-                .clicked()
-            {
-                event = Some(Event::Open);
-            }
-        }
-    }
-    match &row.row {
-        Row::Present => {
-            widgets::status_text(&mut trailing, Tone::Ok, ML_PRESENT);
-            if view.custom {
-                widgets::tag(&mut trailing, Tone::Info, choices::CUSTOM);
-            }
-            if let Some(on) = view.on {
-                let mut switched = on;
-                let switch = trailing
-                    .add_enabled_ui(!locked, |ui| widgets::switch(ui, &mut switched, ML_SWITCH));
-                if switch.inner.clicked() {
-                    event = Some(Event::Switch(!on));
-                }
-            }
-        }
-        Row::Ready => {
-            match view.fetch {
-                RowFetch::Installing => {
-                    widgets::status_text(&mut trailing, Tone::Accent, ML_ROW_INSTALLING);
-                    widgets::progress_sized(&mut trailing, 80.0, None, Tone::Accent);
-                }
-                RowFetch::Install => {
-                    if widgets::small_button_icon(
-                        &mut trailing,
-                        ButtonKind::Secondary,
-                        Some(Icon::Dl),
-                        ML_INSTALL_ROW,
-                    )
-                    .clicked()
-                    {
-                        event = Some(Event::Install);
-                    }
-                }
-                RowFetch::InstallBlocked => {
-                    trailing.add_enabled_ui(false, |ui| {
-                        widgets::small_button_icon(
-                            ui,
-                            ButtonKind::Secondary,
-                            Some(Icon::Dl),
-                            ML_INSTALL_ROW,
-                        );
-                    });
-                }
-                _ => {}
-            }
-            if let Some(why) = &view.wrong {
-                sub = Some(why.clone());
-            }
-            widgets::tag_icon(
-                &mut trailing,
-                Tone::Accent,
-                Some(Icon::Archive),
-                ML_IN_DOWNLOADS,
-            );
-        }
-        Row::Failed(_) => {
-            widgets::status_text(&mut trailing, Tone::Err, ML_FAILED);
-        }
-        Row::Asks => {
-            let install =
-                widgets::small_button(&mut trailing, ButtonKind::Secondary, choices::INSTALL_ASKS);
-            // A screen reader hears which Mod: every such row says "Install".
-            let named = choices::INSTALL_NAMED.replace("{name}", &row.item.name);
-            install.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, named.as_str())
-            });
-            if install.clicked() {
-                event = Some(Event::Answer);
-            }
-            widgets::tag_icon(&mut trailing, Tone::Info, Some(Icon::Info), ML_ASKS);
-        }
-        Row::Built if row.item.from == Where::Tool => {
-            widgets::tag_icon(&mut trailing, Tone::Warn, Some(Icon::Ttw), ML_NEEDS_TTW);
-        }
-        Row::Built | Row::ToDownload | Row::Off => {}
-    }
-    if row.row != Row::Present && row.item.from != Where::Tool {
-        let tone = match row.item.from {
-            Where::Nexus => Tone::Accent,
-            Where::ByHand => Tone::Warn,
-            _ => Tone::Neutral,
-        };
-        widgets::tag(&mut trailing, tone, row.item.from.label());
-    }
-    if row.off() {
-        widgets::tag(&mut trailing, Tone::Warn, ML_OFF);
-        if sub.is_none()
-            && let Some(why) = &row.item.why_off
-        {
-            sub = Some(ML_SWITCHED_OFF_WHY.replace("{why}", why));
-        }
-    }
-    // The number, the name and the line under it, kept clear of the parts at the right.
-    let right = trailing.min_rect().left() - layout::ROW_PARTS_GAP;
-    let painter = ui.painter().with_clip_rect(egui::Rect::from_min_max(
-        line.min,
-        egui::pos2(right.max(line.left()), line.bottom()),
-    ));
-    let number = painter.layout_no_wrap(
-        row.position.to_string(),
-        egui::FontId::proportional(base),
-        t.muted.color(),
-    );
-    let name_colour = if row.row == Row::Present {
-        t.muted
-    } else {
-        t.text
-    };
-    let name = highlighted(
-        &painter,
-        &row.item.name,
-        &view.query,
-        base,
-        name_colour.color(),
-        t.accent.color(),
-    );
-    let name_h = name.size().y;
-    let sub_size = sub.as_ref().map(|s| {
-        painter
-            .layout_no_wrap(
-                s.clone(),
-                egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE),
-                t.muted.color(),
-            )
-            .size()
-    });
-    let block = name_h + sub_size.map_or(0.0, |g| widgets::sizes::ROW_SUB_GAP + g.y);
-    let y = line.center().y - block / 2.0;
-    let x0 = line.left() + layout::ROW_PADDING_X;
-    let ny = line.center().y - number.size().y / 2.0;
-    painter.galley(egui::pos2(x0, ny), number, t.muted.color());
-    let x1 = x0 + 36.0;
-    painter.galley(egui::pos2(x1, y), name, name_colour.color());
-    // The line under the name is a label, so it is read out like the name is.
-    if let (Some(text), Some(size)) = (&sub, sub_size) {
-        let colour = if matches!(row.row, Row::Failed(_)) || view.wrong.is_some() {
-            t.err
-        } else {
-            t.muted
-        };
-        let at = egui::Rect::from_min_size(
-            egui::pos2(x1, y + name_h + widgets::sizes::ROW_SUB_GAP),
-            egui::vec2((right - x1).max(40.0), size.y),
-        );
-        put_left(
-            ui,
-            at,
-            egui::Label::new(
-                RichText::new(text)
-                    .size(widgets::sizes::ROW_SUB_SIZE)
-                    .color(colour.color()),
-            )
-            .truncate(),
-        );
-    }
-    // The facts under an open row, as labels so they are read out.
-    let mut fy = rect.top() + ROW_HEIGHT;
-    for ((label, value), (l, v)) in facts.iter().zip(fact_galleys) {
-        let x = rect.left() + layout::ROW_PADDING_X + 36.0;
-        let h = v.size().y.max(FACT_LINE);
-        put_left(
-            ui,
-            egui::Rect::from_min_size(egui::pos2(x, fy), egui::vec2(FACT_LABEL - 8.0, l.size().y)),
-            egui::Label::new(RichText::new(label).color(t.muted.color())).truncate(),
-        );
-        put_left(
-            ui,
-            egui::Rect::from_min_size(
-                egui::pos2(x + FACT_LABEL, fy),
-                egui::vec2(facts_width, v.size().y),
-            ),
-            egui::Label::new(RichText::new(value).color(t.text.color())).wrap(),
-        );
-        fy += h;
-    }
-    ui.add_space(
-        widgets::sizes::ROWS_GAP - ui.spacing().item_spacing.y.min(widgets::sizes::ROWS_GAP),
-    );
-    event
-}
-
-/// The name with the part the search matched in the accent colour.
-fn highlighted(
-    painter: &egui::Painter,
-    name: &str,
-    query: &str,
-    size: f32,
-    colour: egui::Color32,
-    accent: egui::Color32,
-) -> std::sync::Arc<egui::Galley> {
-    let font = egui::FontId::proportional(size);
-    let lower = name.to_lowercase();
-    let at = (!query.is_empty())
-        .then(|| lower.find(&query.to_lowercase()))
-        .flatten();
-    let mut job = egui::text::LayoutJob::default();
-    let format = |c| egui::TextFormat::simple(font.clone(), c);
-    match at.filter(|a| name.is_char_boundary(*a) && name.is_char_boundary(a + query.len())) {
-        Some(a) => {
-            job.append(&name[..a], 0.0, format(colour));
-            job.append(&name[a..a + query.len()], 0.0, format(accent));
-            job.append(&name[a + query.len()..], 0.0, format(colour));
-        }
-        None => job.append(name, 0.0, format(colour)),
-    }
-    painter.layout_job(job)
-}
-
-/// What the facts under an open row say.
-fn fact_lines(row: &PlanRow, view: &RowView) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut place = row.item.from.label().to_owned();
-    if row.item.from == Where::Site {
-        place.push_str(ML_D_CHECKED);
-    }
-    out.push((ML_D_WHERE.to_owned(), place));
-    if let Some(f) = &row.item.file {
-        out.push((ML_D_FILE.to_owned(), f.clone()));
-    }
-    if let Some(s) = row.item.size {
-        out.push((ML_D_SIZE.to_owned(), model::size_words(s)));
-    }
-    let group = if view.group.is_empty() {
-        ML_D_NO_GROUP.to_owned()
-    } else {
-        view.group.clone()
-    };
-    out.push((
-        ML_D_IN_LIST.to_owned(),
-        ML_D_IN_LIST_VALUE
-            .replace("{pos}", &row.position.to_string())
-            .replace("{n}", &view.list_len.to_string())
-            .replace("{group}", &group),
-    ));
-    if let Some(n) = &row.item.how {
-        out.push((ML_D_NOTE.to_owned(), n.clone()));
-    }
-    if !row.item.enabled
-        && let Some(why) = &row.item.why_off
-    {
-        out.push((ML_D_OFF.to_owned(), why.clone()));
-    }
-    out
 }
 
 // ---- fixtures ----
@@ -4589,12 +2666,13 @@ impl Page for ModLists {
         }
     }
 
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        self.bar(ui, cx);
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        self.content(ui, cx);
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        Some(self.draw(ui, shell, cx))
     }
 
     fn holds_profile(&self) -> bool {
@@ -4829,6 +2907,11 @@ fn page(name: &'static str, state: State) -> super::Fixture {
     page_of(name, ModLists::with(state))
 }
 
+/// A fixture of the open collection on its tab `tab`.
+fn page_on(name: &'static str, state: State, tab: Tab) -> super::Fixture {
+    page_of(name, ModLists::with(state).on(tab))
+}
+
 /// A fixture of the page as `page` built it, for a page whose dialog or error is set up by the caller.
 fn page_of(name: &'static str, page: ModLists) -> super::Fixture {
     let mut f = super::Fixture::new(name, page);
@@ -4933,6 +3016,26 @@ pub fn fixtures() -> Vec<super::Fixture> {
         profile_name: String::new(),
         ..NexusAdd::default()
     });
+    // The states a collection is in besides: with no mods, with its install failed, with downloads going.
+    let mut bare = fixture_state(&[], &[]);
+    bare.docs[0].mods.clear();
+    bare.plan = Some(Plan { items: Vec::new() });
+    bare.preview = None;
+    let mut install_failed = fixture_state(&["ttw"], &["alpha-fix", "beta-patch"]);
+    install_failed.run = Run::Failed {
+        list: "synthetic".to_owned(),
+        why: "raul modlist install: refused: the Instance is in use".to_owned(),
+    };
+    let mut downloading = ModLists::with(fixture_state(&["ttw"], &["alpha-fix", "beta-patch"]));
+    downloading.download = Fetch::Running {
+        job: JobId(9),
+        list: "synthetic".to_owned(),
+        stopping: false,
+    };
+    downloading.one_run = Some(("alpha-fix".to_owned(), JobId(10)));
+    downloading
+        .one_queue
+        .push_back(("synthetic".to_owned(), "beta-patch".to_owned()));
     let mut export = ModLists::with(fixture_state(&[], &[]));
     export.state.open = None;
     export.export = Some(ExportForm {
@@ -4942,64 +3045,22 @@ pub fn fixtures() -> Vec<super::Fixture> {
     });
     vec![
         page("choose", choose),
-        page("plan", to_download),
-        page("plan-enabled", switched),
+        page_on("plan", to_download, Tab::Download),
+        page_on("plan-enabled", switched, Tab::Installed),
+        page("empty-collection", bare),
+        page_of("downloading", downloading.on(Tab::Download)),
+        page("install-failed", install_failed),
         page_of("import-error", import),
         page_of("add-from-nexus", link),
         page_of("add-from-nexus-check", preview),
         page_of("export", export),
         page("needs-ttw", needs_ttw),
-        page("waiting-for-file", waiting),
+        page_on("waiting-for-file", waiting, Tab::Download),
         page("installing", installing),
         page("done", done),
         page("stopped", stopped),
-        page("questions", asking),
+        page_on("questions", asking, Tab::Install),
     ]
-}
-
-/// The bar of a collection's install run: "Installing <mod> (i of N)" over a bar segmented by how each Mod ended,
-/// the times from the pace of the Mods, and the counts beside the percentage. Before the run counts its Mods (a
-/// download that installs after it), the job's own count of files moves the bar; with no count at all the bar starts
-/// at nothing of the Mods the plan named.
-fn install_bar(
-    ui: &mut egui::Ui,
-    run: u64,
-    job: Option<&raul_ui_model::job::JobView>,
-    total: usize,
-) {
-    if let Some(j) = job
-        && let Some(tally) = j.tally
-        && tally.total > 0
-    {
-        let counts = raul_ui_model::progress::Counts {
-            done: tally.done,
-            skipped: tally.skipped,
-            failed: tally.failed,
-            total: tally.total,
-        };
-        widgets::job_progress_of_run_counted(
-            ui,
-            run,
-            j.progress_fraction(),
-            &j.phase,
-            None,
-            Some(counts),
-        );
-        return;
-    }
-    match job.and_then(|j| j.progress_fraction().map(|f| (j, f))) {
-        Some((j, fraction)) => {
-            let last = j.log_tail.last().cloned().unwrap_or_default();
-            widgets::job_progress_of_run(ui, run, Some(fraction), &last, None);
-        }
-        // An added collection is installed before its Mods are counted: no number is made up.
-        None if total == 0 => {
-            widgets::job_progress_of_run(ui, run, None, "", None);
-        }
-        None => {
-            widgets::job_progress_of_run(ui, run, Some(0.0), "", None);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -5009,7 +3070,6 @@ mod tests {
     use crate::shell::App;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
-    use raul_ui_model::pages::mod_lists::Overlay;
     use raul_ui_service::{CancelHandle, Exec};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -5308,9 +3368,88 @@ mod tests {
           {"id":"ttw","name":"Tool Mod","enabled":true,"source":{"type":"tool","tool":"ttw"}}
         ]}"#;
 
+    /// Opens the Tiny collection on its To download tab, where the mods that are still to get are.
     fn open_tiny(h: &mut Harness<'static, App>) {
+        open_tiny_overview(h);
+        show_tab(h, "To download");
+    }
+
+    /// Opens the Tiny collection on its Overview.
+    fn open_tiny_overview(h: &mut Harness<'static, App>) {
         h.get_by_label("Tiny").click();
         settle(h);
+    }
+
+    /// The row of the mod `name` on the page: its button, which the label of its words does not share.
+    fn mod_row<'a>(h: &'a Harness<'static, App>, name: &'a str) -> Option<egui_kittest::Node<'a>> {
+        h.query_by_role_and_label(egui::Role::Button, name)
+    }
+
+    /// The row of the mod `name`, which is on the page.
+    fn row_button<'a>(h: &'a Harness<'static, App>, name: &'a str) -> egui_kittest::Node<'a> {
+        h.get_by_role_and_label(egui::Role::Button, name)
+    }
+
+    /// How many mods wait to be installed, by their rows on the Not installed tab; the To download tab shows again.
+    fn ready_rows(h: &mut Harness<'static, App>) -> usize {
+        show_tab(h, "Not installed");
+        let n = h
+            .query_all_by_role_and_label(egui::Role::Image, ML_STATE_READY)
+            .count();
+        show_tab(h, "To download");
+        n
+    }
+
+    /// Types `text` into the search of the collection.
+    fn search(h: &mut Harness<'static, App>, text: &str) {
+        h.get_by_role(egui::Role::SearchInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::SearchInput).type_text(text);
+        h.run_steps(3);
+    }
+
+    /// Opens the details of the notice that says `title`, where the buttons that are not its first are.
+    fn open_details_of(h: &mut Harness<'static, App>, title: &str) {
+        h.get_by_role_and_label(egui::Role::Alert, title)
+            .get_by_role_and_label(egui::Role::Button, "Details")
+            .click();
+        h.run_steps(4);
+    }
+
+    /// Whether the page says `part`: on it, or in the details of one of its notices, which open in a dialog.
+    fn said(h: &mut Harness<'static, App>, part: &str) -> bool {
+        if h.query_all_by_label_contains(part).next().is_some() {
+            return true;
+        }
+        let n = h.query_all_by_label("Details").count();
+        for i in 0..n {
+            h.query_all_by_label("Details").nth(i).unwrap().click();
+            h.run_steps(4);
+            let found = h.query_all_by_label_contains(part).next().is_some();
+            h.key_press(egui::Key::Escape);
+            h.run_steps(3);
+            if found {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Picks `label` from the menu of the page's bar.
+    fn pick_more(h: &mut Harness<'static, App>, label: &str) {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, ML_MORE)
+            .click();
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::accesskit::Role::MenuItem, label)
+            .click();
+        h.run_steps(2);
+    }
+
+    /// Shows the tab named `label` of the open collection.
+    fn show_tab(h: &mut Harness<'static, App>, label: &str) {
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, label)
+            .click();
+        h.run_steps(3);
     }
 
     fn install_output(stdout: &str, code: Option<i64>) -> Output {
@@ -5340,28 +3479,38 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        assert!(h.query_by_label("All 3").is_some());
-        assert!(h.query_by_label("To download 2").is_some());
-        assert!(h.query_by_label("Disabled 1").is_some());
         assert!(
             h.query_by_label(ML_NEXUS_TITLE).is_some(),
-            "premium downloads are offered"
+            "a key that is not saved is asked for"
         );
-        h.get_by_label("Alpha").click();
+        // The tab lists the two mods that are to download, and Gamma, which the list switches off, is not among them.
+        assert!(mod_row(&h, "Alpha").is_some() && mod_row(&h, "Beta").is_some());
+        assert!(mod_row(&h, "Gamma").is_none());
+        h.get_by_label("Show disabled").click();
+        h.run_steps(3);
+        assert!(
+            mod_row(&h, "Gamma").is_some(),
+            "the switched-off mod shows on request"
+        );
+        h.get_by_label("Show disabled").click();
+        h.run_steps(3);
+        row_button(&h, "Alpha").click();
         h.run_steps(3);
         assert!(
             h.query_by_label_contains("alpha.7z").is_some(),
             "the open row shows its file"
         );
-        // The filter keeps what it says and a search with no match offers a way back.
-        h.get_by_label("Present 0").click();
-        h.run_steps(3);
-        assert!(h.query_by_label(ML_NO_MATCH).is_some());
+        // A search with no match says so and offers a way back.
+        search(&mut h, "zzz");
+        assert!(
+            h.query_by_label(&ML_NO_MATCH_FOR.replace("{q}", "zzz"))
+                .is_some()
+        );
         h.get_by_label(ML_CLEAR).click();
         h.run_steps(3);
-        assert!(h.query_by_label("Beta").is_some());
+        assert!(mod_row(&h, "Beta").is_some());
         // Back returns to the choose view.
-        h.get_by_label(ML_BACK).click();
+        h.get_by_label("Back").click();
         h.run_steps(3);
         assert!(h.query_by_label(ML_BUNDLED).is_some());
     }
@@ -5417,46 +3566,32 @@ mod tests {
         *exec.show.lock().unwrap() = SECTIONS.to_owned();
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        // The group with three mods counts them; the mod of no group has a section of its own with its one mod.
-        assert!(h.query_by_label("0 of 3 present").is_some());
-        assert!(h.query_by_label("0 of 1 present").is_some());
-        // A search opens every section, so the mod of no group is there to be found.
-        h.get_by_role(egui::Role::TextInput).type_text("Tool");
-        h.run_steps(3);
-        assert!(
-            h.query_by_label_contains("Tool").is_some(),
-            "no mod is dropped"
-        );
+        // The group with three mods says how many of them this tab lists.
+        assert!(h.query_by_label("2 of 3").is_some());
+        // A search narrows the rows and the count of the group with them.
+        search(&mut h, "Alp");
+        assert!(h.query_by_label("1 of 3").is_some());
+        assert!(mod_row(&h, "Alpha").is_some() && mod_row(&h, "Beta").is_none());
         // A group the list gives no mods to is not a section: it would only say "0 of 0".
         assert!(h.query_by_label("Nothing here").is_none());
-        assert!(h.query_by_label("0 of 0 present").is_none());
+        assert!(h.query_by_label_contains("0 of 0").is_none());
     }
 
     #[test]
     fn a_collections_group_folds_and_unfolds_and_the_list_remembers_it() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        *exec.show.lock().unwrap() = SECTIONS.to_owned();
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        // The first group starts open, the group of the Mods without one folded, its count in the header.
-        assert!(h.query_by_label("Alpha").is_some());
-        assert!(h.query_by_label("Tool Mod").is_none());
-        assert!(
-            h.query_by_label("0 of 1 present").is_some(),
-            "a folded header shows its count"
-        );
-        h.get_by_label("Mods").click();
-        h.run_steps(3);
-        assert!(h.query_by_label("Tool Mod").is_some(), "unfolded");
+        // The first group starts open.
+        assert!(mod_row(&h, "Alpha").is_some());
         h.get_by_label("Things").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Alpha").is_none(), "folded");
-        // Back to the lists and into the list again: the same groups are open.
-        h.get_by_label_contains("Back to").click();
+        assert!(mod_row(&h, "Alpha").is_none(), "folded");
+        // Back to the lists and into the list again: the same group is folded.
+        h.get_by_label("Back").click();
         settle(&mut h);
         open_tiny(&mut h);
-        assert!(h.query_by_label("Tool Mod").is_some(), "still unfolded");
-        assert!(h.query_by_label("Alpha").is_none(), "still folded");
+        assert!(mod_row(&h, "Alpha").is_none(), "still folded");
         // The fold is kept for this profile and list: another profile has none, so its groups start as they did.
         let ctx = h.ctx.clone();
         assert_eq!(
@@ -5469,7 +3604,7 @@ mod tests {
         );
     }
 
-    /// How many Download buttons of rows the page shows: the bar's "Download 2 mods" is another name.
+    /// How many Download buttons of rows the page shows: the bar's "Download all (2)" is another name.
     fn row_downloads(h: &Harness<'_, App>) -> usize {
         h.query_all_by_label(ML_DOWNLOAD_ROW).count()
     }
@@ -5480,55 +3615,53 @@ mod tests {
         let mut h = harness(&exec);
         open_tiny(&mut h);
         assert!(
-            h.query_by_label("Alpha").is_some(),
+            mod_row(&h, "Alpha").is_some(),
             "the first group starts open"
         );
         h.get_by_label("Things").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Alpha").is_none(), "folded");
-        assert!(h.query_by_label("Beta").is_none(), "folded");
+        assert!(mod_row(&h, "Alpha").is_none(), "folded");
+        assert!(mod_row(&h, "Beta").is_none(), "folded");
         h.get_by_label("Things").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Alpha").is_some(), "unfolded");
-        assert!(h.query_by_label("Beta").is_some(), "unfolded");
+        assert!(mod_row(&h, "Alpha").is_some(), "unfolded");
+        assert!(mod_row(&h, "Beta").is_some(), "unfolded");
     }
 
     #[test]
-    fn a_fold_survives_a_page_switch_and_a_filter_does_not_take_it_away() {
+    fn a_fold_survives_a_page_switch_and_a_search_does_not_take_it_away() {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
         open_tiny(&mut h);
         h.get_by_label("Things").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Alpha").is_none());
+        assert!(mod_row(&h, "Alpha").is_none());
         // Another page, and back: the group is still folded.
         leave_and_return(&mut h);
         assert!(
-            h.query_by_label("Alpha").is_none(),
+            mod_row(&h, "Alpha").is_none(),
             "still folded after a page switch"
         );
-        // A filter shows what it matches, even in a folded group, and the header still folds it while it is on.
-        h.get_by_label_contains("To download").click();
-        h.run_steps(3);
-        assert!(
-            h.query_by_label("Alpha").is_some(),
-            "the filter opens the group"
-        );
+        // A search shows what it matches, even in a folded group, and the header still folds it while it is on.
+        search(&mut h, "Alp");
+        assert!(mod_row(&h, "Alpha").is_some(), "the search opens the group");
         h.get_by_label("Things").click();
         h.run_steps(3);
         assert!(
-            h.query_by_label("Alpha").is_none(),
-            "a click folds it while filtered"
+            mod_row(&h, "Alpha").is_none(),
+            "a click folds it while searched"
         );
         h.get_by_label("Things").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Alpha").is_some(), "and opens it again");
-        // Without the filter the fold kept before wins again.
-        h.get_by_label_contains("All ").click();
+        assert!(mod_row(&h, "Alpha").is_some(), "and opens it again");
+        // Without the search the fold kept before wins again.
+        h.get_by_role(egui::Role::SearchInput).click();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.key_press(egui::Key::Backspace);
         h.run_steps(3);
         assert!(
-            h.query_by_label("Alpha").is_none(),
-            "the kept fold applies with no filter"
+            mod_row(&h, "Alpha").is_none(),
+            "the kept fold applies with no search"
         );
     }
 
@@ -5598,8 +3731,16 @@ mod tests {
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        // The call is recorded when the job's thread runs it, which is after the click: wait for it, as the count
+        // would be read too early on a slow start.
+        until(&mut h, "the first fill reaching the command", |_| {
+            !fills(&exec).is_empty()
+        });
         assert_eq!(fills(&exec).len(), 1, "one job at a time");
         gate.release();
+        until(&mut h, "the second fill reaching the command", |_| {
+            fills(&exec).len() >= 2
+        });
         settle(&mut h);
         let all = fills(&exec);
         assert_eq!(all.len(), 2, "{all:?}");
@@ -5622,8 +3763,11 @@ mod tests {
         exec.found.store(true, Ordering::SeqCst);
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        assert!(
-            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+        show_tab(&mut h, "Not installed");
+        assert_eq!(
+            h.query_all_by_role_and_label(egui::Role::Image, ML_STATE_READY)
+                .count(),
+            1,
             "Alpha is Ready"
         );
         assert_eq!(
@@ -5658,6 +3802,7 @@ mod tests {
         exec.found.store(true, Ordering::SeqCst);
         let mut h = harness(&exec);
         open_tiny(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ROW).click();
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
@@ -5683,6 +3828,7 @@ mod tests {
         exec.found.store(true, Ordering::SeqCst);
         let mut h = harness(&exec);
         open_tiny(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ROW).click();
         settle(&mut h);
         assert!(
@@ -5703,82 +3849,6 @@ mod tests {
         open_tiny(&mut h);
         assert!(h.query_all_by_label("Gamma").count() >= 1);
         assert_eq!(row_downloads(&h), 2, "only the two Nexus rows");
-    }
-
-    #[test]
-    fn the_sections_of_the_collection_list_fold() {
-        let exec = Arc::new(Canned::new(ok("{}")));
-        *exec.show.lock().unwrap() = SECTIONS.to_owned();
-        let mut h = harness(&exec);
-        assert!(h.query_by_label("Tiny").is_some());
-        h.get_by_label(ML_BUNDLED).click();
-        h.run_steps(3);
-        h.get_by_label(ML_MINE).click();
-        h.run_steps(3);
-        assert!(h.query_by_label("Tiny").is_none() || h.query_by_label(ML_BUNDLED).is_some());
-    }
-
-    #[test]
-    fn the_rows_of_a_group_sit_inside_its_card_with_the_header_insets_and_a_gap_between_them() {
-        let exec = Arc::new(Canned::new(ok("{}")));
-        *exec.show.lock().unwrap() = SECTIONS.to_owned();
-        let mut h = harness(&exec);
-        open_tiny(&mut h);
-        let gap = crate::layout::ROWS_GAP;
-        let inset = crate::layout::SECTION_PADDING;
-        let header = h.get_by_label("Things").rect();
-        let rows: Vec<egui::Rect> = ["Alpha", "Beta", "Gamma"]
-            .iter()
-            .map(|name| h.get_by_label(name).rect())
-            .collect();
-        // The header and the rows share the card's inner edges, which are the card's padding inside it.
-        for row in &rows {
-            assert!(
-                (row.left() - header.left()).abs() < 0.5,
-                "left edges: {row:?} {header:?}"
-            );
-            assert!(
-                (row.right() - header.right()).abs() < 0.5,
-                "right edges: {row:?} {header:?}"
-            );
-        }
-        assert!(
-            rows[0].top() - header.bottom() >= gap - 0.5,
-            "header and first row: {header:?} {:?}",
-            rows[0]
-        );
-        for pair in rows.windows(2) {
-            assert!(
-                pair[1].top() - pair[0].bottom() >= gap - 0.5,
-                "rows touch: {pair:?}"
-            );
-        }
-        // The card's own padding: the page's content edge is the inset further out than the rows.
-        let page = h.get_by_label("Back to Collections").rect();
-        assert!(
-            header.left() - page.left() >= inset - 0.5 || header.left() >= inset,
-            "inset {inset}"
-        );
-    }
-
-    #[test]
-    fn a_collection_lists_header_sits_a_rows_gap_above_its_first_row_and_its_placeholder() {
-        let exec = Arc::new(Canned::new(ok("{}")));
-        *exec.show.lock().unwrap() = SECTIONS.to_owned();
-        let h = harness(&exec);
-        let gap = crate::layout::ROWS_GAP;
-        let bundled = h.get_by_label(ML_BUNDLED).rect();
-        let first = h.get_by_label_contains("Tiny").rect();
-        assert!(
-            first.top() - bundled.bottom() >= gap - 0.5,
-            "the header touches the row: {bundled:?} {first:?}"
-        );
-        let mine = h.get_by_label(ML_MINE).rect();
-        let placeholder = h.get_by_label(ML_NONE_OF_YOUR_OWN).rect();
-        assert!(
-            placeholder.top() - mine.bottom() >= gap - 0.5,
-            "the header touches the placeholder: {mine:?} {placeholder:?}"
-        );
     }
 
     /// The key a test needs comes in as the shell's status. A key file at an empty path, which holds no key, stands in
@@ -5817,81 +3887,6 @@ mod tests {
         }
     }
 
-    /// The rects of the labels `texts` on the page, each checked against the name and the description: a tag never
-    /// sits on the words of the header.
-    fn header_is_clear(h: &Harness<'static, App>, texts: &[&str], width: f32) {
-        let exact = |label: &str| {
-            h.query_by_label(label)
-                .unwrap_or_else(|| panic!("{label} is on the page at {width} points"))
-                .rect()
-        };
-        let description = exact("A made-up list.");
-        let name = exact("Tiny");
-        for text in texts {
-            let tag = h
-                .query_by_label_contains(text)
-                .unwrap_or_else(|| panic!("{text} is on the page at {width} points"))
-                .rect();
-            assert!(
-                !tag.intersects(description),
-                "{text} {tag:?} sits on the description {description:?} at {width} points"
-            );
-            assert!(
-                !tag.intersects(name),
-                "{text} {tag:?} sits on the name {name:?} at {width} points"
-            );
-        }
-    }
-
-    #[test]
-    fn the_header_tags_never_sit_on_the_name_or_the_description() {
-        for width in [1280.0, 640.0] {
-            let exec = Arc::new(Canned::new(ok("{}")));
-            *exec.show.lock().unwrap() = SECTIONS.to_owned();
-            let mut h = harness_wide(&exec, width);
-            open_tiny(&mut h);
-            header_is_clear(&h, &["4 mods", "Requires TTW"], width);
-        }
-    }
-
-    #[test]
-    fn the_enabled_tag_of_the_header_never_sits_on_the_description_either() {
-        for width in [1280.0, 640.0] {
-            let mut state = fixture_state(&["delta-signs"], &[]);
-            let doc = fixture_doc();
-            state.enabled = vec![(doc.mods[0].name.clone(), true)];
-            let exec = Arc::new(Canned::new(ok("{}")));
-            let mut fixture = super::super::Fixture::new("collections", ModLists::with(state));
-            fixture.shell.instance = Some(INSTANCE.to_owned());
-            "Default".clone_into(&mut fixture.shell.active_profile);
-            let app = App::fixture(fixture, Jobs::new(exec.clone()).with_nexus(no_key_deps()));
-            let mut h = Harness::builder()
-                .with_size([width, 1400.0])
-                .build_eframe(|cc| {
-                    crate::set_up(&cc.egui_ctx);
-                    app
-                });
-            settle(&mut h);
-            let description = doc.description.clone().unwrap_or_default();
-            let exact = |label: &str| {
-                h.query_by_label(label)
-                    .unwrap_or_else(|| panic!("{label} is on the page at {width} points"))
-                    .rect()
-            };
-            let (d, n) = (exact(&description), exact(&doc.name));
-            for tag in ["enabled in Default", &format!("{} mods", doc.mods.len())] {
-                let t = h
-                    .query_by_label_contains(tag)
-                    .unwrap_or_else(|| panic!("{tag} is on the page at {width} points"))
-                    .rect();
-                assert!(
-                    !t.intersects(d) && !t.intersects(n),
-                    "{tag} {t:?} at {width} points"
-                );
-            }
-        }
-    }
-
     #[test]
     fn a_download_says_it_is_running_until_the_job_answers() {
         let gate = Arc::new(Gate::default());
@@ -5899,22 +3894,22 @@ mod tests {
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         h.run_steps(3);
         assert!(
-            h.get_by_label(ML_DOWNLOADING)
+            h.get_by_label(ML_DOWNLOADING.trim_end_matches('…'))
                 .accesskit_node()
                 .is_disabled(),
             "the button is busy and cannot be pressed again"
         );
         assert!(
             h.query_by_label(ML_CANCEL).is_some(),
-            "Cancel is in the action bar while the run goes"
+            "Cancel is in the run's panel while it goes"
         );
         gate.release();
         settle(&mut h);
         assert!(
-            h.query_by_label("Download 2 mods").is_some(),
+            h.query_by_label("Download all (2)").is_some(),
             "the job answered"
         );
     }
@@ -5925,7 +3920,7 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         *exec.hold.lock().unwrap() = Some(("nexus", gate.clone()));
         let mut h = harness(&exec);
-        h.get_by_label(ML_ADD_NEXUS).click();
+        pick_more(&mut h, ML_ADD_NEXUS);
         h.run_steps(4);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
@@ -5934,9 +3929,16 @@ mod tests {
         h.get_by_label(ML_CHECK).click();
         h.run_steps(3);
         assert!(
-            h.get_by_label(ML_CHECKING_BUTTON)
-                .accesskit_node()
-                .is_disabled()
+            h.query_by_label(ML_ASKING_NEXUS).is_some(),
+            "the dialog says it asks"
+        );
+        assert!(
+            h.query_by_label(ML_CHECK).is_none(),
+            "and there is no Check to press twice"
+        );
+        assert!(
+            h.query_by_label(ML_CANCEL).is_some(),
+            "but the check can be cancelled"
         );
         gate.release();
         settle(&mut h);
@@ -5952,7 +3954,7 @@ mod tests {
             h.query_by_label(ML_NEXUS_TITLE).is_none(),
             "a key that is saved is not asked for again"
         );
-        let download = h.get_by_label("Download 2 mods");
+        let download = h.get_by_label("Download all (2)");
         assert!(
             !download.accesskit_node().is_disabled(),
             "a Premium key downloads"
@@ -5989,14 +3991,12 @@ mod tests {
         );
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         settle(&mut h);
         assert!(h.query_by_label("1 file downloaded and checked").is_some());
-        let said =
-            |h: &Harness<'_, _>, part: &str| h.query_all_by_label_contains(part).next().is_some();
-        assert!(said(&h, "Failed (1): the file is damaged (b.7z)"));
+        assert!(said(&mut h, "Failed (1): the file is damaged (b.7z)"));
         assert!(said(
-            &h,
+            &mut h,
             "Left to get manually (2): no Nexus file is named for it (Gamma, Delta)"
         ));
         h.get_by_label(ML_CLOSE).click();
@@ -6017,31 +4017,31 @@ mod tests {
             + "\n";
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         settle(&mut h);
+        // The Run log keeps what each file came to: the words of the count, and a row for each file.
+        show_tab(&mut h, "Run log");
+        let summary = "Downloaded 0 · Already there 1 · Failed 1 · By hand 0";
         assert!(
-            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
-                .is_some(),
+            h.query_by_label(summary).is_some(),
             "the summary counts each kind"
         );
-        h.get_by_label_contains("Already there (1)").click();
-        settle(&mut h);
         assert!(
-            h.query_all_by_label("Alpha").count() >= 2,
-            "the file is named in the opened list, as well as on its row"
+            h.query_by_label("Alpha").is_some(),
+            "the file there already is named"
         );
-        // It stays until it is closed.
-        settle(&mut h);
         assert!(
-            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
-                .is_some()
+            h.query_by_label("b.7z").is_some(),
+            "the failed file is named"
         );
+        // It stays until the download's own card is closed.
+        settle(&mut h);
+        assert!(h.query_by_label(summary).is_some());
+        show_tab(&mut h, "To download");
         h.get_by_label(ML_CLOSE).click();
         settle(&mut h);
-        assert!(
-            h.query_by_label("Downloaded 0 · Already there 1 · Failed 1 · By hand 0")
-                .is_none()
-        );
+        show_tab(&mut h, "Run log");
+        assert!(h.query_by_label(summary).is_none());
     }
 
     #[test]
@@ -6053,10 +4053,9 @@ mod tests {
         );
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        let rows =
-            |h: &Harness<'_, _>| ["Alpha", "Beta", "Gamma"].map(|n| h.query_by_label(n).is_some());
-        assert_eq!(rows(&h), [true, true, true]);
-        h.get_by_label("Download 2 mods").click();
+        let rows = |h: &Harness<'static, App>| ["Alpha", "Beta"].map(|n| mod_row(h, n).is_some());
+        assert_eq!(rows(&h), [true, true]);
+        h.get_by_label("Download all (2)").click();
         let mut seen = Vec::new();
         for _ in 0..40 {
             h.step();
@@ -6071,7 +4070,7 @@ mod tests {
         settle(&mut h);
         seen.push(rows(&h));
         assert!(
-            seen.iter().all(|r| *r == [true, true, true]),
+            seen.iter().all(|r| *r == [true, true]),
             "the list vanished on a frame: {seen:?}"
         );
         assert!(h.query_by_label("1 file downloaded and checked").is_some());
@@ -6088,8 +4087,8 @@ mod tests {
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        let rows = |h: &Harness<'_, _>| ["Alpha", "Beta"].map(|n| h.query_by_label(n).is_some());
-        h.get_by_label("Download 2 mods").click();
+        let rows = |h: &Harness<'static, App>| ["Alpha", "Beta"].map(|n| mod_row(h, n).is_some());
+        h.get_by_label("Download all (2)").click();
         let mut seen = Vec::new();
         for _ in 0..10 {
             h.step();
@@ -6120,7 +4119,7 @@ mod tests {
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        let at = |h: &Harness<'_, _>| h.get_by_label("Alpha").rect();
+        let at = |h: &Harness<'static, App>| row_button(h, "Alpha").rect();
         let before = at(&h);
         let names = |h: &Harness<'_, _>| -> Vec<String> {
             h.root()
@@ -6129,7 +4128,7 @@ mod tests {
                 .collect()
         };
         let labels_before = names(&h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         let mut log = Vec::new();
         let frame = |h: &mut Harness<'static, App>, log: &mut Vec<_>| {
             let passes = h.ctx.cumulative_pass_nr();
@@ -6137,7 +4136,7 @@ mod tests {
             h.step();
             let used = h.ctx.cumulative_pass_nr() - passes;
             let frames = h.ctx.cumulative_frame_nr() - frames;
-            log.push((used, frames, h.query_by_label("Alpha").map(|n| n.rect())));
+            log.push((used, frames, mod_row(h, "Alpha").map(|n| n.rect())));
         };
         for _ in 0..6 {
             frame(&mut h, &mut log);
@@ -6146,7 +4145,11 @@ mod tests {
         assert!(
             labels_before.iter().all(|l| matches!(
                 l.as_str(),
-                "Download 2 mods" | "Enable all" | "Open next 2 pages"
+                "Download all (2)"
+                    | "Open next 2 pages"
+                    | "Look in Downloads"
+                    | "Download"
+                    | "Open page"
             ) || running.contains(l)),
             "something left the page at the click: {:?}",
             labels_before
@@ -6196,10 +4199,10 @@ mod tests {
         );
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         settle(&mut h);
         assert!(h.query_by_label(ML_FILL_NOTHING_TITLE).is_some());
-        assert!(h.query_by_label(ML_FILL_NOTHING_BODY).is_some());
+        assert!(said(&mut h, ML_FILL_NOTHING_BODY));
     }
 
     #[test]
@@ -6211,15 +4214,11 @@ mod tests {
         );
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        assert!(h.query_by_label("Download 2 mods").is_some());
-        h.get_by_label("Download 2 mods").click();
+        assert!(h.query_by_label("Download all (2)").is_some());
+        h.get_by_label("Download all (2)").click();
         settle(&mut h);
         assert!(h.query_by_label(ML_FILL_NONE).is_some());
-        assert!(
-            h.query_all_by_label_contains("The run stopped: Nexus asked to slow down.")
-                .next()
-                .is_some()
-        );
+        assert!(said(&mut h, "The run stopped: Nexus asked to slow down."));
     }
 
     #[test]
@@ -6228,7 +4227,7 @@ mod tests {
         let mut h = harness_keyed(&exec, 1280.0, KEY_NONE);
         open_tiny(&mut h);
         assert!(
-            h.get_by_label("Download 2 mods")
+            h.get_by_label("Download all (2)")
                 .accesskit_node()
                 .is_disabled()
         );
@@ -6256,7 +4255,7 @@ mod tests {
         let mut h = harness_keyed(&exec, 1280.0, KEY_FREE);
         open_tiny(&mut h);
         assert!(
-            h.get_by_label("Download 2 mods")
+            h.get_by_label("Download all (2)")
                 .accesskit_node()
                 .is_disabled()
         );
@@ -6277,7 +4276,7 @@ mod tests {
             let mut h = harness_keyed(&exec, 1280.0, key);
             open_tiny(&mut h);
             assert!(
-                h.get_by_label("Download 2 mods")
+                h.get_by_label("Download all (2)")
                     .accesskit_node()
                     .is_disabled(),
                 "{title}: the download waits for a working key"
@@ -6292,12 +4291,7 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        let title = h.get_by_label(ML_NEXUS_TITLE).rect();
-        // The sidebar has a "Settings" too: the banner's button is the one in the page, right of the heading's start.
-        h.get_all_by_label(ML_OPEN_SETTINGS)
-            .find(|n| n.rect().left() > title.left())
-            .expect("the key banner has a Settings button")
-            .click();
+        h.get_by_label(ML_ADD_KEY).click();
         h.run_steps(4);
         assert_eq!(h.state().view(), View::Page(PageId::Settings));
     }
@@ -6440,7 +4434,7 @@ mod tests {
         std::fs::remove_dir_all(&home).unwrap();
         assert_eq!(during, 0, "a growing file is not judged");
         assert_eq!(after, 1);
-        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+        assert!(ready_rows(&mut h) > 0);
     }
 
     #[test]
@@ -6503,7 +4497,7 @@ mod tests {
         settle(&mut h);
         // Past the moment "Found the file" stays.
         h.run_steps(20);
-        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+        assert!(ready_rows(&mut h) > 0);
         assert!(h.query_by_label(ML_NOT_FOUND_YET).is_none());
         assert!(h.query_by_label(ML_RETRY).is_none());
     }
@@ -6519,7 +4513,7 @@ mod tests {
         h.run_steps(3);
         assert!(h.query_by_label(ML_NEXUS_TITLE).is_none());
         assert!(
-            !h.get_by_label("Download 2 mods")
+            !h.get_by_label("Download all (2)")
                 .accesskit_node()
                 .is_disabled()
         );
@@ -6540,9 +4534,10 @@ mod tests {
             "{calls}"
         );
         assert!(
-            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            ready_rows(&mut h) > 0,
             "the file the watch took in is ready to install"
         );
+        show_tab(&mut h, "Not installed");
         assert!(h.query_by_label(ML_INSTALL_ONE).is_some());
     }
 
@@ -6582,7 +4577,7 @@ mod tests {
             "the page looked when it opened, and fetched"
         );
         assert!(
-            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            ready_rows(&mut h) > 0,
             "a file that was in Downloads turns its row Ready without a click"
         );
         h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
@@ -6607,11 +4602,11 @@ mod tests {
             "the by-hand section"
         );
         assert!(
-            h.query_all_by_label_contains("All ").next().is_some(),
-            "the filter chips are shown"
+            h.query_by_role(egui::Role::SearchInput).is_some(),
+            "the search is shown"
         );
         assert!(
-            h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some(),
+            mod_row(&h, "Alpha").is_some() && mod_row(&h, "Beta").is_some(),
             "the rows of the groups are shown"
         );
         assert!(
@@ -6620,8 +4615,8 @@ mod tests {
         );
         // The chips and the rows come first; the by-hand section, which can be long, is under them.
         let hand = h.get_by_label(ML_HAND_TITLE).rect();
-        let chips = h.get_by_label_contains("All ").rect();
-        let alpha = h.get_by_label("Alpha").rect();
+        let chips = h.get_by_role(egui::Role::SearchInput).rect();
+        let alpha = row_button(&h, "Alpha").rect();
         assert!(
             chips.top() < hand.top(),
             "chips {chips:?} under by-hand {hand:?}"
@@ -6701,8 +4696,7 @@ mod tests {
         *exec.show.lock().unwrap() = shown;
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        let ready = |h: &Harness<'static, App>| h.query_all_by_label(ML_IN_DOWNLOADS).count();
-        let before = ready(&h);
+        let before = ready_rows(&mut h);
         h.get_all_by_label(ML_SOURCE_LINK).next().unwrap().click();
         h.run_steps(2);
         assert!(
@@ -6716,7 +4710,7 @@ mod tests {
         settle(&mut h);
         assert_eq!(before, 0);
         assert_eq!(
-            ready(&h),
+            ready_rows(&mut h),
             2,
             "the file that came turned its row Ready, beside Alpha's"
         );
@@ -6764,6 +4758,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         assert!(h.state().dialogs().is_open(), "Install asks first");
@@ -6808,6 +4803,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -6832,6 +4828,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -6839,10 +4836,17 @@ mod tests {
             .unwrap()
             .click();
         settle(&mut h);
-        assert!(h.query_by_label(ML_STOPPED_TITLE).is_some());
+        assert!(
+            h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE)
+                .is_some()
+        );
+        open_details_of(&mut h, ML_STOPPED_TITLE);
         h.get_by_label(ML_DISCARD).click();
         h.run_steps(3);
-        assert!(h.query_by_label(ML_STOPPED_TITLE).is_none());
+        assert!(
+            h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE)
+                .is_none()
+        );
     }
 
     #[test]
@@ -6856,6 +4860,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -6863,10 +4868,7 @@ mod tests {
             .unwrap()
             .click();
         settle(&mut h);
-        assert!(
-            h.query_by_label_contains("the Instance is in use")
-                .is_some()
-        );
+        assert!(said(&mut h, "the Instance is in use"));
         assert!(h.query_by_label(ML_RESUME).is_some());
     }
 
@@ -6885,9 +4887,14 @@ mod tests {
             match name {
                 "choose" => assert!(h.query_by_label(ML_BUNDLED).is_some()),
                 "import-error" => assert!(h.query_by_label(ML_IMPORT_NOT_TOML.what).is_some()),
-                "add-from-nexus" | "add-from-nexus-check" => {
-                    assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
+                "add-from-nexus" => assert!(h.query_by_label(ML_NEXUS_ASK).is_some()),
+                "add-from-nexus-check" => assert!(h.query_by_label(ML_ADD_COLLECTION).is_some()),
+                "empty-collection" => assert!(h.query_by_label(ML_NO_MODS).is_some()),
+                "downloading" => {
+                    assert!(h.query_by_label(ML_STOPPING).is_none());
+                    assert!(h.query_by_label(ML_CANCEL).is_some());
                 }
+                "install-failed" => assert!(h.query_by_label(ML_INSTALL_FAILED.what).is_some()),
                 "export" => assert!(h.query_by_label(ML_EXPORT_SAVE).is_some()),
                 "waiting-for-file" => {
                     assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
@@ -6907,46 +4914,9 @@ mod tests {
     }
 
     #[test]
-    fn the_size_words_and_the_fact_lines_come_from_the_list() {
-        assert_eq!(mods_words(1), "1 mod");
-        assert_eq!(mods_words(332), "332 mods");
-        let state = fixture_state(&[], &[]);
-        let doc = state.docs[0].clone();
-        let rows = model::rows(
-            &doc,
-            state.plan.as_ref().unwrap(),
-            state.preview.as_ref().unwrap(),
-            &Overlay::default(),
-        );
-        let view = RowView {
-            timed_out: false,
-            on: None,
-            waiting: false,
-            found: false,
-            wrong: None,
-            master: None,
-            fetch: RowFetch::None,
-            custom: false,
-            open: true,
-            list_len: doc.mods.len(),
-            group: "Textures".to_owned(),
-            query: String::new(),
-        };
-        let delta = rows.iter().find(|r| r.item.id == "delta-signs").unwrap();
-        let facts = fact_lines(delta, &view);
-        assert!(
-            facts
-                .iter()
-                .any(|(l, v)| l == ML_D_WHERE && v.contains("checked by its sha256"))
-        );
-        assert!(
-            facts
-                .iter()
-                .any(|(l, v)| l == ML_D_FILE && v == "delta-signs-1.1.7z")
-        );
-        assert!(facts.iter().any(|(l, v)| l == ML_D_SIZE && v == "90 MB"));
-        let off = rows.iter().find(|r| r.item.id == "old-lod").unwrap();
-        assert!(fact_lines(off, &view).iter().any(|(l, _)| l == ML_D_OFF));
+    fn the_count_of_mods_is_said_in_words() {
+        assert_eq!(view::mods_words(1), "1 mod");
+        assert_eq!(view::mods_words(332), "332 mods");
     }
 
     #[test]
@@ -7031,7 +5001,7 @@ mod tests {
     fn add_from_nexus_opens_the_link_dialog_and_checks_the_link() {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
-        h.get_by_label(ML_ADD_NEXUS).click();
+        pick_more(&mut h, ML_ADD_NEXUS);
         h.run_steps(4);
         assert!(h.query_by_label(ML_NEXUS_ASK).is_some());
         assert!(h.query_by_label(ML_CHECK).is_some());
@@ -7045,7 +5015,7 @@ mod tests {
             std::path::PathBuf::from("/d/out"),
         ));
         h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
-        h.get_by_label(ML_EXPORT).click();
+        pick_more(&mut h, ML_EXPORT);
         h.run_steps(4);
         h.get_by_label(ML_CHOOSE).click();
         crate::picker::fake::until_answered(|| {
@@ -7075,7 +5045,7 @@ mod tests {
     fn add_from_nexus_checks_the_link_and_shows_what_the_collection_holds() {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
-        h.get_by_label(ML_ADD_NEXUS).click();
+        pick_more(&mut h, ML_ADD_NEXUS);
         h.run_steps(4);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
@@ -7098,7 +5068,7 @@ mod tests {
     fn a_link_that_is_not_a_collection_says_so_and_adds_nothing() {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
-        h.get_by_label(ML_ADD_NEXUS).click();
+        pick_more(&mut h, ML_ADD_NEXUS);
         h.run_steps(4);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
@@ -7127,7 +5097,7 @@ mod tests {
 
     /// Opens Add from Nexus, types `link` and presses Check, and waits for the check's answer.
     fn check_nexus(h: &mut Harness<'static, App>, link: &str) {
-        h.get_by_label(ML_ADD_NEXUS).click();
+        pick_more(h, ML_ADD_NEXUS);
         h.run_steps(4);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
@@ -7167,11 +5137,38 @@ mod tests {
             "https://www.nexusmods.com/newvegas/collections/tiny-one",
         );
         h.get_by_label(ML_NEW_PROFILE).click();
-        h.run_steps(2);
+        settle(&mut h);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
         h.get_by_role(egui::Role::TextInput).type_text("Mine2");
         h.run_steps(2);
+        settle(&mut h);
+        // By the keyboard: the button takes the focus and Enter presses it.
+        h.get_by_label(ML_ADD_COLLECTION).focus();
+        h.key_press(egui::Key::Enter);
+        settle(&mut h);
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("--all-enabled"), "{calls}");
+        // The profile is created in process (a typed job, not a command line), so only the save is on the calls.
+    }
+
+    #[test]
+    fn a_click_on_install_collection_after_a_new_profile_is_named_adds_it() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        h.get_by_label(ML_NEW_PROFILE).click();
+        settle(&mut h);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput).type_text("Mine2");
+        h.run_steps(2);
+        settle(&mut h);
+        // A click, as a person makes it: the dialog has grown for the name, and the button is still under the pointer.
         h.get_by_label(ML_ADD_COLLECTION).click();
         settle(&mut h);
         settle(&mut h);
@@ -7252,16 +5249,18 @@ mod tests {
         let mut state = fixture_state(&["delta-signs"], &[]);
         state.enabled = vec![(name.clone(), false)];
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("enable", ModLists::with(state)), &exec);
-        h.get_by_label(ML_ENABLE_ALL.replace("{profile}", "Default").as_str())
-            .click();
+        let mut h = harness_of(
+            page_of("enable", ModLists::with(state).on(Tab::Installed)),
+            &exec,
+        );
+        h.get_by_label(&ML_ENABLE_ALL.replace("{n}", "1")).click();
         settle(&mut h);
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
         // `mods enable` runs as a typed job in process, so no command line shows it: the page must still be drawn.
         let _ = (name, calls);
         assert!(
-            h.query_by_label(&ML_ENABLE_ALL.replace("{profile}", "Default"))
+            h.query_by_label(&ML_ENABLE_ALL.replace("{n}", "1"))
                 .is_some()
         );
     }
@@ -7339,7 +5338,7 @@ mod tests {
             "a status that cannot be read does not say there is no key"
         );
         assert!(
-            h.get_by_label("Download 2 mods")
+            h.get_by_label("Download all (2)")
                 .accesskit_node()
                 .is_disabled()
         );
@@ -7416,7 +5415,7 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         settle(&mut h);
         assert!(
             h.query_by_label(ML_DOWNLOAD_FAILED.what).is_some(),
@@ -7498,8 +5497,11 @@ mod tests {
         *exec.show.lock().unwrap() = SIZED.to_owned();
         let mut h = harness(&exec);
         open_tiny(&mut h);
+        show_tab(&mut h, "Overview");
         assert!(
-            h.query_by_label(&model::size_words(2_000_800)).is_some(),
+            h.query_all_by_label_contains(&model::size_words(2_000_800))
+                .next()
+                .is_some(),
             "the size the list gives is on the page"
         );
     }
@@ -7598,14 +5600,11 @@ mod tests {
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
         assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
-        h.get_by_label(ML_BACK).click();
+        h.get_by_label("Back").click();
         h.run_steps(3);
         h.get_by_label("Other").click();
         settle(&mut h);
-        assert!(
-            h.query_by_label(ML_BACK).is_some(),
-            "the other list is open"
-        );
+        assert!(h.query_by_label("Back").is_some(), "the other list is open");
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
         assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_none());
         assert!(
@@ -7629,16 +5628,13 @@ mod tests {
         *exec.hold.lock().unwrap() = Some(("watch", gate.clone()));
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         wait_for_looks(&mut h, &exec, 1);
-        h.get_by_label(ML_BACK).click();
+        h.get_by_label("Back").click();
         h.run_steps(3);
         h.get_by_label("Other").click();
         h.run_steps(3);
         gate.release();
         settle(&mut h);
-        assert!(
-            h.query_by_label(ML_BACK).is_some(),
-            "the other list is open"
-        );
+        assert!(h.query_by_label("Back").is_some(), "the other list is open");
         assert!(
             h.query_by_label(ML_OPEN_AGAIN).is_none(),
             "the refusal was of a wait that was dropped"
@@ -7693,14 +5689,14 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
-        let early = h.query_by_label(ML_IN_DOWNLOADS).is_some();
+        let early = ready_rows(&mut h) > 0;
         // The rest of the file comes in: only the file changes, its folder does not.
         exec.never.store(false, Ordering::SeqCst);
         write_more(&file);
         settle(&mut h);
         std::fs::remove_dir_all(&home).unwrap();
         assert!(!early);
-        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_some());
+        assert!(ready_rows(&mut h) > 0);
     }
 
     /// A plan with two present mods in the first section: Alpha Fix enabled, Beta Patch not.
@@ -7727,14 +5723,20 @@ mod tests {
     #[test]
     fn the_row_switches_are_disabled_while_an_install_runs() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let idle = harness_of(page_of("switches", ModLists::with(two_present())), &exec);
+        let idle = harness_of(
+            page_of("switches", ModLists::with(two_present()).on(Tab::Installed)),
+            &exec,
+        );
         assert!(!switches_disabled(&idle));
         let mut state = two_present();
         state.run = Run::Running {
             list: "synthetic".to_owned(),
             total: 1,
         };
-        let busy = harness_of(page_of("switches-busy", ModLists::with(state)), &exec);
+        let busy = harness_of(
+            page_of("switches-busy", ModLists::with(state).on(Tab::Installed)),
+            &exec,
+        );
         assert!(switches_disabled(&busy));
     }
 
@@ -7746,7 +5748,10 @@ mod tests {
         let jobs = Jobs::new(exec.clone())
             .with_nexus(no_key_deps())
             .scripted(&["mods-enable", "mods-disable"]);
-        let app = App::fixture(page_of("enabling", ModLists::with(two_present())), jobs);
+        let app = App::fixture(
+            page_of("enabling", ModLists::with(two_present()).on(Tab::Installed)),
+            jobs,
+        );
         let mut h = Harness::builder()
             .with_size([1280.0, 1400.0])
             .build_eframe(|cc| {
@@ -7754,8 +5759,7 @@ mod tests {
                 app
             });
         settle(&mut h);
-        h.get_by_label(&ML_ENABLE_ALL.replace("{profile}", "Default"))
-            .click();
+        h.get_by_label_contains("Enable all (").click();
         until(&mut h, ML_ENABLING, |h| {
             h.query_by_label(ML_ENABLING).is_some()
         });
@@ -7776,7 +5780,7 @@ mod tests {
             std::path::PathBuf::from("/d/out"),
         ));
         h.state_mut().shell_mut().picker = crate::picker::Picker::with(Arc::new(picker));
-        h.get_by_label(ML_EXPORT).click();
+        pick_more(&mut h, ML_EXPORT);
         h.run_steps(4);
         h.get_by_label(ML_CHOOSE).click();
         crate::picker::fake::until_answered(|| {
@@ -7809,11 +5813,14 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness(&exec);
         open_tiny(&mut h);
-        assert!(h.query_by_label("Present 0").is_some());
+        show_tab(&mut h, "Installed");
+        assert!(mod_row(&h, "Alpha").is_none());
         exec.moved.store(true, Ordering::SeqCst);
         leave_and_return(&mut h);
-        assert!(h.query_by_label("Present 1").is_some());
-        assert!(h.query_by_label("To download 1").is_some());
+        assert!(mod_row(&h, "Alpha").is_some());
+        show_tab(&mut h, "To download");
+        assert!(mod_row(&h, "Alpha").is_none());
+        assert!(mod_row(&h, "Beta").is_some());
     }
 
     #[test]
@@ -7849,6 +5856,7 @@ mod tests {
     fn install_alpha(h: &mut Harness<'static, App>) {
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(h);
+        show_tab(h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -7867,11 +5875,12 @@ mod tests {
         open_tiny(&mut h);
         install_alpha(&mut h);
         assert!(h.query_by_label("The archive is damaged.").is_some());
-        h.get_by_label(ML_BACK).click();
+        h.get_by_label("Back").click();
         h.run_steps(3);
         h.get_by_label("Other").click();
         settle(&mut h);
-        assert!(h.query_by_label("Alpha").is_some(), "the other list's row");
+        show_tab(&mut h, "Not installed");
+        assert!(mod_row(&h, "Alpha").is_some(), "the other list's row");
         assert!(h.query_by_label(ML_FAILED).is_none());
         assert!(h.query_by_label("The archive is damaged.").is_none());
     }
@@ -7909,16 +5918,10 @@ mod tests {
         settle(&mut h);
         open_tiny(&mut h);
         // The search takes what is typed once it has the focus, as a person clicks into it first.
-        h.get_by_role(egui::Role::TextInput).click();
-        h.run_steps(2);
-        h.get_by_role(egui::Role::TextInput).type_text("Mod");
-        h.run_steps(4);
-        let all = ML_GROUP_FILTERED
-            .replace("{n}", "125")
-            .replace("{m}", "125");
-        assert!(h.query_by_label(&all).is_some(), "the search is on");
-        assert!(h.query_by_label("Mod 119").is_some());
-        assert!(h.query_by_label("Mod 124").is_some(), "no cap hides rows");
+        search(&mut h, "Mod");
+        assert!(h.query_by_label("125 of 125").is_some(), "the search is on");
+        assert!(mod_row(&h, "Mod 119").is_some());
+        assert!(mod_row(&h, "Mod 124").is_some(), "no cap hides rows");
         assert!(
             h.query_all_by_label_contains("more").next().is_none(),
             "no Show more row"
@@ -7944,16 +5947,16 @@ mod tests {
         open_tiny(&mut h);
         settle(&mut h);
         assert!(
-            h.query_by_label("Mod 000").is_some(),
+            mod_row(&h, "Mod 000").is_some(),
             "the first group starts open"
         );
         h.get_by_label("Things").click();
         h.run_steps(4);
-        assert!(h.query_by_label("Mod 000").is_none(), "the header folds it");
+        assert!(mod_row(&h, "Mod 000").is_none(), "the header folds it");
         h.get_by_label("Things").click();
         h.run_steps(4);
         assert!(
-            h.query_by_label("Mod 000").is_some(),
+            mod_row(&h, "Mod 000").is_some(),
             "the header opens it again"
         );
     }
@@ -8066,7 +6069,7 @@ mod tests {
             };
             state
         });
-        fixture.page = Box::new(page);
+        fixture.page = Box::new(page.on(Tab::Install));
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_of(fixture, &exec);
         h.get_by_label("Install Alpha Fix").click();
@@ -8124,7 +6127,7 @@ mod tests {
         let list = state.open.clone().unwrap();
         let mut page = ModLists::with(state);
         page.choices.take_show(&list, RECOMMENDS);
-        fixture.page = Box::new(page);
+        fixture.page = Box::new(page.on(Tab::Install));
         let exec = Arc::new(Canned::new(ok("{}")));
         let mut h = harness_of(fixture, &exec);
         h.get_by_label("Install Alpha Fix").click();
@@ -8280,7 +6283,7 @@ mod tests {
                 rec(ids[2])
             ),
         );
-        fixture.page = Box::new(page);
+        fixture.page = Box::new(page.on(Tab::Install));
         let exec = Arc::new(Canned::new(ok(
             r#"{"list":"synthetic","profile":"Default","present":0,"steps":[{"id":"x","name":"X","archive":"x.zip","result":"installed"}]}"#,
         )));
@@ -8362,13 +6365,14 @@ mod tests {
                 m.file = Some("alpha-fix-1.2.zip".to_owned());
             }
         }
-        fixture.page = Box::new(ModLists::with(state));
+        fixture.page = Box::new(ModLists::with(state).on(Tab::Install));
         let exec = Arc::new(Canned::new(ok(
             r#"{"list":"synthetic","profile":"Default","present":1,"steps":[
               {"id":"alpha-fix","name":"Alpha Fix","archive":"alpha-fix-1.2.zip","result":"needs-answers",
                "why":"its installer asks questions and the collection stores no choices for it"}]}"#,
         )));
         let mut h = harness_of(fixture, &exec);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(4);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -8476,11 +6480,21 @@ mod tests {
                 "the bar wraps: {labels:?} at {ys:?}"
             );
         };
-        one_row(&h, &[ML_ENABLE_ALL, "Open next 2 pages", "Download 2 mods"]);
+        one_row(
+            &h,
+            &[
+                "Open next 2 pages",
+                "Download all (2)",
+                ML_LOOK_IN_DOWNLOADS,
+            ],
+        );
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         h.run_steps(6);
-        one_row(&h, &[ML_CANCEL, ML_DOWNLOADING]);
+        assert!(
+            h.get_by_label(ML_CANCEL).rect().right() <= 1050.0,
+            "Cancel is inside the window"
+        );
         gate.release();
         settle(&mut h);
     }
@@ -8541,7 +6555,7 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         until(&mut h, "the reason on the row", |h| {
             h.query_all_by_label_contains("curl) stopped with exit code 28")
                 .next()
@@ -8553,6 +6567,9 @@ mod tests {
                 .is_some(),
             "a mod the run could not choose a file for says why on its row"
         );
+        // The log and the reason are under the row, which opens to them.
+        h.get_by_label("Details for Alpha").click();
+        h.run_steps(3);
         h.get_all_by_label(ML_SHOW_LOG)
             .next()
             .expect("the first row's button")
@@ -8582,8 +6599,7 @@ mod tests {
             ("Alpha Fix".to_owned(), false),
             ("Beta Patch".to_owned(), false),
         ];
-        let total = fixture_doc().mods.len();
-        let mut page = ModLists::with(state);
+        let mut page = ModLists::with(state).on(Tab::Installed);
         page.masters = vec![
             model::ModPlugins {
                 name: "Alpha Fix".to_owned(),
@@ -8601,12 +6617,8 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let h = harness_of(page_of("masters", page), &exec);
         assert!(
-            h.query_by_label(
-                &ML_ENABLE_SOME
-                    .replace("{n}", "1")
-                    .replace("{total}", &total.to_string())
-            )
-            .is_some(),
+            h.query_by_label(&ML_ENABLE_ALL.replace("{n}", "1"))
+                .is_some(),
             "Enable counts only the plugin whose masters are there"
         );
         assert!(
@@ -8677,15 +6689,18 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        assert!(h.query_by_label("Ready 0").is_some());
-        assert!(h.query_by_label("To download 2").is_some());
-        h.get_by_label("Download 2 mods").click();
+        assert_eq!(ready_rows(&mut h), 0);
+        assert!(h.query_by_label("2 of 3").is_some());
+        h.get_by_label("Download all (2)").click();
         until(&mut h, "both files counted", |h| {
-            h.query_by_label("Ready 2").is_some()
+            h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
+                .next()
+                .is_some()
         });
-        assert!(
-            h.query_by_label("To download 0").is_some(),
-            "the To download chip fell by two while the run went"
+        assert_eq!(
+            ready_rows(&mut h),
+            2,
+            "both rows read ready while the run goes"
         );
         assert!(
             h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
@@ -8706,7 +6721,7 @@ mod tests {
             h.query_by_label("Ready to install").is_none(),
             "Ready to install is no card any more"
         );
-        assert!(h.query_by_label("To download 2").is_some());
+        assert!(h.query_by_label("Download all (2)").is_some());
     }
 
     #[test]
@@ -8732,14 +6747,17 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        assert!(h.query_by_label("To download 2").is_some());
-        h.get_by_label("Download 2 mods").click();
+        assert!(h.query_by_label("Download all (2)").is_some());
+        h.get_by_label("Download all (2)").click();
         until(&mut h, "the first file landing", |h| {
-            h.query_by_label("To download 1").is_some()
+            h.query_all_by_label_contains("Downloaded alpha.7z · 1 of 2")
+                .next()
+                .is_some()
         });
-        assert!(
-            h.query_by_label("Ready 1").is_some(),
-            "Ready reads the one that landed, while the job still runs"
+        assert_eq!(
+            ready_rows(&mut h),
+            1,
+            "one row reads ready, the one that landed, while the job still runs"
         );
         assert!(
             h.query_all_by_label_contains("Downloaded alpha.7z · 1 of 2")
@@ -8780,7 +6798,7 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        h.get_by_label("Download 2 mods").click();
+        h.get_by_label("Download all (2)").click();
         until(&mut h, ML_CANCEL, |h| h.query_by_label(ML_CANCEL).is_some());
         h.run_steps(3);
         h.get_by_label(ML_CANCEL).click();
@@ -8804,7 +6822,8 @@ mod tests {
             h.query_by_label(ML_DOWNLOAD_FAILED.what).is_none(),
             "a cancel is no failure"
         );
-        assert!(h.query_by_label("Download 2 mods").is_some());
+        assert!(h.query_by_label("Download all (2)").is_some());
+        open_details_of(&mut h, ML_DOWNLOAD_STOPPED_TITLE);
         h.get_by_label(ML_DISCARD).click();
         h.run_steps(3);
         assert!(h.query_by_label(ML_DOWNLOAD_STOPPED_TITLE).is_none());
@@ -8818,6 +6837,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         *exec.hold.lock().unwrap() = Some(("install", gate.clone()));
@@ -8904,7 +6924,7 @@ mod tests {
             });
         settle(&mut h);
         open_tiny(&mut h);
-        assert!(h.query_by_label(ML_IN_DOWNLOADS).is_none());
+        assert_eq!(ready_rows(&mut h), 0);
         // From here the read of the Profile's Mods is the last to answer, and it fails.
         exec.late.store(true, Ordering::SeqCst);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
@@ -8925,7 +6945,7 @@ mod tests {
         exec.gate.release();
         settle(&mut h);
         assert!(
-            h.query_by_label(ML_IN_DOWNLOADS).is_some(),
+            ready_rows(&mut h) > 0,
             "the file the watch took in is ready to install, although the last read failed"
         );
     }
@@ -8938,6 +6958,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         *exec.hold.lock().unwrap() = Some(("install", gate.clone()));
@@ -8996,6 +7017,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -9013,10 +7035,6 @@ mod tests {
                 .count(),
             1,
             "the running install shows the shared bar and no other"
-        );
-        assert!(
-            h.query_all_by_label_contains("0:0").next().is_some(),
-            "with its time spent"
         );
         assert!(!told.load(Ordering::SeqCst), "nothing is stopped yet");
         h.get_by_label(ML_CANCEL).click();
@@ -9096,6 +7114,7 @@ mod tests {
         open_tiny(&mut h);
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         settle(&mut h);
+        show_tab(&mut h, "Not installed");
         h.get_by_label(ML_INSTALL_ONE).click();
         h.run_steps(3);
         h.get_all_by_label(ML_CONFIRM_ACTION)
@@ -9108,12 +7127,17 @@ mod tests {
             .replace("{n}", "3");
         until(&mut h, &step, |h| h.query_by_label(&step).is_some());
         assert_eq!(step, "Installing B (2 of 3)");
-        let values: Vec<f64> = h
+        let values: Vec<(f64, f64)> = h
             .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
-            .filter_map(|n| n.accesskit_node().numeric_value())
+            .filter_map(|n| {
+                let node = n.accesskit_node();
+                Some((node.numeric_value()?, node.max_numeric_value()?))
+            })
             .collect();
         assert!(
-            values.iter().any(|v| (v - 1.0 / 3.0).abs() < 1e-3),
+            values
+                .iter()
+                .any(|(v, of)| (*v - 1.0).abs() < f64::EPSILON && (*of - 3.0).abs() < f64::EPSILON),
             "the install bar says one of three Mods is done: {values:?}"
         );
         let shares = raul_ui_model::progress::Counts {
@@ -9143,10 +7167,9 @@ mod tests {
         );
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         h.get_by_label(ML_ADD_COLLECTION).click();
-        until(&mut h, ML_LEAVE_PAGE, |h| {
+        until(&mut h, ML_INSTALLING, |h| {
             h.query_by_label(ML_INSTALLING).is_some()
         });
-        assert!(h.query_by_label(ML_LEAVE_PAGE).is_some());
         assert!(
             h.query_by_label_contains("0 installed").is_none(),
             "no count is made up before the install counts its Mods"
@@ -9204,7 +7227,10 @@ mod tests {
     #[test]
     fn an_address_that_is_no_web_link_says_it_cannot_be_opened() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("ftp", ModLists::with(with_an_ftp_page())), &exec);
+        let mut h = harness_of(
+            page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)),
+            &exec,
+        );
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         h.run_steps(2);
         assert!(
@@ -9220,7 +7246,10 @@ mod tests {
     #[test]
     fn an_opened_page_is_confirmed() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("ftp", ModLists::with(with_an_ftp_page())), &exec);
+        let mut h = harness_of(
+            page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)),
+            &exec,
+        );
         h.get_all_by_label(ML_OPEN_PAGE).nth(1).unwrap().click();
         h.run_steps(2);
         assert!(
@@ -9228,23 +7257,6 @@ mod tests {
                 .is_some()
         );
         assert!(h.query_by_label(ML_WATCH_TITLE).is_some());
-    }
-
-    #[test]
-    fn a_group_count_ends_against_the_fold_button() {
-        let exec = Arc::new(Canned::new(ok("{}")));
-        *exec.show.lock().unwrap() = SECTIONS.to_owned();
-        let mut h = harness(&exec);
-        open_tiny(&mut h);
-        let header = h.get_by_label("Things").rect();
-        let count = h.get_by_label("0 of 3 present").rect();
-        let end =
-            header.right() - widgets::sizes::SECTION_PADDING - widgets::sizes::FOLD_SIZE - 10.0;
-        assert!((count.right() - end).abs() < 1.0, "{count:?} ends at {end}");
-        assert!(
-            count.width() < 150.0,
-            "{count:?} is as wide as its words, not its box"
-        );
     }
 
     #[test]
