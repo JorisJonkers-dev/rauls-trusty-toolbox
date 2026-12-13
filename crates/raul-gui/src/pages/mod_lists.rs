@@ -2077,7 +2077,6 @@ impl ModLists {
     /// What the page does before it draws: reads what the jobs answered, follows the Profile, takes in the answers of the
     /// dialogs and watches the download folders.
     fn step(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
         let back = self.visits.returned(ctx);
         let before = self.reads_for.clone();
         self.follow(cx);
@@ -2089,7 +2088,6 @@ impl ModLists {
         self.take_landed(cx);
         self.auto_enable(cx);
         self.take_choices(cx);
-        self.choices.ui(ctx, cx, &t);
         self.follow_changes(cx);
         let ask_each = matches!(
             cx.dialogs.take_pick(INSTALL_DIALOG),
@@ -2150,6 +2148,8 @@ impl ModLists {
             let events = crate::shell::frame::show(ui, shell, &mut slots);
             (events, slots.acts.into_inner())
         };
+        // The dialog of the collection's choices floats over the whole window.
+        self.choices.ui(ui, cx);
         self.apply(&ctx, cx, acts);
         events
     }
@@ -6076,7 +6076,10 @@ mod tests {
         let mut shown = false;
         for _ in 0..400 {
             h.run_steps(2);
-            if h.query_by_label_contains("install options").is_some() {
+            if h.query_all_by_label_contains("install options")
+                .next()
+                .is_some()
+            {
                 shown = true;
                 break;
             }
@@ -6084,7 +6087,8 @@ mod tests {
         }
         assert!(shown, "the install options of the archive show");
         assert!(
-            h.query_by_label_contains("Alpha Fix · install options")
+            h.query_all_by_label_contains("Alpha Fix · install options")
+                .next()
                 .is_some(),
             "named as the collection names it"
         );
@@ -6149,7 +6153,7 @@ mod tests {
     fn until_shown(h: &mut Harness<'static, App>, label: &str) {
         for _ in 0..400 {
             h.run_steps(2);
-            if h.query_by_label_contains(label).is_some() {
+            if h.query_all_by_label_contains(label).next().is_some() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -6161,15 +6165,22 @@ mod tests {
     fn a_mod_with_recommended_options_opens_on_the_prompt_with_the_message_and_why() {
         use super::super::mods_install::{CHOOSE_MYSELF, FROM_COLLECTION, USE_RECOMMENDED};
         let (_root, h, _) = prompted();
-        assert!(h.query_by_label(FROM_COLLECTION).is_some());
-        assert!(
-            h.query_by_label("Set up for the collection's look.")
-                .is_some()
+        assert!(h.query_by_label_contains(FROM_COLLECTION).is_some());
+        assert_eq!(
+            h.get_by_label_contains(FROM_COLLECTION)
+                .accesskit_node()
+                .description()
+                .as_deref(),
+            Some("Set up for the collection's look."),
+            "the collection's message sits under the sentence"
         );
         assert!(h.query_by_label("Style: Fancy").is_some());
-        assert!(h.query_by_label("Matches the other textures.").is_some());
         assert!(
-            h.query_by_label("Locked: The collection's LOD expects it.")
+            h.query_by_label_contains("Matches the other textures.")
+                .is_some()
+        );
+        assert!(
+            h.query_by_label_contains("Locked: The collection's LOD expects it.")
                 .is_some()
         );
         let rec = h.get_by_label(USE_RECOMMENDED);

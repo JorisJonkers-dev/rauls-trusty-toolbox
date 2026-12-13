@@ -3,6 +3,7 @@
 //! Load order is open shows up without the page being reopened, and the rows that were there stay where they were.
 #![cfg(unix)]
 
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
@@ -142,9 +143,17 @@ fn settle(h: &mut Harness<'static, App>) {
     }
 }
 
+/// Whether the row of the Mod `name` is on the page.
+fn shown(h: &Harness<'static, App>, name: &str) -> bool {
+    h.query_by_role_and_label(egui::Role::Button, name)
+        .is_some()
+}
+
 fn top(h: &Harness<'static, App>, label: &str) -> f32 {
-    h.get_all_by_label(label)
+    // A row that can be moved is a button, and its name is a line of text: the button is the row.
+    h.query_all_by_role_and_label(egui::Role::Button, label)
         .next()
+        .or_else(|| h.get_all_by_label(label).next())
         .unwrap_or_else(|| panic!("{label} is shown"))
         .rect()
         .top()
@@ -162,15 +171,15 @@ fn installed_shows_a_mod_another_job_added_and_keeps_the_rows_where_they_were() 
     let f = Fixture::new();
     let mut h = f.app(msg::PAGE_MODS);
     let before = (top(&h, "Alpha"), top(&h, "Beta"));
-    assert!(h.query_by_label("Gamma").is_none());
+    assert!(!shown(&h, "Gamma"));
     f.install_gamma();
     h.run_steps(8);
     assert!(
-        h.query_by_label("Gamma").is_none(),
+        !shown(&h, "Gamma"),
         "without an event the page reads nothing by itself"
     );
     publish(&mut h, &[Topic::Mods, Topic::Plugins]);
-    assert!(h.query_by_label("Gamma").is_some(), "the new Mod is listed");
+    assert!(shown(&h, "Gamma"), "the new Mod is listed");
     let after = (top(&h, "Alpha"), top(&h, "Beta"));
     assert!(
         (before.0 - after.0).abs() < 0.5 && (before.1 - after.1).abs() < 0.5,

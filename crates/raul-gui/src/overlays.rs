@@ -207,13 +207,23 @@ fn modal_frame(t: &Tokens, side: i8) -> egui::Frame {
         })
 }
 
+/// The demo's `search` icon at 16, in `muted`, centred at `centre`.
+fn magnifier(ui: &egui::Ui, centre: egui::Pos2, t: &Tokens) {
+    icons::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
+        Icon::Search,
+        t.muted.color(),
+    );
+}
+
 /// The search field of the palette (`.srch`): a magnifier and the query, focused while the palette is open.
 fn search_field(ui: &mut egui::Ui, t: &Tokens, query: &mut String) {
     ui.horizontal(|ui| {
         ui.set_height(40.0);
         ui.add_space(14.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-        crate::pages::mods::magnifier(ui, rect.center(), t);
+        magnifier(ui, rect.center(), t);
         let width = ui.available_width();
         let edit = ui.add(
             crate::widgets::centred_edit(

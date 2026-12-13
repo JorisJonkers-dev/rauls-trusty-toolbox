@@ -19,6 +19,7 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
@@ -263,8 +264,11 @@ pub trait Page {
     /// Its title, from the catalogue.
     fn title(&self) -> &'static str;
 
-    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
-    fn state_line(&self) -> String;
+    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1). A ported page has its status in
+    /// its bar.
+    fn state_line(&self) -> String {
+        String::new()
+    }
 
     /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
     /// page gives none, the header shows [`Page::state_line`] plain.

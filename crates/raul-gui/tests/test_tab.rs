@@ -27,7 +27,6 @@ use raul_gui::pages::benchmarks::{
     NO_BENCHMARK, ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH,
     TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
-use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, EXPAND_LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NO_MOD_HOVER,
     NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
@@ -518,9 +517,7 @@ fn switch_alpha_off(h: &mut Harness<'static, App>) {
     // The way back from the bar is the last "Installed" (the sidebar has the first).
     h.get_all_by_label(MOD_LIST).last().unwrap().click();
     h.run_steps(4);
-    h.get_by_label("Alpha").click();
-    h.run_steps(4);
-    h.get_by_label(&format!("{ENABLE_HOVER} Alpha")).click();
+    h.get_by_label("Alpha enabled").click();
     settle(h);
     open_stability(h);
 }

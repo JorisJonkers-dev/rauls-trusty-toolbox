@@ -3728,10 +3728,14 @@ mod tests {
         });
         h.state_mut().open(View::Page(PageId::Mods));
         h.run_steps(8);
-        assert!(h.query_by_label(REVERT_STABLE).is_none());
+        assert!(
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_none()
+        );
         go.store(true, std::sync::atomic::Ordering::SeqCst);
         until(&mut h, "Revert is offered", |h| {
-            h.query_by_label(REVERT_STABLE).is_some()
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_some()
         });
     }
 
@@ -3744,7 +3748,8 @@ mod tests {
         h.state_mut().open(View::Page(PageId::Mods));
         h.run_steps(8);
         until(&mut h, "Revert is offered with Home never drawn", |h| {
-            h.query_by_label(REVERT_STABLE).is_some()
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_some()
         });
         // The point goes, and a job that writes ends: Revert goes with it.
         std::fs::remove_file(
@@ -3759,7 +3764,8 @@ mod tests {
             .start_job(set, vec!["storage.root".to_owned(), storage])
             .unwrap();
         until(&mut h, "Revert is gone", |h| {
-            h.query_by_label(REVERT_STABLE).is_none()
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_none()
         });
     }
 
@@ -3773,7 +3779,8 @@ mod tests {
         h.run_steps(8);
         assert!(h.query_by_label(NOT_NOW).is_some(), "the banner shows");
         assert!(
-            h.query_by_label(REVERT_STABLE).is_none(),
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_none(),
             "Hardcore has no stable point: the one of Default is not its own"
         );
         h.state_mut()
@@ -3781,7 +3788,8 @@ mod tests {
             .create("Default", "default".to_owned())
             .unwrap();
         until(&mut h, "Revert is offered on Default", |h| {
-            h.query_by_label(REVERT_STABLE).is_some()
+            h.query_by_label(crate::pages::parts::rec_snack::REVERT)
+                .is_some()
         });
     }
 }

@@ -24,6 +24,7 @@ use eframe::egui::{self, Color32, CornerRadius, Stroke};
 
 crate::texts!(TEXTS {
     GRIP_GROUP = "Drag to move the group";
+    MOVE_NAMED = "Move {name}";
     FOLD = "Fold";
     UNFOLD = "Unfold";
 });
@@ -319,6 +320,12 @@ impl<'a> Group<'a> {
                     .on_hover_cursor(egui::CursorIcon::NotAllowed)
                     .on_hover_text(row::GRIP_FIXED)
             } else {
+                if drags {
+                    let named = MOVE_NAMED.replace("{name}", &self.title);
+                    handle.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, &named)
+                    });
+                }
                 handle
                     .on_hover_cursor(egui::CursorIcon::Grab)
                     .on_hover_text(GRIP_GROUP)
@@ -807,6 +814,15 @@ mod tests {
             });
         h.run_steps(2);
         assert!(h.state().1);
+        assert!(
+            h.query_by_role_and_label(egui::Role::Button, "Move Gameplay")
+                .is_some(),
+            "the handle is a named thing"
+        );
+        assert!(
+            h.query_by_role_and_label(egui::Role::Button, "Move Fixed")
+                .is_none()
+        );
         h.get_by_role_and_label(egui::Role::Button, "Gameplay")
             .focus();
         h.run_steps(2);

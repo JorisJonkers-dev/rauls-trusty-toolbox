@@ -210,19 +210,26 @@ impl<'a> Dialog<'a> {
                 // The area offers its content the height it had in the last frame, so a box that grows would stay as
                 // it was and cut its buttons off, where a click on them lands on the scrim. Offer the room there is.
                 ui.set_max_height(inner_h);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, true])
-                    .max_height(inner_h)
-                    .show(ui, |ui| {
-                        context::in_place(ui, Place::Dialog, |ui| {
+                // The buttons stay under what scrolls, in view whatever the height of the body: their room is taken off
+                // the body's.
+                let below = if actions.is_some() {
+                    tokens::GAP_L + tokens::BTN_H
+                } else {
+                    0.0
+                };
+                context::in_place(ui, Place::Dialog, |ui| {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, true])
+                        .max_height((inner_h - below).max(0.0))
+                        .show(ui, |ui| {
                             pressed = head(ui, &c, &title, chip.as_deref(), closable);
                             slot(ui);
-                            if let Some(actions) = actions {
-                                ui.add_space(tokens::GAP_L);
-                                buttons(ui, id.with("actions"), actions);
-                            }
                         });
-                    });
+                    if let Some(actions) = actions {
+                        ui.add_space(tokens::GAP_L);
+                        buttons(ui, id.with("actions"), actions);
+                    }
+                });
             });
         let close = modal.should_close() || pressed;
         if close && let Some(focus) = back.focus {
