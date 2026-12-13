@@ -266,6 +266,11 @@ impl ModLists {
         tab
     }
 
+    /// How many collections the Toolbox carries, for the page's state line.
+    pub fn collection_count(&self) -> usize {
+        self.state.lists.len()
+    }
+
     fn doc(&self, id: &str) -> Option<&ListDoc> {
         self.state.docs.iter().find(|d| d.id == id)
     }
@@ -1931,7 +1936,7 @@ fn page(name: &'static str, state: State) -> super::Fixture {
 }
 
 /// The states of the tab the pictures and the layout test draw.
-pub fn fixtures() -> Vec<super::Fixture> {
+pub fn states() -> Vec<(&'static str, State)> {
     let mut choose = fixture_state(&[], &[]);
     choose.open = None;
     let to_download = fixture_state(&["ttw"], &["alpha-fix", "beta-patch"]);
@@ -1982,15 +1987,23 @@ pub fn fixtures() -> Vec<super::Fixture> {
         asking: 1,
     };
     vec![
-        page("mod-lists-choose", choose),
-        page("mod-list-plan", to_download),
-        page("mod-list-needs-ttw", needs_ttw),
-        page("mod-list-waiting-for-file", waiting),
-        page("mod-list-installing", installing),
-        page("mod-list-done", done),
-        page("mod-list-stopped", stopped),
-        page("mod-list-questions", asking),
+        ("mod-lists-choose", choose),
+        ("mod-list-plan", to_download),
+        ("mod-list-needs-ttw", needs_ttw),
+        ("mod-list-waiting-for-file", waiting),
+        ("mod-list-installing", installing),
+        ("mod-list-done", done),
+        ("mod-list-stopped", stopped),
+        ("mod-list-questions", asking),
     ]
+}
+
+/// The states of the tab, as the Mods page holds them.
+pub fn fixtures() -> Vec<super::Fixture> {
+    states()
+        .into_iter()
+        .map(|(name, state)| page(name, state))
+        .collect()
 }
 
 #[cfg(test)]
