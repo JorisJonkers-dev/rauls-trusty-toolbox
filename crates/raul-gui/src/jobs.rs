@@ -248,7 +248,7 @@ impl Jobs {
         self.start_direct(Action::Bench, job, false)
     }
 
-    /// Starts the stability test (`raul scene sweep` over the place lists nv-rs keeps) as a job that runs in this
+    /// Starts the stability test (`raul stability` over the place lists nv-rs keeps) as a job that runs in this
     /// process. Its progress is the place it is at; its result is read with [`raul_ui_service::stability::parse_result`]
     /// from [`Jobs::output`]. It reads the Profile and holds no Instance lock itself, so it is no writing job.
     ///
@@ -265,7 +265,7 @@ impl Jobs {
             ))
         });
         let job = raul_ui_service::stability::job(request, runner);
-        self.start_direct(Action::Scene, job, false)
+        self.start_direct(Action::Stability, job, false)
     }
 
     /// Starts `op` on the Nexus API key as a job that runs in this process (docs/adr/0024). The key of a save is held
@@ -837,6 +837,34 @@ mod tests {
         assert!(
             Action::Bench.cancellable(),
             "a benchmark can still be stopped"
+        );
+    }
+
+    /// A stability sweep that cannot run, so nothing starts a game.
+    struct NoSweep;
+
+    impl raul_ui_service::stability::SweepRunner for NoSweep {
+        fn sweep(
+            &self,
+            _list: raul_cli::scene::SweepList,
+            _stop: &(dyn Fn() -> bool + Sync),
+            _on_place: &mut dyn FnMut(&raul_cli::scene::SweepWhere),
+        ) -> Result<raul_cli::scene::SweepEnd, String> {
+            Err("no game".to_owned())
+        }
+    }
+
+    #[test]
+    fn the_stability_test_is_its_own_action_and_not_the_location_pictures() {
+        let mut jobs = Jobs::new(Arc::new(Panicking)).with_sweep(Arc::new(NoSweep));
+        let id = jobs
+            .start_stability(raul_ui_service::stability::StabilityRequest::default())
+            .unwrap();
+        assert!(jobs.wait_all(Duration::from_secs(10)));
+        assert_eq!(
+            jobs.table().get(id).map(|j| j.op.as_str()),
+            Some("stability"),
+            "the job table names the stability test by its own command word"
         );
     }
 

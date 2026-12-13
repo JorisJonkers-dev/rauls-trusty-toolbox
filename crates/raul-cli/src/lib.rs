@@ -75,6 +75,7 @@ pub const OWN_COMMANDS: &[&str] = &[
     "space",
     "bench",
     "scene",
+    "stability",
     "update",
     "config",
     "setup",
@@ -143,6 +144,8 @@ usage:
   raul scene sweep --places <file|sweep-mojave|sweep-capital> [--instance <dir>] [--profile <name>]
                               the stability sweep: a place that stops or hangs is recorded and the sweep goes on (sweep-mojave: 80
                               places; sweep-capital: 42 Capital Wasteland places for Tale of Two Wastelands)
+  raul stability --places <file|sweep-mojave|sweep-capital> [--instance <dir>] [--profile <name>]
+                              the stability test, the same sweep as raul scene sweep, under its own command word
   raul scene places [--out <dir>]
                               write the place files raul carries (mojave-day, mojave-night) to edit
   raul bench game --suite quick|mojave|soak|capital [--baseline <name> | --save-baseline <name>] [--instance <dir>]
@@ -327,6 +330,7 @@ pub fn run_in(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut dyn
         }
         Some("bench") => bench::run(&args[1..], out, err),
         Some("scene") => scene::run(ctx, &args[1..], out, err),
+        Some("stability") => scene::stability_test(ctx, &args[1..], out, err),
         Some("update") => update::run(ctx, &args[1..], out, err),
         Some("config") => config::run(ctx, &args[1..], out, err),
         Some("setup") => setup::run(&args[1..], out, err),

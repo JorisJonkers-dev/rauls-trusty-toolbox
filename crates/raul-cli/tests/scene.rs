@@ -625,3 +625,20 @@ fn a_sweep_names_the_lists_raul_carries_and_refuses_a_name_it_does_not() {
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert!(text(&out).contains("--places"), "{}", text(&out));
 }
+
+#[test]
+fn the_stability_test_has_its_own_command_word_and_the_scene_sweep_still_runs_it() {
+    let f = Fixture::new("scene-sweep-own-word", false);
+    // `raul stability` is the stability test's own command word: the same refusal of a list it does not carry.
+    let out = f.scene(&["stability", "--places", "sweep-nowhere"], &[]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("sweep-mojave, sweep-capital"),
+        "{}",
+        text(&out)
+    );
+    // The old spelling keeps working: it starts the same sweep.
+    let out = f.scene(&["scene", "sweep", "--places", "sweep-mojave"], &[]);
+    assert!(!f.calls().is_empty(), "the old spelling started the game");
+    assert!(!text(&out).contains("no place file"), "{}", text(&out));
+}

@@ -670,6 +670,21 @@ pub(crate) fn run(ctx: &Context, args: &[String], out: &mut dyn Write, err: &mut
     }
 }
 
+/// `raul stability ...`: the stability test, the sweep `raul scene sweep` runs too; `args` are the words after
+/// `stability` (there is no verb: the command word is the action).
+pub(crate) fn stability_test(
+    ctx: &Context,
+    args: &[String],
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let flags = match parse(args) {
+        Ok(f) => f,
+        Err(why) => return crate::usage(err, &format!("{why}\n{USAGE_LINE}")),
+    };
+    one_start(ctx, "sweep", &flags, out, err)
+}
+
 /// `raul bench game ...`: `args` are the words after `game`.
 pub(crate) fn bench_game(
     ctx: &Context,

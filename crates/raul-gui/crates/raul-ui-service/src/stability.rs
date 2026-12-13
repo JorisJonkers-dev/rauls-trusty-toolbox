@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The stability test as a typed job of the window (ADR-0016): `raul scene sweep` over the place lists nv-rs keeps, in
+//! The stability test as a typed job of the window (ADR-0016): `raul stability` over the place lists nv-rs keeps, in
 //! this process, with the place it is at as progress, a Cancel that ends the game start, and one result document.
 //!
 //! The run is the Mojave sweep (80 places) and, when Tale of Two Wastelands is in, the Capital Wasteland sweep (42). The
@@ -368,7 +368,7 @@ mod tests {
         cancel: &CancelHandle,
     ) -> (JobTable, crate::exec::Output) {
         let mut table = JobTable::default();
-        let spec = JobSpec::new(JobId(1), Action::Scene, Vec::new());
+        let spec = JobSpec::new(JobId(1), Action::Stability, Vec::new());
         let runner: Arc<dyn SweepRunner> = fake.clone();
         let out = crate::direct::run_direct(
             &spec,
