@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797187577415,
+  "lastUpdate": 1797194400726,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22735,6 +22735,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.174589999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6e53be679fca44d656b48d11c4c5abef1914fa0",
+          "message": "feat(mods): draw the Installed page with the ui components\n\nThe Installed page is drawn from view data with the egui ui components and gives its frame through Page::frame, the seam Collections uses. Long lists are windowed, the install dialog is built from components and keeps its buttons in view, and the page fits a 402 point window. About 1700 lines of old drawing code are gone.",
+          "timestamp": "2026-12-13T21:37:46+01:00",
+          "tree_id": "7439a076125e92af1af2352a8c8a8bf20b1dd207",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f6e53be679fca44d656b48d11c4c5abef1914fa0"
+        },
+        "date": 1797194399873,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.329006,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.994081,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.707417,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4902039999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.020757,
             "unit": "ms"
           }
         ]
