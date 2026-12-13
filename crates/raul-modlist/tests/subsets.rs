@@ -5,6 +5,7 @@
 //! Beautiful's.
 
 use raul_modlist::{ModEntry, ModList, Source, bundled};
+use raul_testkit as _;
 
 const SUBSETS: &[&str] = &["essentials", "beautiful-lite", "vanilla-plus"];
 
