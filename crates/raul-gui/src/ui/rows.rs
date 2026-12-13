@@ -137,6 +137,114 @@ impl Rows {
     }
 }
 
+/// How far above and below the visible part of a scroll area a row is still drawn, so a quick scroll does not show an
+/// empty gap before the next frame.
+pub const WINDOW_MARGIN: f32 = 240.0;
+
+/// The measured heights of the rows of one windowed list, for the width they were measured at, and the row that held
+/// the keyboard focus when it was last drawn.
+#[derive(Clone, Default)]
+struct Measured {
+    width: f32,
+    by_row: std::collections::HashMap<String, f32>,
+    /// The height of the row drawn last: what a row never measured is taken to be until it is.
+    typical: Option<f32>,
+    focus: Option<String>,
+}
+
+/// What [`windowed`] did in a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Windowed {
+    /// The rows laid out.
+    pub drawn: usize,
+    /// The rows a gap of their measured height stands in for.
+    pub skipped: usize,
+}
+
+/// Lays out `items` one under the other, but only the ones in or near the visible part of the scroll area around
+/// them, so a list of thousands of rows costs a frame of about a screenful. A row that is far off screen and was
+/// measured before is not laid out: a gap of its measured height stands in its place, so the scroll bar and the
+/// position stay right. A row never measured, or measured at another width, is taken to be as high as the row drawn
+/// before it while it is out of view, and laid out to learn its height when it comes into view: the first frame of a
+/// list of thousands lays out a screenful too, and the scroll bar corrects itself as rows are measured.
+/// A row is always laid out while it holds the keyboard focus (the list remembers which one did, so Tab, an arrow
+/// or a screen reader finds it after a scroll), and while `pin` says so (the selected row, the one that takes the
+/// focus next, the one that is dragged). `key` names a row for its measured height; it must be unique in the list.
+///
+/// A skipped row draws no widgets: it is not in the accessibility tree, and nothing in it can take a click.
+pub fn windowed<T>(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[T],
+    key: impl Fn(&T) -> String,
+    pin: impl Fn(&T) -> bool,
+    draw: impl FnMut(&mut egui::Ui, usize, &T),
+) -> Windowed {
+    windowed_with(ui, id, items, key, pin, draw, |_, _, _| {})
+}
+
+/// [`windowed`] that also tells `skipped` the rectangle of every row it did not lay out, for a page that needs
+/// where the rows are (the line a dragged row would land on).
+pub fn windowed_with<T>(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    items: &[T],
+    key: impl Fn(&T) -> String,
+    pin: impl Fn(&T) -> bool,
+    mut draw: impl FnMut(&mut egui::Ui, usize, &T),
+    mut skipped: impl FnMut(usize, &T, egui::Rect),
+) -> Windowed {
+    let store = egui::Id::unique(("windowed", ui.scope_id(), id));
+    let width = ui.available_width();
+    let mut measured = ui
+        .data_mut(|d| d.get_temp::<Measured>(store))
+        .filter(|m| (m.width - width).abs() < 0.5)
+        .unwrap_or_else(|| Measured {
+            width,
+            ..Measured::default()
+        });
+    let clip = ui.clip_rect().expand2(egui::vec2(0.0, WINDOW_MARGIN));
+    let gap = ui.spacing().item_spacing.y;
+    let focus = measured.focus.take();
+    let mut out = Windowed::default();
+    for (i, item) in items.iter().enumerate() {
+        let row = key(item);
+        let top = ui.cursor().min.y;
+        let height = measured.by_row.get(&row).copied().or(measured.typical);
+        if let Some(height) = height
+            && !pin(item)
+            && focus.as_deref() != Some(row.as_str())
+            && (top + height < clip.top() || top > clip.bottom())
+        {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(width, (height - gap).max(0.0)),
+                egui::Sense::hover(),
+            );
+            skipped(i, item, rect);
+            out.skipped += 1;
+            continue;
+        }
+        draw(ui, i, item);
+        out.drawn += 1;
+        let bottom = ui.cursor().min.y;
+        measured.by_row.insert(row.clone(), bottom - top);
+        measured.typical = Some(bottom - top);
+        let rows = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=bottom);
+        if holds_focus(ui, rows) {
+            measured.focus = Some(row);
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(store, measured));
+    out
+}
+
+/// Whether the widget with the keyboard focus lies in `rect`.
+fn holds_focus(ui: &egui::Ui, rect: egui::Rect) -> bool {
+    ui.memory(|m| m.focused())
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|r| r.rect.intersects(rect))
+}
+
 crate::texts!(DEMO {
     DEMO_LABEL = "Sample rows";
     DEMO_FIRST = "Wasteland Flora Overhaul";
@@ -145,7 +253,13 @@ crate::texts!(DEMO {
     DEMO_ROW = "Row";
     DEMO_BETWEEN = "A spaced, divided list that scrolls:";
     DEMO_PANEL = "In a panel the rows are boxes:";
+    DEMO_LONG = "A list of 5000 rows lays out only the rows in view:";
+    DEMO_LAID_OUT = "{n} of 5000 rows laid out";
+    DEMO_LONG_LABEL = "Long list";
 });
+
+/// How many rows the long list of the demo has.
+const DEMO_LONG_ROWS: usize = 5000;
 
 /// The gallery demo of this component.
 pub fn demo(ui: &mut egui::Ui) {
@@ -173,6 +287,28 @@ pub fn demo(ui: &mut egui::Ui) {
             }
         });
     });
+    ui.label(DEMO_LONG);
+    let names: Vec<String> = (1..=DEMO_LONG_ROWS)
+        .map(|n| format!("{DEMO_ROW} {n}"))
+        .collect();
+    let mut laid_out = Windowed::default();
+    Rows::new()
+        .scroll(true)
+        .tall(true)
+        .label(DEMO_LONG_LABEL)
+        .show(ui, |ui| {
+            laid_out = windowed(
+                ui,
+                DEMO_LONG_LABEL,
+                &names,
+                Clone::clone,
+                |_| false,
+                |ui, _, name| {
+                    Row::new().name(name.as_str()).show(ui);
+                },
+            );
+        });
+    ui.label(DEMO_LAID_OUT.replace("{n}", &laid_out.drawn.to_string()));
 }
 
 #[cfg(test)]
@@ -181,7 +317,7 @@ mod tests {
     use crate::theme;
     use crate::ui::row::Row;
     use crate::ui::testing;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     #[test]
     fn the_gap_follows_the_place_and_the_area() {
@@ -308,9 +444,194 @@ mod tests {
         testing::assert_close(heights[2], tokens::GAP_S + 1.0 + tokens::PAD_CARD);
     }
 
+    /// A place past the end of every list of these tests: the scroll area clamps it to the end.
+    const PAST_THE_END: f32 = 1.0e6;
+    /// The frames a scroll area takes to arrive where it was sent: it glides there.
+    const SETTLE: usize = 40;
+
+    /// What a frame of a windowed list reported, and where the scroll area is told to be.
+    #[derive(Default)]
+    struct Frame {
+        /// Where the scroll area goes in the next frame; after that it keeps its own place.
+        jump: Option<f32>,
+        selected: Option<usize>,
+        drawn: Vec<usize>,
+        laid: Windowed,
+        content: f32,
+        bottom: f32,
+    }
+
+    /// Runs `windowed` over `rows` rows in a scroll area; every row is a clickable [`Row`] named "Row n", 40 high
+    /// unless `uneven`, when they are 20 to 100.
+    fn list(rows: usize, uneven: bool) -> egui_kittest::Harness<'static, Frame> {
+        let items: Vec<usize> = (0..rows).collect();
+        testing::harness_state(Frame::default(), move |ui, f| {
+            f.drawn.clear();
+            let mut drawn = Vec::new();
+            let selected = f.selected;
+            let mut area = egui::ScrollArea::vertical();
+            if let Some(offset) = f.jump.take() {
+                area = area.vertical_scroll_offset(offset);
+            }
+            let out = area.show(ui, |ui| {
+                    let laid = windowed(
+                        ui,
+                        "rows",
+                        &items,
+                        ToString::to_string,
+                        |n| Some(*n) == selected,
+                        |ui, i, _| {
+                            drawn.push(i);
+                            if uneven {
+                                let h = 20.0 + (i % 5) as f32 * 20.0;
+                                ui.allocate_exact_size(
+                                    egui::vec2(100.0, h - ui.spacing().item_spacing.y),
+                                    egui::Sense::click(),
+                                );
+                            } else {
+                                Row::new().name(format!("Row {i}")).click(true).show(ui);
+                            }
+                        },
+                    );
+                    (laid, ui.min_rect().bottom())
+                });
+            f.drawn = drawn;
+            f.laid = out.inner.0;
+            f.bottom = out.inner.1 - out.inner_rect.top() + out.state.clamped_offset().y;
+            f.content = out.content_size.y;
+        })
+    }
+
+    #[test]
+    fn a_list_of_5000_rows_lays_out_only_the_rows_in_view_from_the_first_frame() {
+        let mut h = list(5000, false);
+        let first = h.state().laid;
+        assert!(
+            first.drawn < 40,
+            "{} rows laid out in the first frame",
+            first.drawn
+        );
+        assert_eq!(first.drawn + first.skipped, 5000);
+        h.run_steps(3);
+        let settled = h.state().laid;
+        assert!(settled.drawn < 40, "{} rows laid out", settled.drawn);
+        assert_eq!(h.state().drawn[0], 0);
+        assert!(h.query_by_label("Row 0").is_some());
+        assert!(h.query_by_label("Row 4000").is_none());
+        let total = h.query_all_by_role(egui::Role::Button).count();
+        assert!(total < 40, "{total} rows in the accessibility tree");
+    }
+
+    #[test]
+    fn scrolling_reaches_the_first_row_and_the_last() {
+        let mut h = list(5000, false);
+        h.run_steps(3);
+        h.state_mut().jump = Some(PAST_THE_END);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&4999), "{:?}", h.state().drawn);
+        assert!(h.state().laid.drawn < 40);
+        assert!(h.query_by_label("Row 4999").is_some());
+        assert!(h.query_by_label("Row 0").is_none());
+        // The last row ends where the content ends: nothing is left to scroll to.
+        let last = h.get_by_label("Row 4999").rect().bottom();
+        assert!(
+            last > testing::SIZE[1] - 120.0,
+            "the last row is in view, at {last}"
+        );
+        h.state_mut().jump = Some(0.0);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&0));
+        assert!(h.query_by_label("Row 0").is_some());
+        assert!(h.query_by_label("Row 4999").is_none());
+    }
+
+    #[test]
+    fn a_list_of_uneven_rows_scrolls_to_its_last_row_whatever_the_estimates_were() {
+        let mut h = list(300, true);
+        h.run_steps(3);
+        h.state_mut().jump = Some(PAST_THE_END);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&299), "{:?}", h.state().drawn);
+        // Once the last rows are measured, the content ends where the last row ends.
+        let state = h.state();
+        assert!(
+            (state.content - state.bottom).abs() < 1.5,
+            "content {} against the end of the rows {}",
+            state.content,
+            state.bottom
+        );
+    }
+
+    #[test]
+    fn a_pinned_row_is_laid_out_far_from_the_view_and_a_gap_keeps_the_others_in_place() {
+        let mut h = list(1000, false);
+        h.state_mut().selected = Some(700);
+        h.run_steps(4);
+        assert!(h.state().drawn.contains(&700), "{:?}", h.state().drawn);
+        assert!(h.state().laid.drawn < 45);
+        // The rows after it keep their places: 700 rows of 40 above, so the scroll area is as long as 1000 rows.
+        h.state_mut().jump = Some(PAST_THE_END);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&999));
+        assert!(h.state().drawn.contains(&700));
+    }
+
+    #[test]
+    fn the_row_with_the_keyboard_focus_stays_laid_out_and_focused_after_a_scroll() {
+        let mut h = list(1000, false);
+        h.run_steps(3);
+        h.get_by_label("Row 3").focus();
+        h.run_steps(3);
+        assert!(h.get_by_label("Row 3").is_focused());
+        h.state_mut().jump = Some(20_000.0);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&500), "the view is far down");
+        assert!(h.state().drawn.contains(&3), "{:?}", h.state().drawn);
+        assert!(h.get_by_label("Row 3").is_focused(), "still focused");
+        // The keyboard still works on it: Enter opens it, as on any row.
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+        assert!(h.get_by_label("Row 3").is_focused());
+    }
+
+    #[test]
+    fn a_selection_kept_by_the_page_survives_scrolling_away_and_back() {
+        let mut h = list(1000, false);
+        h.run_steps(3);
+        h.get_by_label("Row 5").click();
+        h.state_mut().selected = Some(5);
+        h.run_steps(3);
+        h.state_mut().jump = Some(30_000.0);
+        h.run_steps(SETTLE);
+        assert!(h.state().drawn.contains(&5), "the selected row is laid out");
+        h.state_mut().jump = Some(0.0);
+        h.run_steps(SETTLE);
+        assert_eq!(h.state().selected, Some(5));
+        assert!(h.query_by_label("Row 5").is_some());
+    }
+
+    #[test]
+    fn the_rows_in_view_are_named_by_their_own_names() {
+        let mut h = list(2000, false);
+        h.state_mut().jump = Some(8000.0);
+        h.run_steps(SETTLE);
+        // 8000 px of rows 41 high: row 195 is at the top of the view.
+        let named: Vec<String> = h
+            .query_all_by_role(egui::Role::Button)
+            .filter_map(|n| n.accesskit_node().label())
+            .collect();
+        assert!(!named.is_empty());
+        for (i, n) in h.state().drawn.clone().into_iter().enumerate() {
+            let label = format!("Row {n}");
+            assert!(named.contains(&label), "row {i} ({label}) in {named:?}");
+        }
+        assert!(h.query_by_label("Row 1").is_none());
+    }
+
     #[test]
     fn the_demo_draws() {
         let mut h = testing::harness(demo);
         h.run_steps(3);
+        assert!(h.query_by_label_contains("rows laid out").is_some());
     }
 }

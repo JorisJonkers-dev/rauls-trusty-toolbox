@@ -1767,7 +1767,7 @@ impl Mods {
                 .map(|r| r.name.clone())
                 .collect()
         };
-        widgets::windowed(
+        crate::ui::rows::windowed_with(
             ui,
             ("mods-rows", &s.title),
             &names,

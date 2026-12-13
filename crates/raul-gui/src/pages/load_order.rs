@@ -603,7 +603,7 @@ impl LoadOrder {
             let drawn = std::cell::RefCell::new(Vec::new());
             let dragged = self.drag.clone();
             let refocus = self.refocus.clone();
-            widgets::windowed(
+            crate::ui::rows::windowed_with(
                 ui,
                 "plugins",
                 &shown,
