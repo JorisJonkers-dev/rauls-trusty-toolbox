@@ -7,8 +7,11 @@
 //! * 83 settings storage and profile: `settings/settings-full`
 //! * 84 settings high contrast: `settings/settings-high-contrast`
 //! * 89 far building, reduced motion: `lod/lod-generating-reduced-motion`
-//! * 105 to 112 the Nexus key: `settings/settings-nexus-unchecked`, `-premium`, `-free`, `-refused`, `-environment`
-//!   and `-no-keyring`, `-checking`, `-unreadable`
+//! * 105 Nexus, no key: `settings/settings-nexus-no-keyring` (no keyring) and `settings/settings-empty`
+//! * 106 premium: `settings-nexus-premium`; 107 free: `settings-nexus-free`; 108 refused and 109 offline:
+//!   `settings-nexus-refused` (the service does not tell the two apart); 110 private file:
+//!   `settings-nexus-private-file`; 111 environment: `settings-nexus-environment`; 112 remove confirm: not a page
+//!   state: `settings/settings-nexus-remove-confirm` clicks Remove…
 //!
 //! Draws every page fixture, and the overlays of the shell, as PNG files in a folder, for a person to look at:
 //! `cargo run --example pictures -- <folder>`. Nothing compares them and CI does not run this; what the pages do is
@@ -72,6 +75,7 @@ fn save(h: &mut Harness<'_, App>, folder: &Path, name: &str) -> Result<(), Strin
         .map_err(|e| format!("{name}: {e}"))
 }
 
+#[allow(clippy::too_many_lines)]
 fn main() -> Result<(), String> {
     let out: PathBuf = std::env::args_os()
         .nth(1)
@@ -88,8 +92,27 @@ fn main() -> Result<(), String> {
     }
     // Pictures of a page in a display setting: the fixture drawn with high contrast, and with reduced motion.
     for (slug, fixture_name, name, height, display) in [
-        ("settings", "full", "settings-high-contrast", 1700.0, "high-contrast"),
-        ("lod", "generating", "lod-generating-reduced-motion", 800.0, "reduce-motion"),
+        (
+            "settings",
+            "full",
+            "settings-high-contrast",
+            1700.0,
+            "high-contrast",
+        ),
+        (
+            "lod",
+            "generating",
+            "lod-generating-reduced-motion",
+            800.0,
+            "reduce-motion",
+        ),
+        (
+            "settings",
+            "nexus-premium",
+            "settings-nexus-remove-confirm",
+            1700.0,
+            "remove-key",
+        ),
     ] {
         let fixture = pages::fixtures()
             .into_iter()
@@ -99,9 +122,15 @@ fn main() -> Result<(), String> {
         let mut shown = raul_gui::theme::display(&h.ctx);
         match display {
             "high-contrast" => shown.high_contrast = true,
-            _ => shown.reduce_motion = true,
+            "reduce-motion" => shown.reduce_motion = true,
+            _ => {}
         }
         raul_gui::theme::apply(&h.ctx, shown);
+        if display == "remove-key" {
+            h.run_steps(4);
+            h.get_by_label("Remove…").click();
+            h.run_steps(4);
+        }
         let _ = h.try_run();
         save(&mut h, &out.join(slug), name)?;
     }

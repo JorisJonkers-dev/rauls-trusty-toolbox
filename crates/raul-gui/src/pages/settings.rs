@@ -117,7 +117,7 @@ crate::texts!(TEXTS {
     NEXUS_SAVING = "Saving the key";
     NEXUS_CLEARING = "Removing the key";
     NEXUS_CHECKING = "Asking Nexus Mods";
-    NEXUS_NO_KEY = "No key saved";
+    NEXUS_NO_KEY = "No key";
     NEXUS_IN_KEYRING = "Your system keyring";
     NEXUS_IN_FILE = "A private file only you can read";
     NEXUS_FROM_ENV = "The NEXUS_API_KEY setting of this computer";
@@ -1522,7 +1522,10 @@ pub(crate) fn error_block(ui: &mut egui::Ui, t: &Tokens, e: &ErrorText, said: Op
     let line = if said.trim().is_empty() {
         e.detail.to_owned()
     } else {
-        said.clone()
+        said.lines()
+            .map(shell::without_command)
+            .collect::<Vec<_>>()
+            .join(" ")
     };
     let copied = shell::copy_text(e.detail, e.what, &said);
     let copy = crate::blocks::notice_card(ui, t, Mark::Problem, e.what, &line, |ui| {
@@ -1698,6 +1701,13 @@ fn nexus_fixtures(config: &Config) -> Vec<Fixture> {
         page(
             "nexus-free",
             with(kept(Source::File, Some("Courier6"), Some(false))),
+        ),
+        page(
+            "nexus-private-file",
+            with(KeyStatus {
+                keyring_available: false,
+                ..kept(Source::File, Some("Courier6"), Some(true))
+            }),
         ),
         page(
             "nexus-environment",
