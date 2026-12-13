@@ -4,7 +4,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 
 | | Built | Has a test | Tested on some OSes | Tested on all OSes | Not built yet | Needs the game to test | Not needed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Total** | 178/180 | 172 | 172 | 147 | 2 | 3 | 1 |
+| **Total** | 179/181 | 173 | 173 | 148 | 2 | 3 | 1 |
 | **Benchmarks** | 5/6 | 5 | 5 | 5 | 1 | 0 | 0 |
 | raul bench (`bench.suite`) | 5/6 | 5 | 5 | 5 | 1 | 0 | 0 |
 | **Command line** | 7/7 | 7 | 7 | 7 | 0 | 0 | 0 |
@@ -23,8 +23,8 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | Generating the distant view (`lod.generate`) | 13/13 | 12 | 12 | 12 | 0 | 1 | 0 |
 | The LOD settings (`lod.settings`) | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
 | Knowing when the distant view is out of date (`lod.stale`) | 4/4 | 4 | 4 | 4 | 0 | 0 | 0 |
-| **Load order, mods and add-ons** | 26/26 | 26 | 26 | 23 | 0 | 0 | 0 |
-| Add-ons for the mods you have (`mods.addons`) | 8/8 | 8 | 8 | 7 | 0 | 0 | 0 |
+| **Load order, mods and add-ons** | 27/27 | 27 | 27 | 24 | 0 | 0 | 0 |
+| Add-ons for the mods you have (`mods.addons`) | 9/9 | 9 | 9 | 8 | 0 | 0 | 0 |
 | The Instance (`mods.instance`) | 2/2 | 2 | 2 | 1 | 0 | 0 | 0 |
 | Mod lists (`mods.modlist`) | 11/11 | 11 | 11 | 11 | 0 | 0 | 0 |
 | Sorting the load order (`mods.sort`) | 5/5 | 5 | 5 | 4 | 0 | 0 | 0 |
@@ -196,6 +196,7 @@ Generated on main by tally from `catalogue/` (docs/COVERAGE.md, "Feature catalog
 | Every add-on in the list is complete | `mods.addons.list_complete` | tested on all OSes | `crates/raul-drivers/src/addons.rs::the_list_is_valid_and_every_add_on_is_complete` |
 | The small lamp glow is the approved size | `mods.addons.lamp_glow_size` | tested on all OSes | `crates/raul-drivers/src/addons.rs::the_small_lamp_glow_is_the_approved_size` |
 | The add-on goes right above its mod, its plugin after the mod's plugin | `mods.addons.placed_above_trigger` | tested on all OSes | `crates/raul-cli/tests/addons.rs::the_add_on_goes_right_above_street_lights_with_its_plugin_after_the_trigger` |
+| An add-on plugin without the master flag never goes among the masters: after a master trigger it follows the last master | `mods.addons.plugin_after_masters` | tested on all OSes | `crates/raul-cli/tests/addons.rs::after_a_master_trigger_the_add_on_plugin_follows_the_last_master_not_the_trigger` |
 | A turned-off add-on stays off and a removed one is not added back | `mods.addons.off_stays_off` | tested on all OSes | `crates/raul-cli/tests/addons.rs::a_turned_off_add_on_stays_off_and_a_removed_one_is_not_added_back` |
 | A profile without the mod is never touched | `mods.addons.untouched_without_trigger` | tested on all OSes | `crates/raul-cli/tests/addons.rs::a_profile_without_street_lights_is_never_touched` |
 | The check before a game start never stops it | `mods.addons.check_never_stops_start` | tested on all OSes | `crates/raul-cli/tests/addons.rs::the_check_before_a_game_start_never_stops_it` |
