@@ -70,7 +70,7 @@ The parser checks the schema name, unique ids, that every `group` exists, that a
 ### Why no layering yet
 
 The research proposed `extends` so that `beautiful` would be `full-300` plus a layer, and `mega-800` a layer on that.
-Only Beautiful ships now, and the big lists are not installed end to end yet. Layering code with one list to test it on
+Beautiful is the only full list that ships (the three cuts below are copies of its entries, not layers), and the big lists are not installed end to end yet. Layering code with one list to test it on
 is speculative, and a person who picks a list should get the whole look from one file. If a second list needs a shared
 base, version 2 of the schema adds `extends` and the merge rules written up in the research (add, move, disable, id
 unique across the chain); version 1 files stay valid.
@@ -112,7 +112,14 @@ no download. `raul` also reads a list from any path the person gives it, which i
 The parser and the plan live in a new crate `raul-modlist`, with no dependency on a Component, so it builds and tests
 quickly; the install into a Profile is `raul`'s and calls nvmod's install jobs ([ADR-0019](0019-raul-orchestrates-nvmod-manages-mods.md)).
 
-Third-party Mod names appear in `lists/beautiful.toml`. They are references, as in any Vortex collection or Wabbajack
+Three more lists ship beside it, each a flat subset of Beautiful that copies its entries (a test holds them equal, field for
+field): `essentials` (Tale of Two Wastelands, the essential mods, fixes and optimisations; no look or gameplay change),
+`beautiful-lite` (Essentials plus lighting, weather and small graphical mods, without the large texture packs, LOD builds and
+world overhauls) and `vanilla-plus` (Essentials plus utilities, interface, movement and quality-of-life mods). All keep
+Tale of Two Wastelands (target `ttw`, requires `fnv` and `fo3`). A change to Beautiful's entry for a Mod is carried over to
+the subsets by hand; the test names the Mod that was missed.
+
+Third-party Mod names appear in the files under `lists/`. They are references, as in any Vortex collection or Wabbajack
 list; nothing of the Mods themselves is copied.
 
 ## Nexus key and download
