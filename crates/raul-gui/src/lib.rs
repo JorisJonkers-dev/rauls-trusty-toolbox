@@ -6,6 +6,7 @@
 //! * [`theme`], [`fonts`] and [`catalogue`]: the colours, the bundled Inter and every string.
 //! * [`dialog`] and [`jobs`]: modal dialogs, and `raul` commands running in the background.
 //! * [`widgets`]: the redesign's widget kit, the cards, rows, buttons, tags and bars of the spec's section 4.
+//! * [`ui`]: the design demo's component set, one component per `Ui*.vue` of `docs/design/demo-vue/src/ui`.
 //!
 //! The GUI renders the toolkit-free view model of `raul-ui-model` and changes nothing itself: every write is a
 //! `raul` command started through `raul-ui-service`.
@@ -35,6 +36,7 @@ pub mod shell;
 pub mod stepper;
 pub mod store;
 pub mod theme;
+pub mod ui;
 pub mod widgets;
 
 use std::process::ExitCode;
