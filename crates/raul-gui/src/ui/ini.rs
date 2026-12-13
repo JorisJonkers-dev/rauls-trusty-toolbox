@@ -11,7 +11,7 @@ use super::button::{Button, Kind as ButtonKind};
 use super::context::{self, Place};
 use super::field::{self, Field};
 use super::search::Search;
-use super::set_row::SetRow;
+use super::set_row::{self, SetRow};
 use super::tag::Tag;
 use super::tokens::{self, Colors};
 use super::types::{IconName, Tone};
@@ -143,6 +143,9 @@ pub const NONE_REM: f32 = 0.9;
 pub const SEC_REM: f32 = 0.82;
 /// The size of a fixed value in em of the text.
 pub const VALUE_EM: f32 = 0.9;
+/// Under this width the files stand over the lines, and a line's field under its key. The demo's grid has no room
+/// for the 160 px of files beside a line in a small window.
+pub const NARROW: f32 = 600.0;
 
 /// The INI files (`UiIni`).
 #[derive(Debug)]
@@ -245,11 +248,9 @@ impl<'a> Ini<'a> {
                 .max_rect(rect)
                 .layout(egui::Layout::top_down(egui::Align::Min))
         };
-        let files_room = egui::Rect::from_min_size(room.min, egui::vec2(FILES_W, room.height()));
-        let main_room = egui::Rect::from_min_max(
-            egui::pos2(room.left() + FILES_W + tokens::GAP_L, room.top()),
-            room.max,
-        );
+        let narrow = room.width() < NARROW;
+        let files_w = if narrow { room.width() } else { FILES_W };
+        let files_room = egui::Rect::from_min_size(room.min, egui::vec2(files_w, room.height()));
         let mut changed = false;
 
         let builder = column(files_room)
@@ -294,6 +295,18 @@ impl<'a> Ini<'a> {
             changed = true;
         }
 
+        // Beside the files, or under them in a window too small for both.
+        let main_room = if narrow {
+            egui::Rect::from_min_max(
+                egui::pos2(room.left(), left.min_rect().bottom() + tokens::GAP_L),
+                room.max,
+            )
+        } else {
+            egui::Rect::from_min_max(
+                egui::pos2(room.left() + FILES_W + tokens::GAP_L, room.top()),
+                room.max,
+            )
+        };
         let mut main = ui.new_child(column(main_room));
         main.spacing_mut().item_spacing.y = 0.0;
         main.horizontal(|ui| {
@@ -327,7 +340,7 @@ impl<'a> Ini<'a> {
             for (i, line) in section.lines.iter().enumerate() {
                 // Only the last row of the last section is the last child of the lines: no line under it.
                 let last = n + 1 == count && i + 1 == section.lines.len();
-                Self::line(&mut main, &c, line, last, &mut edit, &mut go);
+                Self::line(&mut main, &c, line, last, narrow, &mut edit, &mut go);
             }
         }
 
@@ -358,10 +371,32 @@ impl<'a> Ini<'a> {
         c: &Colors,
         line: &IniLine,
         last: bool,
+        narrow: bool,
         edit: &mut Option<(String, String)>,
         go: &mut Option<String>,
     ) {
         let id = line.k.unwrap_or_else(|| Self::field_id(&line.id));
+        if narrow && line.edit {
+            // The key and its tag on one row, the field under it, as wide as the row.
+            SetRow::new(line.key.clone())
+                .for_id(id)
+                .mono(true)
+                .hl(line.hl)
+                .last(true)
+                .show_with(ui, |ui| Self::marks(ui, line, go));
+            let width = ui.available_width() - 2.0 * set_row::PAD_X;
+            ui.horizontal(|ui| {
+                ui.add_space(set_row::PAD_X);
+                Self::field(ui, id, line, width, edit);
+            });
+            ui.add_space(set_row::PAD_Y);
+            if !last {
+                let y = ui.cursor().top();
+                ui.painter()
+                    .hline(ui.max_rect().x_range(), y - 0.5, egui::Stroke::new(1.0, c.line));
+            }
+            return;
+        }
         SetRow::new(line.key.clone())
             .for_id(id)
             .mono(true)
@@ -371,37 +406,53 @@ impl<'a> Ini<'a> {
             .show_with(ui, |ui| {
                 if line.edit {
                     // The field of a row: as wide as a compact field, with no room of its own under it.
-                    let size = egui::vec2(field::WIDTH_COMPACT, field::HEIGHT_COMPACT);
-                    let column = egui::Layout::top_down(egui::Align::Min);
-                    ui.allocate_ui_with_layout(size, column, |ui| {
-                        context::in_place(ui, Place::Row, |ui| {
-                            let mut value = line.value.clone();
-                            let out = Field::new(id, &mut value, line.key.clone())
-                                .mono(true)
-                                .compact(true)
-                                .show(ui);
-                            if out.response.changed() {
-                                *edit = Some((line.id.clone(), value));
-                            }
-                        });
-                    });
+                    Self::field(ui, id, line, field::WIDTH_COMPACT, edit);
                 } else {
                     let font = tokens::mono(ui, tokens::FS * VALUE_EM);
                     ui.label(egui::RichText::new(&line.value).font(font).color(c.muted));
                 }
-                if let Some(tag) = &line.tag {
-                    Tag::new(tag.clone()).tone(Tone::Warn).show(ui);
-                }
-                if let Some(link) = &line.link {
-                    let mut button = Button::new().kind(ButtonKind::Ghost).icon(IconName::Link);
-                    if let Some(title) = &line.link_title {
-                        button = button.title(title.clone());
-                    }
-                    if button.show(ui).clicked() {
-                        *go = Some(link.clone());
-                    }
+                Self::marks(ui, line, go);
+            });
+    }
+
+    /// The text field of an editable line, `width` wide.
+    fn field(
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        line: &IniLine,
+        width: f32,
+        edit: &mut Option<(String, String)>,
+    ) {
+        let size = egui::vec2(width, field::HEIGHT_COMPACT);
+        let column = egui::Layout::top_down(egui::Align::Min);
+        ui.allocate_ui_with_layout(size, column, |ui| {
+            context::in_place(ui, Place::Row, |ui| {
+                let mut value = line.value.clone();
+                let out = Field::new(id, &mut value, line.key.clone())
+                    .mono(true)
+                    .compact(true)
+                    .show(ui);
+                if out.response.changed() {
+                    *edit = Some((line.id.clone(), value));
                 }
             });
+        });
+    }
+
+    /// The tag after a line's value and the link to the option that sets it.
+    fn marks(ui: &mut egui::Ui, line: &IniLine, go: &mut Option<String>) {
+        if let Some(tag) = &line.tag {
+            Tag::new(tag.clone()).tone(Tone::Warn).show(ui);
+        }
+        if let Some(link) = &line.link {
+            let mut button = Button::new().kind(ButtonKind::Ghost).icon(IconName::Link);
+            if let Some(title) = &line.link_title {
+                button = button.title(title.clone());
+            }
+            if button.show(ui).clicked() {
+                *go = Some(link.clone());
+            }
+        }
     }
 }
 
@@ -710,6 +761,42 @@ mod tests {
         assert_eq!(testing::text_colour(&h, "1920"), Some(c.muted));
         assert!(h.query_by_label("Edited here").is_some(), "the tag");
         assert!(testing::painted(&h, c.sel), "the line the user was sent to");
+    }
+
+    #[test]
+    fn in_a_narrow_room_the_files_stand_over_the_lines_and_a_field_under_its_key() {
+        let mut h = testing::harness_state(start(), |ui, state| {
+            ui.allocate_ui(egui::vec2(NARROW - 200.0, 900.0), |ui| page(ui, state));
+        });
+        h.run_steps(3);
+        let room = NARROW - 200.0;
+        let file = testing::node(&h, egui::Role::Button, "Fallout.ini").rect();
+        let search = h
+            .get_by_role_and_label(egui::Role::SearchInput, SEARCH)
+            .rect();
+        let mods_file = testing::node(&h, egui::Role::Button, "Stewie Tweaks.ini").rect();
+        assert!(file.width() > FILES_W, "the files take the room's width");
+        assert!(search.top() >= mods_file.bottom(), "{search:?} {mods_file:?}");
+        let key = testing::node(&h, egui::Role::Label, "fDefaultFOV").rect();
+        let field = h
+            .get_by_role_and_label(egui::Role::TextInput, "fDefaultFOV")
+            .rect();
+        assert!(field.top() >= key.bottom() - 1.0, "{field:?} {key:?}");
+        assert!(field.right() <= file.left() + room + 1.0);
+        let ai = h
+            .get_by_role_and_label(egui::Role::TextInput, "bUseThreadedAI")
+            .rect();
+        assert!(ai.top() > field.bottom(), "the lines keep their order");
+        h.get_by_role_and_label(egui::Role::TextInput, "fDefaultFOV")
+            .focus();
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::Role::TextInput, "fDefaultFOV")
+            .type_text("0");
+        h.run_steps(2);
+        assert_eq!(h.state().edits.len(), 1, "a narrow field edits too");
+        testing::node(&h, egui::Role::Button, "Go to Resolution").click();
+        h.run_steps(2);
+        assert_eq!(h.state().goes, ["resolution"]);
     }
 
     #[test]
