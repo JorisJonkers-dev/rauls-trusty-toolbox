@@ -345,7 +345,7 @@ Feature: Start: setup wizard, Home and Play
   @US-START-16
   Scenario: Search field opens and closes
     Given Home is shown
-    When I press "Search or go to…"
+    When I press "Search (Ctrl K)"
     Then the search dialog is shown
     When I press Escape
     Then the search dialog is closed

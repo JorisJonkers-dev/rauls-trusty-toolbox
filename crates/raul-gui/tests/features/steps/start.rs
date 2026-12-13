@@ -14,9 +14,9 @@ impl World {
         self.shows_now("Let's get New Vegas ready.")
     }
 
-    /// Whether the top bar shows the wizard's step `n` (1 is the Game step).
+    /// Whether the step bar marks the wizard's step `n` (1 is the Game step).
     fn at_step(&mut self, n: u8) -> bool {
-        self.shows_now(&format!("Setup · step {n} of 8"))
+        self.shows_now(&format!("Setup steps, step {n} of 8"))
     }
 
     /// Walks the wizard forward until its step `n` (1 is Game, 2 is Storage, and so on), pressing Start and then
