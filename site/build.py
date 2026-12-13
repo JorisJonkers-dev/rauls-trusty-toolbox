@@ -5,7 +5,8 @@
     python3 site/build.py --out site/dist
 
 Needs the Markdown package pinned in site/requirements.txt, nothing else. The wiki is docs/wiki/*.md in the order of
-docs/wiki/_order.txt; the demo is docs/design/demo/index.html, copied unchanged.
+docs/wiki/_order.txt; the demo is the build of the Vue design demo (docs/design/demo-vue, `vite build`, one
+self-contained index.html), copied unchanged. Build it first, or point --demo at the file.
 """
 import argparse
 import html
@@ -26,7 +27,7 @@ from shell import CUR, REPO, fill, ic, sidebar, version_links
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 WIKI = ROOT / "docs" / "wiki"
-DEMO = ROOT / "docs" / "design" / "demo" / "index.html"
+DEMO = ROOT / "docs" / "design" / "demo-vue" / "dist" / "index.html"
 BEAUTIFUL = ROOT / "docs" / "images" / "beautiful"
 SHOTS = ROOT / "docs" / "design" / "screenshots"
 PAGES = "https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/"
@@ -151,7 +152,10 @@ def main() -> None:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--gh-pages", type=Path, help="a checkout of the gh-pages branch: its bench/results/ records and the "
                         "github-action-benchmark history (bench/raw/data.js, or bench/data.js before the move) join the repository's own")
+    parser.add_argument("--demo", type=Path, default=DEMO, help="the built Vue design demo (default: docs/design/demo-vue/dist/index.html)")
     args = parser.parse_args()
+    if not args.demo.is_file():
+        sys.exit(f"{args.demo} does not exist: build the Vue design demo first (pnpm install --frozen-lockfile && pnpm exec vite build, in docs/design/demo-vue)")
     out = args.out.resolve()
     if out.exists():
         shutil.rmtree(out)
@@ -163,7 +167,7 @@ def main() -> None:
     (out / "index.html").write_text(fill((SITE / "landing.html").read_text(), "home", "", repo=REPO))
     (out / "demo").mkdir()
     (out / "demo" / "app").mkdir()
-    shutil.copy(DEMO, out / "demo" / "app" / "index.html")  # unchanged; /demo/ shows it under the site's navbar
+    shutil.copy(args.demo, out / "demo" / "app" / "index.html")  # unchanged; /demo/ shows it under the site's navbar
     (out / "demo" / "index.html").write_text(fill((SITE / "demo.html").read_text(), "demo", "../"))
     # GitHub Pages serves this for any unknown path, so its links are absolute
     (out / "404.html").write_text(fill((SITE / "404.html").read_text(), "", "/rauls-trusty-toolbox/"))
