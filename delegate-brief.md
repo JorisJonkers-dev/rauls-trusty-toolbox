@@ -13,7 +13,7 @@ You fix one chunk: the issue ids, files and focus the orchestrator gave you. Not
 - Never touch `components/` submodules or commit on a detached submodule HEAD.
 
 ## Repository rules
-- docs/design/demo is the golden standard. When visible behaviour changes (a label, button, state or
+- docs/design/demo-vue (the Vue demo) is the golden standard. When visible behaviour changes (a label, button, state or
   hover), change the demo first, then the app, using the same words.
 - Words follow GLOSSARY.md (Instance, Profile, Mod, LOD). Reuse existing label consts.
 - New source files start with `// SPDX-License-Identifier: GPL-3.0-only`.

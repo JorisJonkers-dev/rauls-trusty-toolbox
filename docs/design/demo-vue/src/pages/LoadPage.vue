@@ -144,6 +144,7 @@ const v = computed(() => {
             : 'Nothing to move',
           kind: 'primary',
           act: 'sortApply',
+          tour: 'sort-apply',
           dis: !prev.moves.length,
         },
       ]
@@ -164,6 +165,7 @@ const v = computed(() => {
             ? 'primary'
             : 'sec',
           act: 'sortGo',
+          tour: 'sort-go',
         },
       ]
   const chips: [string, string, number][] = prev

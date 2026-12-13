@@ -101,7 +101,7 @@ function goStep(i: number): void {
           note="About 5 minutes, plus the LOD build if you want it now."
         >
           <template #mark><UiWelcomeMark /></template>
-          <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" /></template>
+          <template #action><UiButton kind="primary" lg label="Start" trail="chev" act="wizNext" data-tour="setup-next" /></template>
         </UiHero>
         <component :is="view.vue" v-else-if="view.vue" />
       </UiSetupLayout>
@@ -132,11 +132,11 @@ function goStep(i: number): void {
       </div>
       <UiActionBar v-if="view.changes === 'game'" label="Unsaved settings" note="Unsaved settings" version>
         <UiButton kind="ghost" label="Revert" act="gsDiscard" />
-        <UiButton kind="primary" icon="check" label="Apply" act="gsSave" />
+        <UiButton kind="primary" icon="check" label="Apply" act="gsSave" data-tour="game-apply" />
       </UiActionBar>
       <UiActionBar v-else-if="view.changes === 'profile'" label="Changes" note="Unsaved changes" version>
         <UiButton kind="ghost" label="Discard" act="vDiscard" />
-        <UiButton kind="primary" label="View changes" act="vChanges" />
+        <UiButton kind="primary" label="View changes" act="vChanges" data-tour="changes-view" />
         <UiButton kind="ghost" icon="x" act="vbarX" title="Dismiss" />
       </UiActionBar>
     </main>

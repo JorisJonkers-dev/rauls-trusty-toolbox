@@ -98,7 +98,7 @@ const status = computed(() => ({
         <template #acts>
           <UiButton
             v-if="ttw.state === 'none' || ttw.state === 'update'" kind="primary" sm
-            :verb="ttw.state === 'update' ? 'update' : 'install'" :dis="disabled" :nudge="nudge" @click="emit('install')"
+            :verb="ttw.state === 'update' ? 'update' : 'install'" :dis="disabled" :nudge="nudge" data-tour="ttw-install" @click="emit('install')"
           />
         </template>
       </UiRow>

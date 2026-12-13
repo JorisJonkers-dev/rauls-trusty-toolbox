@@ -32,7 +32,7 @@ const d = computed(() => {
     <UiText v-if="d.extra" spacing="block" :text="d.extra" />
     <template #actions>
       <UiButton kind="ghost" label="Cancel" act="dlgClose" />
-      <UiButton kind="primary" :label="d.ok" act="nameOk" :dis="!d.v.trim()" />
+      <UiButton kind="primary" :label="d.ok" act="nameOk" :dis="!d.v.trim()" data-tour="name-ok" />
     </template>
   </UiDialog>
 </template>

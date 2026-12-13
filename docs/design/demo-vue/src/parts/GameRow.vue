@@ -24,7 +24,7 @@ const NOTE = 'Needs engine support'
       <UiButton kind="ghost" icon="play" title="Play a short tone" act="audTest" :dis="dis" />
     </template>
     <UiSwitch
-      v-if="row.f.type === 'sw'" :model-value="!!row.value" :label="row.f.label" :dis="dis"
+      v-if="row.f.type === 'sw'" :model-value="!!row.value" :label="row.f.label" :dis="dis" :data-tour="`game-${row.f.id}`"
       @update:model-value="emit('toggle', row.f.id)"
     />
     <UiSlider
@@ -33,7 +33,7 @@ const NOTE = 'Needs engine support'
       @update:model-value="emit('set', row.f.id, $event)"
     />
     <UiSelect
-      v-else :model-value="String(row.value)" :opts="row.opts" :label="row.f.label" :dis="dis || row.f.locked"
+      v-else :model-value="String(row.value)" :opts="row.opts" :label="row.f.label" :dis="dis || row.f.locked" :tour="`game-${row.f.id}`"
       @update:model-value="emit('set', row.f.id, $event)"
     />
   </UiSetRow>

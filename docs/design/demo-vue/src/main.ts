@@ -2,10 +2,12 @@
 import { createApp, nextTick } from 'vue'
 import App from './App.vue'
 import { afterRender, install } from './bridge'
+import { installTour } from './tour'
 import './ui/tokens.css'
 import './ui/base.css'
 import './app.css'
 
 install()
+installTour()
 createApp(App).mount('#app')
 nextTick(afterRender)

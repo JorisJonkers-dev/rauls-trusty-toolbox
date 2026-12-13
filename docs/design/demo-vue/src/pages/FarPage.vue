@@ -281,7 +281,7 @@ function setPreset(label: string): void {
         <template #actions>
           <UiButton v-if="v.built && !v.job" kind="ghost" sm icon="mods" label="Manage in Installed" act="lodManage" />
           <UiButton v-if="v.job" label="Cancel…" act="farCancel" />
-          <UiButton v-else kind="primary" :label="v.run[0]" :icon="v.run[1]" act="farBuild" />
+          <UiButton v-else kind="primary" :label="v.run[0]" :icon="v.run[1]" act="farBuild" data-tour="lod-build" />
         </template>
       </UiLodHero>
       <UiGroup title="Distant land by type" :parts="TYPES" :foldable="false">

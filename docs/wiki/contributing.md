@@ -21,8 +21,8 @@ that part's repository. It reaches raul as a version bump.
 ## This site
 
 The pages you are reading are Markdown files in `docs/wiki/` and are changed through pull requests like code. The
-[demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) comes from `docs/design/demo/`, and the [tour](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/tour/) from `site/`. A change to any of them is
-published when it reaches the main branch. `python3 site/build.py --out <folder>` builds the whole site on your computer.
+[demo](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/demo/) is the build of the Vue design demo in `docs/design/demo-vue/`, and the [tour](https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/tour/) from `site/` (it drives that demo, and finds what it points at by `data-tour` attributes). A change to any of them is
+published when it reaches the main branch. `python3 site/build.py --out <folder>` builds the whole site on your computer, once the Vue demo is built (`pnpm exec vite build` in `docs/design/demo-vue/`).
 
 ## Security
 

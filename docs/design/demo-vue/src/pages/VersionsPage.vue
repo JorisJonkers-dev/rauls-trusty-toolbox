@@ -76,6 +76,7 @@ const v = computed(() => {
         label: 'Delete version…',
         icon: 'trash',
         danger: true,
+        tour: 'version-delete',
         run: () => act('vDelete', x.id),
       },
     ]
@@ -163,14 +164,14 @@ function pickStatus(label: string): void {
           <UiStatus v-else-if="r.st === 'fail'" kind="err" label="Crashed" />
           <UiStatus v-else kind="off" label="Not tested" />
         </template>
-        <template #meta2><UiTip :tip="r.share" edge="l">{{ r.size }}</UiTip></template>
+        <template #meta2><UiTip :tip="r.share" edge="l" :data-tour="r.share.startsWith('Shared') ? 'shared-size' : undefined">{{ r.size }}</UiTip></template>
         <template #acts>
           <UiButton
             v-if="!r.cur" kind="sec" sm :icon="r.later ? 'redo' : 'undo'" :label="r.later ? 'Use this version' : 'Restore'"
             act="vRevert" :arg="r.id"
           />
           <UiButton kind="ghost" sm icon="camera" label="Compare" act="nav" arg="pics" />
-          <UiMore v-if="!r.cur" :items="r.menu" title="More: delete this version" />
+          <UiMore v-if="!r.cur" :items="r.menu" title="More: delete this version" tour="version-more" />
         </template>
       </UiRow>
       <UiEmpty v-if="!v.rows.length" text="No version matches." />

@@ -104,6 +104,7 @@ const v = computed(() => {
             kind: 'sec',
             act: 'checkUpdates',
             icon: 'refresh',
+            tour: 'system-check',
           },
           { label: 'Technical info', kind: 'ghost', act: 'sysTech' },
           ...(avail || engUpd
@@ -114,6 +115,7 @@ const v = computed(() => {
                     : 'Update all',
                   kind: 'primary' as const,
                   act: 'updateAll',
+                  tour: 'system-update-all',
                   dis: !!engup,
                   title: updLine,
                 },

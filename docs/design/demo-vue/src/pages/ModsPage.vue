@@ -114,6 +114,7 @@ const v = computed(() => {
             act: 'undo',
             title: `Undo: ${last.label}`,
             menuIcon: 'undo',
+            tour: 'undo',
           },
         ]
       : []),
@@ -380,7 +381,7 @@ const v = computed(() => {
     <UiText v-if="v.intro" spacing="note" :text="`No mods of your own in ${v.name} yet. Install the first one from the top of the page.`" />
 
     <UiGroup
-      v-if="v.managed" title="Built in" :parts="LIST" :open="v.managed.open"
+      v-if="v.managed" title="Built in" :parts="LIST" :open="v.managed.open" tour="managed-group"
       @update:open="act('sec', 'managed')"
     >
       <template #chip><UiChip :x="v.managed.x" :of="v.managed.of" verb="enabled" /></template>
@@ -395,7 +396,7 @@ const v = computed(() => {
       >
         <template #tags>
           <UiTag v-if="v.managed.lod.off" label="Disabled" />
-          <UiButton kind="ghost" icon="refresh" act="nav" arg="far" title="Regenerate on the LOD page" />
+          <UiButton kind="ghost" icon="refresh" act="nav" arg="far" title="Regenerate on the LOD page" data-tour="managed-lod-regen" />
           <UiButton kind="ghost" icon="trash" act="genDelete" title="Delete the generated LOD" />
         </template>
       </UiRow>
@@ -456,7 +457,7 @@ const v = computed(() => {
         <template #tags><UiTag label="Fallout 3 DLC" /></template>
         <template #sw>
           <UiSwitch
-            :model-value="d.on" :label="`${d.name} ${d.on ? 'enabled' : 'disabled'}`"
+            :model-value="d.on" :label="`${d.name} ${d.on ? 'enabled' : 'disabled'}`" data-tour="ttw-part"
             @update:model-value="act('ttwPart', d.id)"
           />
         </template>
@@ -472,7 +473,7 @@ const v = computed(() => {
     <template v-for="g in v.groups" :key="g.id">
       <UiDropLine v-if="g.before" />
       <UiGroup
-        :title="g.name" :parts="LIST" grip :open="g.open" :lifted="g.lifted" :drop="g.head"
+        :title="g.name" :parts="LIST" grip tour="group-fold" :open="g.open" :lifted="g.lifted" :drop="g.head"
         :reorder="{ kind: 'group', id: g.id, k: `grp:${g.id}` }" :data-groupcard="g.id" :data-gi="g.gi"
         @update:open="act('grpFold', g.id)"
       >
@@ -498,7 +499,7 @@ const v = computed(() => {
             </template>
             <template #sw>
               <UiSwitch
-                :model-value="r.on" :label="`${r.name} ${r.on ? 'enabled' : 'disabled'}`"
+                :model-value="r.on" :label="`${r.name} ${r.on ? 'enabled' : 'disabled'}`" data-tour="mod-switch"
                 @update:model-value="act('modToggle', r.id)"
               />
             </template>
@@ -513,7 +514,7 @@ const v = computed(() => {
       </UiGroup>
     </template>
     <UiDropLine v-if="v.endGroup" />
-    <UiAddRow label="New group" act="newGroup" k="newgrp" />
+    <UiAddRow label="New group" act="newGroup" k="newgrp" data-tour="new-group" />
     <UiEmpty v-if="v.none" :text="`No mods match${v.q ? ` “${v.q}”` : ''}.`">
       <UiButton kind="ghost" sm label="Clear filters" act="clearFilt" />
     </UiEmpty>

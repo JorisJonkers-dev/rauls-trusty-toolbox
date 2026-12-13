@@ -31,7 +31,7 @@ const m = computed(() => {
     </template>
     <template #actions>
       <UiButton kind="ghost" :label="m.cancel" :act="m.cancelAct" :arg="m.cancelArg" />
-      <UiButton kind="primary" :danger="m.danger" :label="m.ok" :act="m.act" :arg="m.arg" k="dlgok" />
+      <UiButton kind="primary" :danger="m.danger" :label="m.ok" :act="m.act" :arg="m.arg" k="dlgok" data-tour="confirm-ok" />
     </template>
   </UiDialog>
 </template>

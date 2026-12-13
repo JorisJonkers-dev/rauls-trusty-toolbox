@@ -1,5 +1,5 @@
 # The public site (https://jorisjonkers-dev.github.io/rauls-trusty-toolbox/): a landing page, the clickable demo at
-# /demo/, the guided tour at /tour/, the download page at /download/, the vanilla-against-Beautiful sliders at /compare/ and the wiki at /wiki/ (docs/wiki, Markdown). `site/build.py` builds it and
+# /demo/ (the build of the Vue design demo, docs/design/demo-vue), the guided tour at /tour/, the download page at /download/, the vanilla-against-Beautiful sliders at /compare/ and the wiki at /wiki/ (docs/wiki, Markdown). `site/build.py` builds it and
 # `site/check.js` checks it: every internal link resolves, no page logs an error and every tour step ticks.
 #
 # Pages is served from the gh-pages branch, which the bench workflow also writes (bench/raw/ and bench/results/). This workflow only replaces
@@ -14,7 +14,8 @@ name: Pages
 on:
   pull_request:
     paths:
-      - "docs/design/demo/**"
+      - "docs/design/demo-vue/**"
+      - "docs/design/demo/src/**"
       - "docs/design/screenshots/**"
       - "docs/wiki/**"
       - "docs/images/beautiful/**"
@@ -24,7 +25,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "docs/design/demo/**"
+      - "docs/design/demo-vue/**"
+      - "docs/design/demo/src/**"
       - "docs/design/screenshots/**"
       - "docs/wiki/**"
       - "docs/images/beautiful/**"
@@ -47,14 +49,23 @@ jobs:
       - name: Fetch the benchmark records (gh-pages)
         # The history and the records component CI publishes live on gh-pages; the site is built with them.
         run: git clone --depth 1 --branch gh-pages --single-branch "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/gh-pages" || mkdir -p "$RUNNER_TEMP/gh-pages"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.22.1
+      - name: Build the Vue design demo
+        # the demo the site shows and the tour drives: one self-contained index.html (it inlines the legacy sources it reads)
+        working-directory: docs/design/demo-vue
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec vite build
       - name: Build the site
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r site/requirements.txt
           "$RUNNER_TEMP/venv/bin/python" site/build.py --out "$RUNNER_TEMP/site" --gh-pages "$RUNNER_TEMP/gh-pages"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: site/package.json
       - name: Check the site
         env:
           PW_CHANNEL: chrome

@@ -25,7 +25,7 @@ const m = computed(() => {
     <UiButton kind="ghost" sm label="Use an example link" act="nxcSample" />
     <template #actions>
       <UiButton kind="ghost" label="Cancel" act="dlgClose" />
-      <UiButton kind="primary" label="Check" act="nxcCheck" :dis="!m.link.trim()" k="dlgok" />
+      <UiButton kind="primary" label="Check" act="nxcCheck" :dis="!m.link.trim()" k="dlgok" data-tour="nexus-check" />
     </template>
   </UiDialog>
   <UiDialog v-else-if="m && m.step === 'check'" title="Checking the link" size="wide" @close="act('dlgClose')">

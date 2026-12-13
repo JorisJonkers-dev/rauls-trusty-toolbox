@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Raul's Toolbox: the design standard
 
-The clickable demo in [`demo/index.html`](demo/index.html) is the **golden standard for all design work on Raul's Toolbox**. The GUI is built to look and behave like it: layout, colours, wording, flows and keyboard handling. Where the app and the demo differ, the demo wins unless a later decision in this folder says otherwise. Change the design by changing the demo first (sources in [`demo/src/`](demo/src), built with `demo/build.sh`), then the app.
+The clickable Vue demo in [`demo-vue/`](demo-vue) (Vue 3 and TypeScript, built with Vite into one self-contained `index.html`) is the **golden standard for all design work on Raul's Toolbox**. The GUI is built to look and behave like it: layout, colours, wording, flows and keyboard handling. Where the app and the demo differ, the demo wins unless a later decision in this folder says otherwise. Change the design by changing the demo first (its components are in [`demo-vue/src/ui/`](demo-vue/src/ui), its pages in [`demo-vue/src/pages/`](demo-vue/src/pages)), then the app. The older plain-JS demo in [`demo/`](demo) is outdated and no longer a standard: it stays only until nothing reads it (the Vue demo still inlines its state and actions from `demo/src/`).
 
-Open `demo/index.html` in a browser. It starts with the setup wizard and keeps its state in the browser, like a first start of the real app. Everything is clickable; data is mocked.
+Build the Vue demo (`pnpm install --frozen-lockfile && pnpm exec vite build` in `demo-vue/`, or `pnpm dev`) and open `demo-vue/dist/index.html` in a browser; the public site shows the same build at `/demo/`. It starts with the setup wizard and keeps its state in the browser, like a first start of the real app. Everything is clickable; data is mocked.
 
 ## Rules
 
@@ -22,6 +22,12 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 - Location pictures (Side by side): each side picks a profile and a version; filter by world (New Vegas, plus Capital Wasteland when TTW is on), one side-scrolling row with "All N" to expand, search across both worlds; wheel zooms, drag pans.
 
 ## Checking the demo
+
+`pnpm verify` in `demo-vue/` runs the lint, the style rules, the component checks, the types and the three builds (the demo, the component gallery and the judge page). CI runs it as the `design-demo` job.
+
+The public site's guided tour ([`site/tour.js`](../../site/tour.js), at `/tour/`) drives this demo. It reads the demo's state through one read-only hook, `window.__raulTour.snapshot()` ([`demo-vue/src/tour.ts`](demo-vue/src/tour.ts)), and highlights what it points at by `data-tour` attributes, never by styling classes: keep a `data-tour` when restyling or moving a component, and add one to a new control a tour step names. `site/check.js` walks the whole tour in a browser against the built demo.
+
+The scripts below belong to the older demo and still run against it:
 
 `node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, locations, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
 
