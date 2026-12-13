@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797166936679,
+  "lastUpdate": 1797187577415,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22686,6 +22686,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.947169,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7eeedb63528ea5b46d03660b3b26dde23ceba8af",
+          "message": "feat(gui): build the Collections page from the ui components (#1109)\n\nDraws the Collections page through the egui ui components from an owned snapshot, removes the old drawing code and the legacy adapter for this page, and makes the page, the tabs and the time bar counts fit the smallest window. Closes #1102.",
+          "timestamp": "2026-12-13T19:44:27+01:00",
+          "tree_id": "7733c89996cc55e06e2bc7cca6fa706b786d9757",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7eeedb63528ea5b46d03660b3b26dde23ceba8af"
+        },
+        "date": 1797187576356,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.180068,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.481263,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 39.763093999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 3.9427790000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.174589999999999,
             "unit": "ms"
           }
         ]
