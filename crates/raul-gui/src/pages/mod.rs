@@ -19,6 +19,7 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
@@ -255,16 +256,43 @@ pub struct PageCx<'a> {
     pub repaint: Option<egui::Context>,
 }
 
+/// A page built from the `crate::ui` components, which the frame draws in its own slots (`shell::frame::PageSlots`)
+/// without the legacy adapter: the page's bar, its body and what floats over it. The page keeps its state, builds
+/// the view data of each part from it, draws the part and acts on what the person did.
+pub trait Ported {
+    /// Takes in what happened since the last frame, before anything is drawn: the answers of the page's jobs, what the
+    /// dialogs answered.
+    fn update(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>);
+
+    /// The page's bar, which stays at the top while the body scrolls.
+    fn bar(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+
+    /// The page's body, in the page's scrolling area.
+    fn body(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+
+    /// What floats over the page area: its dialogs and bars. Drawn last, in the `Ui` of the whole area.
+    fn over(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+}
+
 /// A page or a flow.
 pub trait Page {
+    /// The page as drawn in the frame's slots, when it is built from the `crate::ui` components; the legacy adapter
+    /// draws every other page ([`Page::ui`]).
+    fn ported(&mut self) -> Option<&mut dyn Ported> {
+        None
+    }
+
     /// Which view it is.
     fn view(&self) -> View;
 
     /// Its title, from the catalogue.
     fn title(&self) -> &'static str;
 
-    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
-    fn state_line(&self) -> String;
+    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1). A ported page has its status in
+    /// its bar.
+    fn state_line(&self) -> String {
+        String::new()
+    }
 
     /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
     /// page gives none, the header shows [`Page::state_line`] plain.
@@ -297,8 +325,10 @@ pub trait Page {
         let _ = (ui, cx);
     }
 
-    /// Draws the page's content.
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+    /// Draws the page's content, for a page the legacy adapter draws; a ported page draws itself in [`Ported`].
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let _ = (ui, cx);
+    }
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.
     fn restore(&mut self, state: &crate::store::AppState) {
