@@ -133,12 +133,16 @@ macro_rules! components {
 }
 
 components! {
+    action_bar => "UiActionBar",
+    add_row => "UiAddRow",
     avatar => "UiAvatar",
     bar => "UiBar",
     bar_chart => "UiBarChart",
     button => "UiButton",
     cat_card => "UiCatCard",
+    cat_grid => "UiCatGrid",
     changelog => "UiChangelog",
+    chart => "UiChart",
     checkbox => "UiCheckbox",
     chip => "UiChip",
     chip_strip => "UiChipStrip",
@@ -147,28 +151,42 @@ components! {
     dialog => "UiDialog",
     dot => "UiDot",
     drag_ghost => "UiDragGhost",
+    drop_line => "UiDropLine",
     empty => "UiEmpty",
     field => "UiField",
+    filter_bar => "UiFilterBar",
     find_bar => "UiFindBar",
     float => "UiFloat",
+    folder => "UiFolder",
+    footer => "UiFooter",
+    group => "UiGroup",
+    hero => "UiHero",
     hit => "UiHit",
     icon => "UiIcon",
+    ini => "UiIni",
+    job_list => "UiJobList",
     kbd => "UiKbd",
+    kv => "UiKv",
     link => "UiLink",
     log => "UiLog",
     log_box => "UiLogBox",
     menu => "UiMenu",
     more => "UiMore",
     next_button => "UiNextButton",
+    notice => "UiNotice",
     option => "UiOption",
+    page => "UiPage",
+    pager => "UiPager",
     pair => "UiPair",
     palette => "UiPalette",
     panel => "UiPanel",
     path => "UiPath",
     pick_list => "UiPickList",
+    picture => "UiPicture",
     question => "UiQuestion",
     route_maps => "UiRouteMaps",
     row => "UiRow",
+    rows => "UiRows",
     run_split => "UiRunSplit",
     search => "UiSearch",
     section => "UiSection",
@@ -179,19 +197,26 @@ components! {
     sidebar => "UiSidebar",
     site => "UiSite",
     slider => "UiSlider",
+    split => "UiSplit",
     stat_tiles => "UiStatTiles",
+    state_hero => "UiStateHero",
     status => "UiStatus",
     stepper => "UiStepper",
     switch => "UiSwitch",
+    tabs => "UiTabs",
     tag => "UiTag",
     task_card => "UiTaskCard",
+    task_cards => "UiTaskCards",
     text => "UiText",
+    time_bar => "UiTimeBar",
     tip => "UiTip",
     tip_layer => "UiTipLayer",
     toggle => "UiToggle",
     toolbar => "UiToolbar",
+    top_bar => "UiTopBar",
     welcome_mark => "UiWelcomeMark",
     window => "UiWindow",
+    wiz_nav => "UiWizNav",
 }
 
 #[cfg(test)]
@@ -201,12 +226,12 @@ mod tests {
 
     #[test]
     fn every_component_of_the_demo_is_listed_once() {
-        assert_eq!(COMPONENTS.len(), 59);
+        assert_eq!(COMPONENTS.len(), 84);
         let mut names: Vec<&str> = COMPONENTS.iter().map(|c| c.name).collect();
         assert!(names.iter().all(|n| n.starts_with("Ui")));
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 59);
+        assert_eq!(names.len(), 84);
         let button = COMPONENTS.iter().find(|c| c.name == "UiButton");
         assert_eq!(button.map(|c| c.module), Some("button"));
         let tiles = COMPONENTS.iter().find(|c| c.name == "UiStatTiles");
