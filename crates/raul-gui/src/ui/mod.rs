@@ -138,6 +138,7 @@ components! {
     avatar => "UiAvatar",
     bar => "UiBar",
     bar_chart => "UiBarChart",
+    big_picture => "UiBigPicture",
     button => "UiButton",
     cat_card => "UiCatCard",
     cat_grid => "UiCatGrid",
@@ -148,8 +149,10 @@ components! {
     chip_strip => "UiChipStrip",
     choice => "UiChoice",
     columns => "UiColumns",
+    detail => "UiDetail",
     dialog => "UiDialog",
     dot => "UiDot",
+    download_run => "UiDownloadRun",
     drag_ghost => "UiDragGhost",
     drop_line => "UiDropLine",
     empty => "UiEmpty",
@@ -164,10 +167,12 @@ components! {
     hit => "UiHit",
     icon => "UiIcon",
     ini => "UiIni",
+    job_card => "UiJobCard",
     job_list => "UiJobList",
     kbd => "UiKbd",
     kv => "UiKv",
     link => "UiLink",
+    lod_hero => "UiLodHero",
     log => "UiLog",
     log_box => "UiLogBox",
     menu => "UiMenu",
@@ -176,6 +181,7 @@ components! {
     notice => "UiNotice",
     option => "UiOption",
     page => "UiPage",
+    page_bar => "UiPageBar",
     pager => "UiPager",
     pair => "UiPair",
     palette => "UiPalette",
@@ -194,6 +200,9 @@ components! {
     select => "UiSelect",
     set_gap => "UiSetGap",
     set_row => "UiSetRow",
+    set_section => "UiSetSection",
+    settings => "UiSettings",
+    setup_layout => "UiSetupLayout",
     sidebar => "UiSidebar",
     site => "UiSite",
     slider => "UiSlider",
@@ -201,6 +210,8 @@ components! {
     stat_tiles => "UiStatTiles",
     state_hero => "UiStateHero",
     status => "UiStatus",
+    step_nav => "UiStepNav",
+    step_progress => "UiStepProgress",
     stepper => "UiStepper",
     switch => "UiSwitch",
     tabs => "UiTabs",
@@ -211,12 +222,15 @@ components! {
     time_bar => "UiTimeBar",
     tip => "UiTip",
     tip_layer => "UiTipLayer",
+    toast => "UiToast",
+    toasts => "UiToasts",
     toggle => "UiToggle",
     toolbar => "UiToolbar",
     top_bar => "UiTopBar",
     welcome_mark => "UiWelcomeMark",
     window => "UiWindow",
     wiz_nav => "UiWizNav",
+    zoom => "UiZoom",
 }
 
 #[cfg(test)]
@@ -226,12 +240,12 @@ mod tests {
 
     #[test]
     fn every_component_of_the_demo_is_listed_once() {
-        assert_eq!(COMPONENTS.len(), 84);
+        assert_eq!(COMPONENTS.len(), 98);
         let mut names: Vec<&str> = COMPONENTS.iter().map(|c| c.name).collect();
         assert!(names.iter().all(|n| n.starts_with("Ui")));
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 84);
+        assert_eq!(names.len(), 98);
         let button = COMPONENTS.iter().find(|c| c.name == "UiButton");
         assert_eq!(button.map(|c| c.module), Some("button"));
         let tiles = COMPONENTS.iter().find(|c| c.name == "UiStatTiles");
