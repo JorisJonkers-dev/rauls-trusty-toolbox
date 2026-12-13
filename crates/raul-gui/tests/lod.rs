@@ -365,6 +365,12 @@ fn a_quit_stops_a_running_lod_build() {
         h.state().quitting(),
         "the window closes once the build ended"
     );
+    // The page reads the plan again once the build ended: those short reads are not the build, and they end by
+    // themselves.
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(60)),
+        "the reads after the build ended"
+    );
     assert_eq!(h.state_mut().jobs_mut().in_flight(), 0);
 }
 
