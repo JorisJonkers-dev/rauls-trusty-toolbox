@@ -5,14 +5,14 @@
 //! what it knows of each, and gets back what the person asked of a row.
 
 use super::{
-    ML_ASKS, ML_ASKS_SUB, ML_CLEAR, ML_COPY_REASON, ML_DOWNLOAD_ROW, ML_FAILED, ML_FOUND_FILE,
-    ML_HAND_NO_SOURCE, ML_INSTALL_ROW, ML_NEEDS_TTW,
-    ML_NO_MATCH, ML_NO_MATCH_FOR, ML_NO_MODS, ML_NOT_FOUND_YET, ML_OFF, ML_OPEN_AGAIN, ML_OPEN_PAGE,
-    ML_PRESENT, ML_RETRY, ML_ROW_DOWNLOADING, ML_ROW_INSTALLING, ML_ROW_QUEUED, ML_SEARCH,
+    ML_ALL, ML_ASKS, ML_ASKS_SUB, ML_CLEAR, ML_COPY_REASON, ML_D_CHECKED, ML_D_FILE, ML_D_IN_LIST,
+    ML_D_IN_LIST_VALUE, ML_D_NO_GROUP, ML_D_NOTE, ML_D_OFF, ML_D_SIZE, ML_D_WHERE, ML_DOWNLOAD_ROW,
+    ML_FAILED, ML_FOUND_FILE, ML_HAND_NO_SOURCE, ML_INSTALL_ROW, ML_NEEDS_TTW, ML_NO_MATCH,
+    ML_NO_MATCH_FOR, ML_NO_MODS, ML_NOT_FOUND_YET, ML_OFF, ML_OPEN_AGAIN, ML_OPEN_PAGE, ML_PRESENT,
+    ML_RETRY, ML_ROW_DOWNLOADING, ML_ROW_INSTALLING, ML_ROW_QUEUED, ML_SEARCH, ML_SHOW_DISABLED,
     ML_SHOW_LOG, ML_SOURCE_LINK, ML_STATE_BUILT, ML_STATE_DOWNLOAD, ML_STATE_HAND, ML_STATE_READY,
     ML_SWITCH, ML_SWITCHED_OFF_WHY, ML_TIMED_OUT_SUB, ML_UNGROUPED, ML_WAITING_FOR,
-    ML_WAITING_FOR_FILE, ML_D_CHECKED, ML_D_FILE, ML_D_IN_LIST, ML_D_IN_LIST_VALUE, ML_D_NO_GROUP,
-    ML_D_NOTE, ML_D_OFF, ML_D_SIZE, ML_D_WHERE, ML_ALL, ML_SHOW_DISABLED, WAIT_MINUTES,
+    ML_WAITING_FOR_FILE, WAIT_MINUTES,
 };
 use crate::pages::collection_choices as choices;
 use crate::ui::button::{Button, Kind as ButtonKind};
@@ -31,10 +31,13 @@ use crate::ui::status::{Kind as StatusKind, Status};
 use crate::ui::switch::Switch;
 use crate::ui::tag::Tag;
 use crate::ui::toggle::Toggle;
+use crate::ui::tokens;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::types::{IconName, Tone};
 use eframe::egui;
-use raul_ui_model::pages::mod_lists::{self as model, Counts, Filter, ListDoc, PlanRow, Row as Stand, Where};
+use raul_ui_model::pages::mod_lists::{
+    self as model, Counts, Filter, ListDoc, PlanRow, Row as Stand, Where,
+};
 
 /// What the plan view keeps between frames: the search, the filter, the groups folded, and the rows
 /// opened. The Collections page and the setup wizard's Mods step show the same plan with it.
@@ -161,17 +164,25 @@ struct RowView<'a> {
 }
 
 /// The grid of the rows of a collection's mods (`CollMods.vue`'s `LIST`).
-fn parts() -> RowParts {
+fn parts(narrow: bool) -> RowParts {
     RowParts {
         num: true,
         lead: Some(Track::Px(24.0)),
-        meta: vec![Track::Px(130.0)],
-        acts: Some(Track::MaxContent),
+        // A narrow row has no column for the site, and its buttons are under the name.
+        meta: if narrow {
+            Vec::new()
+        } else {
+            vec![Track::Px(130.0)]
+        },
+        acts: (!narrow).then_some(Track::MaxContent),
         sw: true,
         chev: true,
         ..RowParts::default()
     }
 }
+
+/// The width of a list under which a row has its buttons under its name.
+const NARROW_ROW: f32 = 560.0;
 
 /// The ids the chips of the filter carry.
 const FILTER_IDS: [(&str, Filter); 5] = [
@@ -212,16 +223,40 @@ pub(in crate::pages) fn filter_bar(ui: &mut egui::Ui, view: &mut PlanView, c: &C
 }
 
 /// The search and the "Show disabled" switch of a collection's tabs (`CollMods.vue`'s toolbar).
-pub(super) fn tools(
-    ui: &mut egui::Ui,
-    view: &mut PlanView,
-    end: impl FnOnce(&mut egui::Ui),
-) {
-    Toolbar::new().end(end).show_with(ui, |ui| {
+pub(super) fn tools(ui: &mut egui::Ui, view: &mut PlanView, end: impl FnOnce(&mut egui::Ui)) {
+    let wide = ui.available_width() >= WIDE_TOOLS;
+    // The switch follows the search when both fit the line, else it has a line of its own.
+    let below = ui.available_width() < TOGGLE_BELOW;
+    let (toolbar, wrapped) = if wide {
+        (Toolbar::new().end(end), None)
+    } else {
+        (Toolbar::new(), Some(end))
+    };
+    toolbar.show_with(ui, |ui| {
         Search::new(&mut view.query, ML_SEARCH).show(ui);
-        Toggle::new(&mut view.show_off, ML_SHOW_DISABLED).show(ui);
+        if !below {
+            Toggle::new(&mut view.show_off, ML_SHOW_DISABLED).show(ui);
+        }
     });
+    if below {
+        Toggle::new(&mut view.show_off, ML_SHOW_DISABLED).show(ui);
+        ui.add_space(tokens::GAP_L);
+    }
+    if let Some(end) = wrapped {
+        // Without the room for the buttons at the end of the line they wrap on a line of their own.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP_M, tokens::GAP_M);
+            end(ui);
+        });
+        ui.add_space(tokens::GAP_L);
+    }
 }
+
+/// The width of the page under which the switch of the tools has a line of its own.
+const TOGGLE_BELOW: f32 = 420.0;
+
+/// The width of the page from which the tools of a tab stand at the end of the search line.
+const WIDE_TOOLS: f32 = 600.0;
 
 /// The groups of the plan, each with its rows: `rows` is the list's Mods in order and `marks` has one entry per
 /// row. Folding and opening a row are kept in `view`; the events a row asks the page for come back.
@@ -333,7 +368,7 @@ pub(in crate::pages) fn plan_groups(
             .iter()
             .any(|i| matches!(rows[*i].row, Stand::Failed(_)));
         Group::new(title)
-            .parts(parts())
+            .parts(parts(ui.available_width() < NARROW_ROW))
             .open(&mut open)
             .chip(move |ui| {
                 Chip::of(x as u64, of as u64, verb).err(failed).show(ui);
@@ -457,8 +492,9 @@ fn plan_row(ui: &mut egui::Ui, row: &PlanRow, view: &RowView<'_>, last: bool) ->
         (Stand::Present, Some(on)) => Some(on),
         _ => None,
     };
+    let narrow = ui.available_width() < NARROW_ROW;
     let mut r = Row::new()
-        .parts(parts())
+        .parts(parts(narrow))
         .num(row.position)
         .name(row.item.name.clone())
         .chev(Chev::Yes)
@@ -482,7 +518,13 @@ fn plan_row(ui: &mut egui::Ui, row: &PlanRow, view: &RowView<'_>, last: bool) ->
     if let Some(sub) = sub {
         r = r.sub(sub);
     }
-    r = r.acts_slot(|ui| row_acts(ui, row, marks, &event));
+    r = if narrow {
+        r.extra(|ui| {
+            ui.horizontal_wrapped(|ui| row_acts(ui, row, marks, &event));
+        })
+    } else {
+        r.acts_slot(|ui| row_acts(ui, row, marks, &event))
+    };
     if let Some(on) = sw {
         let locked = marks.locked;
         let event = &event;
@@ -494,7 +536,8 @@ fn plan_row(ui: &mut egui::Ui, row: &PlanRow, view: &RowView<'_>, last: bool) ->
             }
         });
     }
-    let open_page = row.row == Stand::ToDownload && row.item.from != Where::ByHand && row.page.is_some();
+    let open_page =
+        row.row == Stand::ToDownload && row.item.from != Where::ByHand && row.page.is_some();
     let source = row.item.from == Where::ByHand && row.page.is_some()
         || (row.item.from == Where::Site && row.page.is_some());
     let failed = failed_download(row, marks);
@@ -617,7 +660,10 @@ fn row_acts(
                     .label(ML_WAITING_FOR_FILE)
                     .show(ui);
             } else if marks.found {
-                Status::new().kind(StatusKind::Ok).label(ML_FOUND_FILE).show(ui);
+                Status::new()
+                    .kind(StatusKind::Ok)
+                    .label(ML_FOUND_FILE)
+                    .show(ui);
             } else if marks.timed_out {
                 Status::new()
                     .kind(StatusKind::Warn)
@@ -626,7 +672,10 @@ fn row_acts(
                 if download(ui) {
                     ask(Event::Download);
                 }
-                if small(ButtonKind::Sec, None, ML_RETRY, false).show(ui).clicked() {
+                if small(ButtonKind::Sec, None, ML_RETRY, false)
+                    .show(ui)
+                    .clicked()
+                {
                     ask(Event::Open);
                 }
             } else if marks.wrong.is_some() {
@@ -641,9 +690,14 @@ fn row_acts(
                 }
             } else if row.item.from == Where::ByHand {
                 if row.page.is_some()
-                    && small(ButtonKind::Ghost, Some(IconName::Ext), ML_SOURCE_LINK, false)
-                        .show(ui)
-                        .clicked()
+                    && small(
+                        ButtonKind::Ghost,
+                        Some(IconName::Ext),
+                        ML_SOURCE_LINK,
+                        false,
+                    )
+                    .show(ui)
+                    .clicked()
                 {
                     ask(Event::Open);
                 }
@@ -685,13 +739,18 @@ fn row_acts(
             let install = small(ButtonKind::Sec, None, choices::INSTALL_ASKS, false).show(ui);
             // A screen reader hears which Mod: every such row says "Install".
             let named = choices::INSTALL_NAMED.replace("{name}", &row.item.name);
-            install.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, named.as_str()));
+            install.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, named.as_str())
+            });
             if install.clicked() {
                 ask(Event::Answer);
             }
         }
         Stand::Built if row.item.from == Where::Tool => {
-            Tag::new(ML_NEEDS_TTW).tone(Tone::Warn).icon(IconName::Ttw).show(ui);
+            Tag::new(ML_NEEDS_TTW)
+                .tone(Tone::Warn)
+                .icon(IconName::Ttw)
+                .show(ui);
         }
         Stand::Present | Stand::Built | Stand::Failed(_) | Stand::Off => {}
     }
@@ -759,7 +818,11 @@ mod tests {
         };
         let delta = rows.iter().find(|r| r.item.id == "delta-signs").unwrap();
         let facts = fact_lines(delta, &view);
-        let has = |label: &str, f: &dyn Fn(&str) -> bool| facts.iter().any(|k| k.label == label && k.value.iter().any(|v| f(v)));
+        let has = |label: &str, f: &dyn Fn(&str) -> bool| {
+            facts
+                .iter()
+                .any(|k| k.label == label && k.value.iter().any(|v| f(v)))
+        };
         assert!(has(ML_D_WHERE, &|v| v.contains("checked by its sha256")));
         assert!(has(ML_D_FILE, &|v| v == "delta-signs-1.1.7z"));
         assert!(has(ML_D_SIZE, &|v| v == "90 MB"));

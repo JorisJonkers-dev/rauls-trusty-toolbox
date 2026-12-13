@@ -4,7 +4,24 @@
 //! the page's state (`ModLists::snapshot`) to the view, which the tests read without drawing.
 
 use super::rows::{Event, RowMarks};
-use super::{ML_EMPTY_DOWNLOAD, ML_EMPTY_INSTALL, ML_EMPTY_INSTALLED, Counts, ErrorText, FILL_STARTING, Fetch, Filter, Job, JobId, JobView, KeyStatus, ListDoc, ML_ABOUT_DESC, ML_ABOUT_MINE, ML_ABOUT_MODS, ML_ABOUT_SOURCE, ML_ABOUT_TTW, ML_ADD_KEY, ML_BUNDLED, ML_CHECKING_BUTTON, ML_DONE_NONE, ML_DONE_OFF, ML_DONE_ONE, ML_DONE_TITLE, ML_DOWNLOADING, ML_DOWNLOADING_LIST, ML_DOWNLOAD_ALL, ML_ENABLE_ALL, ML_ENABLING, ML_FAILED_ROW, ML_GROUP_INSTALLED, ML_HAND_WHY_NONE, ML_HAND_WHY_SITE, ML_INSTALL, ML_INSTALLING, ML_INSTALLING_LIST, ML_INSTALL_FAILED, ML_INSTALL_N, ML_INSTALL_ONE, ML_KEY_CHECKING, ML_KEY_UNCHECKED_TITLE, ML_LAST_DONE, ML_LAST_FAILED, ML_LAST_NONE, ML_LAST_RUNNING, ML_LAST_STOPPED, ML_LEGEND_DOWNLOAD, ML_LEGEND_HAND, ML_LEGEND_INSTALLED, ML_LEGEND_READY, ML_MODS, ML_MOD_ONE, ML_NEXT_DOWNLOAD, ML_NEXT_HAND, ML_NEXT_INSTALL, ML_NOT_NEEDED, ML_NOT_SORTED, ML_OF_INSTALLED, ML_OPEN, ML_OPEN_NEXT, ML_OPEN_SETTINGS, ML_PLUGINS, ML_READING_PLAN, ML_REPORT_DOWNLOADED, ML_REPORT_THERE, ML_REPORT_TITLE, ML_REQUIRED, ML_RETRY_ALL, ML_SHOW, ML_SORT, ML_SORT_UNKNOWN, ML_STILL_TO_DOWNLOAD, ML_STOPPED_AT, ML_STOPPED_BODY, ML_STOPPED_TITLE, ML_STOPPING, ML_TAB_DOWNLOAD, ML_TAB_INSTALL, ML_TAB_INSTALLED, ML_TAB_LOG, ML_TAB_OVERVIEW, ML_UNGROUPED, ML_WAITING_ANSWERS, ModLists, Order, Page, PageCx, PlanRow, Row, Run, Where, choices, hand_steps, is_import_error, key_reason, key_unread, model, outcome_text};
+use super::{
+    Counts, ErrorText, FILL_STARTING, Fetch, Filter, Job, JobId, JobView, KeyStatus, ListDoc,
+    ML_ABOUT_DESC, ML_ABOUT_MINE, ML_ABOUT_MODS, ML_ABOUT_SOURCE, ML_ABOUT_TTW, ML_ADD_KEY,
+    ML_BUNDLED, ML_CHECKING_BUTTON, ML_DONE_NONE, ML_DONE_OFF, ML_DONE_ONE, ML_DONE_TITLE,
+    ML_DOWNLOAD_ALL, ML_DOWNLOADING, ML_DOWNLOADING_LIST, ML_EMPTY_DOWNLOAD, ML_EMPTY_INSTALL,
+    ML_EMPTY_INSTALLED, ML_ENABLE_ALL, ML_ENABLING, ML_FAILED_ROW, ML_GROUP_INSTALLED,
+    ML_HAND_WHY_NONE, ML_HAND_WHY_SITE, ML_INSTALL, ML_INSTALL_FAILED, ML_INSTALL_N,
+    ML_INSTALL_ONE, ML_INSTALLING, ML_INSTALLING_LIST, ML_KEY_CHECKING, ML_KEY_UNCHECKED_TITLE,
+    ML_LAST_DONE, ML_LAST_FAILED, ML_LAST_NONE, ML_LAST_RUNNING, ML_LAST_STOPPED,
+    ML_LEGEND_DOWNLOAD, ML_LEGEND_HAND, ML_LEGEND_INSTALLED, ML_LEGEND_READY, ML_MOD_ONE, ML_MODS,
+    ML_NEXT_DOWNLOAD, ML_NEXT_HAND, ML_NEXT_INSTALL, ML_NOT_NEEDED, ML_NOT_SORTED, ML_OF_INSTALLED,
+    ML_OPEN, ML_OPEN_NEXT, ML_OPEN_SETTINGS, ML_PLUGINS, ML_READING_PLAN, ML_REPORT_DOWNLOADED,
+    ML_REPORT_THERE, ML_REPORT_TITLE, ML_REQUIRED, ML_RETRY_ALL, ML_SHOW, ML_SORT, ML_SORT_UNKNOWN,
+    ML_STILL_TO_DOWNLOAD, ML_STOPPED_AT, ML_STOPPED_BODY, ML_STOPPED_TITLE, ML_STOPPING,
+    ML_TAB_DOWNLOAD, ML_TAB_INSTALL, ML_TAB_INSTALLED, ML_TAB_LOG, ML_TAB_OVERVIEW, ML_UNGROUPED,
+    ML_WAITING_ANSWERS, ModLists, Order, Page, PageCx, PlanRow, Row, Run, Where, choices,
+    hand_steps, is_import_error, key_reason, key_unread, model, outcome_text,
+};
 use crate::ui::kv::KvItem;
 use crate::ui::types::{BarSeg, IconName, SegKind, TimeBar, TimeCount, Tone};
 use raul_ui_model::progress::Left;
@@ -618,9 +635,10 @@ impl ModLists {
             .filter(|d| d.needs_ttw())
             .map(|_| self.needs_ttw());
         let bar = Bar {
-            title: self
-                .open_doc()
-                .map_or_else(|| crate::catalogue::PAGE_COLLECTIONS.to_owned(), |d| d.name.clone()),
+            title: self.open_doc().map_or_else(
+                || crate::catalogue::PAGE_COLLECTIONS.to_owned(),
+                |d| d.name.clone(),
+            ),
             icon: (!open).then_some(IconName::Box),
             status: (!open).then(|| self.state_line()),
             open,
@@ -628,18 +646,17 @@ impl ModLists {
             ttw: if open { ttw } else { None },
         };
         let names = cx.shell.profile_names.clone();
-        let dialogs = Dialogs {
-            profile: Self::profile(cx).unwrap_or_default(),
-            names,
-            ttw_ready: self
-                .state
-                .enabled
-                .iter()
-                .any(|(n, on)| *on && n.to_ascii_lowercase().contains("tale of two wastelands")),
-            still_saving: self.nexus.as_ref().is_some_and(|a| !a.saving)
-                && self.pending.has(Job::NexusSave),
-            exporting: self.pending.has(Job::Export),
-        };
+        let dialogs =
+            Dialogs {
+                profile: Self::profile(cx).unwrap_or_default(),
+                names,
+                ttw_ready: self.state.enabled.iter().any(|(n, on)| {
+                    *on && n.to_ascii_lowercase().contains("tale of two wastelands")
+                }),
+                still_saving: self.nexus.as_ref().is_some_and(|a| !a.saving)
+                    && self.pending.has(Job::NexusSave),
+                exporting: self.pending.has(Job::Export),
+            };
         Snapshot {
             bar,
             problem,
@@ -655,9 +672,7 @@ impl ModLists {
             ListRow {
                 id: l.id.clone(),
                 name: l.name.clone(),
-                desc: doc
-                    .and_then(|d| d.description.clone())
-                    .unwrap_or_default(),
+                desc: doc.and_then(|d| d.description.clone()).unwrap_or_default(),
                 ttw: doc.is_some_and(ListDoc::needs_ttw),
                 mods: mods_words(l.mods),
                 size: doc.and_then(ListDoc::total_bytes).map(model::size_words),
@@ -688,8 +703,20 @@ impl ModLists {
                 .as_ref()
                 .is_some_and(|id| !self.state.lists.iter().any(|l| l.id == *id)),
             banner,
-            bundled: self.state.lists.iter().filter(|l| l.bundled).map(row).collect(),
-            mine: self.state.lists.iter().filter(|l| !l.bundled).map(row).collect(),
+            bundled: self
+                .state
+                .lists
+                .iter()
+                .filter(|l| l.bundled)
+                .map(row)
+                .collect(),
+            mine: self
+                .state
+                .lists
+                .iter()
+                .filter(|l| !l.bundled)
+                .map(row)
+                .collect(),
         }
     }
 
@@ -883,7 +910,11 @@ impl ModLists {
     }
 
     /// The card of a finished install.
-    fn done_view(&self, (installed, off, failed, asking): (usize, usize, usize, usize), counts: &Counts) -> RunView {
+    fn done_view(
+        &self,
+        (installed, off, failed, asking): (usize, usize, usize, usize),
+        counts: &Counts,
+    ) -> RunView {
         let mut title = match installed {
             0 => ML_DONE_NONE.to_owned(),
             1 => ML_DONE_ONE.to_owned(),
@@ -1196,7 +1227,12 @@ impl ModLists {
                 (100.0 * num(counts.present) / num(total)).round()
             )),
             counts: vec![
-                count(IconName::Ok, counts.present, ML_LEGEND_INSTALLED, Some(Tone::Ok)),
+                count(
+                    IconName::Ok,
+                    counts.present,
+                    ML_LEGEND_INSTALLED,
+                    Some(Tone::Ok),
+                ),
                 count(IconName::Box, ready, ML_LEGEND_READY, None),
                 count(IconName::Dl, to_download, ML_LEGEND_DOWNLOAD, None),
                 count(IconName::Hand, hand, ML_LEGEND_HAND, Some(Tone::Warn)),
@@ -1242,7 +1278,8 @@ impl ModLists {
                 .map(|g| (g.id.clone(), g.title.clone()))
                 .collect();
             let known = |g: &Option<String>| {
-                g.as_ref().is_some_and(|g| doc.groups.iter().any(|d| d.id == *g))
+                g.as_ref()
+                    .is_some_and(|g| doc.groups.iter().any(|d| d.id == *g))
             };
             if self.rows.iter().any(|r| !known(&r.item.group)) {
                 groups.push((String::new(), ML_UNGROUPED.to_owned()));
@@ -1269,7 +1306,8 @@ impl ModLists {
                     let ready = n(&|r| matches!(r.row, Row::Ready | Row::Asks));
                     let failed = n(&|r| matches!(r.row, Row::Failed(_)));
                     // What the Toolbox builds itself and what the collection switches off is not to install.
-                    let need = members.len() - n(&|r| r.row == Row::Built) - n(&|r| r.row == Row::Off);
+                    let need =
+                        members.len() - n(&|r| r.row == Row::Built) - n(&|r| r.row == Row::Off);
                     Some((
                         title,
                         vec![
@@ -1305,7 +1343,11 @@ impl ModLists {
         ));
         about.push(KvItem::new(
             ML_ABOUT_TTW,
-            if doc.needs_ttw() { ML_REQUIRED } else { ML_NOT_NEEDED },
+            if doc.needs_ttw() {
+                ML_REQUIRED
+            } else {
+                ML_NOT_NEEDED
+            },
         ));
         Overview {
             bar,
@@ -1359,7 +1401,10 @@ impl ModLists {
             download,
             open_next,
             look,
-            install: Some((install_label, need || n == 0 || running || self.inst_run.is_some())),
+            install: Some((
+                install_label,
+                need || n == 0 || running || self.inst_run.is_some(),
+            )),
             enable,
         }
     }
@@ -1371,7 +1416,11 @@ fn key_notice(key: Option<&KeyStatus>, title: &'static str, body: &'static str) 
     let none = key.is_some_and(|k| !k.key_set() && !key_unread(k));
     if body.is_empty() {
         return KeyNotice {
-            title: if title.is_empty() { ML_KEY_CHECKING } else { title },
+            title: if title.is_empty() {
+                ML_KEY_CHECKING
+            } else {
+                title
+            },
             body: "",
             kind: KeyKind::Reading,
             button: None,

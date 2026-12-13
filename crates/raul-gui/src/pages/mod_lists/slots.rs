@@ -4,12 +4,23 @@
 //! press is collected as an [`Act`], and the page acts on them after the frame.
 
 use super::rows::{self, PlanView};
+use super::view::Act;
 use super::view::{
-    Body, BannerKind, DoneAct, DoneTone, DownloadView, KeyKind, KeyNotice, Lists, NextAct, Open,
+    BannerKind, Body, DoneAct, DoneTone, DownloadView, KeyKind, KeyNotice, Lists, NextAct, Open,
     Problem, RunView, Snapshot, Tab,
 };
-use super::view::Act;
-use super::{ExportForm, ML_ABOUT, ML_ADD_NEXUS, ML_ADD_TTW, ML_BUNDLED, ML_CANCEL, ML_CLOSE, ML_COPY_DETAILS, ML_COPY_LOG, ML_DISCARD, ML_DONE, ML_DOWNLOAD_STOPPED_BODY, ML_DOWNLOAD_STOPPED_TITLE, ML_EXPORT, ML_GROUPS, ML_HAND_COUNT, ML_HAND_DONE, ML_HAND_FILE, ML_HAND_FOUND, ML_HAND_TITLE, ML_HAND_WAITING, ML_HIDE_LOG, ML_IMPORT, ML_IMPORT_EMPTY, ML_IMPORT_FROM_NEXUS, ML_LAST_RUN, ML_LOOK_IN_DOWNLOADS, ML_MARK_DONE, ML_MINE, ML_MORE, ML_NEEDS_TTW, ML_NEXT_NOTHING, ML_NEXT_STEP, ML_NONE_OF_YOUR_OWN, ML_NOT_DONE, ML_NO_INSTANCE, ML_NO_MODS, ML_NO_RUN_YET, ML_OPEN_SETTINGS, ML_PICK_ANOTHER, ML_READING, ML_READING_FILE, ML_RESUME, ML_SHOW, ML_SOURCE_LINK, ML_STOPPING, ML_STOP_WATCHING, ML_TAB_LOG, ML_TTW_BODY, ML_TTW_CHIP, ML_TTW_TITLE, ML_WATCH_BODY, ML_WATCH_TITLE, NexusAdd, PageId, Tokens, View, egui};
+use super::{
+    ExportForm, ML_ABOUT, ML_ADD_NEXUS, ML_ADD_TTW, ML_BUNDLED, ML_CANCEL, ML_CLOSE,
+    ML_COPY_DETAILS, ML_COPY_LOG, ML_DISCARD, ML_DONE, ML_DOWNLOAD_STOPPED_BODY,
+    ML_DOWNLOAD_STOPPED_TITLE, ML_EXPORT, ML_GROUPS, ML_HAND_COUNT, ML_HAND_DONE, ML_HAND_FILE,
+    ML_HAND_FOUND, ML_HAND_TITLE, ML_HAND_WAITING, ML_HIDE_LOG, ML_IMPORT, ML_IMPORT_EMPTY,
+    ML_IMPORT_FROM_NEXUS, ML_LAST_RUN, ML_LOOK_IN_DOWNLOADS, ML_MARK_DONE, ML_MINE, ML_MORE,
+    ML_NEEDS_TTW, ML_NEXT_NOTHING, ML_NEXT_STEP, ML_NO_INSTANCE, ML_NO_MODS, ML_NO_RUN_YET,
+    ML_NONE_OF_YOUR_OWN, ML_NOT_DONE, ML_OPEN_SETTINGS, ML_PICK_ANOTHER, ML_READING,
+    ML_READING_FILE, ML_RESUME, ML_SHOW, ML_SOURCE_LINK, ML_STOP_WATCHING, ML_STOPPING, ML_TAB_LOG,
+    ML_TTW_BODY, ML_TTW_CHIP, ML_TTW_TITLE, ML_WATCH_BODY, ML_WATCH_TITLE, NexusAdd, PageId,
+    Tokens, View, egui,
+};
 use crate::shell::frame::PageSlots;
 use crate::ui::bar::Bar;
 use crate::ui::button::{Button, Kind as ButtonKind};
@@ -31,10 +42,10 @@ use crate::ui::tabs::Tab as TabItem;
 use crate::ui::tag::Tag;
 use crate::ui::task_card::TaskCard;
 use crate::ui::task_cards::TaskCards;
+use crate::ui::text::{Spacing, Text};
 use crate::ui::time_bar::TimeBar as UiTimeBar;
 use crate::ui::toolbar::Toolbar;
 use crate::ui::types::{IconName, MenuItem, Tone};
-use crate::ui::text::{Spacing, Text};
 
 /// The page in the frame's slots for one frame.
 pub(super) struct Slots<'a> {
@@ -66,10 +77,11 @@ fn list_parts() -> RowParts {
 }
 
 /// The grid of the rows of the groups' bars (`CollOverview.vue`'s `GROUP`).
-fn group_parts() -> RowParts {
+fn group_parts(narrow: bool) -> RowParts {
+    let (bar, meta) = if narrow { (70.0, 80.0) } else { (260.0, 130.0) };
     RowParts {
-        bar: Some(Track::Px(260.0)),
-        meta: vec![Track::Px(130.0)],
+        bar: Some(Track::Px(bar)),
+        meta: vec![Track::Px(meta)],
         ..RowParts::default()
     }
 }
@@ -92,12 +104,16 @@ fn log_parts() -> RowParts {
 }
 
 /// The grid of the rows of the mods left for a hand download.
-fn hand_parts() -> RowParts {
+fn hand_parts(narrow: bool) -> RowParts {
     RowParts {
-        acts: Some(Track::MaxContent),
+        // A narrow row has its actions under the name.
+        acts: (!narrow).then_some(Track::MaxContent),
         ..RowParts::default()
     }
 }
+
+/// The width of the list under which a collection's row keeps its name and its number of mods only.
+const NARROW_LIST: f32 = 520.0;
 
 /// A small button of `kind`.
 fn small(kind: ButtonKind, label: impl Into<String>) -> Button {
@@ -176,7 +192,10 @@ impl PageSlots for Slots<'_> {
                 let acts = &self.acts;
                 Notice::new(NoticeKind::Info, ML_NO_INSTANCE)
                     .action(|ui| {
-                        if small(ButtonKind::Primary, ML_OPEN_SETTINGS).show(ui).clicked() {
+                        if small(ButtonKind::Primary, ML_OPEN_SETTINGS)
+                            .show(ui)
+                            .clicked()
+                        {
                             acts.borrow_mut().push(Act::OpenSettings);
                         }
                     })
@@ -281,9 +300,19 @@ impl Slots<'_> {
                 })
                 .show(ui);
         }
-        let list_rows = |ui: &mut egui::Ui, rows: &[super::view::ListRow], acts: &std::cell::RefCell<Vec<Act>>| {
+        let list_rows = |ui: &mut egui::Ui,
+                         rows: &[super::view::ListRow],
+                         acts: &std::cell::RefCell<Vec<Act>>| {
+            // A narrow window has no room for the size and the Requires TTW tag next to the name: the open
+            // collection says both.
+            let narrow = ui.available_width() < NARROW_LIST;
             Rows::new().show(ui, |ui| {
                 for (n, r) in rows.iter().enumerate() {
+                    let size = if narrow {
+                        String::new()
+                    } else {
+                        r.size.clone().unwrap_or_default()
+                    };
                     let mut row = UiRow::new()
                         .parts(list_parts())
                         .name(r.name.clone())
@@ -293,11 +322,11 @@ impl Slots<'_> {
                         .lead_slot(|ui| {
                             UiIcon::new(IconName::Box).size(20.0).show(ui);
                         })
-                        .meta([r.mods.clone(), r.size.clone().unwrap_or_default()]);
+                        .meta([r.mods.clone(), size]);
                     if !r.desc.is_empty() {
                         row = row.sub(r.desc.clone());
                     }
-                    if r.ttw {
+                    if r.ttw && !narrow {
                         row = row.tags_slot(|ui| {
                             Tag::new(ML_NEEDS_TTW).icon(IconName::Ttw).show(ui);
                         });
@@ -317,7 +346,10 @@ impl Slots<'_> {
                     if small(ButtonKind::Ghost, ML_IMPORT_EMPTY).show(ui).clicked() {
                         acts.borrow_mut().push(Act::Import);
                     }
-                    if small(ButtonKind::Ghost, ML_IMPORT_FROM_NEXUS).show(ui).clicked() {
+                    if small(ButtonKind::Ghost, ML_IMPORT_FROM_NEXUS)
+                        .show(ui)
+                        .clicked()
+                    {
                         acts.borrow_mut().push(Act::NexusOpen);
                     }
                 });
@@ -377,7 +409,10 @@ impl Slots<'_> {
                 .spin(true)
                 .details(ML_WATCH_BODY)
                 .action(|ui| {
-                    if small(ButtonKind::Ghost, ML_STOP_WATCHING).show(ui).clicked() {
+                    if small(ButtonKind::Ghost, ML_STOP_WATCHING)
+                        .show(ui)
+                        .clicked()
+                    {
                         acts.borrow_mut().push(Act::StopWatching);
                     }
                 })
@@ -405,7 +440,10 @@ impl Slots<'_> {
                 .map_or(ML_NEXT_NOTHING, |(text, ..)| text.as_str());
             TaskCard::new(IconName::Play, ML_NEXT_STEP, sub).show(ui, |ui| {
                 if let Some((_, label, icon, act)) = &ov.next
-                    && small(ButtonKind::Sec, *label).icon(*icon).show(ui).clicked()
+                    && small(ButtonKind::Sec, *label)
+                        .icon(*icon)
+                        .show(ui)
+                        .clicked()
                 {
                     acts.borrow_mut().push(match act {
                         NextAct::Install => Act::Install,
@@ -420,10 +458,11 @@ impl Slots<'_> {
             });
         });
         Section::new().title(ML_GROUPS).card(true).show(ui, |ui| {
+            let narrow = ui.available_width() < NARROW_LIST;
             Rows::new().show(ui, |ui| {
                 for (n, (title, segs, total, text)) in ov.groups.iter().enumerate() {
                     UiRow::new()
-                        .parts(group_parts())
+                        .parts(group_parts(narrow))
                         .name(title.clone())
                         .meta([text.clone()])
                         .last(n + 1 == ov.groups.len())
@@ -662,29 +701,32 @@ impl Slots<'_> {
         }
         let acts = &self.acts;
         let left = open.hand.iter().filter(|h| !h.done).count();
-        Section::new().title(ML_HAND_TITLE).card(true).show(ui, |ui| {
-            Text::new()
-                .spacing(Spacing::Note)
-                .text(
-                    ML_HAND_COUNT
-                        .replace("{n}", &left.to_string())
-                        .replace("{m}", &open.hand.len().to_string()),
-                )
-                .show(ui);
-            Rows::new().show(ui, |ui| {
-                for (n, h) in open.hand.iter().enumerate() {
-                    let mut sub = vec![h.why.clone()];
-                    if let Some(file) = &h.file {
-                        sub.push(ML_HAND_FILE.replace("{file}", file));
-                    }
-                    sub.extend(h.steps.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)));
-                    UiRow::new()
-                        .parts(hand_parts())
-                        .name(h.name.clone())
-                        .sub(sub.join("\n"))
-                        .tall(true)
-                        .last(n + 1 == open.hand.len())
-                        .acts_slot(|ui| {
+        Section::new()
+            .title(ML_HAND_TITLE)
+            .card(true)
+            .show(ui, |ui| {
+                Text::new()
+                    .spacing(Spacing::Note)
+                    .text(
+                        ML_HAND_COUNT
+                            .replace("{n}", &left.to_string())
+                            .replace("{m}", &open.hand.len().to_string()),
+                    )
+                    .show(ui);
+                let narrow = ui.available_width() < NARROW_LIST;
+                Rows::new().show(ui, |ui| {
+                    for (n, h) in open.hand.iter().enumerate() {
+                        let mut sub = vec![h.why.clone()];
+                        if let Some(file) = &h.file {
+                            sub.push(ML_HAND_FILE.replace("{file}", file));
+                        }
+                        sub.extend(
+                            h.steps
+                                .iter()
+                                .enumerate()
+                                .map(|(i, s)| format!("{}. {s}", i + 1)),
+                        );
+                        let hand_acts = |ui: &mut egui::Ui| {
                             if h.page
                                 && small(ButtonKind::Ghost, ML_SOURCE_LINK)
                                     .icon(IconName::Ext)
@@ -710,11 +752,24 @@ impl Slots<'_> {
                                     acts.borrow_mut().push(Act::Mark(h.id.clone(), true));
                                 }
                             }
-                        })
-                        .show(ui);
-                }
+                        };
+                        let row = UiRow::new()
+                            .parts(hand_parts(narrow))
+                            .name(h.name.clone())
+                            .sub(sub.join("\n"))
+                            .tall(true)
+                            .last(n + 1 == open.hand.len());
+                        if narrow {
+                            row.extra(move |ui| {
+                                ui.horizontal_wrapped(hand_acts);
+                            })
+                            .show(ui);
+                        } else {
+                            row.acts_slot(hand_acts).show(ui);
+                        }
+                    }
+                });
             });
-        });
     }
 
     /// The log of the file a row opened.
@@ -723,22 +778,25 @@ impl Slots<'_> {
             return;
         };
         let acts = &self.acts;
-        Section::new().title(log.file.clone()).card(true).show(ui, |ui| {
-            Toolbar::new()
-                .end(|ui| {
-                    if small(ButtonKind::Ghost, ML_HIDE_LOG).show(ui).clicked() {
-                        acts.borrow_mut().push(Act::HideLog);
-                    }
-                    if small(ButtonKind::Ghost, ML_COPY_LOG).show(ui).clicked() {
-                        acts.borrow_mut().push(Act::CopyLog(log.text.clone()));
-                    }
-                })
-                .show(ui);
-            Text::new()
-                .spacing(Spacing::Block)
-                .text(log.text.clone())
-                .show(ui);
-        });
+        Section::new()
+            .title(log.file.clone())
+            .card(true)
+            .show(ui, |ui| {
+                Toolbar::new()
+                    .end(|ui| {
+                        if small(ButtonKind::Ghost, ML_HIDE_LOG).show(ui).clicked() {
+                            acts.borrow_mut().push(Act::HideLog);
+                        }
+                        if small(ButtonKind::Ghost, ML_COPY_LOG).show(ui).clicked() {
+                            acts.borrow_mut().push(Act::CopyLog(log.text.clone()));
+                        }
+                    })
+                    .show(ui);
+                Text::new()
+                    .spacing(Spacing::Block)
+                    .text(log.text.clone())
+                    .show(ui);
+            });
     }
 
     /// The Run log: what the last download did for each file.
@@ -797,7 +855,11 @@ impl Slots<'_> {
                         .note(note.clone())
                         .acts(|ui| {
                             let label = if stopping { ML_STOPPING } else { ML_CANCEL };
-                            if small(ButtonKind::Ghost, label).dis(stopping).show(ui).clicked() {
+                            if small(ButtonKind::Ghost, label)
+                                .dis(stopping)
+                                .show(ui)
+                                .clicked()
+                            {
                                 acts.borrow_mut().push(Act::CancelDownload);
                             }
                         })
@@ -837,7 +899,11 @@ impl Slots<'_> {
             }
             DownloadView::Ended { title, body, ok } => {
                 Notice::new(
-                    if *ok { NoticeKind::Ok } else { NoticeKind::Warn },
+                    if *ok {
+                        NoticeKind::Ok
+                    } else {
+                        NoticeKind::Warn
+                    },
                     title.clone(),
                 )
                 .details(body.clone())

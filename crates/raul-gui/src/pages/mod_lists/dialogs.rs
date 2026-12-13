@@ -4,7 +4,16 @@
 
 use super::slots::Slots;
 use super::view::{Act, Snapshot};
-use super::{ExportAct, ML_ADDING, ML_ADD_AS, ML_ADD_COLLECTION, ML_ADD_NEEDS_TTW, ML_ADD_NOTE, ML_ADD_TO, ML_ASKING_NEXUS, ML_BACK_BUTTON, ML_CANCEL, ML_CHECK, ML_CHECKING, ML_CHECKING_SUB, ML_CHOOSE, ML_ENABLED_STATE, ML_EXPORTING, ML_EXPORT_FOR, ML_EXPORT_NAME, ML_EXPORT_SAVE, ML_GAME_FILES, ML_GOES_IN, ML_LINK, ML_LINK_HINT, ML_MADE_FOR, ML_MODS_LABEL, ML_MODS_ORDER, ML_MODS_SIZE, ML_MOD_FILES, ML_NAME_EMPTY, ML_NAME_TAKEN, ML_NEW_PROFILE, ML_NEW_VEGAS, ML_NEXUS_ADD, ML_NEXUS_ASK, ML_NEXUS_CHECK_FAILED, ML_NEXUS_IDS, ML_PLUGIN_NAMES, ML_PROFILE_NAME, ML_REVISION_LABEL, ML_SAVE_TO, ML_STAYS_OUT, ML_WITH_TTW, NameError, NexusAct, egui, model, validate_name};
+use super::{
+    ExportAct, ML_ADD_AS, ML_ADD_COLLECTION, ML_ADD_NEEDS_TTW, ML_ADD_NOTE, ML_ADD_TO, ML_ADDING,
+    ML_ASKING_NEXUS, ML_BACK_BUTTON, ML_CANCEL, ML_CHECK, ML_CHECKING, ML_CHECKING_SUB, ML_CHOOSE,
+    ML_ENABLED_STATE, ML_EXPORT_FOR, ML_EXPORT_NAME, ML_EXPORT_SAVE, ML_EXPORTING, ML_GAME_FILES,
+    ML_GOES_IN, ML_LINK, ML_LINK_HINT, ML_MADE_FOR, ML_MOD_FILES, ML_MODS_LABEL, ML_MODS_ORDER,
+    ML_MODS_SIZE, ML_NAME_EMPTY, ML_NAME_TAKEN, ML_NEW_PROFILE, ML_NEW_VEGAS, ML_NEXUS_ADD,
+    ML_NEXUS_ASK, ML_NEXUS_CHECK_FAILED, ML_NEXUS_IDS, ML_PLUGIN_NAMES, ML_PROFILE_NAME,
+    ML_REVISION_LABEL, ML_SAVE_TO, ML_STAYS_OUT, ML_WITH_TTW, NameError, NexusAct, egui, model,
+    validate_name,
+};
 use crate::ui::bar::{Bar, Tone as BarTone};
 use crate::ui::button::{Button, Kind as ButtonKind};
 use crate::ui::dialog::{Dialog, Size};
@@ -234,10 +243,8 @@ impl Slots<'_> {
         };
         let acts = &self.acts;
         let d = &snap.dialogs;
-        let ready = !form.name.trim().is_empty()
-            && form.folder.is_some()
-            && !form.picking
-            && !d.exporting;
+        let ready =
+            !form.name.trim().is_empty() && form.folder.is_some() && !form.picking && !d.exporting;
         let label = if d.exporting {
             ML_EXPORTING
         } else {
@@ -248,8 +255,10 @@ impl Slots<'_> {
             .as_ref()
             .map_or_else(String::new, |f| f.display().to_string());
         let mut made_for = if form.ttw { WITH_TTW } else { VANILLA }.to_owned();
+        // A dialog too narrow for the tags beside the name has them under it.
+        let narrow = ui.available_width() < 640.0;
         let rows = RowParts {
-            tags: Some(Track::MaxContent),
+            tags: (!narrow).then_some(Track::MaxContent),
             ..RowParts::default()
         };
         let save = RowParts {
@@ -282,30 +291,41 @@ impl Slots<'_> {
             })
             .show(ui, |ui| {
                 Rows::new().spaced(true).show(ui, |ui| {
-                    UiRow::new()
-                        .parts(rows.clone())
-                        .name(ML_GOES_IN)
-                        .tags_slot(|ui| {
-                            for tag in [
-                                ML_MODS_ORDER,
-                                ML_ENABLED_STATE,
-                                ML_PLUGIN_NAMES,
-                                ML_NEXUS_IDS,
-                            ] {
-                                Tag::new(tag).show(ui);
-                            }
-                        })
-                        .show(ui);
-                    UiRow::new()
+                    let goes_in = |ui: &mut egui::Ui| {
+                        for tag in [
+                            ML_MODS_ORDER,
+                            ML_ENABLED_STATE,
+                            ML_PLUGIN_NAMES,
+                            ML_NEXUS_IDS,
+                        ] {
+                            Tag::new(tag).show(ui);
+                        }
+                    };
+                    let stays_out = |ui: &mut egui::Ui| {
+                        for tag in [ML_MOD_FILES, ML_GAME_FILES] {
+                            Status::new().kind(StatusKind::Ok).label(tag).show(ui);
+                        }
+                    };
+                    let first = UiRow::new().parts(rows.clone()).name(ML_GOES_IN);
+                    let second = UiRow::new()
                         .parts(rows.clone())
                         .name(ML_STAYS_OUT)
-                        .last(true)
-                        .tags_slot(|ui| {
-                            for tag in [ML_MOD_FILES, ML_GAME_FILES] {
-                                Status::new().kind(StatusKind::Ok).label(tag).show(ui);
-                            }
-                        })
-                        .show(ui);
+                        .last(true);
+                    if narrow {
+                        first
+                            .extra(|ui| {
+                                ui.horizontal_wrapped(goes_in);
+                            })
+                            .show(ui);
+                        second
+                            .extra(|ui| {
+                                ui.horizontal_wrapped(stays_out);
+                            })
+                            .show(ui);
+                    } else {
+                        first.tags_slot(goes_in).show(ui);
+                        second.tags_slot(stays_out).show(ui);
+                    }
                 });
                 Field::new(
                     egui::Id::unique("mod-lists-export-name"),

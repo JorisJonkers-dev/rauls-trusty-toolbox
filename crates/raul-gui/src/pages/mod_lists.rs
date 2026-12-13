@@ -2257,7 +2257,8 @@ impl ModLists {
             Act::Sort => cx.shell.go_to = Some(View::Page(PageId::LoadOrder)),
             Act::Mark(id, on) => {
                 if let Some(list) = self.state.open.clone() {
-                    let scope = format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
+                    let scope =
+                        format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
                     super::settings::set_group_fold(ctx, &scope, &id, on);
                 }
             }
@@ -3032,7 +3033,9 @@ pub fn fixtures() -> Vec<super::Fixture> {
         stopping: false,
     };
     downloading.one_run = Some(("alpha-fix".to_owned(), JobId(10)));
-    downloading.one_queue.push_back(("synthetic".to_owned(), "beta-patch".to_owned()));
+    downloading
+        .one_queue
+        .push_back(("synthetic".to_owned(), "beta-patch".to_owned()));
     let mut export = ModLists::with(fixture_state(&[], &[]));
     export.state.open = None;
     export.export = Some(ExportForm {
@@ -3378,10 +3381,7 @@ mod tests {
     }
 
     /// The row of the mod `name` on the page: its button, which the label of its words does not share.
-    fn mod_row<'a>(
-        h: &'a Harness<'static, App>,
-        name: &'a str,
-    ) -> Option<egui_kittest::Node<'a>> {
+    fn mod_row<'a>(h: &'a Harness<'static, App>, name: &'a str) -> Option<egui_kittest::Node<'a>> {
         h.query_by_role_and_label(egui::Role::Button, name)
     }
 
@@ -3488,7 +3488,10 @@ mod tests {
         assert!(mod_row(&h, "Gamma").is_none());
         h.get_by_label("Show disabled").click();
         h.run_steps(3);
-        assert!(mod_row(&h, "Gamma").is_some(), "the switched-off mod shows on request");
+        assert!(
+            mod_row(&h, "Gamma").is_some(),
+            "the switched-off mod shows on request"
+        );
         h.get_by_label("Show disabled").click();
         h.run_steps(3);
         row_button(&h, "Alpha").click();
@@ -3499,7 +3502,10 @@ mod tests {
         );
         // A search with no match says so and offers a way back.
         search(&mut h, "zzz");
-        assert!(h.query_by_label(&ML_NO_MATCH_FOR.replace("{q}", "zzz")).is_some());
+        assert!(
+            h.query_by_label(&ML_NO_MATCH_FOR.replace("{q}", "zzz"))
+                .is_some()
+        );
         h.get_by_label(ML_CLEAR).click();
         h.run_steps(3);
         assert!(mod_row(&h, "Beta").is_some());
@@ -3638,10 +3644,7 @@ mod tests {
         );
         // A search shows what it matches, even in a folded group, and the header still folds it while it is on.
         search(&mut h, "Alp");
-        assert!(
-            mod_row(&h, "Alpha").is_some(),
-            "the search opens the group"
-        );
+        assert!(mod_row(&h, "Alpha").is_some(), "the search opens the group");
         h.get_by_label("Things").click();
         h.run_steps(3);
         assert!(
@@ -3728,8 +3731,16 @@ mod tests {
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        // The call is recorded when the job's thread runs it, which is after the click: wait for it, as the count
+        // would be read too early on a slow start.
+        until(&mut h, "the first fill reaching the command", |_| {
+            !fills(&exec).is_empty()
+        });
         assert_eq!(fills(&exec).len(), 1, "one job at a time");
         gate.release();
+        until(&mut h, "the second fill reaching the command", |_| {
+            fills(&exec).len() >= 2
+        });
         settle(&mut h);
         let all = fills(&exec);
         assert_eq!(all.len(), 2, "{all:?}");
@@ -3917,9 +3928,18 @@ mod tests {
             .type_text("https://www.nexusmods.com/newvegas/collections/tiny-one");
         h.get_by_label(ML_CHECK).click();
         h.run_steps(3);
-        assert!(h.query_by_label(ML_ASKING_NEXUS).is_some(), "the dialog says it asks");
-        assert!(h.query_by_label(ML_CHECK).is_none(), "and there is no Check to press twice");
-        assert!(h.query_by_label(ML_CANCEL).is_some(), "but the check can be cancelled");
+        assert!(
+            h.query_by_label(ML_ASKING_NEXUS).is_some(),
+            "the dialog says it asks"
+        );
+        assert!(
+            h.query_by_label(ML_CHECK).is_none(),
+            "and there is no Check to press twice"
+        );
+        assert!(
+            h.query_by_label(ML_CANCEL).is_some(),
+            "but the check can be cancelled"
+        );
         gate.release();
         settle(&mut h);
         assert!(h.query_by_label(ML_CHECK).is_none(), "the check answered");
@@ -4002,12 +4022,18 @@ mod tests {
         // The Run log keeps what each file came to: the words of the count, and a row for each file.
         show_tab(&mut h, "Run log");
         let summary = "Downloaded 0 · Already there 1 · Failed 1 · By hand 0";
-        assert!(h.query_by_label(summary).is_some(), "the summary counts each kind");
+        assert!(
+            h.query_by_label(summary).is_some(),
+            "the summary counts each kind"
+        );
         assert!(
             h.query_by_label("Alpha").is_some(),
             "the file there already is named"
         );
-        assert!(h.query_by_label("b.7z").is_some(), "the failed file is named");
+        assert!(
+            h.query_by_label("b.7z").is_some(),
+            "the failed file is named"
+        );
         // It stays until the download's own card is closed.
         settle(&mut h);
         assert!(h.query_by_label(summary).is_some());
@@ -4027,8 +4053,7 @@ mod tests {
         );
         let mut h = harness_keyed(&exec, 1280.0, KEY_PREMIUM);
         open_tiny(&mut h);
-        let rows =
-            |h: &Harness<'static, App>| ["Alpha", "Beta"].map(|n| mod_row(h, n).is_some());
+        let rows = |h: &Harness<'static, App>| ["Alpha", "Beta"].map(|n| mod_row(h, n).is_some());
         assert_eq!(rows(&h), [true, true]);
         h.get_by_label("Download all (2)").click();
         let mut seen = Vec::new();
@@ -4120,7 +4145,11 @@ mod tests {
         assert!(
             labels_before.iter().all(|l| matches!(
                 l.as_str(),
-                "Download all (2)" | "Open next 2 pages" | "Look in Downloads" | "Download" | "Open page"
+                "Download all (2)"
+                    | "Open next 2 pages"
+                    | "Look in Downloads"
+                    | "Download"
+                    | "Open page"
             ) || running.contains(l)),
             "something left the page at the click: {:?}",
             labels_before
@@ -4504,7 +4533,10 @@ mod tests {
             calls.contains("modlist watch tiny") && calls.contains("--once"),
             "{calls}"
         );
-        assert!(ready_rows(&mut h) > 0, "the file the watch took in is ready to install");
+        assert!(
+            ready_rows(&mut h) > 0,
+            "the file the watch took in is ready to install"
+        );
         show_tab(&mut h, "Not installed");
         assert!(h.query_by_label(ML_INSTALL_ONE).is_some());
     }
@@ -4544,7 +4576,10 @@ mod tests {
             1,
             "the page looked when it opened, and fetched"
         );
-        assert!(ready_rows(&mut h) > 0, "a file that was in Downloads turns its row Ready without a click");
+        assert!(
+            ready_rows(&mut h) > 0,
+            "a file that was in Downloads turns its row Ready without a click"
+        );
         h.get_by_label(ML_LOOK_IN_DOWNLOADS).click();
         settle(&mut h);
         assert_eq!(looks(&exec), 2, "the button looks again");
@@ -4801,11 +4836,17 @@ mod tests {
             .unwrap()
             .click();
         settle(&mut h);
-        assert!(h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE).is_some());
+        assert!(
+            h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE)
+                .is_some()
+        );
         open_details_of(&mut h, ML_STOPPED_TITLE);
         h.get_by_label(ML_DISCARD).click();
         h.run_steps(3);
-        assert!(h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE).is_none());
+        assert!(
+            h.query_by_role_and_label(egui::Role::Alert, ML_STOPPED_TITLE)
+                .is_none()
+        );
     }
 
     #[test]
@@ -5112,7 +5153,6 @@ mod tests {
         // The profile is created in process (a typed job, not a command line), so only the save is on the calls.
     }
 
-
     #[test]
     fn a_click_on_install_collection_after_a_new_profile_is_named_adds_it() {
         let exec = Arc::new(Canned::new(ok("{}")));
@@ -5209,14 +5249,20 @@ mod tests {
         let mut state = fixture_state(&["delta-signs"], &[]);
         state.enabled = vec![(name.clone(), false)];
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("enable", ModLists::with(state).on(Tab::Installed)), &exec);
+        let mut h = harness_of(
+            page_of("enable", ModLists::with(state).on(Tab::Installed)),
+            &exec,
+        );
         h.get_by_label(&ML_ENABLE_ALL.replace("{n}", "1")).click();
         settle(&mut h);
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
         // `mods enable` runs as a typed job in process, so no command line shows it: the page must still be drawn.
         let _ = (name, calls);
-        assert!(h.query_by_label(&ML_ENABLE_ALL.replace("{n}", "1")).is_some());
+        assert!(
+            h.query_by_label(&ML_ENABLE_ALL.replace("{n}", "1"))
+                .is_some()
+        );
     }
 
     /// A list whose every mod that is downloaded gives its size, so the header can give the size of them all.
@@ -5453,7 +5499,9 @@ mod tests {
         open_tiny(&mut h);
         show_tab(&mut h, "Overview");
         assert!(
-            h.query_all_by_label_contains(&model::size_words(2_000_800)).next().is_some(),
+            h.query_all_by_label_contains(&model::size_words(2_000_800))
+                .next()
+                .is_some(),
             "the size the list gives is on the page"
         );
     }
@@ -5556,10 +5604,7 @@ mod tests {
         h.run_steps(3);
         h.get_by_label("Other").click();
         settle(&mut h);
-        assert!(
-            h.query_by_label("Back").is_some(),
-            "the other list is open"
-        );
+        assert!(h.query_by_label("Back").is_some(), "the other list is open");
         assert!(h.query_by_label(ML_WATCH_TITLE).is_none());
         assert!(h.query_by_label(ML_WAITING_FOR_FILE).is_none());
         assert!(
@@ -5589,10 +5634,7 @@ mod tests {
         h.run_steps(3);
         gate.release();
         settle(&mut h);
-        assert!(
-            h.query_by_label("Back").is_some(),
-            "the other list is open"
-        );
+        assert!(h.query_by_label("Back").is_some(), "the other list is open");
         assert!(
             h.query_by_label(ML_OPEN_AGAIN).is_none(),
             "the refusal was of a wait that was dropped"
@@ -5681,14 +5723,20 @@ mod tests {
     #[test]
     fn the_row_switches_are_disabled_while_an_install_runs() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let idle = harness_of(page_of("switches", ModLists::with(two_present()).on(Tab::Installed)), &exec);
+        let idle = harness_of(
+            page_of("switches", ModLists::with(two_present()).on(Tab::Installed)),
+            &exec,
+        );
         assert!(!switches_disabled(&idle));
         let mut state = two_present();
         state.run = Run::Running {
             list: "synthetic".to_owned(),
             total: 1,
         };
-        let busy = harness_of(page_of("switches-busy", ModLists::with(state).on(Tab::Installed)), &exec);
+        let busy = harness_of(
+            page_of("switches-busy", ModLists::with(state).on(Tab::Installed)),
+            &exec,
+        );
         assert!(switches_disabled(&busy));
     }
 
@@ -5700,7 +5748,10 @@ mod tests {
         let jobs = Jobs::new(exec.clone())
             .with_nexus(no_key_deps())
             .scripted(&["mods-enable", "mods-disable"]);
-        let app = App::fixture(page_of("enabling", ModLists::with(two_present()).on(Tab::Installed)), jobs);
+        let app = App::fixture(
+            page_of("enabling", ModLists::with(two_present()).on(Tab::Installed)),
+            jobs,
+        );
         let mut h = Harness::builder()
             .with_size([1280.0, 1400.0])
             .build_eframe(|cc| {
@@ -6429,11 +6480,21 @@ mod tests {
                 "the bar wraps: {labels:?} at {ys:?}"
             );
         };
-        one_row(&h, &["Open next 2 pages", "Download all (2)", ML_LOOK_IN_DOWNLOADS]);
+        one_row(
+            &h,
+            &[
+                "Open next 2 pages",
+                "Download all (2)",
+                ML_LOOK_IN_DOWNLOADS,
+            ],
+        );
         *exec.hold.lock().unwrap() = Some(("fill", gate.clone()));
         h.get_by_label("Download all (2)").click();
         h.run_steps(6);
-        assert!(h.get_by_label(ML_CANCEL).rect().right() <= 1050.0, "Cancel is inside the window");
+        assert!(
+            h.get_by_label(ML_CANCEL).rect().right() <= 1050.0,
+            "Cancel is inside the window"
+        );
         gate.release();
         settle(&mut h);
     }
@@ -6556,10 +6617,8 @@ mod tests {
         let exec = Arc::new(Canned::new(ok("{}")));
         let h = harness_of(page_of("masters", page), &exec);
         assert!(
-            h.query_by_label(
-                &ML_ENABLE_ALL.replace("{n}", "1")
-            )
-            .is_some(),
+            h.query_by_label(&ML_ENABLE_ALL.replace("{n}", "1"))
+                .is_some(),
             "Enable counts only the plugin whose masters are there"
         );
         assert!(
@@ -6638,7 +6697,11 @@ mod tests {
                 .next()
                 .is_some()
         });
-        assert_eq!(ready_rows(&mut h), 2, "both rows read ready while the run goes");
+        assert_eq!(
+            ready_rows(&mut h),
+            2,
+            "both rows read ready while the run goes"
+        );
         assert!(
             h.query_all_by_label_contains("Downloaded beta.7z · 2 of 2")
                 .next()
@@ -6881,7 +6944,10 @@ mod tests {
         h.run_steps(4);
         exec.gate.release();
         settle(&mut h);
-        assert!(ready_rows(&mut h) > 0, "the file the watch took in is ready to install, although the last read failed");
+        assert!(
+            ready_rows(&mut h) > 0,
+            "the file the watch took in is ready to install, although the last read failed"
+        );
     }
 
     #[test]
@@ -7159,7 +7225,10 @@ mod tests {
     #[test]
     fn an_address_that_is_no_web_link_says_it_cannot_be_opened() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)), &exec);
+        let mut h = harness_of(
+            page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)),
+            &exec,
+        );
         h.get_all_by_label(ML_OPEN_PAGE).next().unwrap().click();
         h.run_steps(2);
         assert!(
@@ -7175,7 +7244,10 @@ mod tests {
     #[test]
     fn an_opened_page_is_confirmed() {
         let exec = Arc::new(Canned::new(ok("{}")));
-        let mut h = harness_of(page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)), &exec);
+        let mut h = harness_of(
+            page_of("ftp", ModLists::with(with_an_ftp_page()).on(Tab::Download)),
+            &exec,
+        );
         h.get_all_by_label(ML_OPEN_PAGE).nth(1).unwrap().click();
         h.run_steps(2);
         assert!(
