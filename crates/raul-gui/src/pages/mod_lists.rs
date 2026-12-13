@@ -5096,7 +5096,7 @@ mod tests {
             "https://www.nexusmods.com/newvegas/collections/tiny-one",
         );
         h.get_by_label(ML_NEW_PROFILE).click();
-        h.run_steps(2);
+        settle(&mut h);
         h.get_by_role(egui::Role::TextInput).click();
         h.run_steps(2);
         h.get_by_role(egui::Role::TextInput).type_text("Mine2");
@@ -5105,6 +5105,31 @@ mod tests {
         // By the keyboard: the button takes the focus and Enter presses it.
         h.get_by_label(ML_ADD_COLLECTION).focus();
         h.key_press(egui::Key::Enter);
+        settle(&mut h);
+        settle(&mut h);
+        let calls = exec.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("--all-enabled"), "{calls}");
+        // The profile is created in process (a typed job, not a command line), so only the save is on the calls.
+    }
+
+
+    #[test]
+    fn a_click_on_install_collection_after_a_new_profile_is_named_adds_it() {
+        let exec = Arc::new(Canned::new(ok("{}")));
+        let mut h = harness(&exec);
+        check_nexus(
+            &mut h,
+            "https://www.nexusmods.com/newvegas/collections/tiny-one",
+        );
+        h.get_by_label(ML_NEW_PROFILE).click();
+        settle(&mut h);
+        h.get_by_role(egui::Role::TextInput).click();
+        h.run_steps(2);
+        h.get_by_role(egui::Role::TextInput).type_text("Mine2");
+        h.run_steps(2);
+        settle(&mut h);
+        // A click, as a person makes it: the dialog has grown for the name, and the button is still under the pointer.
+        h.get_by_label(ML_ADD_COLLECTION).click();
         settle(&mut h);
         settle(&mut h);
         let calls = exec.calls.lock().unwrap().join("\n");
