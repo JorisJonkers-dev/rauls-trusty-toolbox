@@ -34,8 +34,8 @@ that part's repository. It reaches raul as a version bump.</p>
 </div></section>
 <section class="card"><div class="sech"><h2 class="t" id="this-site">This site</h2></div><div class="prose">
 <p>The pages you are reading are Markdown files in <code>docs/wiki/</code> and are changed through pull requests like code. The
-<a href="../demo/">demo</a> comes from <code>docs/design/demo/</code>, and the <a href="../tour/">tour</a> from <code>site/</code>. A change to any of them is
-published when it reaches the main branch. <code>python3 site/build.py --out &lt;folder&gt;</code> builds the whole site on your computer.</p>
+<a href="../demo/">demo</a> is the build of the Vue design demo in <code>docs/design/demo-vue/</code>, and the <a href="../tour/">tour</a> from <code>site/</code> (it drives that demo, and finds what it points at by <code>data-tour</code> attributes). A change to any of them is
+published when it reaches the main branch. <code>python3 site/build.py --out &lt;folder&gt;</code> builds the whole site on your computer, once the Vue demo is built (<code>pnpm exec vite build</code> in <code>docs/design/demo-vue/</code>).</p>
 </div></section>
 <section class="card"><div class="sech"><h2 class="t" id="security">Security</h2></div><div class="prose">
 <p>Report security problems as described in <a href="https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/blob/main/SECURITY.md">SECURITY.md</a>.</p>
