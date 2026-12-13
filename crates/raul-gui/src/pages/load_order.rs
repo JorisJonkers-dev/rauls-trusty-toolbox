@@ -10,7 +10,7 @@ use super::settings::{Pending, Visits, failure_of, start};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_ui_model::pages::home::{doctor_command, parse_order_errors};
 use raul_ui_model::pages::load_order::{
     Master, Message, MessageKind, Phase, Place, Plugin, Problem, State, apply_command,
@@ -500,56 +500,6 @@ impl Page for LoadOrder {
     fn errors(&self) -> &'static [ErrorText] {
         ERRORS
     }
-}
-
-/// Muted words at the right end of the section header `header` titled `title`, before its fold button when it has
-/// one (`fold`). They are laid out in the room the title and the button leave, and cut short in it rather than drawn
-/// over either. A label, not paint, so they are read out like any other words.
-pub(super) fn section_words(
-    ui: &mut egui::Ui,
-    header: egui::Rect,
-    title: &str,
-    fold: bool,
-    words: &str,
-    font: egui::FontId,
-) {
-    use crate::widgets::sizes;
-    let title_font = egui::FontId::new(
-        sizes::SECTION_TITLE_SIZE,
-        egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
-    );
-    let title_width = ui
-        .painter()
-        .layout_no_wrap(title.to_uppercase(), title_font, egui::Color32::PLACEHOLDER)
-        .size()
-        .x;
-    let left = header.left()
-        + sizes::SECTION_PADDING_LEFT
-        + sizes::SECTION_BAR_WIDTH
-        + sizes::SECTION_BAR_GAP
-        + title_width
-        + sizes::SECTION_BAR_GAP;
-    let end = if fold {
-        sizes::SECTION_PADDING + sizes::FOLD_SIZE + 12.0
-    } else {
-        2.0 * sizes::SECTION_PADDING
-    };
-    let room = egui::Rect::from_min_max(
-        egui::pos2(left, header.top()),
-        egui::pos2((header.right() - end).max(left), header.bottom()),
-    );
-    let color = crate::theme::display(ui.ctx()).tokens().muted.color();
-    // A child that takes no room of its own: the header has allocated it already.
-    ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(room)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    )
-    .add(
-        egui::Label::new(RichText::new(words).font(font).color(color))
-            .truncate()
-            .selectable(false),
-    );
 }
 
 /// The report a finished command printed, read by `read`, or why there is none: a command that could not start,
