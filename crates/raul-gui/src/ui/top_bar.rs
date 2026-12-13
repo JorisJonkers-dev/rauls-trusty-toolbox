@@ -287,7 +287,7 @@ fn brand(ui: &egui::Ui, c: &Colors, id: egui::Id, inner: egui::Rect) -> f32 {
     }
     let galley =
         ui.painter()
-            .layout_no_wrap(BRAND.to_owned(), tokens::semibold(ui, tokens::FS), c.brand);
+            .layout_no_wrap(BRAND.to_owned(), tokens::bold(ui, tokens::FS), c.brand);
     let at = egui::pos2(icon.right() + tokens::GAP_M, mid - galley.size().y / 2.0);
     let words = egui::Rect::from_min_size(at, galley.size());
     ui.interact(words, id.with("brand"), egui::Sense::hover())
@@ -590,6 +590,14 @@ mod tests {
         assert_eq!(bar.stroke, Stroke::NONE);
         testing::node(&h, egui::Role::Label, BRAND);
         assert_eq!(testing::text_colour(&h, BRAND), Some(c.brand));
+    }
+
+    #[test]
+    fn the_brand_is_bold_and_the_profile_semibold_as_in_the_demo() {
+        let h = harness(Seen::default());
+        let family = |text: &str| testing::text_font(&h, text).map(|f| f.family);
+        assert_eq!(family(BRAND), Some(testing::face(theme::BOLD)));
+        assert_eq!(family("Beautiful"), Some(testing::face(theme::SEMIBOLD)));
     }
 
     #[test]

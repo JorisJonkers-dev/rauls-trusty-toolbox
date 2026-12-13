@@ -107,6 +107,31 @@ pub fn text_colour<S>(h: &Harness<'_, S>, text: &str) -> Option<egui::Color32> {
         .map(|(_, colour)| colour)
 }
 
+/// The font `text` was painted in during the last frame: the weight a component chose is its family.
+pub fn text_font<S>(h: &Harness<'_, S>, text: &str) -> Option<egui::FontId> {
+    fn walk(shape: &egui::Shape, text: &str) -> Option<egui::FontId> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == text => t
+                .galley
+                .job
+                .sections
+                .first()
+                .map(|s| s.format.font_id.clone()),
+            egui::Shape::Vec(all) => all.iter().find_map(|s| walk(s, text)),
+            _ => None,
+        }
+    }
+    h.output()
+        .shapes
+        .iter()
+        .find_map(|clipped| walk(&clipped.shape, text))
+}
+
+/// The family of the font face `name` of `crate::theme` (`theme::BOLD`).
+pub fn face(name: &str) -> egui::FontFamily {
+    egui::FontFamily::Name(name.into())
+}
+
 /// The node with `role` and `label` in the accessibility tree; panics when there is none or more than one.
 pub fn node<'a, S>(h: &'a Harness<'_, S>, role: egui::Role, label: &'a str) -> Node<'a> {
     h.get_by_role_and_label(role, label)

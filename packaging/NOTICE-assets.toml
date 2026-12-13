@@ -18,6 +18,20 @@ license = "OFL-1.1"
 attribution = "Copyright (c) 2016 The Inter Project Authors"
 
 [[asset]]
+path = "crates/raul-gui/assets/fonts/Inter-Medium.ttf"
+what = "Inter 4.1, medium: the sidebar's pages and other medium-weight labels, compiled into the release raul"
+source = "https://github.com/rsms/inter/releases/tag/v4.1"
+license = "OFL-1.1"
+attribution = "Copyright (c) 2016 The Inter Project Authors"
+
+[[asset]]
+path = "crates/raul-gui/assets/fonts/Inter-Bold.ttf"
+what = "Inter 4.1, bold: the brand, headings and other bold labels, compiled into the release raul"
+source = "https://github.com/rsms/inter/releases/tag/v4.1"
+license = "OFL-1.1"
+attribution = "Copyright (c) 2016 The Inter Project Authors"
+
+[[asset]]
 path = "crates/raul-gui/assets/fonts/Inter-SemiBold.ttf"
 what = "Inter 4.1, semibold: titles and labels, compiled into the release raul"
 source = "https://github.com/rsms/inter/releases/tag/v4.1"

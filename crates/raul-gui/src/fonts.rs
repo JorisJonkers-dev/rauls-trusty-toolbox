@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The bundled fonts (UI-RULES T1, L4): Inter for interface text, in a regular and a semibold face. Both are
+//! The bundled fonts (UI-RULES T1, L4): Inter for interface text, in a regular, a medium, a semibold and a bold
+//! face, the four weights the design demo uses. Both are
 //! compiled into `raul`, so every release carries them, and their licence is shown in the About dialog and listed in
 //! `packaging/NOTICE-assets.toml`. egui's own monospace face stays for paths and versions.
 
@@ -8,8 +9,12 @@ use std::sync::Arc;
 
 /// Inter, regular.
 pub const INTER_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+/// Inter, medium.
+pub const INTER_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
 /// Inter, semibold.
 pub const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+/// Inter, bold.
+pub const INTER_BOLD: &[u8] = include_bytes!("../assets/fonts/Inter-Bold.ttf");
 /// The SIL Open Font License 1.1 text that came with Inter.
 pub const INTER_LICENSE: &str = include_str!("../assets/fonts/OFL.txt");
 
@@ -34,17 +39,23 @@ pub const NOTICES: &[Notice] = &[Notice {
     text: INTER_LICENSE,
 }];
 
-/// The font definitions: Inter first for proportional text with egui's faces as fallback, and a semibold family.
+/// The font definitions: Inter first for proportional text with egui's faces as fallback, and a family for each of
+/// the medium, semibold and bold faces.
 pub fn definitions() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert(
         "inter".into(),
         Arc::new(FontData::from_static(INTER_REGULAR)),
     );
-    fonts.font_data.insert(
-        "inter-semibold".into(),
-        Arc::new(FontData::from_static(INTER_SEMIBOLD)),
-    );
+    for (name, data) in [
+        (crate::theme::MEDIUM, INTER_MEDIUM),
+        (crate::theme::SEMIBOLD, INTER_SEMIBOLD),
+        (crate::theme::BOLD, INTER_BOLD),
+    ] {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(FontData::from_static(data)));
+    }
     let fallback = fonts
         .families
         .get(&FontFamily::Proportional)
@@ -55,11 +66,11 @@ pub fn definitions() -> FontDefinitions {
         .entry(FontFamily::Proportional)
         .or_default()
         .insert(0, "inter".into());
-    let mut semibold = vec!["inter-semibold".to_owned()];
-    semibold.extend(fallback);
-    fonts
-        .families
-        .insert(FontFamily::Name(crate::theme::SEMIBOLD.into()), semibold);
+    for name in [crate::theme::MEDIUM, crate::theme::SEMIBOLD, crate::theme::BOLD] {
+        let mut family = vec![name.to_owned()];
+        family.extend(fallback.iter().cloned());
+        fonts.families.insert(FontFamily::Name(name.into()), family);
+    }
     fonts
 }
 
@@ -78,7 +89,9 @@ mod tests {
         covers(&[ids::gui::shell::FONTS_LICENSED]);
         // A TrueType file starts with version 1.0.
         assert_eq!(&INTER_REGULAR[..4], &[0, 1, 0, 0]);
-        assert_eq!(&INTER_SEMIBOLD[..4], &[0, 1, 0, 0]);
+        for face in [INTER_MEDIUM, INTER_SEMIBOLD, INTER_BOLD] {
+            assert_eq!(&face[..4], &[0, 1, 0, 0]);
+        }
         assert!(INTER_LICENSE.contains("SIL Open Font License, Version 1.1"));
         assert!(
             NOTICES
@@ -88,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn inter_comes_first_and_the_semibold_family_exists() {
+    fn inter_comes_first_and_every_weight_has_its_family() {
         let fonts = definitions();
         assert_eq!(
             fonts.families[&FontFamily::Proportional]
@@ -96,15 +109,23 @@ mod tests {
                 .map(String::as_str),
             Some("inter")
         );
-        let semibold = &fonts.families[&FontFamily::Name(crate::theme::SEMIBOLD.into())];
-        assert_eq!(semibold.first().map(String::as_str), Some("inter-semibold"));
-        assert!(semibold.len() > 1, "a fallback for missing glyphs");
+        for name in [crate::theme::MEDIUM, crate::theme::SEMIBOLD, crate::theme::BOLD] {
+            let family = &fonts.families[&FontFamily::Name(name.into())];
+            assert_eq!(family.first().map(String::as_str), Some(name));
+            assert!(family.len() > 1, "{name}: a fallback for missing glyphs");
+        }
     }
 
     #[test]
     fn the_asset_notices_list_every_bundled_font() {
         let notices = include_str!("../../../packaging/NOTICE-assets.toml");
-        for file in ["Inter-Regular.ttf", "Inter-SemiBold.ttf", "OFL.txt"] {
+        for file in [
+            "Inter-Regular.ttf",
+            "Inter-Medium.ttf",
+            "Inter-SemiBold.ttf",
+            "Inter-Bold.ttf",
+            "OFL.txt",
+        ] {
             assert!(
                 notices.contains(&format!("crates/raul-gui/assets/fonts/{file}")),
                 "{file} is not in packaging/NOTICE-assets.toml"
