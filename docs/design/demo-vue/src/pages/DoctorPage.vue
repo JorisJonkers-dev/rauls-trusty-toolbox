@@ -100,7 +100,7 @@ const v = computed(() => {
         <template #actions>
           <UiButton v-if="v.running" kind="ghost" label="Cancel" act="cancelJob" arg="doctor" />
           <UiButton v-else-if="v.ran" icon="refresh" label="Run again" act="docRun" />
-          <UiButton v-else kind="primary" icon="refresh" label="Run all checks" act="docRun" />
+          <UiButton v-else kind="primary" icon="refresh" label="Run all checks" act="docRun" data-tour="doctor-run" />
         </template>
       </UiPageBar>
     </template>

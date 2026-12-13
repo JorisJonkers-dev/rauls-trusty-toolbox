@@ -14,6 +14,12 @@ const m = computed(() => {
     ? G.menuModel()
     : null
 })
+/* the items of these menus carry a data-tour, for the guided tour (site/tour.js) */
+function tourOf(act?: string): string | undefined {
+  if (act === 'profSwitch') return 'profile-pick'
+  if (act === 'picSet') return 'pic-pick'
+  return undefined
+}
 const items = computed((): MenuItem[] => (m.value?.items ?? []).map((it) => ({
   head: it.head,
   sep: !!it.sep,
@@ -26,6 +32,7 @@ const items = computed((): MenuItem[] => (m.value?.items ?? []).map((it) => ({
   danger: !!it.danger,
   note: it.note,
   title: it.title,
+  tour: tourOf(it.act),
 })))
 /* the trigger exists once the page has been drawn; a menu opened from a menu item (Profile of A…) has none on the page
    and goes where the page's ⋮ menu was */

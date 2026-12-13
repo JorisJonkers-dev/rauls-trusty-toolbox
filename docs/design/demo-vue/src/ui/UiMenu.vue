@@ -156,7 +156,7 @@ watch(() => [p.items, q.value, p.anchor], () => nextTick(place))
           :role="listbox ? 'option' : it.cur === undefined ? 'menuitem' : 'menuitemradio'"
           :aria-selected="listbox ? !!it.cur : undefined"
           :aria-checked="!listbox && it.cur !== undefined ? !!it.cur : undefined"
-          :data-act="it.act" :data-arg="it.act ? it.arg ?? '' : undefined" :disabled="it.dis" :title="it.title"
+          :data-act="it.act" :data-arg="it.act ? it.arg ?? '' : undefined" :data-tour="it.tour" :disabled="it.dis" :title="it.title"
           @click="emit('pick', it)"
         >
           <UiIcon v-if="it.icon" :name="it.icon" :size="16" />

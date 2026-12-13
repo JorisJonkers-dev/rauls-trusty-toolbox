@@ -42,12 +42,14 @@ const BUTTONS: ActBtn[] = [
     kind: 'primary',
     icon: 'plus',
     act: 'mlImport',
+    tour: 'coll-import',
   },
   {
     label: 'Install from Nexus…',
     kind: 'ghost',
     act: 'nxcOpen',
     menuIcon: 'link',
+    tour: 'nexus-open',
   },
   {
     label: 'Export profile…',
@@ -70,6 +72,7 @@ const open = computed((): ActBtn[] => {
       kind: 'ghost',
       act: 'nxcOpen',
       menuIcon: 'link',
+      tour: 'nexus-open',
     },
     {
       label: 'Export profile…',
@@ -185,7 +188,7 @@ const v = computed(() => {
 
     <UiRows v-if="v.rows.length">
       <UiRow
-        v-for="r in v.rows" :key="r.id" :parts="LIST" :name="r.name" :title="r.desc" click chev :data-collrow="r.id"
+        v-for="r in v.rows" :key="r.id" :parts="LIST" :name="r.name" :title="r.desc" click chev :data-collrow="r.id" :data-tour="`coll-${r.id}`"
         @open="act('mlOpen', r.id)"
       >
         <template #lead><UiIcon name="box" :size="20" /></template>

@@ -24,7 +24,7 @@ defineProps<{
         <UiButton kind="ghost" place="nav" icon="chev" act="histFwd" title="Forward (Alt+Right)" :dis="!canFwd" />
       </span>
       <button
-        type="button" class="ui-top-chip" data-act="profMenu" data-arg="top" data-k="profMenu:top" aria-haspopup="menu"
+        type="button" class="ui-top-chip" data-act="profMenu" data-arg="top" data-k="profMenu:top" data-tour="profile-menu" aria-haspopup="menu"
         :aria-expanded="!!profileOpen"
       >
         <UiIcon name="user" :size="16" />Profile <b>{{ profile }}</b><UiIcon name="chevd" :size="14" />

@@ -212,7 +212,7 @@ function matchGame(name: string): void {
         <template #actions>
           <UiButton
             kind="ghost" sm :icon="v.adv ? 'check' : 'sliders'" label="Show advanced settings" :pressed="v.adv"
-            act="gsAdv" k="gsadv"
+            act="gsAdv" k="gsadv" data-tour="game-advanced"
           />
         </template>
       </UiPageBar>

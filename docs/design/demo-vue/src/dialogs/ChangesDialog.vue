@@ -52,7 +52,7 @@ function say(from: string | undefined, to: string): string {
     <template #actions>
       <template v-if="m.groups.length">
         <UiButton kind="ghost" label="Discard all" act="vDiscard" />
-        <UiButton kind="sec" label="Create new version…" act="vCreateStart" />
+        <UiButton kind="sec" label="Create new version…" act="vCreateStart" data-tour="version-create-start" />
         <UiButton kind="primary" icon="check" :label="`Save to ${m.version}`" act="vSaveCur" k="dlgok" />
       </template>
       <UiButton v-else kind="primary" label="Close" act="dlgClose" k="dlgok" />

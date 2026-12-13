@@ -107,6 +107,7 @@ function sub(): string {
       />
       <UiButton
         v-else-if="v.enable" kind="sec" sm icon="check" :label="`Enable all (${v.enable})`" act="mlAllOn"
+        data-tour="coll-enable-all"
       />
     </template>
   </UiToolbar>
@@ -119,7 +120,7 @@ function sub(): string {
   </UiToolbar>
 
   <UiGroup
-    v-for="g in coll.groups" :key="g.id" :title="g.title" :parts="LIST" :open="g.open"
+    v-for="g in coll.groups" :key="g.id" :title="g.title" :parts="LIST" :open="g.open" tour="coll-group-fold"
     @update:open="act('mlFold', g.id)"
   >
     <template v-if="g.act" #extra>
@@ -150,7 +151,7 @@ function sub(): string {
       </template>
       <template #sw>
         <UiSwitch
-          v-if="r.sw" :model-value="r.sw.on" :label="r.sw.label" :dis="r.sw.dis"
+          v-if="r.sw" :model-value="r.sw.on" :label="r.sw.label" :dis="r.sw.dis" data-tour="coll-mod-switch"
           @update:model-value="act('mlModToggle', r.id)"
         />
       </template>
