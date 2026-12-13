@@ -111,6 +111,19 @@ fn settle(h: &mut Harness<'static, App>) {
 }
 
 #[test]
+fn the_tab_offers_all_four_bundled_collections_by_name() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    settle(&mut h);
+    for name in ["Beautiful", "Essentials", "Beautiful Lite", "Vanilla+"] {
+        assert!(
+            h.query_by_label(name).is_some(),
+            "{name} is on the choose view"
+        );
+    }
+}
+
+#[test]
 fn the_tab_lists_the_bundled_list_and_opens_its_plan_with_every_mod_still_to_download() {
     let f = Fixture::new();
     let mut h = f.app();

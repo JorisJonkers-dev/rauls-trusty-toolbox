@@ -183,6 +183,23 @@ fn the_plan_of_a_list_the_profile_has_none_of_is_every_mod_in_order() {
 }
 
 #[test]
+fn the_plan_of_each_subset_of_beautiful_is_its_own_mods_in_order() {
+    let f = Fixture::new("modlist-plan-subsets");
+    let inst = f.path("instance");
+    for (id, enabled) in [
+        ("essentials", 49),
+        ("beautiful-lite", 77),
+        ("vanilla-plus", 98),
+    ] {
+        let out = f.ok(&["modlist", "plan", id, "--instance", s(&inst), "--json"]);
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["counts"]["present"], 0, "{id}");
+        assert_eq!(doc["counts"]["missing"], enabled, "{id}");
+        assert_eq!(doc["items"][0]["name"], "Tale of Two Wastelands", "{id}");
+    }
+}
+
+#[test]
 fn without_an_instance_the_plan_is_refused_and_says_how_to_name_one() {
     let f = Fixture::new("modlist-plan-no-instance");
     let list = f.path("tiny.toml");
@@ -200,7 +217,9 @@ fn a_list_that_is_neither_carried_nor_a_file_is_refused() {
     let out = f.raul(&["modlist", "show", "no-such-list"]);
     assert_eq!(out.status.code(), Some(i32::from(raul_cli::REFUSED)));
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("neither a list raul carries (beautiful)"),
+        String::from_utf8_lossy(&out.stderr).contains(
+            "neither a list raul carries (beautiful, essentials, beautiful-lite, vanilla-plus)"
+        ),
         "{out:?}"
     );
 }
@@ -227,7 +246,33 @@ fn list_and_show_name_the_bundled_list_and_its_mods() {
     let f = Fixture::new("modlist-show");
     assert_eq!(
         text(&f.ok(&["modlist", "list"])),
-        "beautiful: Beautiful, 332 Mods\n"
+        "beautiful: Beautiful, 332 Mods\n\
+         essentials: Essentials, 49 Mods\n\
+         beautiful-lite: Beautiful Lite, 77 Mods\n\
+         vanilla-plus: Vanilla+, 98 Mods\n"
+    );
+    for (id, mods) in [
+        ("essentials", 49),
+        ("beautiful-lite", 77),
+        ("vanilla-plus", 98),
+    ] {
+        let json: Value =
+            serde_json::from_str(&text(&f.ok(&["modlist", "show", id, "--json"]))).unwrap();
+        assert_eq!(json["id"], id);
+        assert!(
+            json["description"].as_str().is_some_and(|d| !d.is_empty()),
+            "{id} has no description"
+        );
+        assert_eq!(json["mods"].as_array().unwrap().len(), mods, "{id}");
+    }
+    let listed: Value = serde_json::from_str(&text(&f.ok(&["modlist", "list", "--json"]))).unwrap();
+    assert_eq!(listed["lists"].as_array().unwrap().len(), 4);
+    assert!(
+        listed["lists"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|l| l["bundled"] == true)
     );
     let shown = text(&f.ok(&["modlist", "show", "beautiful"]));
     assert!(
