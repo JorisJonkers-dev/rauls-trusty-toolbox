@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797152007561,
+  "lastUpdate": 1797157488758,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22294,6 +22294,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.196464,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "330d198080bc42df4bda57fa7fec902757eddda4",
+          "message": "feat(gui): the design demo's component set on egui, foundation and the first 33 components (#1094)\n\nAdds crates/raul-gui/src/ui: the shared ground (tokens, types, context, grid, state, test helpers) and the 33 components of the Vue design demo that depend on nothing else, each the 1:1 port of its Ui*.vue, with seven icons and the ui_gallery example. No page uses them yet. Part 1 of 4.",
+          "timestamp": "2026-12-13T11:22:20+01:00",
+          "tree_id": "17d1fd3e48dbf45ef9b6d742870af6da84cb54e1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/330d198080bc42df4bda57fa7fec902757eddda4"
+        },
+        "date": 1797157487195,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.555484,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 7.266069,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 32.028423000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.810526,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.326548000000001,
             "unit": "ms"
           }
         ]
