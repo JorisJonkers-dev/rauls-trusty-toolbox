@@ -187,8 +187,8 @@ fn the_plan_of_each_subset_of_beautiful_is_its_own_mods_in_order() {
     let f = Fixture::new("modlist-plan-subsets");
     let inst = f.path("instance");
     for (id, enabled) in [
-        ("essentials", 49),
-        ("beautiful-lite", 77),
+        ("essentials", 48),
+        ("beautiful-lite", 76),
         ("vanilla-plus", 98),
     ] {
         let out = f.ok(&["modlist", "plan", id, "--instance", s(&inst), "--json"]);
@@ -247,13 +247,13 @@ fn list_and_show_name_the_bundled_list_and_its_mods() {
     assert_eq!(
         text(&f.ok(&["modlist", "list"])),
         "beautiful: Beautiful, 332 Mods\n\
-         essentials: Essentials, 49 Mods\n\
-         beautiful-lite: Beautiful Lite, 77 Mods\n\
+         essentials: Essentials, 48 Mods\n\
+         beautiful-lite: Beautiful Lite, 76 Mods\n\
          vanilla-plus: Vanilla+, 98 Mods\n"
     );
     for (id, mods) in [
-        ("essentials", 49),
-        ("beautiful-lite", 77),
+        ("essentials", 48),
+        ("beautiful-lite", 76),
         ("vanilla-plus", 98),
     ] {
         let json: Value =

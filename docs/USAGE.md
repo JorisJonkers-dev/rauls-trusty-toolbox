@@ -24,8 +24,8 @@ A collection names mods, where to get each one and the order they go in (ADR-002
 the last three are cuts of the first, with the same entries:
 
 - **Beautiful** (`beautiful`, 332 mods): Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look.
-- **Essentials** (`essentials`, 49 mods): Tale of Two Wastelands with only the fixes, the essential utilities and the engine optimisations; no look or gameplay changes.
-- **Beautiful Lite** (`beautiful-lite`, 77 mods): Essentials plus lighting, weather and small graphical changes, without the large texture packs, the LOD builds and the world overhauls.
+- **Essentials** (`essentials`, 48 mods): Tale of Two Wastelands with only the fixes, the essential utilities and the engine optimisations; no look or gameplay changes.
+- **Beautiful Lite** (`beautiful-lite`, 76 mods): Essentials plus lighting, weather and small graphical changes, without the large texture packs, the LOD builds and the world overhauls.
 - **Vanilla+** (`vanilla-plus`, 98 mods): Essentials plus extra utilities, interface, movement and travel, and quality-of-life changes that keep the game's rules.
 
 You can also point raul at a collection file of your own.
