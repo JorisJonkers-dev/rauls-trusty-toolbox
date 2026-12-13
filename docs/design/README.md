@@ -31,6 +31,16 @@ The scripts below belong to the older demo and still run against it:
 
 `node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, locations, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
 
+## Porting a page to the egui components
+
+The app's components in `crates/raul-gui/src/ui/` are the demo's `Ui*.vue` components, one to one. The window around the pages is already built from them: `crates/raul-gui/src/shell/frame.rs` draws the demo's `App.vue` grid (top bar, sidebar, page container, footer) and is the pattern a page port follows.
+
+- **Data in, events out.** A component, and anything built from components, takes plain view data and returns what the person did. `frame::show` takes a `ShellView` (the profile, Play, the sidebar's groups with their dots and spinners, the footer line) and returns `FrameEvents` (a page pressed, Back, Search, Play, the profile chip). It keeps no state and runs no command. The owner (`shell::App` for the frame, the page for its body) builds the view data from what it knows and acts on the events. A pure function from the app's state to the view data (`nav::nav_groups`, `nav::nav_dot`, `play::play_button`) is tested on its own, without drawing.
+- **The page sits in the frame's slots.** The frame asks a page for its bar, its body and what floats over the page area (`frame::PageSlots`). It draws them in the demo's `UiPage`, inside the page area's padding (`--pad` above, the `--gut` gutter at the sides; `frame::gutter`).
+- **An old page runs inside an adapter until it is ported.** `shell/legacy_page.rs` puts an old page's header (and pinned step bar) in the bar slot, its body in the body slot, and its action bar and the unsaved-changes bar over the area. Porting a page means: build its bar and body from `ui::*` with its own view data and events, give it its own `PageSlots`, delete its old drawing code and the parts of `widgets.rs`, `layout.rs` and `theme.rs` that only it used, and move its tests to the components' behaviour and accessibility (no pictures or pixels).
+- **One concern per file.** The shell is split the same way a page should be: the seam (`frame.rs`), the pure view data (`nav.rs`, `play.rs`, `status.rs`, `history.rs`), and the window's other duties in their own files (`profiles.rs`, `toasts.rs`, `palette.rs`, `quit.rs`, `watch.rs`, `versions_changes.rs`).
+- **Where the app differs from the demo, write it down.** The app keeps what the demo lacks and leaves out what only the demo needs; each such case is named in the code that keeps it (for the frame: the window's own title bar instead of `UiWindow`'s, the narrow-window page bar below 860 points, the status line in the footer, the brand that leaves setup).
+
 ## The flows
 
 ### First start: the setup wizard
