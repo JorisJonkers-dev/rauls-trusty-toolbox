@@ -3299,11 +3299,13 @@ mod tests {
                 .unwrap();
             assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
         }
+        // A mod is on, so the Stability tests page has a setup to test, as the Mods page shares it.
+        write_file(&instance, "mods/Sample/readme.txt", b"sample");
         // `raul init` makes the skeleton only: a Profile, which a stable point belongs to, is its lists. The window of
         // these tests shows "Hardcore", beside the Instance's "Default".
         for profile in ["Default", "Hardcore"] {
             for (name, line) in [
-                ("modlist.txt", ""),
+                ("modlist.txt", "+Sample\r\n"),
                 ("plugins.txt", "FalloutNV.esm\r\n"),
                 ("loadorder.txt", "FalloutNV.esm\r\n"),
             ] {
@@ -3352,14 +3354,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn home_says_how_far_a_running_test_is_and_show_test_opens_it() {
+        let (_root, context, instance) = real_instance();
         let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let jobs = Jobs::new(Arc::new(Recording::default()))
-            .scripted(&["config-list"])
-            .with_sweep(Arc::new(HeldSweep(go.clone())));
-        let mut h = on_stability_with_home_undrawn(
-            jobs,
-            std::path::Path::new("/users/player/raul-storage/instance"),
-        );
+        let jobs = Jobs::in_context(context).with_sweep(Arc::new(HeldSweep(go.clone())));
+        let mut h = on_stability_with_home_undrawn(jobs, &instance);
         h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
         until(&mut h, "the test runs", |h| {
             h.query_by_label(BANNER_TESTING).is_some()

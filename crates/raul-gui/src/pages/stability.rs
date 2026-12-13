@@ -105,6 +105,25 @@ impl StabilityPage {
         cx.jobs.in_flight() == 0
     }
 
+    /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
+    /// run never starts what the button would not, and an empty setup nobody read is never tested.
+    fn cannot_start(
+        setup: &Setup,
+        has_setup: bool,
+        has_instance: bool,
+        idle: bool,
+    ) -> Option<&'static str> {
+        if !has_instance {
+            Some(NO_INSTANCE_HOVER)
+        } else if !has_setup || !setup.mods.iter().any(|(_, on)| *on) {
+            Some(NO_MOD_HOVER)
+        } else if !idle {
+            Some(BUSY_REASON)
+        } else {
+            None
+        }
+    }
+
     /// The untested-setup banner, the same as on Home and Load order: "Run stability test" starts the run here.
     fn banner(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         if cx.shell.untested != Untested::Shown {
@@ -304,14 +323,12 @@ impl StabilityPage {
         cx: &PageCx<'_>,
         t: &Tokens,
         setup: &Setup,
-        has_instance: bool,
+        refuse: Option<&'static str>,
     ) -> Click {
         let chip = self.chip(setup);
         let testing = cx.shell.stability_running.is_some();
         let mut show_in_log = false;
         let mut click = Click::None;
-        let any_on = setup.mods.iter().any(|(_, on)| *on);
-        let idle = Self::idle(cx);
         widgets::card(ui, |ui| {
             card_header(ui, STABILITY, Some(Icon::Shield), |ui| {
                 match chip {
@@ -379,23 +396,17 @@ impl StabilityPage {
                         } else {
                             ButtonKind::Primary
                         };
-                        let can = idle && any_on && has_instance;
-                        let hover = if !has_instance {
-                            NO_INSTANCE_HOVER
-                        } else if !any_on {
-                            // Disabled for a reason of its own, so the hover says that one.
-                            NO_MOD_HOVER
-                        } else if !idle {
-                            STABILITY_BUSY_HOVER
-                        } else {
-                            STABILITY_HOVER
+                        let hover = match refuse {
+                            Some(BUSY_REASON) => STABILITY_BUSY_HOVER,
+                            Some(why) => why,
+                            None => STABILITY_HOVER,
                         };
-                        let button = ui.add_enabled_ui(can, |ui| {
+                        let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
                             widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
                         });
                         let clicked = button.inner.clicked();
                         button.response.on_disabled_hover_text(hover);
-                        if can && clicked {
+                        if refuse.is_none() && clicked {
                             click = Click::Run;
                         }
                     }
@@ -485,7 +496,9 @@ impl Page for StabilityPage {
             ui.add_space(crate::layout::SECTION_HEADER_GAP);
         }
         // Until the Mods page has been drawn there is no list, so there is no setup to test.
-        let setup = cx.shell.mod_setup.clone().unwrap_or(Setup {
+        let setup = cx.shell.mod_setup.clone();
+        let has_setup = setup.is_some();
+        let shown = setup.clone().unwrap_or(Setup {
             mods: Vec::new(),
             plugins: Vec::new(),
             ttw: false,
@@ -493,17 +506,23 @@ impl Page for StabilityPage {
         let request = cx.shell.instance.as_deref().map(|i| StabilityRequest {
             instance: Some(i.into()),
             profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
-            ttw: setup.ttw,
+            ttw: shown.ttw,
         });
-        let mut run = self.stability_card(ui, cx, &t, &setup, request.is_some());
+        let idle = Self::idle(cx);
+        let refuse = Self::cannot_start(&shown, has_setup, request.is_some(), idle);
+        let mut run = self.stability_card(ui, cx, &t, &shown, refuse);
         cx.shell.stability_forgets.append(&mut self.forgotten);
         if std::mem::take(&mut self.autostart) {
             run = Click::Run;
         }
         match run {
-            Click::Run => match request {
-                Some(request) => self.start_run(ui, cx, &setup, request),
-                None => self.refuse(ui, NO_INSTANCE_HOVER),
+            Click::Run => match refuse {
+                Some(why) => self.refuse(ui, why),
+                None => {
+                    if let (Some(request), Some(setup)) = (request, setup) {
+                        self.start_run(ui, cx, &setup, request);
+                    }
+                }
             },
             Click::Cancel => self.stop_run(cx),
             Click::None => {}
