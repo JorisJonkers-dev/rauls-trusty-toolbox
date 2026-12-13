@@ -56,6 +56,10 @@ impl App {
             repaint: Some(ui.ctx().clone()),
         };
         Self::take_task(&mut self.task_wait, ui, page, view, &mut cx);
+        // A page built from the components puts itself in the frame's slots.
+        if let Some(events) = page.frame(ui, shell, &mut cx) {
+            return events;
+        }
         let mut slots = Legacy {
             page,
             cx,

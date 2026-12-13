@@ -2608,10 +2608,10 @@ impl Setup {
         };
         let counts = Counts::of(&rows);
         ui.add_space(12.0);
-        collections::filter_bar(ui, t, &mut self.list_view, &counts);
+        collections::filter_bar(ui, &mut self.list_view, &counts);
         let marks: Vec<RowMarks> = rows.iter().map(|_| RowMarks::default()).collect();
         self.list_view.scope = format!("setup-mods\u{1f}{}", doc.id);
-        for (event, i) in collections::plan_groups(ui, t, &mut self.list_view, &doc, &rows, &marks)
+        for (event, i) in collections::plan_groups(ui, &mut self.list_view, &doc, &rows, &marks)
         {
             match event {
                 Event::Open => {

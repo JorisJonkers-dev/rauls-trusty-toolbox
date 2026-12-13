@@ -297,8 +297,24 @@ pub trait Page {
         let _ = (ui, cx);
     }
 
-    /// Draws the page's content.
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+    /// Draws the page's content inside the old page adapter (`shell::legacy_page`). A page built from `crate::ui`
+    /// draws through [`Page::frame`] instead and leaves this alone.
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let _ = (ui, cx);
+    }
+
+    /// Draws the frame of the window with this page in its slots (`shell::frame::PageSlots`) and hands back what the
+    /// person did in the frame. A page built from `crate::ui` gives it; `None`, the default, is a page that still
+    /// runs inside the old adapter.
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        let _ = (ui, shell, cx);
+        None
+    }
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.
     fn restore(&mut self, state: &crate::store::AppState) {
