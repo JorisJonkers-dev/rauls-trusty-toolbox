@@ -207,6 +207,9 @@ impl<'a> Dialog<'a> {
             .frame(frame)
             .show(&ctx, |ui| {
                 ui.set_width(inner_w);
+                // The area offers its content the height it had in the last frame, so a box that grows would stay as
+                // it was and cut its buttons off, where a click on them lands on the scrim. Offer the room there is.
+                ui.set_max_height(inner_h);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, true])
                     .max_height(inner_h)
@@ -560,6 +563,64 @@ mod tests {
         assert_eq!(h.state().closes, 1);
         click_at(&mut h, egui::pos2(6.0, 6.0));
         assert_eq!(h.state().closes, 2);
+    }
+
+    #[test]
+    fn a_box_that_grows_while_it_is_open_holds_its_buttons_and_a_click_on_them_is_no_close() {
+        #[derive(Default)]
+        struct Grow {
+            more: bool,
+            text: String,
+            pressed: u32,
+            closes: u32,
+        }
+        let mut h = testing::harness_state(Grow::default(), |ui, g| {
+            let Grow {
+                more,
+                text,
+                pressed,
+                closes,
+            } = g;
+            let out = Dialog::new("Grow")
+                .actions(|ui| {
+                    if Button::new()
+                        .label("Go")
+                        .kind(Kind::Primary)
+                        .show(ui)
+                        .clicked()
+                    {
+                        *pressed += 1;
+                    }
+                })
+                .show(ui, |ui| {
+                    if ui.button("More").clicked() {
+                        *more = true;
+                    }
+                    if *more {
+                        crate::ui::field::Field::new(egui::Id::new("grow-field"), text, "Name")
+                            .max(60)
+                            .show(ui);
+                    }
+                });
+            if out.close {
+                *closes += 1;
+            }
+        });
+        h.run_steps(4);
+        testing::node(&h, egui::Role::Button, "More").click();
+        h.run_steps(6);
+        testing::node(&h, egui::Role::TextInput, "Name").click();
+        h.run_steps(2);
+        let go = testing::node(&h, egui::Role::Button, "Go").rect();
+        let body = painted_box(&h).rect;
+        assert!(
+            go.bottom() + PAD_Y <= body.bottom() + 0.5,
+            "the box {body:?} holds its button {go:?}"
+        );
+        testing::node(&h, egui::Role::Button, "Go").click();
+        h.run_steps(2);
+        assert_eq!(h.state().pressed, 1);
+        assert_eq!(h.state().closes, 0, "the click was on the button, not on the scrim");
     }
 
     #[test]
