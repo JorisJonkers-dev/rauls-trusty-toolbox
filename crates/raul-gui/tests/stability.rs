@@ -579,8 +579,9 @@ fn the_engines_log_shows_while_the_test_runs_and_is_not_said_again_when_it_ends(
             .and_then(|n| n.accesskit_node().value())
             .unwrap_or_default()
     };
+    // The four lines arrive one by one, so wait for the last of them, not for one in the middle.
     until(&mut h, "the live lines to show", |h| {
-        log(h).contains("Loaded Goodsprings in 3.2 s (1 of 80)")
+        log(h).contains("Goodsprings: Script error in Foo.esp")
     });
     let while_running = log(&h);
     assert!(while_running.contains("Going to Goodsprings (1 of 80)"));
