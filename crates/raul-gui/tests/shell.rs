@@ -889,11 +889,7 @@ fn every_page_is_reached_from_its_sidebar_item() {
 fn back_and_forward_return_through_the_pages_by_button_and_by_alt_and_the_arrows() {
     let mut h = harness(1280.0, app());
     h.run_steps(4);
-    let back = |h: &Harness<'_, App>| {
-        h.get_by_label(top_bar::BACK)
-            .accesskit_node()
-            .is_disabled()
-    };
+    let back = |h: &Harness<'_, App>| h.get_by_label(top_bar::BACK).accesskit_node().is_disabled();
     assert!(back(&h), "nowhere to go back to at first");
     for key in [egui::Key::Num2, egui::Key::Num3] {
         h.key_press(key);
