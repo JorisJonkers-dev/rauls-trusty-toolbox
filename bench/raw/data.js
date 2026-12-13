@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797199447179,
+  "lastUpdate": 1797202697944,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22882,6 +22882,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.197148,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6f20c67168203c445efa7874dc0be9b35fe547fe",
+          "message": "refactor(gui): draw the LOD page with the ui components (#1115)\n\nThe LOD page is drawn through Page::frame with the shared ui components: tabs Build, Settings, Plugins and History. The old LOD settings flow page is folded into the Settings tab and Flow::LodSettings is removed. The old drawing code is deleted.",
+          "timestamp": "2026-12-13T23:55:29+01:00",
+          "tree_id": "9a9d53187f5beaa1b7d7e1ae1df6750f378026b4",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6f20c67168203c445efa7874dc0be9b35fe547fe"
+        },
+        "date": 1797202695859,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.1959720000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.322021999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 62.662804,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.41085,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.773335,
             "unit": "ms"
           }
         ]
