@@ -46,7 +46,7 @@ crate::texts!(TEXTS {
     ALWAYS_ON = "Always enabled";
     ALWAYS_ON_TTW = "Always enabled with TTW";
     TTW_TITLE = "Tale of Two Wastelands";
-    TTW_GROUP_INSTALL = "Install…";
+    TTW_GROUP_INSTALL = "Install TTW…";
     TTW_FOLLOWS = "Fallout 3 DLC";
     REGENERATE_GROUP = "Regenerate on the LOD page";
     DELETE_GENERATED = "Delete the generated LOD";

@@ -57,6 +57,8 @@ crate::texts!(TEXTS {
     NEXT = "Next";
     BACK = "Back";
     FULL_SIZE = "Full size";
+    PICTURE_OF = "Picture of {name}";
+    FULL_PICTURE_OF = "Full size picture of {name}";
     CANCEL_INSTALL = "Cancel";
     CLOSE = "Close";
     PICK_ANOTHER = "Pick another";
@@ -379,7 +381,6 @@ impl Panel {
     }
 
     fn close(&mut self) {
-        eprintln!("DBGCLOSE {}", std::backtrace::Backtrace::force_capture());
         self.worker = None;
         self.named = None;
         self.note = None;
@@ -919,6 +920,14 @@ impl Panel {
             return;
         }
         self.groups_now = groups.clone();
+        // The dialog is drawn before the picture over it, so it would take Escape first: the key goes to the picture,
+        // which closes alone, before the dialog sees it.
+        if self.zoomed
+            && ui.ctx().cumulative_frame_nr() > self.zoomed_at + 1
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.zoomed = false;
+        }
         let zoom_was_open = self.zoomed;
         if let Some(note) = self.note.clone() {
             // A caller that opens the dialog for one Mod of several says which, above the step.
@@ -1241,9 +1250,10 @@ impl Panel {
                 }
                 if let Some(key) = &picture {
                     let texture = &self.pictures.0[key];
-                    let response = BigPicture::new(SceneKind::Town, key.1.clone())
-                        .texture(texture.id(), texture.size_vec2())
-                        .show(ui);
+                    let response =
+                        BigPicture::new(SceneKind::Town, PICTURE_OF.replace("{name}", &key.1))
+                            .texture(texture.id(), texture.size_vec2())
+                            .show(ui);
                     zoom = response.clicked();
                 }
                 for q in &questions {
@@ -1373,7 +1383,7 @@ impl Panel {
             return;
         };
         let texture = self.pictures.0[&key].clone();
-        let out = Zoom::new(SceneKind::Town, key.1.clone())
+        let out = Zoom::new(SceneKind::Town, FULL_PICTURE_OF.replace("{name}", &key.1))
             .texture(texture.id(), texture.size_vec2())
             .show(ui);
         if out.close && ui.ctx().cumulative_frame_nr() > self.zoomed_at + 1 {

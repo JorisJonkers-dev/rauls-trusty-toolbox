@@ -441,7 +441,7 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
     assert!(has(&h, "In progress"));
     // Tale of Two Wastelands is not added: its row says so and Add… opens the TTW flow.
     assert!(has(&h, "Not installed"));
-    click(&mut h, "Tale of Two Wastelands");
+    // The card is open: its row carries the button itself.
     click(&mut h, "Install TTW…");
     settle(&mut h);
     assert!(
@@ -1087,9 +1087,13 @@ fn the_dialog_lists_the_archives_with_size_options_and_whether_they_are_installe
     assert!(has(&h, "Install a mod"));
     assert!(has(&h, "Archives in your download folder. Pick one."));
     let named = |h: &Harness<'static, App>, file: &str| -> String {
-        h.query_all_by_label_contains(file)
-            .filter_map(|n| n.accesskit_node().label())
-            .find(|l| l.starts_with(&format!("{file}, ")))
+        // An archive's row is its name, and its size, options and whether it is installed are what it describes.
+        h.query_all_by_role_and_label(egui::Role::RadioButton, file)
+            .map(|n| {
+                let node = n.accesskit_node();
+                format!("{file}, {}", node.description().unwrap_or_default())
+            })
+            .next()
             .unwrap_or_default()
     };
     assert!(named(&h, "Chooser.zip").contains("has install options"));
@@ -1136,19 +1140,7 @@ fn an_empty_downloads_folder_says_so_and_browse_offers_a_typed_path() {
     h.get_by_role_and_label(egui::Role::TextInput, "Path of the archive")
         .type_text(&archive);
     h.run_steps(2);
-    eprintln!(
-        "DBG1 {:?}",
-        h.query_all(egui_kittest::kittest::by())
-            .filter_map(|n| n.accesskit_node().label())
-            .collect::<Vec<_>>()
-    );
     click(&mut h, "Next");
-    eprintln!(
-        "DBG2 {:?}",
-        h.query_all(egui_kittest::kittest::by())
-            .filter_map(|n| n.accesskit_node().label())
-            .collect::<Vec<_>>()
-    );
     until(&mut h, "the review", |h| has(h, "Install Typed"));
 }
 
@@ -1214,10 +1206,17 @@ fn an_archive_with_options_asks_a_page_at_a_time_shows_its_picture_and_refuses_a
         has(h, "Chooser · install options")
     });
     assert!(has(&h, "Page 1 · Look"));
-    assert!(has(&h, "Choose one."));
+    // The group's rule is said under its name, in the one line of the group.
+    assert!(
+        h.query_all_by_label_contains("Choose one.")
+            .next()
+            .is_some()
+    );
     // The archive's own picture for the option shows once it is read.
     until(&mut h, "the picture", |h| {
-        h.query_by_label("Picture of Plain").is_some()
+        h.query_all_by_label_contains("Picture of Plain")
+            .next()
+            .is_some()
     });
     // Nothing is chosen, so Next is refused in plain words and stays on the page.
     click(&mut h, "Next");
@@ -2037,7 +2036,11 @@ fn every_kind_of_group_is_shown_and_what_is_chosen_is_what_is_installed() {
     open_archive(&mut h, "Kinds.zip");
     until(&mut h, "the page", |h| has(h, "Page 1 · Everything"));
     // The recommended option is ticked.
-    assert!(is_ticked(&h, egui::Role::RadioButton, "O2 (Recommended)"));
+    assert!(is_ticked(&h, egui::Role::RadioButton, "O2"));
+    assert!(
+        h.query_by_label("Recommended").is_some(),
+        "the option says it is the author's recommendation"
+    );
     pick(&mut h, egui::Role::RadioButton, "O1");
     pick(&mut h, egui::Role::CheckBox, "A2");
     assert!(
@@ -2054,11 +2057,14 @@ fn every_kind_of_group_is_shown_and_what_is_chosen_is_what_is_installed() {
     );
     // The option that must stay on cannot be turned off.
     h.run_steps(4);
-    h.get_by_role_and_label(egui::Role::CheckBox, "A1 (Needed)")
-        .click();
+    assert!(
+        h.query_by_label("Needed").is_some(),
+        "the option says it is needed"
+    );
+    h.get_by_role_and_label(egui::Role::CheckBox, "A1").click();
     h.run_steps(2);
     assert!(
-        is_ticked(&h, egui::Role::CheckBox, "A1 (Needed)"),
+        is_ticked(&h, egui::Role::CheckBox, "A1"),
         "a Required option stays on"
     );
     click(&mut h, "Next");
@@ -2107,8 +2113,12 @@ fn a_page_with_a_recommended_option_is_asked_and_the_other_pick_changes_the_file
     open_archive(&mut h, "Vanity.zip");
     until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
     assert!(
-        is_ticked(&h, egui::Role::RadioButton, "Special Edition (Recommended)"),
+        is_ticked(&h, egui::Role::RadioButton, "Special Edition"),
         "the author's choice is ticked"
+    );
+    assert!(
+        h.query_by_label("Recommended").is_some(),
+        "and says it is the author's"
     );
     pick(&mut h, egui::Role::RadioButton, "VR");
     click(&mut h, "Next");
@@ -2162,7 +2172,9 @@ fn the_keyboard_picks_an_option_and_its_picture_follows_the_focus() {
         .focus();
     h.run_steps(3);
     assert!(
-        has(&h, "Picture of VR"),
+        h.query_all_by_label_contains("Picture of VR")
+            .next()
+            .is_some(),
         "the focused option's picture shows"
     );
     h.key_press(egui::Key::Space);
@@ -2334,7 +2346,9 @@ fn a_damaged_picture_leaves_the_options_usable() {
     until(&mut h, "the page", |h| has(h, "Page 1 · Game Version"));
     h.run_steps(10);
     assert!(
-        h.query_by_label("Picture of VR").is_none(),
+        h.query_all_by_label_contains("Picture of VR")
+            .next()
+            .is_none(),
         "a picture that cannot be read is not shown"
     );
     pick(&mut h, egui::Role::RadioButton, "VR");
