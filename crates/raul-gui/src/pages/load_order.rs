@@ -1214,7 +1214,7 @@ mod tests {
             (act, sort.label.as_str(), sort.dis),
             (Do::Sort, SORT, false)
         );
-        assert!(rest.is_empty());
+        assert_eq!(rest.len(), 0);
         page.state.journal = Some("j".into());
         let (_, rest) = page.actions();
         assert_eq!(rest.len(), 1);

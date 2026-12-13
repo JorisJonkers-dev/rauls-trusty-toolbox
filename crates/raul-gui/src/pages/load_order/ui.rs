@@ -127,14 +127,18 @@ pub fn bar(ui: &mut egui::Ui, bar: &BarView, events: &Events) {
             }
         });
     }
+    // A narrow window has no room on the line for the count: the states are icons, and their words are on hover.
     out = out.status_slot(|ui| {
-        ui.label(&bar.counts);
+        if !narrow {
+            ui.label(&bar.counts);
+        }
         for (kind, words) in &bar.statuses {
-            Status::new()
-                .kind(*kind)
-                .label(words.clone())
-                .inline(true)
-                .show(ui);
+            let status = Status::new().kind(*kind).inline(!narrow);
+            if narrow {
+                status.title(words.clone()).show(ui);
+            } else {
+                status.label(words.clone()).show(ui);
+            }
         }
     });
     if main.is_some() || !rest.is_empty() {
@@ -258,7 +262,7 @@ fn list_body(ui: &mut egui::Ui, list: &ListView, scratch: &mut Scratch, events: 
     }
     if let Some(plugins) = &list.plugins {
         ui.push_id("load-plugins", |ui| {
-            plugins_group(ui, plugins, scratch, events)
+            plugins_group(ui, plugins, scratch, events);
         });
     }
 }
@@ -404,7 +408,7 @@ fn end_drag(ui: &egui::Ui, scratch: &mut Scratch, events: &Events) {
 fn plugin_row(
     ui: &mut egui::Ui,
     row: &RowView,
-    list: &PluginsView,
+    group: &PluginsView,
     scratch: &mut Scratch,
     line: bool,
     drawn: &std::cell::RefCell<Vec<(String, egui::Rect)>>,
@@ -429,7 +433,7 @@ fn plugin_row(
             .last(last)
             .name_slot(|ui| {
                 Hit::new(row.name.clone())
-                    .q(list.query.clone())
+                    .q(group.query.clone())
                     .font(tokens::mono(ui, 0.9 * tokens::FS))
                     .show(ui);
             })
@@ -494,4 +498,299 @@ fn plugin_row(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::view::{Do, View};
+    use super::super::{CURRENT, INSTANCE, LoadOrder, listed, preview, with_sections};
+    use super::*;
+    use crate::ui::testing;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    use raul_ui_model::pages::load_order::State;
+
+    fn view_of(state: State) -> View {
+        LoadOrder::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        })
+        .current_view(None)
+    }
+
+    type Seen = (Scratch, Vec<Event>);
+
+    fn body_of(view: View) -> egui_kittest::Harness<'static, Seen> {
+        let mut h = testing::harness_state((Scratch::default(), Vec::new()), move |ui, seen| {
+            let events = Events::default();
+            body(ui, &view, &mut seen.0, &events);
+            seen.1.extend(events.take());
+        });
+        h.run_steps(3);
+        h
+    }
+
+    fn bar_of(view: View) -> egui_kittest::Harness<'static, Vec<Event>> {
+        let mut h = testing::harness_state(Vec::new(), move |ui, seen: &mut Vec<Event>| {
+            let events = Events::default();
+            bar(ui, &view.bar, &events);
+            seen.extend(events.take());
+        });
+        h.run_steps(3);
+        h
+    }
+
+    fn rect(y: f32) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(0.0, y), egui::vec2(100.0, 20.0))
+    }
+
+    #[test]
+    fn a_drop_lands_before_the_row_that_follows_it_or_after_the_last() {
+        let rects: Vec<(String, egui::Rect)> = ["A", "B", "C"]
+            .into_iter()
+            .zip([0.0, 20.0, 40.0])
+            .map(|(n, y)| (n.to_owned(), rect(y)))
+            .collect();
+        assert_eq!(
+            drop_target(&rects, "C", 5.0),
+            Some(Place::Before("A".into()))
+        );
+        assert_eq!(
+            drop_target(&rects, "A", 45.0),
+            Some(Place::Before("C".into()))
+        );
+        assert_eq!(
+            drop_target(&rects, "A", 500.0),
+            Some(Place::After("C".into()))
+        );
+        assert_eq!(drop_target(&rects, "B", 25.0), None, "where it already is");
+        assert_eq!(drop_target(&rects, "Gone", 25.0), None);
+    }
+
+    #[test]
+    fn a_handle_let_go_over_the_rows_moves_the_plugin_where_it_was_dropped() {
+        let rects = vec![("A".to_owned(), rect(0.0)), ("B".to_owned(), rect(20.0))];
+        let mut h = testing::harness_state(
+            (
+                Scratch {
+                    drag: Some("A".into()),
+                    rects,
+                    dropped: Some(egui::pos2(5.0, 100.0)),
+                },
+                Vec::new(),
+            ),
+            |ui, (scratch, seen): &mut Seen| {
+                let events = Events::default();
+                end_drag(ui, scratch, &events);
+                seen.extend(events.take());
+            },
+        );
+        h.run_steps(2);
+        assert_eq!(
+            h.state().1,
+            [Event::Place("A".into(), Place::After("B".into()))]
+        );
+        assert!(h.state().0.drag.is_none() && h.state().0.dropped.is_none());
+    }
+
+    #[test]
+    fn a_page_without_an_instance_offers_settings() {
+        let mut h = body_of(LoadOrder::with(State::default()).current_view(None));
+        h.get_by_label(super::super::OPEN_SETTINGS).click();
+        h.run_steps(3);
+        assert_eq!(h.state().1, [Event::OpenSettings]);
+    }
+
+    #[test]
+    fn a_switch_reports_the_plugin_and_whether_it_is_on_now() {
+        let mut h = body_of(view_of(listed(CURRENT)));
+        let switches = h
+            .get_all_by_role(egui::accesskit::Role::Switch)
+            .map(|n| n.accesskit_node().data().label().map(str::to_owned))
+            .collect::<Vec<_>>();
+        assert_eq!(switches.len(), 7);
+        h.get_by_role_and_label(egui::accesskit::Role::Switch, "SampleRadio.esp off")
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state().1, [Event::Toggle("SampleRadio.esp".into(), true)]);
+    }
+
+    #[test]
+    fn the_rows_of_a_preview_have_no_working_switch_and_the_moves_are_listed() {
+        let h = body_of(view_of(preview()));
+        let mut switches = h.get_all_by_role(egui::accesskit::Role::Switch);
+        assert!(switches.all(|n| n.accesskit_node().data().is_disabled()));
+        h.get_by_label("The 3 moves");
+        assert!(h.query_all_by_label_contains("Up ").next().is_some());
+        h.get_by_label(super::super::RESTORE_NOTE);
+    }
+
+    #[test]
+    fn a_locked_section_folds_from_its_header_and_its_rows_have_no_switch() {
+        let mut h = body_of(view_of(with_sections()));
+        assert!(
+            h.get_all_by_role(egui::accesskit::Role::Switch).count() == 3,
+            "only the person's three plugins have a switch"
+        );
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Unfold Base game")
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state().1, [Event::Fold("base")]);
+    }
+
+    #[test]
+    fn alt_and_the_arrows_on_a_name_move_the_plugin_one_place() {
+        let mut h = body_of(view_of(listed(CURRENT)));
+        let focus = |h: &egui_kittest::Harness<'static, Seen>, name: &str| {
+            h.get_all_by_role_and_label(egui::accesskit::Role::Label, name)
+                .find(|n| {
+                    n.accesskit_node()
+                        .data()
+                        .supports_action(egui::accesskit::Action::Focus)
+                })
+                .expect("a name that takes the focus")
+                .focus();
+        };
+        focus(&h, "SampleLighting.esp");
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+        h.run_steps(2);
+        assert_eq!(
+            h.state().1,
+            [
+                Event::Place(
+                    "SampleLighting.esp".into(),
+                    Place::Before("SampleQuestPack.esp".into())
+                ),
+                Event::Place(
+                    "SampleLighting.esp".into(),
+                    Place::After("SampleInterior.esp".into())
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn dragging_a_handle_over_the_rows_shows_the_line_and_the_ghost_and_lets_go_with_a_place() {
+        let mut h = body_of(view_of(listed(CURRENT)));
+        let grip = h
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Move SampleRadio.esp")
+            .rect()
+            .center();
+        let target = h
+            .get_all_by_label("SampleLighting.esp")
+            .next()
+            .unwrap()
+            .rect();
+        h.drag_at(grip);
+        h.run_steps(2);
+        assert_eq!(h.state().0.drag.as_deref(), Some("SampleRadio.esp"));
+        h.hover_at(egui::pos2(grip.x, target.top()));
+        h.run_steps(2);
+        assert!(
+            h.query_all_by_label(MOVING).next().is_some(),
+            "the ghost is up"
+        );
+        h.drop_at(egui::pos2(grip.x, target.top()));
+        h.run_steps(4);
+        assert!(
+            h.state()
+                .1
+                .iter()
+                .any(|e| matches!(e, Event::Place(n, Place::Before(_)) if n == "SampleRadio.esp")),
+            "{:?}",
+            h.state().1
+        );
+    }
+
+    #[test]
+    fn the_untested_bar_and_the_note_are_drawn_and_answer() {
+        let mut view = view_of(preview());
+        if let BodyView::List(list) = &mut view.body {
+            list.snack = Some(true);
+        }
+        let mut h = body_of(view);
+        h.get_by_label("Not now").click();
+        h.run_steps(3);
+        assert_eq!(h.state().1, [Event::Snack(rec_snack::Answer::NotNow)]);
+    }
+
+    #[test]
+    fn the_bar_reports_its_main_action_its_menu_the_search_and_the_filter() {
+        let mut state = listed(CURRENT);
+        state.journal = Some("j".into());
+        let mut h = bar_of(view_of(state.clone()));
+        h.get_by_label(super::super::SORT).click();
+        h.run_steps(3);
+        h.get_by_label("More actions").click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::MenuItem, super::super::UNDO)
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state()[0], Event::Do(Do::Sort));
+        assert_eq!(h.state()[1], Event::Do(Do::Undo));
+        let mut h = bar_of(view_of(listed(CURRENT)));
+        h.get_by_role(egui::accesskit::Role::SearchInput).focus();
+        h.run_steps(2);
+        h.get_by_role(egui::accesskit::Role::SearchInput)
+            .type_text("radio");
+        h.run_steps(3);
+        assert!(
+            h.state()
+                .iter()
+                .any(|e| matches!(e, Event::Query(q) if q.contains("radio"))),
+            "{:?}",
+            h.state()
+        );
+        let mut h = bar_of(view_of(listed(CURRENT)));
+        h.get_by_label("Out of order 0").click();
+        h.run_steps(3);
+        assert_eq!(h.state(), &[Event::Filter(Filter::OutOfOrder)]);
+    }
+
+    #[test]
+    fn a_narrow_bar_keeps_the_states_as_icons_with_their_words_on_hover_and_drops_the_count() {
+        let mut p = LoadOrder::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..listed(CURRENT)
+        });
+        p.untested = true;
+        p.state.order_errors = None;
+        p.state.current[0].masters = vec![raul_ui_model::pages::load_order::Master {
+            name: CURRENT[1].to_owned(),
+            present: true,
+            active: true,
+        }];
+        let view = p.current_view(None);
+        let mut h = testing::harness_state((), |ui, ()| {
+            ui.allocate_ui(egui::vec2(400.0, 200.0), |ui| {
+                bar(ui, &view.bar, &Events::default());
+            });
+        });
+        h.run_steps(3);
+        assert!(h.query_by_label("7 plugins \u{b7} 6 enabled").is_none());
+        h.get_by_role_and_label(egui::accesskit::Role::Image, "1 out of order");
+        h.get_by_role_and_label(egui::accesskit::Role::Image, "untested change");
+    }
+
+    #[test]
+    fn the_bar_of_a_preview_applies_and_cancels_and_says_it_is_not_tested() {
+        let mut p = LoadOrder::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..preview()
+        });
+        p.untested = true;
+        let view = p.current_view(None);
+        let mut h = bar_of(view);
+        h.get_by_label("Not tested yet");
+        h.get_by_label("Apply 3 moves").click();
+        h.run_steps(3);
+        h.get_by_label("More actions").click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::MenuItem, super::super::CANCEL)
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state(), &[Event::Do(Do::Apply), Event::Do(Do::Cancel)]);
+    }
 }

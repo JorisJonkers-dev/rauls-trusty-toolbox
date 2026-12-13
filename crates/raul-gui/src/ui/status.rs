@@ -404,6 +404,25 @@ mod tests {
     }
 
     #[test]
+    fn a_long_label_that_wraps_stays_in_its_room_and_a_plain_one_runs_on() {
+        let long = "A message from the masterlist that is a whole sentence long and goes on and on";
+        let h = testing::harness(|ui| {
+            ui.allocate_ui(egui::vec2(200.0, 400.0), |ui| {
+                Status::new().kind(Kind::Warn).label(long).wrap(true).show(ui);
+                Status::new().kind(Kind::Info).label(long).show(ui);
+            });
+        });
+        let labels: Vec<egui::Rect> = h
+            .query_all_by_role_and_label(egui::Role::Label, long)
+            .map(|n| n.rect())
+            .collect();
+        assert_eq!(labels.len(), 2);
+        assert!(labels[0].width() <= 200.0 + 0.5, "{:?}", labels[0]);
+        assert!(labels[0].height() > labels[1].height() * 1.5, "it wraps onto more lines");
+        assert!(labels[1].width() > 300.0, "a plain status does not wrap");
+    }
+
+    #[test]
     fn inline_adds_room_and_a_catalog_card_centres_the_status_in_its_slot() {
         let h = testing::harness(|ui| {
             ui.horizontal(|ui| {

@@ -196,11 +196,11 @@ fn load_order_shows_a_plugin_another_job_added_and_keeps_the_rows_where_they_wer
     let f = Fixture::new();
     let mut h = f.app(msg::PAGE_LOAD_ORDER);
     let before = (top(&h, "Alpha.esp"), top(&h, "Beta.esp"));
-    assert!(h.query_by_label("Gamma.esp").is_none());
+    assert!(h.query_all_by_label("Gamma.esp").next().is_none());
     f.install_gamma();
     publish(&mut h, &[Topic::Plugins]);
     assert!(
-        h.query_by_label("Gamma.esp").is_some(),
+        h.query_all_by_label("Gamma.esp").next().is_some(),
         "the new plugin is listed"
     );
     let after = (top(&h, "Alpha.esp"), top(&h, "Beta.esp"));

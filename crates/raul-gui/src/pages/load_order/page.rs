@@ -153,7 +153,7 @@ impl LoadOrder {
         self.apply(cx, events.take());
     }
 
-    fn over(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    fn over(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
         let full = ui.max_rect();
         crate::changes::bar(
@@ -183,6 +183,162 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
     }
 
     fn over(&mut self, ui: &mut egui::Ui) {
-        self.page.over(ui, self.cx);
+        LoadOrder::over(ui, self.cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{CURRENT, INSTANCE, listed, preview};
+    use super::*;
+    use crate::jobs::Jobs;
+    use crate::pages::ShellState;
+    use raul_ui_model::pages::load_order::{Filter, Place, State};
+    use std::sync::Arc;
+
+    struct Silent;
+
+    impl raul_ui_service::Exec for Silent {
+        fn run(&self, _args: &[String]) -> Result<raul_ui_service::Output, String> {
+            Err("not asked".to_owned())
+        }
+    }
+
+    /// The page in `state`, with an Instance, handed to `act` with the context a frame gives it.
+    fn acting<R>(
+        state: State,
+        act: impl FnOnce(&mut LoadOrder, &mut PageCx<'_>) -> R,
+    ) -> (R, ShellState) {
+        let t = crate::theme::DARK;
+        let mut shell = ShellState {
+            instance: Some(INSTANCE.to_owned()),
+            ..ShellState::default()
+        };
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Silent)).scripted(&[]);
+        let mut page = LoadOrder::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        });
+        let out = {
+            let mut cx = PageCx {
+                tokens: &t,
+                shell: &mut shell,
+                dialogs: &mut dialogs,
+                jobs: &mut jobs,
+                repaint: None,
+            };
+            act(&mut page, &mut cx)
+        };
+        (out, shell)
+    }
+
+    #[test]
+    fn the_search_the_filter_and_the_folds_are_the_pages_to_change() {
+        let ((), _shell) = acting(listed(CURRENT), |page, cx| {
+            page.apply(
+                cx,
+                vec![
+                    Event::Query("radio".into()),
+                    Event::Filter(Filter::OutOfOrder),
+                    Event::Fold("base"),
+                    Event::Fold("ttw"),
+                    Event::Fold("ttw"),
+                ],
+            );
+            assert_eq!(page.state.query, "radio");
+            assert_eq!(page.state.filter, Filter::OutOfOrder);
+            assert!(page.base_open && !page.ttw_open);
+        });
+    }
+
+    #[test]
+    fn cancel_leaves_the_preview_and_sort_starts_one() {
+        acting(preview(), |page, cx| {
+            page.apply(cx, vec![Event::Do(Do::Cancel)]);
+            assert_eq!(page.state.phase, Phase::Listed);
+            page.apply(cx, vec![Event::Do(Do::Sort)]);
+            assert_eq!(page.state.phase, Phase::Sorting);
+        });
+    }
+
+    #[test]
+    fn a_move_asks_for_the_command_and_a_switch_for_the_change() {
+        acting(listed(CURRENT), |page, cx| {
+            page.apply(
+                cx,
+                vec![Event::Place(
+                    "SampleRadio.esp".into(),
+                    Place::Before("SampleLighting.esp".into()),
+                )],
+            );
+            assert_eq!(page.state.phase, Phase::Changing);
+            assert!(page.moving.is_some());
+        });
+        acting(listed(CURRENT), |page, cx| {
+            page.apply(cx, vec![Event::Toggle("SampleRadio.esp".into(), true)]);
+            assert_eq!(page.state.phase, Phase::Changing);
+            assert_eq!(page.target.as_deref(), Some("SampleRadio.esp"));
+        });
+    }
+
+    #[test]
+    fn turning_the_stub_of_a_packed_lod_off_asks_before_it_changes_anything() {
+        let stub = raul_drivers::lod::PACKED_PLUGIN;
+        acting(listed(&[stub]), |page, cx| {
+            page.apply(cx, vec![Event::Toggle(stub.into(), false)]);
+            assert_eq!(
+                page.state.phase,
+                Phase::Listed,
+                "nothing runs before the answer"
+            );
+            assert!(cx.dialogs.is_open());
+        });
+    }
+
+    #[test]
+    fn not_now_hides_the_bar_with_a_toast_and_settings_opens_from_the_empty_page() {
+        let ((), shell) = acting(listed(CURRENT), |page, cx| {
+            cx.shell.untested = Untested::Shown;
+            page.apply(
+                cx,
+                vec![Event::Snack(rec_snack::Answer::NotNow), Event::OpenSettings],
+            );
+        });
+        assert_eq!(shell.untested, Untested::Dismissed);
+        assert_eq!(shell.go_to, Some(Where::Page(PageId::Settings)));
+    }
+
+    #[test]
+    fn the_bar_is_offered_only_while_untested_and_no_test_runs() {
+        let (snack, _) = acting(listed(CURRENT), |_, cx| {
+            let none = LoadOrder::snack(cx);
+            cx.shell.untested = Untested::Shown;
+            cx.shell.can_revert_stable = true;
+            (none, LoadOrder::snack(cx))
+        });
+        assert_eq!(snack, (None, Some(true)));
+    }
+
+    #[test]
+    fn the_moved_plugin_takes_the_keyboard_once_the_list_is_read_again() {
+        let (mut page, view) = {
+            let page = LoadOrder::with(State {
+                instance: Some(INSTANCE.to_owned()),
+                ..listed(CURRENT)
+            });
+            let view = page.current_view(None);
+            (page, view)
+        };
+        page.refocus = Some("SampleRadio.esp".into());
+        crate::ui::testing::probe(|ui| page.take_focus(ui, &view));
+        assert_eq!(page.refocus, None);
+        // A plugin that is not on the page keeps the wish until it is.
+        page.refocus = Some("Gone.esp".into());
+        crate::ui::testing::probe(|ui| page.take_focus(ui, &view));
+        assert_eq!(page.refocus.as_deref(), Some("Gone.esp"));
+        let none = LoadOrder::with(State::default()).current_view(None);
+        crate::ui::testing::probe(|ui| page.take_focus(ui, &none));
+        assert_eq!(page.refocus.as_deref(), Some("Gone.esp"));
     }
 }

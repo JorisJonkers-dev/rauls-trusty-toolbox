@@ -191,7 +191,10 @@ fn first_run_sorts_the_load_order_with_no_profile_action() {
         .unwrap()
         .click();
     settle(&mut h);
-    assert!(h.query_by_label("Other.esp").is_some(), "the list is shown");
+    assert!(
+        h.query_all_by_label("Other.esp").next().is_some(),
+        "the list is shown"
+    );
     h.get_by_label(SORT).click();
     settle(&mut h);
     // The list is in the masterlist's order already, and the masterlist's message is shown beside its plugin.

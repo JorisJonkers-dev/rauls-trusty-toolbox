@@ -31,6 +31,12 @@ pub enum Do {
     Undo,
 }
 
+/// An action of the bar and what it does.
+pub type Action = (Do, Act);
+
+/// The main action of the bar and the ones in its menu.
+pub type Actions = (Option<Action>, Vec<Action>);
+
 /// What the person did in the page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -62,9 +68,9 @@ pub struct BarView {
     /// The states after the counts.
     pub statuses: Vec<(StatusKind, String)>,
     /// The main button.
-    pub main: Option<(Do, Act)>,
+    pub main: Option<Action>,
     /// The other actions, in the menu.
-    pub rest: Vec<(Do, Act)>,
+    pub rest: Vec<Action>,
     /// The search and the filter; none while there is no list.
     pub search: Option<SearchView>,
 }
@@ -277,7 +283,7 @@ impl LoadOrder {
     }
 
     /// The bar's actions: the main button and the menu.
-    pub(super) fn actions(&self) -> (Option<(Do, Act)>, Vec<(Do, Act)>) {
+    pub(super) fn actions(&self) -> Actions {
         if self.state.instance.is_none() {
             return (None, Vec::new());
         }
@@ -509,8 +515,8 @@ impl LoadOrder {
     /// The row of a plugin: `at` is its place among the rows shown, `names` the names shown.
     pub(super) fn row_view(&self, at: usize, num: usize, p: &Plugin, names: &[&str]) -> RowView {
         let preview = self.previewing();
-        let moves = self.state.moves();
-        let moved = moves.iter().find(|m| m.name == p.name);
+        let pending = self.state.moves();
+        let moved = pending.iter().find(|m| m.name == p.name);
         let misordered = !preview && self.state.out_of_order().contains(&p.name);
         let live = self.at_rest();
         let mut tags = Vec::new();
@@ -588,15 +594,15 @@ impl LoadOrder {
         }
     }
 
-    pub(super) fn plugins_view(&self) -> Option<PluginsView> {
+    pub(super) fn plugins_view(&self) -> PluginsView {
         let s = &self.state;
         if s.current.is_empty() && s.proposed.is_empty() {
-            return Some(PluginsView {
+            return PluginsView {
                 count: 0,
                 query: String::new(),
                 rows: Vec::new(),
                 empty: Some(EMPTY.to_owned()),
-            });
+            };
         }
         let shown = self.shown();
         let names: Vec<&str> = shown.iter().map(|(_, p)| p.name.as_str()).collect();
@@ -605,12 +611,12 @@ impl LoadOrder {
             .enumerate()
             .map(|(at, (i, p))| self.row_view(at, i + 1, p, &names))
             .collect();
-        Some(PluginsView {
+        PluginsView {
             count: rows.len(),
             query: s.query.clone(),
             empty: rows.is_empty().then(|| NO_MATCH.to_owned()),
             rows,
-        })
+        }
     }
 
     /// The page of this frame.
@@ -636,7 +642,7 @@ impl LoadOrder {
                     .flatten()
                     .collect()
                 },
-                plugins: if reading { None } else { self.plugins_view() },
+                plugins: (!reading).then(|| self.plugins_view()),
             }))
         };
         View {
@@ -653,5 +659,339 @@ impl LoadOrder {
             Do::Undo => Some(Job::Undo),
             Do::Cancel => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        CURRENT, ERRORS, INSTANCE, SORT_FAILED, listed, preview, sample, with_full_list,
+        with_sections, with_stub,
+    };
+    use super::*;
+    use raul_ui_model::pages::load_order::{Master, Message, Problem, State};
+
+    fn page(state: State) -> LoadOrder {
+        LoadOrder::with(State {
+            instance: Some(INSTANCE.to_owned()),
+            ..state
+        })
+    }
+
+    fn list(view: &View) -> &ListView {
+        match &view.body {
+            BodyView::List(list) => list,
+            BodyView::NoInstance => panic!("a list was expected"),
+        }
+    }
+
+    #[test]
+    fn a_page_without_an_instance_has_no_list_no_actions_and_no_search() {
+        let view = LoadOrder::with(State::default()).current_view(Some(true));
+        assert!(matches!(view.body, BodyView::NoInstance));
+        assert!(view.bar.main.is_none() && view.bar.rest.is_empty());
+        assert!(view.bar.search.is_none());
+    }
+
+    #[test]
+    fn the_first_read_shows_only_that_it_waits() {
+        let loading = page(State {
+            phase: Phase::Loading,
+            ..State::default()
+        });
+        let view = loading.current_view(Some(false));
+        let list = list(&view);
+        let note = list.note.as_ref().expect("the read is announced");
+        assert_eq!(
+            (note.kind, note.text.as_str(), note.spin),
+            (NoticeKind::Acc, READING, true)
+        );
+        assert!(list.plugins.is_none() && list.locked.is_empty());
+        assert_eq!(list.snack, None, "nothing else is offered while it reads");
+    }
+
+    #[test]
+    fn each_step_that_works_says_what_it_waits_for() {
+        let mut s = listed(CURRENT);
+        s.sorting();
+        let sorting = page(s.clone());
+        assert_eq!(sorting.note_view().unwrap().text, SORTING);
+        s.previewed(sample(CURRENT), Vec::new());
+        s.applying();
+        assert_eq!(page(s.clone()).note_view().unwrap().text, STATE_APPLYING);
+        s.applied(Some("j".into()));
+        let applied = page(s.clone()).note_view().unwrap();
+        assert_eq!(
+            (applied.kind, applied.text.as_str()),
+            (NoticeKind::Ok, APPLIED_NOTE)
+        );
+        s.undoing();
+        assert_eq!(page(s.clone()).note_view().unwrap().text, STATE_UNDOING);
+        // A change waits only for a plugin it names.
+        s.changing();
+        let mut changing = page(s);
+        assert!(changing.note_view().is_none());
+        changing.target = Some("A.esp".into());
+        assert_eq!(changing.note_view().unwrap().text, CHANGING);
+    }
+
+    #[test]
+    fn a_list_that_loads_a_plugin_before_its_master_says_how_many_places_and_what_sort_does() {
+        let mut s = listed(CURRENT);
+        s.order_errors = Some(1);
+        let note = page(s.clone()).note_view().unwrap();
+        assert_eq!(
+            (note.kind, note.text.as_str(), note.details.as_deref()),
+            (NoticeKind::Warn, UNSORTED_NOTE_ONE, Some(UNSORTED_DETAIL))
+        );
+        s.order_errors = Some(21);
+        assert!(page(s).note_view().unwrap().text.contains("21 places"));
+        assert!(page(listed(CURRENT)).note_view().is_none());
+        assert!(page(preview()).note_view().is_none());
+    }
+
+    #[test]
+    fn a_problem_is_told_with_what_it_means_and_what_the_command_said() {
+        let mut s = listed(CURRENT);
+        s.failed(Problem {
+            id: SORT_FAILED.id,
+            cause: "the masterlist could not be fetched".to_owned(),
+            command: None,
+        });
+        let view = page(s.clone()).current_view(None);
+        let problem = list(&view).problem.as_ref().expect("the problem is shown");
+        assert_eq!(problem.what, SORT_FAILED.what);
+        assert!(problem.details.starts_with(SORT_FAILED.detail));
+        assert!(
+            problem
+                .details
+                .ends_with("the masterlist could not be fetched")
+        );
+        // A problem the page does not know is shown as a read that failed.
+        s.problem = Some(Problem {
+            id: "NOT_AN_ERROR",
+            cause: "x".to_owned(),
+            command: None,
+        });
+        let view = page(s).current_view(None);
+        assert_eq!(list(&view).problem.as_ref().unwrap().what, ERRORS[0].what);
+    }
+
+    #[test]
+    fn a_preview_lists_its_moves_and_a_sorted_one_says_so() {
+        let view = page(preview()).current_view(None);
+        let moves = list(&view).moves.as_ref().expect("a preview has moves");
+        assert_eq!(moves.title, "The 3 moves");
+        assert_eq!(moves.moves.len(), 3);
+        assert!(moves.moves.iter().any(|m| m.up && m.tag.starts_with("Up ")));
+        assert!(
+            moves
+                .moves
+                .iter()
+                .any(|m| !m.up && m.tag.starts_with("Down "))
+        );
+        let mut s = listed(CURRENT);
+        s.sorting();
+        s.previewed(sample(CURRENT), Vec::new());
+        let view = page(s).current_view(None);
+        let moves = list(&view).moves.as_ref().unwrap();
+        assert_eq!(
+            (moves.title.as_str(), moves.moves.len()),
+            (ALREADY_SORTED, 0)
+        );
+        let view = page(listed(CURRENT)).current_view(None);
+        assert!(list(&view).moves.is_none(), "only a preview has moves");
+        // One move has its own title.
+        let mut s = listed(&["A.esp", "B.esp"]);
+        s.sorting();
+        s.previewed(sample(&["B.esp"]), Vec::new());
+        let view = page(s).current_view(None);
+        assert_eq!(list(&view).moves.as_ref().unwrap().title, MOVES_TITLE_ONE);
+    }
+
+    #[test]
+    fn the_games_plugins_and_ttws_are_locked_sections_numbered_in_the_whole_list() {
+        let mut p = page(with_sections());
+        p.ttw_open = true;
+        let view = p.current_view(None);
+        let locked = &list(&view).locked;
+        assert_eq!(locked.len(), 2);
+        assert_eq!(
+            (locked[0].key, locked[0].title, locked[0].open),
+            ("base", SECTION_BASE, false)
+        );
+        assert_eq!(locked[0].count, "3 \u{b7} always on");
+        assert_eq!(locked[0].rows[0], (1, "FalloutNV.esm".to_owned()));
+        assert_eq!((locked[1].key, locked[1].open), ("ttw", true));
+        assert_eq!(locked[1].rows[1], (5, "TaleOfTwoWastelands.esm".to_owned()));
+        let view = page(listed(&["SampleRadio.esp"])).current_view(None);
+        assert!(list(&view).locked.is_empty(), "no game plugin, no section");
+    }
+
+    #[test]
+    fn a_row_has_its_number_its_tags_and_what_the_masterlist_and_its_masters_say() {
+        let mut state = listed(CURRENT);
+        state.current[3].masters = vec![Master {
+            name: "Gone.esm".into(),
+            present: false,
+            active: false,
+        }];
+        state.current[3].messages = vec![
+            Message {
+                kind: MessageKind::Note,
+                text: "a note".into(),
+            },
+            Message {
+                kind: MessageKind::Error,
+                text: "an error".into(),
+            },
+        ];
+        state.current[4].masters = vec![Master {
+            name: CURRENT[5].into(),
+            present: true,
+            active: true,
+        }];
+        let view = page(state).current_view(None);
+        let rows = &list(&view).plugins.as_ref().unwrap().rows;
+        let kinds = |i: usize| rows[i].lines.iter().map(|l| l.kind).collect::<Vec<_>>();
+        // The row that needs a missing master says so first, then its messages, worst first.
+        assert_eq!(rows[3].num, 4);
+        assert_eq!(
+            kinds(3),
+            [StatusKind::Err, StatusKind::Err, StatusKind::Info]
+        );
+        assert_eq!(
+            rows[3].lines[0].text,
+            "Needs Gone.esm, which is off or missing"
+        );
+        assert_eq!(rows[3].lines[1].text, "an error");
+        // The row that loads before its master is tagged, and the last one is off.
+        assert_eq!(rows[4].tags[0].label, TAG_OUT_OF_ORDER);
+        assert_eq!(rows[4].tags[0].tone, Tone::Warn);
+        assert!(!rows[rows.len() - 1].on);
+        // The first row has no place above it, the last none below.
+        assert_eq!(
+            (rows[0].step.0.clone(), rows[0].step.1.clone()),
+            (None, Some(Place::After(rows[1].name.clone())))
+        );
+        let last = rows.len() - 1;
+        assert_eq!(
+            rows[last].step.0,
+            Some(Place::Before(rows[last - 1].name.clone()))
+        );
+        assert_eq!(rows[last].step.1, None);
+        assert!(rows.iter().all(|r| r.live && !r.moved));
+    }
+
+    #[test]
+    fn the_stub_of_a_packed_lod_has_its_tag_and_a_line_that_follows_its_switch() {
+        let on = page(with_stub(true)).current_view(None);
+        let off = page(with_stub(false)).current_view(None);
+        let stub = |v: &View| {
+            list(v)
+                .plugins
+                .as_ref()
+                .unwrap()
+                .rows
+                .last()
+                .unwrap()
+                .clone()
+        };
+        let (on, off) = (stub(&on), stub(&off));
+        assert_eq!(on.tags[0].label, TAG_GENERATED);
+        assert_eq!(
+            (on.lines[0].kind, off.lines[0].kind),
+            (StatusKind::Info, StatusKind::Warn)
+        );
+        assert!(off.lines[0].text.contains("is off"));
+    }
+
+    #[test]
+    fn the_rows_of_a_preview_rest_and_the_moved_ones_carry_their_move() {
+        let view = page(preview()).current_view(None);
+        let rows = &list(&view).plugins.as_ref().unwrap().rows;
+        assert!(
+            rows.iter().all(|r| !r.live),
+            "a preview cannot be dragged or switched"
+        );
+        let moved: Vec<&RowView> = rows.iter().filter(|r| r.moved).collect();
+        assert_eq!(moved.len(), 3);
+        assert!(moved.iter().all(|r| {
+            r.tags
+                .iter()
+                .any(|t| t.tone == Tone::Acc && t.icon.is_some())
+        }));
+        // A message of the sorter is a line under its plugin.
+        assert!(
+            rows.iter()
+                .any(|r| r.lines.iter().any(|l| l.kind == StatusKind::Warn))
+        );
+        // While the sorted order is written the rows rest without the accent edge.
+        let mut applying = preview();
+        applying.applying();
+        let view = page(applying).current_view(None);
+        assert!(
+            list(&view)
+                .plugins
+                .as_ref()
+                .unwrap()
+                .rows
+                .iter()
+                .all(|r| !r.moved)
+        );
+    }
+
+    #[test]
+    fn the_search_and_the_filter_narrow_the_rows_and_the_empty_cases_say_why() {
+        let mut p = page(with_full_list());
+        let all = list(&p.current_view(None)).plugins.as_ref().unwrap().count;
+        p.state.query = "sampleradio".into();
+        let view = p.current_view(None);
+        let plugins = list(&view).plugins.as_ref().unwrap();
+        assert_eq!((plugins.count, plugins.empty.as_deref()), (1, None));
+        assert_eq!(plugins.query, "sampleradio");
+        p.state.query = "no such plugin".into();
+        let view = p.current_view(None);
+        assert_eq!(
+            list(&view).plugins.as_ref().unwrap().empty.as_deref(),
+            Some(NO_MATCH)
+        );
+        p.state.query.clear();
+        p.state.filter = Filter::OutOfOrder;
+        let narrowed = list(&p.current_view(None)).plugins.as_ref().unwrap().count;
+        assert!(narrowed < all, "{narrowed} of {all}");
+        let search = p.current_view(None).bar.search.unwrap();
+        assert_eq!(search.second, FILTER_OUT_OF_ORDER);
+        assert_eq!(search.counts, [all as u64, narrowed as u64]);
+        // A preview narrows by what it moves.
+        let mut p = page(preview());
+        p.state.filter = Filter::OutOfOrder;
+        let moves = list(&p.current_view(None)).plugins.as_ref().unwrap().count;
+        assert_eq!(moves, 3);
+        assert_eq!(
+            p.current_view(None).bar.search.unwrap().second,
+            FILTER_MOVED
+        );
+        // No plugin at all.
+        let mut empty = State::default();
+        empty.listed("Default".to_owned(), Vec::new());
+        let view = page(empty).current_view(None);
+        assert_eq!(
+            list(&view).plugins.as_ref().unwrap().empty.as_deref(),
+            Some(EMPTY)
+        );
+        assert!(view.bar.search.is_none(), "nothing to search");
+    }
+
+    #[test]
+    fn the_bar_says_not_tested_yet_only_while_the_banner_shows() {
+        let mut p = page(listed(CURRENT));
+        assert_eq!(p.current_bar().stable, None);
+        p.untested = true;
+        assert_eq!(p.current_bar().stable, Some(false));
+        assert_eq!(LoadOrder::job_of(Do::Sort), Some(Job::Preview));
+        assert_eq!(LoadOrder::job_of(Do::Apply), Some(Job::Apply));
+        assert_eq!(LoadOrder::job_of(Do::Undo), Some(Job::Undo));
+        assert_eq!(LoadOrder::job_of(Do::Cancel), None);
     }
 }
