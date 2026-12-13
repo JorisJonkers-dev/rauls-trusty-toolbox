@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797162559602,
+  "lastUpdate": 1797165257111,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22588,6 +22588,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.781924,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f3518117bc87b39d301cb68f90972b1739389511",
+          "message": "feat(modlist): drop NVAC, update versions and replace superseded mods in the bundled lists (#1106)\n\nNVAC leaves all four lists: it hides out-of-memory crashes from the crash logger. Seventeen mods move to their newest main file as Nexus lists it. Four superseded mods are replaced: Windows Ambient Light at Night by WALaNE, Wasted Mojave by Curated Rock LOD, Contrasted LOD Noise by Special Series LODN, and Clean Companion Wheel by Companion Wheel Extender with Reinvented the (Companion) Wheel. The subsets follow Beautiful. File data comes from raul modlist fill; none of it was tried in a game.",
+          "timestamp": "2026-12-13T13:31:33+01:00",
+          "tree_id": "2f48f20a2bbbce5780978d726a18f6a014e39cc5",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f3518117bc87b39d301cb68f90972b1739389511"
+        },
+        "date": 1797165255767,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.835115,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.507862999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 37.463925,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.153055,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.2047,
             "unit": "ms"
           }
         ]
