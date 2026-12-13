@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797160114341,
+  "lastUpdate": 1797160546815,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22441,6 +22441,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.467366,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c35539b2aa1f59a03e1083eaf325e1b8472b6947",
+          "message": "feat(site): guided tour and published demo move to the Vue design demo (#1104)\n\n* feat(design): name what the guided tour points at in the Vue demo\n\nControls the tour highlights carry a data-tour attribute, set on the components (a prop where the\nattribute has to reach an inner element), so a restyle cannot break the tour. A read-only\nwindow.__raulTour.snapshot() hands the tour the demo's state as plain data instead of letting\nthe site reach into the demo's variables.\n\n* feat(site): the guided tour drives the Vue design demo\n\nThe tour reads the demo through window.__raulTour.snapshot() and highlights by data-tour,\nwith lists of selectors that move the ring on to the control that opens the next one (a menu,\na folded group). The steps and their checks stay; the words change where the Vue demo\nnames or places a control differently (the setup buttons, Undo in More actions, the Built in\ngroup, the changes bar). The ring scrolls again when it moves on to another control.\n\n* build(site): publish the Vue design demo instead of the legacy demo\n\npages.yml builds docs/design/demo-vue and site/build.py copies its index.html to /demo/app/.\nThe path triggers follow: the Vue demo and the legacy sources it inlines.\n\n* test(site): walk the whole tour against the Vue design demo\n\nEvery step is driven through the same data-tour attributes the tour highlights, and each\nhighlight must land on a visible element inside the demo that carries one.\n\n* docs(design): the Vue demo is the design standard\n\nThe README, the contributing page and the delegate brief name docs/design/demo-vue, not the\nlegacy demo, and say how the guided tour reads and points at the demo.",
+          "timestamp": "2026-12-13T12:13:05+01:00",
+          "tree_id": "65744b38c6d8204433bc061040052ae7e45d54ab",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c35539b2aa1f59a03e1083eaf325e1b8472b6947"
+        },
+        "date": 1797160545345,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.799608,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.327809,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.984749,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.144635,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.889474000000001,
             "unit": "ms"
           }
         ]
