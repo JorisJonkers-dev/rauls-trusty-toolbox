@@ -153,7 +153,7 @@ impl Action {
     pub fn cancellable(self) -> bool {
         matches!(
             self,
-            Self::Setup | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene
+            Self::Setup | Self::ImportMo2 | Self::Ttw | Self::InstallMod | Self::Lod | Self::Scene
         )
     }
 
@@ -871,6 +871,22 @@ pub const COMMANDS: &[Command] = &[
         words: &[],
         flags: &["--instance", "--profile", "--json"],
         writes: false,
+        awaits: None,
+    },
+    Command {
+        // A new Instance from one profile of a Mod Organizer 2 instance (the setup wizard's profile step).
+        id: "import-mo2",
+        action: Action::ImportMo2,
+        words: &[],
+        flags: &[
+            "--mo2",
+            "--instance",
+            "--base",
+            "--profile",
+            "--copy",
+            "--json",
+        ],
+        writes: true,
         awaits: None,
     },
     Command {

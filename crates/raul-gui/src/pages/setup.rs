@@ -15,6 +15,7 @@ use super::settings::{
     Pending, Visits, WAITING, available, config_answer, error_block, failure_of, path_field,
     read_config, settle, share_config, start, start_then,
 };
+use super::setup_mo2::{self, Act, Chosen, Mo2Flow, Stage};
 use super::setup_view::{self, Card};
 use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx};
@@ -35,6 +36,7 @@ use raul_ui_model::pages::lod::{
 };
 use raul_ui_model::pages::lod_quality::{PRESETS, Preset, preset_commands, preset_of};
 use raul_ui_model::pages::lod_settings::{parse as parse_settings, show_command};
+use raul_ui_model::pages::mo2::{BEFORE_SUFFIX, End, end_of, import_command, staging_of};
 use raul_ui_model::pages::mods::{list_command, parse_list};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Fetch, Field, Key, Save};
 use raul_ui_model::pages::setup::{
@@ -265,6 +267,8 @@ pub struct Setup {
     generate: Option<JobId>,
     ttw_job: Option<JobId>,
     extras: Extras,
+    /// The import of a Mod Organizer 2 profile (the profile step).
+    mo2: Mo2Flow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,7 +288,13 @@ enum Job {
     Quality,
     Estimate,
     Apply,
+    Mo2Import,
 }
+
+/// The name the Browse of the Mod Organizer 2 dialog goes by in the [`crate::picker::Picker`].
+const TAG_MO2: &str = "setup.mo2";
+/// The title of the folder dialog for the Mod Organizer 2 folder.
+const DIALOG_MO2: &str = "Pick your Mod Organizer 2 folder";
 
 /// The name a Browse button goes by in the [`crate::picker::Picker`].
 fn tag_of(key: Key) -> &'static str {
@@ -304,6 +314,13 @@ impl Setup {
             state,
             ..Setup::default()
         }
+    }
+
+    /// The same, with the Mod Organizer 2 import in the state `flow` says (the pictures of its screens).
+    #[must_use]
+    fn with_mo2(mut self, flow: Mo2Flow) -> Setup {
+        self.mo2 = flow;
+        self
     }
 
     /// The same, with the preset and the estimate the LOD step read.
@@ -394,6 +411,9 @@ impl Setup {
     /// Takes the answers of the dialogs: a chosen path is saved as if it had been typed; Cancel changes nothing; a
     /// machine that cannot open a dialog shows the field to type in.
     fn take_picked(&mut self, cx: &mut PageCx<'_>) {
+        if let Some(Reply::Chosen(path)) = cx.shell.picker.take(TAG_MO2) {
+            self.mo2.pick(&path);
+        }
         for key in [
             Key::NewVegas,
             Key::StorageRoot,
@@ -689,6 +709,180 @@ impl Setup {
         self.read_list_plan(cx);
     }
 
+    /// The banner of the Mod Organizer 2 import: the offer, or the profile used; whether its button was pressed.
+    fn mo2_banner(&self, ui: &mut egui::Ui, t: &Tokens) -> bool {
+        match &self.mo2.chosen {
+            Some(c) => setup_view::banner_with_button(
+                ui,
+                t,
+                Mark::Ok,
+                &format!("{}, from Mod Organizer 2", c.profile),
+                &format!(
+                    "{} mod folder{}, {} on. Setup starts with this profile.",
+                    c.mods,
+                    if c.mods == 1 { "" } else { "s" },
+                    c.enabled
+                ),
+                (setup_mo2::CHANGE, None),
+                ButtonKind::Ghost,
+            ),
+            None => setup_view::banner_with_button(
+                ui,
+                t,
+                Mark::Info,
+                setup_mo2::BANNER_TITLE,
+                setup_mo2::BANNER_BODY,
+                (setup_mo2::BANNER_BUTTON, Some(Icon::Archive)),
+                ButtonKind::Ghost,
+            ),
+        }
+    }
+
+    /// The Mod Organizer 2 dialog's answer: what the person pressed.
+    fn mo2_act(&mut self, cx: &mut PageCx<'_>, act: Act) {
+        match act {
+            Act::Browse => {
+                let start_in = self
+                    .mo2
+                    .folder
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf);
+                cx.shell.picker.ask(
+                    TAG_MO2,
+                    Ask::folder(DIALOG_MO2, start_in),
+                    cx.repaint.clone(),
+                );
+            }
+            Act::Import => self.mo2_import(cx),
+            Act::Close => self.mo2_close(),
+            Act::Stop => {
+                if let Some(id) = self.mo2.job {
+                    let _ = cx.jobs.cancel(id);
+                }
+            }
+            Act::Back => self.mo2.open_form(),
+            Act::Use => self.mo2_use(cx),
+        }
+    }
+
+    /// Starts `raul import-mo2` into a folder next to the Instance. The MO2 folder is only read.
+    fn mo2_import(&mut self, cx: &mut PageCx<'_>) {
+        let (Some(instance), Some(base), Some(folder)) = (
+            self.state.instance(),
+            self.state.game.saved.clone(),
+            self.mo2.folder.clone(),
+        ) else {
+            return;
+        };
+        let staged = staging_of(&instance);
+        // What an earlier import left in this place is the wizard's own and is made again.
+        let _ = std::fs::remove_dir_all(&staged);
+        let command = import_command(
+            &folder.to_string_lossy(),
+            &staged,
+            &base,
+            self.mo2.profile.as_deref(),
+            self.mo2.copy,
+        );
+        match start(cx, &command) {
+            Ok(id) => {
+                self.pending.add(Job::Mo2Import, id);
+                self.mo2.job = Some(id);
+                self.mo2.staged = Some(PathBuf::from(staged));
+                self.mo2.error = None;
+                self.mo2.stage = Stage::Busy;
+            }
+            Err(e) => self.mo2.error = Some(e.what.to_owned()),
+        }
+    }
+
+    /// What the import ended in: the screen it shows.
+    fn mo2_ended(&mut self, end: End) {
+        match end {
+            End::Imported(report) => {
+                self.mo2.report = Some(report);
+                self.mo2.stage = Stage::Done;
+            }
+            End::Disagree(findings) => {
+                self.mo2.findings = findings;
+                self.mo2.stage = Stage::Disagree;
+            }
+            End::Failed(why) => {
+                self.mo2.failed = why;
+                self.mo2.stage = Stage::Failed;
+            }
+            End::Refused(why) => {
+                self.mo2.error = Some(why);
+                self.mo2.stage = Stage::Form;
+            }
+            End::Cancelled => {
+                self.mo2.error = Some(setup_mo2::cancelled_text().to_owned());
+                self.mo2.stage = Stage::Form;
+            }
+        }
+    }
+
+    /// Closes the dialog; what an import made and was not used is removed again.
+    fn mo2_close(&mut self) {
+        if let Some(staged) = self.mo2.staged.take() {
+            let _ = std::fs::remove_dir_all(staged);
+        }
+        self.mo2.open = false;
+        self.mo2.report = None;
+    }
+
+    /// Uses the imported profile: the Instance the wizard made is renamed (nothing is deleted) and the imported one
+    /// takes its place, then pointed at the engine like the one it replaces. TTW is not in it, so it counts as not
+    /// added until the person adds it in Mods.
+    fn mo2_use(&mut self, cx: &mut PageCx<'_>) {
+        let (Some(instance), Some(staged), Some(report)) = (
+            self.state.instance(),
+            self.mo2.staged.clone(),
+            self.mo2.report.clone(),
+        ) else {
+            return;
+        };
+        let place = || -> std::io::Result<()> {
+            let old = Path::new(&instance);
+            if old.exists() {
+                let mut to = format!("{instance}{BEFORE_SUFFIX}");
+                let mut n = 1;
+                while Path::new(&to).exists() {
+                    n += 1;
+                    to = format!("{instance}{BEFORE_SUFFIX}-{n}");
+                }
+                std::fs::rename(old, to)?;
+            }
+            std::fs::rename(&staged, old)
+        };
+        if let Err(e) = place() {
+            self.mo2.failed = setup_mo2::place_failed(&e.to_string());
+            self.mo2.stage = Stage::Failed;
+            return;
+        }
+        self.mo2.staged = None;
+        self.mo2.open = false;
+        self.mo2.chosen = Some(Chosen {
+            profile: report.profile.clone(),
+            mods: report.mods,
+            enabled: report.enabled_mods.len(),
+        });
+        if self.state.ttw == Choice::Chosen {
+            self.state.ttw = Choice::Skipped;
+        }
+        let starting = if report.mods > 0 {
+            Starting::Keep
+        } else {
+            Starting::Empty
+        };
+        self.state.choose_starting(starting, &report.profile);
+        cx.shell.rename_profile = Some(report.profile);
+        self.state.existing = Fetch::Idle;
+        self.state.list_plan = Fetch::Idle;
+        self.set_up(cx, true);
+    }
+
     /// Reads the Instance's Profile and its Mods, so the Mod list goes into the profile named, never another one.
     fn read_existing(&mut self, cx: &mut PageCx<'_>) {
         let Some(instance) = self.state.instance() else {
@@ -853,6 +1047,14 @@ impl Setup {
                 Job::Ttw => {
                     self.ttw_job = None;
                     self.take_ttw(cx, &result);
+                }
+                Job::Mo2Import => {
+                    self.mo2.job = None;
+                    let end = match &result {
+                        Ok(out) => end_of(out.code, &out.stdout, &out.stderr),
+                        Err(why) => End::Failed(why.clone()),
+                    };
+                    self.mo2_ended(end);
                 }
                 Job::Existing => {
                     let read = result.as_ref().map_err(Clone::clone).and_then(|o| {
@@ -1122,6 +1324,7 @@ impl Page for Setup {
             self.restored = Progress::default();
             self.state = State::default();
             self.extras = Extras::default();
+            self.mo2 = Mo2Flow::default();
         } else if self.visits.returned(ui.ctx()) && self.pending_is_empty() {
             // Opened again: start from what is saved, at the step it was left on unless it ran to its end.
             if self.state.config.ready().is_some() {
@@ -1169,6 +1372,10 @@ impl Page for Setup {
             ui.set_max_width(ui.available_width().min(room).min(900.0));
             self.step_page(ui, cx);
         });
+        let picking = cx.shell.picker.is_open();
+        if let Some(act) = setup_mo2::show(ui.ctx(), &t, &mut self.mo2, picking) {
+            self.mo2_act(cx, act);
+        }
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
@@ -1684,6 +1891,10 @@ impl Setup {
         }
         if let Some(s) = chosen {
             self.choose_profile(cx, s);
+        }
+        let open_mo2 = self.mo2_banner(ui, &t);
+        if open_mo2 {
+            self.mo2.open_form();
         }
         match self.state.profile_name() {
             Err(NameError::Duplicate) => {
@@ -2538,6 +2749,34 @@ pub fn fixtures() -> Vec<Fixture> {
         ),
         fx("profile", at(Step::Profile, &made)),
         fx(
+            "mo2-form",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("form")),
+        ),
+        fx(
+            "mo2-form-error",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("error")),
+        ),
+        fx(
+            "mo2-busy",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("busy")),
+        ),
+        fx(
+            "mo2-disagree",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("disagree")),
+        ),
+        fx(
+            "mo2-failed",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("failed")),
+        ),
+        fx(
+            "mo2-done",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("done")),
+        ),
+        fx(
+            "profile-mo2-used",
+            at(Step::Profile, &made).with_mo2(setup_mo2::picture("used")),
+        ),
+        fx(
             "profile-empty",
             at(
                 Step::Profile,
@@ -2660,7 +2899,12 @@ mod tests {
         /// The Mods the Instance's profile has, and its name (Default when empty).
         mods: usize,
         profile: &'static str,
+        /// How `raul import-mo2` ends: `disagree`, `refused`, or a report when empty.
+        import: &'static str,
     }
+
+    const IMPORT_REPORT: &str = r#"{"instance":"x","profile":"Hardcore","enabled_mods":["A","B"],"plugins":["a.esp"],"load_order":["a.esp","b.esp"],"mods":3,"linked":9,"copied":0,"unmapped":[{"code":"import.mod-folder-missing","severity":"warning","subject":"Gone mod","message":"listed but has no folder"}]}"#;
+    const IMPORT_DISAGREE: &str = r#"{"disagreements":[{"code":"import.order-differs","severity":"error","subject":"x.esp","message":"the lists order the plugins differently"}]}"#;
 
     impl Script {
         fn config(args: &[String]) -> String {
@@ -2686,7 +2930,27 @@ mod tests {
         fn run(&self, args: &[String]) -> Result<Output, String> {
             self.calls.lock().unwrap().push(args.to_vec());
             let mut code = 0;
+            let mut stderr = String::new();
             let stdout = match args.first().map(String::as_str) {
+                Some("import-mo2") => match self.import {
+                    "disagree" => {
+                        code = 1;
+                        IMPORT_DISAGREE.to_owned()
+                    }
+                    "refused" => {
+                        code = 2;
+                        stderr =
+                            "nvmod import-mo2: refused: the MO2 instance has no profile\n".into();
+                        String::new()
+                    }
+                    _ => {
+                        // The import makes the new Instance folder.
+                        if let Some(at) = args.iter().position(|a| a == "--instance") {
+                            std::fs::create_dir_all(&args[at + 1]).unwrap();
+                        }
+                        IMPORT_REPORT.to_owned()
+                    }
+                },
                 // `raul profile create` prints its profile as JSON.
                 Some("profile") => {
                     r#"{"schema_version":1,"name":"Default","instance":"/i","created":true}"#
@@ -2741,13 +3005,14 @@ mod tests {
             Ok(Output {
                 code: Some(code),
                 stdout,
-                stderr: String::new(),
+                stderr,
             })
         }
     }
 
     const SCRIPTED: &[&str] = &[
         "init",
+        "import-mo2",
         "target-nv-rs",
         "config-list",
         "config-get",
@@ -3491,5 +3756,180 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run_steps(8);
         assert_eq!(h.state().view(), View::Page(PageId::Home));
+    }
+
+    /// A storage folder with an Instance in it, an MO2 folder with two profiles, and a window on the Profile step
+    /// whose folder dialog picks that MO2 folder.
+    fn mo2_window(
+        exec: &Arc<Script>,
+    ) -> (
+        Harness<'static, App>,
+        nvmod_testkit::TempDir,
+        nvmod_testkit::TempDir,
+    ) {
+        let storage = nvmod_testkit::TempDir::new("wizard-storage");
+        std::fs::create_dir_all(storage.path().join("instance")).unwrap();
+        let mo2 = nvmod_testkit::TempDir::new("wizard-mo2");
+        let game = nvmod_testkit::TempDir::new("wizard-mo2-game");
+        nvmod_testkit::Mo2Builder::new(game.path())
+            .profile("Default", &[], &[])
+            .profile("Hardcore", &[], &[])
+            .selected("Hardcore")
+            .write(mo2.path());
+        let state = State {
+            step: Step::Profile,
+            instance_step: InstanceStep::Made,
+            ..configured(&storage.path().to_string_lossy())
+        };
+        let h = harness_with(
+            state,
+            exec,
+            Picker::with(Arc::new(Answers::new(Reply::Chosen(
+                mo2.path().to_path_buf(),
+            )))),
+        );
+        (h, storage, mo2)
+    }
+
+    /// Opens the dialog, picks the MO2 folder and presses Import.
+    fn import_from_mo2(h: &mut Harness<'static, App>) {
+        press(h, setup_mo2::BANNER_BUTTON);
+        browse(h);
+        h.run_steps(2);
+        assert!(
+            h.query_by_label_contains("Hardcore").is_some(),
+            "the profile MO2 has selected is offered"
+        );
+        press(h, "Import");
+    }
+
+    #[test]
+    fn an_imported_profile_takes_the_place_of_the_instance_and_the_old_one_is_kept() {
+        let exec = Arc::new(Script::default());
+        let (mut h, storage, _mo2) = mo2_window(&exec);
+        import_from_mo2(&mut h);
+        let sent = calls(&exec);
+        let import = sent
+            .iter()
+            .find(|c| c[0] == "import-mo2")
+            .expect("import-mo2 ran");
+        assert!(
+            import
+                .windows(2)
+                .any(|w| w[0] == "--profile" && w[1] == "Hardcore")
+        );
+        assert!(
+            import.iter().any(|a| a.ends_with("instance.mo2-import")),
+            "made next to the Instance, not in it"
+        );
+        assert!(
+            h.query_by_label_contains("Profile Hardcore imported")
+                .is_some()
+        );
+        assert!(
+            h.query_by_label_contains("Gone mod").is_some(),
+            "what was left out is listed"
+        );
+        assert!(
+            h.query_by_label_contains("import.mod-folder-missing")
+                .is_some()
+        );
+        press(&mut h, "Use this profile");
+        assert!(storage.path().join("instance").is_dir());
+        assert!(
+            storage.path().join("instance.before-mo2").is_dir(),
+            "nothing was deleted"
+        );
+        assert!(!storage.path().join("instance.mo2-import").exists());
+        assert!(
+            calls(&exec).iter().any(|c| starts(c, &["target", "nv-rs"])),
+            "the Instance is pointed at the engine"
+        );
+        assert!(
+            h.query_by_label_contains("Hardcore, from Mod Organizer 2")
+                .is_some(),
+            "the profile step says where it came from"
+        );
+    }
+
+    #[test]
+    fn a_profile_that_disagrees_lists_where_and_writes_nothing() {
+        let exec = Arc::new(Script {
+            import: "disagree",
+            ..Script::default()
+        });
+        let (mut h, storage, _mo2) = mo2_window(&exec);
+        import_from_mo2(&mut h);
+        assert!(
+            h.query_by_label_contains("The profile files disagree")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("import.order-differs").is_some());
+        assert!(h.query_by_label_contains("Nothing was written").is_some());
+        press(&mut h, "Back");
+        assert!(
+            h.query_by_label_contains(setup_mo2::BANNER_BUTTON)
+                .is_none()
+                || h.query_by_label_contains("Pick your Mod Organizer 2 folder")
+                    .is_some()
+        );
+        assert!(!storage.path().join("instance.before-mo2").exists());
+    }
+
+    #[test]
+    fn a_refusal_says_why_on_the_form_and_a_closed_import_is_removed() {
+        let exec = Arc::new(Script {
+            import: "refused",
+            ..Script::default()
+        });
+        let (mut h, _storage, _mo2) = mo2_window(&exec);
+        import_from_mo2(&mut h);
+        assert!(h.query_by_label_contains("Nothing was imported").is_some());
+        assert!(
+            h.query_by_label_contains("the MO2 instance has no profile")
+                .is_some()
+        );
+        press(&mut h, "Cancel");
+        assert!(
+            h.query_by_label_contains("Pick your Mod Organizer 2 folder")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn closing_a_finished_import_without_using_it_removes_what_it_made() {
+        let exec = Arc::new(Script::default());
+        let (mut h, storage, _mo2) = mo2_window(&exec);
+        import_from_mo2(&mut h);
+        assert!(storage.path().join("instance.mo2-import").is_dir());
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        assert!(!storage.path().join("instance.mo2-import").exists());
+        assert!(
+            storage.path().join("instance").is_dir(),
+            "the wizard's own Instance stays"
+        );
+        assert!(
+            h.query_by_label_contains("Profile Hardcore imported")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_stopped_import_keeps_nothing_and_says_so() {
+        let mut page = Setup::default();
+        page.mo2.open_form();
+        page.mo2.stage = Stage::Busy;
+        page.mo2_ended(End::Cancelled);
+        assert_eq!(page.mo2.stage, Stage::Form);
+        assert_eq!(
+            page.mo2.error.as_deref(),
+            Some("You cancelled it. Nothing was kept.")
+        );
+        page.mo2_ended(End::Failed("no space".into()));
+        assert_eq!(
+            (page.mo2.stage, page.mo2.failed.as_str()),
+            (Stage::Failed, "no space")
+        );
     }
 }

@@ -298,6 +298,22 @@ pub fn for_command_in(
                 })
             },
         ),
+        "import-mo2" => Some(
+            if ["--mo2", "--instance", "--base"]
+                .iter()
+                .any(|flag| value_of(rest, flag).is_empty())
+            {
+                DirectJob::usage("import-mo2: give --mo2, --instance and --base")
+            } else {
+                import_mo2(&nvmod_api::import_mo2::ImportRequest {
+                    mo2: PathBuf::from(value_of(rest, "--mo2")),
+                    instance: PathBuf::from(value_of(rest, "--instance")),
+                    base: PathBuf::from(value_of(rest, "--base")),
+                    profile: option_of(rest, "--profile"),
+                    copy_only: has_flag(rest, "--copy"),
+                })
+            },
+        ),
         "target-nv-rs" => Some(if value_of(rest, "--instance").is_empty() {
             DirectJob::usage("target: give --instance")
         } else {
