@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797165257111,
+  "lastUpdate": 1797166936679,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22637,6 +22637,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.2047,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b77535626144b3d9c96c834d95b2e6d1102278fc",
+          "message": "feat(gui): build the window's frame from the ui components (#1107)\n\nThe window's frame (top bar, sidebar, page container, footer) is now drawn with the ui components and follows the design demo: 184 point sidebar with dots, Back and Forward with Alt+Left and Alt+Right, search named Search (Ctrl K), the Setup chip and step bar in the wizard. Pages still run through an adapter until each is ported. Inter Medium and Bold are bundled for the 500 and 700 weights, and an end-aligned slot is in place in its first frame. The gallery gains a Shell and pages section that shows the shell around every page fixture. docs/design/README.md describes how a page is ported.",
+          "timestamp": "2026-12-13T14:00:12+01:00",
+          "tree_id": "f9073258e3eafee3033dde0dfe15e60cd7007af3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b77535626144b3d9c96c834d95b2e6d1102278fc"
+        },
+        "date": 1797166935188,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.2034,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.947676999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 40.47895,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.1924079999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.947169,
             "unit": "ms"
           }
         ]
