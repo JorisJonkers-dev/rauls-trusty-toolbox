@@ -893,7 +893,11 @@ fn the_settings_choice_is_the_game_settings_until_custom_is_chosen_and_edited_he
     // The controls are the Game settings page's own: its cards, rows and choices.
     assert!(h.query_all_by_label("Window mode").count() >= 1);
     assert!(h.query_all_by_label("Resolution").count() >= 1);
-    h.get_by_label("Windowed").click();
+    h.get_by_role_and_label(egui::Role::ComboBox, "Window mode")
+        .click();
+    settle(&mut h);
+    h.get_by_role_and_label(egui::Role::ListBoxOption, "Windowed")
+        .click();
     settle(&mut h);
     assert!(
         h.query_by_label_contains("Windowed \u{b7}").is_some(),
@@ -936,7 +940,11 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
     );
     h.get_by_label(EDIT_SETTINGS).click();
     settle(&mut h);
-    h.get_by_label("Windowed").click();
+    h.get_by_role_and_label(egui::Role::ComboBox, "Window mode")
+        .click();
+    settle(&mut h);
+    h.get_by_role_and_label(egui::Role::ListBoxOption, "Windowed")
+        .click();
     settle(&mut h);
     h.get_by_label(CLOSE_SETTINGS).click();
     settle(&mut h);
