@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797160546815,
+  "lastUpdate": 1797161018418,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22490,6 +22490,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.889474000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfdb84b934b8175bb6ea8e5b1abb29b16b1d6ef6",
+          "message": "test(gui): the engine's log test waits for the last live line before it reads the log (#1098)\n\nThe fake engine sends four log lines one after the other. The test waited for the second and then read the log for the third and fourth, which can arrive a frame later. It now waits for the last line; every assertion stays.",
+          "timestamp": "2026-12-13T12:20:50+01:00",
+          "tree_id": "0ceb2a3412ac20cf3668dce784634897ce217379",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/cfdb84b934b8175bb6ea8e5b1abb29b16b1d6ef6"
+        },
+        "date": 1797161016861,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.1610050000000003,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.045437999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 60.986002,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.09373,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.818698999999999,
             "unit": "ms"
           }
         ]
