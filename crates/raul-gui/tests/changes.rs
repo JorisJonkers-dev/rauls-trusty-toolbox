@@ -4,7 +4,7 @@
 
 use raul_testkit as _;
 
-use eframe::egui::Key;
+use eframe::egui::{self, Key};
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -113,26 +113,41 @@ fn the_bar_is_centred_on_a_page_with_no_action_bar() {
     );
 }
 
-#[test]
-fn the_bar_sits_left_of_the_action_bar_in_a_wide_window() {
-    let h = installed();
+/// The bar floats at the bottom of the page and leaves the last thing of the list, the New group row, uncovered.
+fn assert_bar_clears_the_list(h: &mut Harness<'_, App>) {
+    // Scroll to the end of the page: the room the page leaves under the list is what keeps the row clear.
+    h.hover_at(egui::pos2(300.0, 400.0));
+    for _ in 0..10 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -400.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::default(),
+        });
+        h.run_steps(2);
+    }
     let bar = h.get_by_label("View changes").rect();
-    let install = h.get_by_label_contains("Install mod").rect();
-    assert!(bar.max.x <= install.min.x, "the bar is left of Install");
+    let last = h
+        .get_by_role_and_label(Role::Button, "New group")
+        .rect();
     assert!(
-        (bar.center().y - install.center().y).abs() < 2.0,
-        "on the same line"
+        last.max.y <= bar.min.y,
+        "the bar ({bar:?}) does not cover the New group row ({last:?})"
     );
 }
 
 #[test]
-fn the_bar_sits_above_the_action_bar_in_a_narrow_window() {
-    // Narrow enough that the bar no longer fits beside the action bar.
+fn the_bar_sits_below_the_list_in_a_wide_window() {
+    let mut h = installed();
+    assert_bar_clears_the_list(&mut h);
+}
+
+#[test]
+fn the_bar_sits_below_the_list_in_a_narrow_window() {
     let mut h = harness(600.0, fixture("mods", "changes-bar"));
     h.run_steps(8);
-    let bar = h.get_by_label("View changes").rect();
-    let install = h.get_by_label_contains("Install mod").rect();
-    assert!(bar.max.y <= install.min.y, "the bar is above Install");
+    assert_bar_clears_the_list(&mut h);
 }
 
 #[test]

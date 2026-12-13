@@ -9,6 +9,7 @@ use raul_testkit as _;
 
 mod common;
 
+use common::installed;
 use common::no_nexus;
 use eframe::egui;
 use egui_kittest::Harness;
@@ -243,8 +244,9 @@ fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'stat
     }
 }
 
+/// Whether some node reads `label`. The page bar and the list each carry a count, so one label can stand twice.
 fn has(h: &Harness<'static, App>, label: &str) -> bool {
-    h.query_by_label(label).is_some()
+    h.query_all_by_label(label).next().is_some()
 }
 
 /// How many labels read `word`. The sidebar's entry for the Mods page and the page heading both read "Installed", so
@@ -253,6 +255,16 @@ fn labels_reading(h: &Harness<'static, App>, word: &str) -> usize {
     h.query_all_by_label(word)
         .filter(|n| n.accesskit_node().role() == egui::Role::Label)
         .count()
+}
+
+/// Whether a node's label or its description holds `text`: a notice keeps what it says under its sentence in the
+/// description.
+fn said(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all(egui_kittest::kittest::by()).any(|n| {
+        let node = n.accesskit_node();
+        node.label().is_some_and(|l| l.contains(text))
+            || node.description().is_some_and(|d| d.contains(text))
+    })
 }
 
 fn has_archive(h: &Harness<'static, App>, name: &str) -> bool {
@@ -318,6 +330,12 @@ fn click(h: &mut Harness<'static, App>, label: &str) {
     {
         // An archive's row is named with its size and options too.
         h.get_all_by_label_contains(label).next().unwrap().click();
+    } else if let Some(button) = h
+        .query_all_by_role_and_label(egui::Role::Button, label)
+        .next()
+    {
+        // A row that can be moved is a button and its name is a label: the button is the one to press.
+        button.click();
     } else {
         h.get_by_label(label).click();
     }
@@ -401,16 +419,22 @@ fn an_empty_profile_says_so_and_still_shows_what_the_engine_carries_and_the_ttw_
         1,
         "the empty state does not repeat the header's primary action"
     );
-    assert!(has(&h, "No mods of your own"));
-    assert!(!has(&h, "0 of 0 enabled"));
+    assert!(
+        has(&h, "0 of 0 enabled"),
+        "the bar counts the mods, as the demo's does, also when there are none"
+    );
     // The extenders are folded until the card is opened; each says how far the engine is.
-    assert!(!has(&h, "Done Extender"));
-    click(&mut h, "Built into the engine");
-    assert!(has(&h, "Done Extender"));
+    assert!(h.query_all_by_label_contains("Done Extender").next().is_none());
+    click(&mut h, "Built in");
+    assert!(
+        h.query_all_by_label_contains("Done Extender").next().is_some(),
+        "the extender is listed, its name and what it is read as one line"
+    );
     assert!(has(&h, "Built in"));
     assert!(has(&h, "In progress"));
     // Tale of Two Wastelands is not added: its row says so and Add… opens the TTW flow.
     assert!(has(&h, "Not installed"));
+    click(&mut h, "Tale of Two Wastelands");
     click(&mut h, "Install TTW…");
     settle(&mut h);
     assert!(
@@ -424,7 +448,11 @@ fn the_engine_with_no_capabilities_file_shows_no_built_in_card() {
     let f = Instance::new();
     let mut h = f.app(f.exec());
     until(&mut h, "the rows", |h| has(h, "4 of 4 enabled"));
-    assert!(!has(&h, "Built into the engine"));
+    assert!(
+        h.query_by_role_and_label(egui::Role::Button, "Built in")
+            .is_none(),
+        "no capabilities file, no Built in group"
+    );
 }
 
 #[test]
@@ -465,7 +493,10 @@ fn the_ttw_row_is_pinned_with_its_real_state_and_its_switch_changes_the_mod_list
     .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "-Tale of Two Wastelands"]);
-    h.get_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands disabled")
+    // The group's switch and the row's both carry the name and both follow the one setting.
+    h.get_all_by_role_and_label(egui::Role::Switch, "Tale of Two Wastelands disabled")
+        .last()
+        .unwrap()
         .click();
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "+Tale of Two Wastelands"]);
@@ -520,18 +551,12 @@ fn grouped(f: &Instance) -> Harness<'static, App> {
 fn dragging_a_mod_onto_another_row_moves_it_in_the_real_list() {
     let f = Instance::new();
     let mut h = grouped(&f);
-    let grip = h
-        .get_all_by_label("Drag to move to another group.")
-        .last()
-        .unwrap()
+    let grip = grip_of(&h, "Delta");
+    let target = h
+        .get_by_role_and_label(egui::Role::Button, "Alpha")
         .rect()
         .center();
-    let target = h.get_by_label("Alpha").rect().center();
-    h.drag_at(grip);
-    h.run_steps(2);
-    h.hover_at(target);
-    h.run_steps(2);
-    h.drop_at(target);
+    drag_onto(&mut h, grip, target);
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Delta", "+Alpha", "+Beta", "+Gamma"]);
 }
@@ -540,12 +565,12 @@ fn dragging_a_mod_onto_another_row_moves_it_in_the_real_list() {
 fn alt_arrows_on_a_focused_row_move_the_mod_and_undo_puts_it_back() {
     let f = Instance::new();
     let mut h = grouped(&f);
-    h.get_by_label("Beta").focus();
+    focus_name(&h, "Beta");
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Beta", "+Alpha", "+Gamma", "+Delta"]);
-    click(&mut h, "Undo");
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(f.modlist(), ["+Alpha", "+Beta", "+Gamma", "+Delta"]);
 }
@@ -644,13 +669,12 @@ fn lines(bytes: &[u8]) -> Vec<String> {
 }
 
 fn drag_header(h: &mut Harness<'static, App>, from: &str, onto: &str) {
-    let a = h.get_by_label(from).rect().center();
-    let b = h.get_by_label(onto).rect().center();
-    h.drag_at(a);
-    h.run_steps(2);
-    h.hover_at(b);
-    h.run_steps(2);
-    h.drop_at(b);
+    let a = group_grip_of(h, from);
+    let b = h
+        .get_by_role_and_label(egui::Role::Button, onto)
+        .rect()
+        .center();
+    drag_onto(h, a, b);
     settle(h);
 }
 
@@ -683,12 +707,14 @@ fn a_group_dragged_by_its_header_is_one_separator_move_and_the_toasts_undo_resto
         !moves[0].iter().any(|w| w == "--all-profiles"),
         "a move changes only this profile"
     );
-    let y = |h: &Harness<'static, App>, n: &str| h.get_by_label(n).rect().top();
+    let y = |h: &Harness<'static, App>, n: &str| {
+        h.get_by_role_and_label(egui::Role::Button, n).rect().top()
+    };
     assert!(
         y(&h, "Looks") < y(&h, "Fixes"),
         "the page shows the saved order"
     );
-    h.get_all_by_label("Undo").last().unwrap().click();
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(f.modlist_bytes("Default"), before, "byte for byte");
     assert_eq!(calls_with(&held, &["rollback"]).len(), 1, "one rollback");
@@ -700,7 +726,7 @@ fn alt_arrows_and_the_group_menu_each_run_one_separator_move_and_the_focus_follo
     let f = Instance::with_groups();
     let (mut h, held) = f.recorded();
     until(&mut h, "the groups", |h| has(h, "Fixes") && has(h, "Looks"));
-    h.get_by_label("Fixes").focus();
+    h.get_by_role_and_label(egui::Role::Button, "Fixes").focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
     settle(&mut h);
@@ -709,7 +735,9 @@ fn alt_arrows_and_the_group_menu_each_run_one_separator_move_and_the_focus_follo
         ["+Beta", "-Looks_separator", "+Alpha", "-Fixes_separator"]
     );
     assert!(
-        h.get_by_label("Fixes").accesskit_node().is_focused(),
+        h.get_by_role_and_label(egui::Role::Button, "Fixes")
+            .accesskit_node()
+            .is_focused(),
         "the focus followed"
     );
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
@@ -719,9 +747,7 @@ fn alt_arrows_and_the_group_menu_each_run_one_separator_move_and_the_focus_follo
         ["+Alpha", "-Fixes_separator", "+Beta", "-Looks_separator"]
     );
     // The menu of the first group: Move down.
-    h.get_all_by_label("Group options").next().unwrap().click();
-    h.run_steps(4);
-    h.get_by_label("Move down").click();
+    installed::pick(&mut h, "Fixes", "Move down");
     settle(&mut h);
     assert_eq!(
         lines(&f.modlist_bytes("Default"))[..4],
@@ -736,21 +762,15 @@ fn a_mod_dropped_on_a_card_goes_last_in_that_group_or_out_of_every_group_and_a_n
     let f = Instance::with_groups();
     let (mut h, held) = f.recorded();
     until(&mut h, "the groups", |h| has(h, "Fixes") && has(h, "Looks"));
-    let grip_of = |h: &Harness<'static, App>, at: usize| {
-        h.get_all_by_label("Drag to move to another group.")
-            .nth(at)
-            .unwrap()
+    let button = |h: &Harness<'static, App>, name: &str| {
+        h.get_by_role_and_label(egui::Role::Button, name)
             .rect()
             .center()
     };
-    // Beta (second grip) onto the header of Fixes: last in Fixes, before Fixes_separator.
-    let grip = grip_of(&h, 1);
-    let onto = h.get_by_label("Fixes").rect().center();
-    h.drag_at(grip);
-    h.run_steps(2);
-    h.hover_at(onto);
-    h.run_steps(2);
-    h.drop_at(onto);
+    // Beta onto the header of Fixes: last in Fixes, before Fixes_separator.
+    let grip = grip_of(&h, "Beta");
+    let onto = button(&h, "Fixes");
+    drag_onto(&mut h, grip, onto);
     settle(&mut h);
     assert_eq!(
         lines(&f.modlist_bytes("Default")),
@@ -770,13 +790,9 @@ fn a_mod_dropped_on_a_card_goes_last_in_that_group_or_out_of_every_group_and_a_n
         "{r:?}"
     );
     // Out to Ungrouped: --bottom.
-    let grip = grip_of(&h, 1);
-    let onto = h.get_by_label("Ungrouped").rect().center();
-    h.drag_at(grip);
-    h.run_steps(2);
-    h.hover_at(onto);
-    h.run_steps(2);
-    h.drop_at(onto);
+    let grip = grip_of(&h, "Beta");
+    let onto = button(&h, "Ungrouped");
+    drag_onto(&mut h, grip, onto);
     settle(&mut h);
     assert_eq!(
         lines(&f.modlist_bytes("Default")),
@@ -819,10 +835,7 @@ fn renaming_a_group_shows_the_other_profiles_from_the_dry_run_before_anything_is
     until(&mut h, "the groups", |h| has(h, "Fixes"));
     let other = f.modlist_bytes("Hardcore");
     let own = f.modlist_bytes("Default");
-    h.get_all_by_label("Group options").next().unwrap().click();
-    h.run_steps(4);
-    h.get_by_label("Rename…").click();
-    h.run_steps(4);
+    installed::pick(&mut h, "Fixes", "Rename…");
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.event(egui::Event::Text("Repairs".to_owned()));
     h.key_press(egui::Key::Enter);
@@ -850,7 +863,7 @@ fn renaming_a_group_shows_the_other_profiles_from_the_dry_run_before_anything_is
     );
     assert!(lines(&f.modlist_bytes("Default")).contains(&"-Repairs_separator".to_owned()));
     assert!(f.path("storage/instance/mods/Repairs_separator").is_dir());
-    h.get_all_by_label("Undo").last().unwrap().click();
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(
         f.modlist_bytes("Hardcore"),
@@ -865,10 +878,7 @@ fn deleting_a_group_says_where_its_mods_go_and_keeps_every_priority() {
     let f = Instance::with_groups();
     let (mut h, _held) = f.recorded();
     until(&mut h, "the groups", |h| has(h, "Fixes"));
-    h.get_all_by_label("Group options").next().unwrap().click();
-    h.run_steps(4);
-    h.get_by_label("Delete group…").click();
-    h.run_steps(4);
+    installed::pick(&mut h, "Fixes", "Delete group…");
     assert!(
         h.query_all_by_label_contains("join Looks").next().is_some(),
         "the Mods of Fixes join the group below, as nvmod does it"
@@ -936,9 +946,7 @@ fn a_refusal_is_shown_in_plain_words_and_the_page_still_shows_what_the_instance_
     drag_header(&mut h, "Fixes", "Looks");
     assert_eq!(f.modlist_bytes("Default"), before);
     assert!(
-        h.query_all_by_label_contains("more than once")
-            .next()
-            .is_some(),
+        said(&h, "more than once"),
         "nvmod's own refusal"
     );
     assert!(
@@ -981,13 +989,12 @@ fn a_second_change_while_one_runs_is_not_started_and_says_so() {
         raul_gui::theme::Display::default(),
     );
     until(&mut h, "the groups", |h| has(h, "Fixes"));
-    let a = h.get_by_label("Fixes").rect().center();
-    let b = h.get_by_label("Looks").rect().center();
-    h.drag_at(a);
-    h.run_steps(2);
-    h.hover_at(b);
-    h.run_steps(2);
-    h.drop_at(b);
+    let a = group_grip_of(&h, "Fixes");
+    let b = h
+        .get_by_role_and_label(egui::Role::Button, "Looks")
+        .rect()
+        .center();
+    drag_onto(&mut h, a, b);
     until(&mut h, "the move to run", |_| {
         slow.calls
             .lock()
@@ -996,7 +1003,7 @@ fn a_second_change_while_one_runs_is_not_started_and_says_so() {
             .any(|c| c.get(1).is_some_and(|w| w == "separator"))
     });
     // A key while it runs.
-    h.get_by_label("Looks").focus();
+    h.get_by_role_and_label(egui::Role::Button, "Looks").focus();
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
     h.run_steps(4);
     *slow.release.lock().unwrap() = true;
@@ -1035,7 +1042,7 @@ fn an_empty_profile_lists_the_installed_mods_off_and_adding_one_without_plugins_
     settle(&mut h);
     assert_eq!(lines(&f.modlist_bytes("Default")), ["+Beta"]);
     assert_eq!(calls_with(&held, &["mods", "adopt"]).len(), 1);
-    h.get_all_by_label("Undo").last().unwrap().click();
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(f.modlist_bytes("Default"), before);
 }
@@ -1053,7 +1060,9 @@ fn after_a_profile_switch_the_page_shows_that_profiles_own_order() {
     until(&mut h, "the other profile", |h| {
         has(h, "Gamma") && !has(h, "Fixes")
     });
-    let y = |h: &Harness<'static, App>, n: &str| h.get_by_label(n).rect().top();
+    let y = |h: &Harness<'static, App>, n: &str| {
+        h.get_by_role_and_label(egui::Role::Button, n).rect().top()
+    };
     assert!(y(&h, "Gamma") < y(&h, "Alpha"));
     h.state_mut().profiles_mut().switch("default");
     until(&mut h, "the first profile", |h| has(h, "Fixes"));
@@ -1165,7 +1174,7 @@ fn a_plain_archive_goes_to_the_review_then_installs_with_a_toast_and_undo_that_t
     until(&mut h, "the list with it", |h| has(h, "5 of 5 enabled"));
     until(&mut h, "its facts", |h| has(h, "1.0.2"));
     // The toast's Undo takes the install back, and says so.
-    h.get_all_by_label("Undo").last().unwrap().click();
+    installed::undo(&mut h);
     settle(&mut h);
     until(&mut h, "the list without it", |h| has(h, "4 of 4 enabled"));
     assert_eq!(f.modlist(), ["+Alpha", "+Beta", "+Gamma", "+Delta"]);
@@ -1564,7 +1573,7 @@ fn the_palette_opens_the_install_dialog_and_a_mod_of_it_opens_its_row() {
     h.run_steps(4);
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(has(&h, "Turns the Mod on or off. Beta"));
+    assert!(has(&h, "Size"), "the detail of the row of Beta is open");
 }
 
 // ---- Browse… opens the system's file dialog ----
@@ -2247,15 +2256,20 @@ fn with_late_block(f: &Instance) -> (Harness<'static, App>, Arc<Late>) {
     (h, late)
 }
 
-const BETA_BOX: &str = "Turns the Mod on or off. Beta";
+const BETA_BOX: &str = "Beta enabled";
 
 #[test]
 fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
     let f = Instance::new();
     let (mut h, late) = with_late_block(&f);
-    h.get_by_label(BETA_BOX).focus();
+    let beta = |h: &Harness<'static, App>| {
+        h.get_by_role_and_label(egui::Role::Switch, BETA_BOX)
+            .accesskit_node()
+            .is_focused()
+    };
+    h.get_by_role_and_label(egui::Role::Switch, BETA_BOX).focus();
     h.run_steps(2);
-    assert!(h.get_by_label(BETA_BOX).accesskit_node().is_focused());
+    assert!(beta(&h));
     let ids = |h: &Harness<'static, App>| {
         h.query_all(egui_kittest::kittest::by())
             .filter(|n| {
@@ -2273,10 +2287,7 @@ fn a_block_that_appears_keeps_the_keyboard_focus_on_the_row_below_it() {
             .next()
             .is_some()
     });
-    assert!(
-        h.get_by_label(BETA_BOX).accesskit_node().is_focused(),
-        "the focus stayed on the box when the row moved"
-    );
+    assert!(beta(&h), "the focus stayed on the switch when the row moved");
     assert_eq!(ids(&h), before, "the row and its box keep their identity");
     h.key_press(egui::Key::Space);
     settle(&mut h);
@@ -2355,7 +2366,7 @@ fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_o
         "no other profile changed"
     );
     // Undo takes back that install, and the Default profile is as it was.
-    h.get_all_by_label("Undo").last().unwrap().click();
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(f.modlist_bytes("Default"), default_before);
     assert_eq!(f.modlist_bytes("Hardcore"), hardcore_before);
@@ -2365,4 +2376,40 @@ fn an_install_goes_into_the_profile_on_screen_and_a_switch_while_the_dialog_is_o
     settle(&mut h);
     assert!(lines(&f.modlist_bytes("Hardcore")).contains(&"+Fresh".to_owned()));
     assert_eq!(f.modlist_bytes("Default"), default_before);
+}
+
+// ---- where things are on the Installed page ----
+
+/// Where the drag handle of the row of `name` is: the first column of the row.
+fn grip_of<S>(h: &Harness<'_, S>, name: &str) -> egui::Pos2 {
+    let rect = h.get_by_role_and_label(egui::Role::Button, name).rect();
+    egui::pos2(rect.min.x + raul_gui::ui::row::GRIP_W / 2.0, rect.center().y)
+}
+
+/// Where the drag handle of the group `title` is: just left of its title.
+fn group_grip_of<S>(h: &Harness<'_, S>, title: &str) -> egui::Pos2 {
+    let rect = h.get_by_role_and_label(egui::Role::Button, title).rect();
+    egui::pos2(rect.min.x - raul_gui::ui::row::GRIP_W / 2.0, rect.center().y)
+}
+
+/// Drags from `from` to the middle of the rect of the node `onto` and lets go.
+fn drag_onto<S>(h: &mut Harness<'_, S>, from: egui::Pos2, onto: egui::Pos2) {
+    h.drag_at(from);
+    h.run_steps(2);
+    h.hover_at(onto);
+    h.run_steps(2);
+    h.drop_at(onto);
+}
+
+/// Gives the keyboard to the name of the row `name`: the one of the two lines of text that reads it that can take
+/// the focus, and on which Alt+Up and Alt+Down move the Mod.
+fn focus_name<S>(h: &Harness<'_, S>, name: &str) {
+    h.get_all_by_role_and_label(egui::Role::Label, name)
+        .find(|n| {
+            n.accesskit_node()
+                .data()
+                .supports_action(egui::accesskit::Action::Focus)
+        })
+        .expect("a name that takes the focus")
+        .focus();
 }

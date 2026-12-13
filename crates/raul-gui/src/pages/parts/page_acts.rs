@@ -62,12 +62,15 @@ impl Act {
 pub struct Pressed {
     /// The main button was pressed.
     pub main: bool,
+    /// The id of the main button, for what opens from it to give the focus back.
+    pub main_id: Option<egui::Id>,
     /// The index in `rest` of the menu item that was picked.
     pub pick: Option<usize>,
 }
 
-/// Draws the main button and, when there are more actions, the menu with them.
-pub fn show(ui: &mut egui::Ui, main: Option<&Act>, rest: &[Act]) -> Pressed {
+/// Draws the main button and, when there are more actions, the menu with them. `focus_main` gives the main button
+/// the keyboard focus (a dialog it opened has just closed).
+pub fn show(ui: &mut egui::Ui, main: Option<&Act>, rest: &[Act], focus_main: bool) -> Pressed {
     let mut out = Pressed::default();
     if let Some(act) = main {
         let mut button = Button::new()
@@ -80,7 +83,12 @@ pub fn show(ui: &mut egui::Ui, main: Option<&Act>, rest: &[Act]) -> Pressed {
         if let Some(title) = &act.title {
             button = button.title(title.clone());
         }
-        out.main = button.show(ui).clicked();
+        let response = button.show(ui);
+        if focus_main {
+            response.request_focus();
+        }
+        out.main_id = Some(response.id);
+        out.main = response.clicked();
     }
     if !rest.is_empty() {
         let items: Vec<MenuItem> = rest
@@ -109,7 +117,7 @@ mod tests {
 
     fn bar(main: Option<Act>, rest: Vec<Act>) -> egui_kittest::Harness<'static, Pressed> {
         let mut h = testing::harness_state(Pressed::default(), move |ui, seen| {
-            let out = show(ui, main.as_ref(), &rest);
+            let out = show(ui, main.as_ref(), &rest, false);
             seen.main |= out.main;
             seen.pick = seen.pick.or(out.pick);
         });

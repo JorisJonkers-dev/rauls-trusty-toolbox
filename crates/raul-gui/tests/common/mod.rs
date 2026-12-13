@@ -36,3 +36,5 @@ pub fn no_nexus() -> raul_ui_service::nexus::NexusDeps {
         env: None,
     }
 }
+
+pub mod installed;
