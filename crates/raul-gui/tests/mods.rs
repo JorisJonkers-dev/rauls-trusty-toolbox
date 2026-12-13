@@ -20,6 +20,7 @@ use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::{Exec, InProcessExec};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -94,6 +95,33 @@ impl Fixture {
     /// The command line run in this process with this fixture's folders.
     fn exec(&self) -> InProcessExec {
         InProcessExec::with_context(self.context())
+    }
+
+    /// An Instance whose Profile lists a long MO2 list: `modlist.txt` is 332 lines (the header, 31 groups of nine
+    /// Mods with their separators, and 21 Mods below the last one), every Mod with its folder.
+    fn long() -> Fixture {
+        let f = Fixture::new();
+        let instance = f.path("storage/instance");
+        let mut text = HEADER.to_owned();
+        let mut n = 0;
+        for group in 0..31 {
+            for _ in 0..9 {
+                n += 1;
+                let name = format!("Synthetic Mod {n:03}");
+                write_file(&instance, &format!("mods/{name}/readme.txt"), b"x");
+                let _ = write!(text, "+{name}\r\n");
+            }
+            let _ = write!(text, "-Synthetic Group {group:02}_separator\r\n");
+        }
+        for _ in 0..21 {
+            n += 1;
+            let name = format!("Synthetic Mod {n:03}");
+            write_file(&instance, &format!("mods/{name}/readme.txt"), b"x");
+            let _ = write!(text, "+{name}\r\n");
+        }
+        assert_eq!(text.lines().count(), 332);
+        write_file(&instance, "profiles/Default/modlist.txt", text.as_bytes());
+        f
     }
 
     fn path(&self, p: &str) -> PathBuf {
@@ -495,4 +523,90 @@ fn a_mods_tick_box_and_its_groups_switch_change_the_real_mod_list() {
         "-Beta",
         "Space on the tick box turned Beta off"
     );
+}
+
+/// A collection of the Instance's two Mods with a group of its own for each.
+const COLLECTION: &str = r#"
+schema = "raul-modlist/1"
+id = "pair"
+name = "Pair"
+game = "fnv"
+target = "vanilla"
+plugins = "loot"
+
+[[groups]]
+id = "essential"
+title = "Essential mods"
+[[groups]]
+id = "fixes"
+title = "Fixes"
+
+[[mods]]
+id = "alpha"
+name = "Alpha"
+group = "essential"
+source = { type = "manual" }
+[[mods]]
+id = "beta"
+name = "Beta"
+group = "fixes"
+source = { type = "manual" }
+"#;
+
+#[test]
+fn enabling_a_collection_shows_its_groups_on_the_installed_page_in_its_order_and_switching_it_off_keeps_them()
+ {
+    let f = Fixture::new();
+    let list = f.s("pair.toml");
+    std::fs::write(&list, COLLECTION).unwrap();
+    let inst = f.s("storage/instance");
+    f.raul(&["modlist", "enable", &list, "--instance", &inst]);
+    let h = f.app();
+    let essential = h
+        .get_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
+        .rect();
+    let fixes = h
+        .get_by_role_and_label(egui::Role::Switch, "All Mods in Fixes")
+        .rect();
+    assert!(
+        essential.min.y < fixes.min.y,
+        "the groups come in the collection's order: {essential:?} {fixes:?}"
+    );
+    assert!(h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some());
+
+    f.raul(&["modlist", "enable", &list, "--off", "--instance", &inst]);
+    let h = f.app();
+    assert!(
+        h.query_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
+            .is_some()
+            && h.query_by_role_and_label(egui::Role::Switch, "All Mods in Fixes")
+                .is_some(),
+        "the groups stay when the collection is off"
+    );
+    assert!(
+        f.modlist().iter().any(|l| l == "-Alpha") && f.modlist().iter().any(|l| l == "-Beta"),
+        "{:?}",
+        f.modlist()
+    );
+}
+
+#[test]
+fn a_long_mo2_list_shows_every_mod_and_group() {
+    let f = Fixture::long();
+    let h = f.app();
+    assert!(
+        h.query_by_label("No mods in Default yet. Install the first one from the top of the page.")
+            .is_none(),
+        "the profile has mods"
+    );
+    assert!(
+        h.query_by_label("300 of 300 enabled").is_some(),
+        "every Mod is counted"
+    );
+    for group in ["Synthetic Group 00", "Synthetic Group 30"] {
+        assert!(
+            h.query_all_by_label_contains(group).next().is_some(),
+            "{group} shows"
+        );
+    }
 }

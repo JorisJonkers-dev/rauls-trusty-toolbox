@@ -318,6 +318,7 @@ pub fn for_command_in(
         | "update-rollback" => Some(update(id, rest)),
         "lod-plan" => Some(lod_read(rest, ctx, raul_cli::lod_plan_document)),
         "lod-mods" => Some(lod_read(rest, ctx, raul_cli::lod_mods_document)),
+        "lod-masters" => Some(lod_read(rest, ctx, raul_cli::lod_masters_document)),
         "lod-estimate" => Some(lod_read(rest, ctx, raul_cli::lod_estimate_document)),
         "version" => Some(version()),
         "detect" => Some(detect(rest, ctx)),

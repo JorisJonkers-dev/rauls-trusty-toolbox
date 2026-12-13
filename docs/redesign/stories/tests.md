@@ -11,7 +11,7 @@ Screens marked (new) are not captured yet.
 As a modder, I want to run the 20-minute stability test on this exact setup and see that it passed.
 Acceptance:
 - On "Stability tests" the header shows the run count and, when the setup is tested, the chip "Tested stable"; otherwise "Not tested yet".
-- The section "Stability test" reads "This version passed a stability test." or "This version has no passed test yet."
+- The section "Stability test" reads "This version passed a stability test." or "This version has not been tested yet."
 - "Run stability test" shows "Loading cells · <n> of 40" with the percentage, "about N min left" and "crashes 0", the progress bar and a "Cancel" button beside it; the note "Loads 40 places, travels, about 20 min" and the known stable versions show when no test runs.
 - Passing shows the toast "Stability test passed. This setup is now Tested stable" and a row "Passed" with "40 cells", "20 min" and the hitch count.
 - The setup is added to "Known stable versions".

@@ -205,7 +205,8 @@ pub fn list_preview_command(list: &str, instance: &str, profile: Option<&str>) -
 pub fn list_install_command(list: &str, instance: &str, profile: Option<&str>) -> Command {
     let mut words = vec!["modlist", "install", list, "--instance", instance];
     words.extend(profile.into_iter().flat_map(|p| ["--profile", p]));
-    words.push("--no-sort");
+    // A line as each Mod begins and ends, so the bar moves with each Mod.
+    words.extend(["--no-sort", "--progress"]);
     Command::write("modlist-install", 2, &words)
 }
 
@@ -214,8 +215,9 @@ pub fn list_install_command(list: &str, instance: &str, profile: Option<&str>) -
 /// # Errors
 /// When it is not that document.
 pub fn parse_list_plan(stdout: &str) -> Result<ListPlan, String> {
-    let v: serde_json::Value = serde_json::from_str(stdout.trim())
-        .map_err(|e| format!("not a Mod list install answer: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(crate::events::without_install_stream(stdout).trim())
+            .map_err(|e| format!("not a Mod list install answer: {e}"))?;
     let count = |key: &str| v.get(key).and_then(|a| a.as_array()).map_or(0, Vec::len);
     let installed = v
         .get("steps")
@@ -1426,7 +1428,7 @@ mod tests {
         assert!(install.writes);
         assert_eq!(
             install.shown(),
-            "raul modlist install beautiful --instance /i --no-sort"
+            "raul modlist install beautiful --instance /i --no-sort --progress"
         );
     }
 

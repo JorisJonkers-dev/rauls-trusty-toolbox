@@ -529,6 +529,56 @@ fn the_flow_reviews_and_installs_with_the_keyboard_only() {
     assert!(f.installed());
 }
 
+/// What the window gets when its close button, Alt+F4 or the system's close is used.
+fn close_window(h: &mut Harness<'static, App>) {
+    h.input_mut()
+        .viewports
+        .entry(eframe::egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(eframe::egui::ViewportEvent::Close);
+    h.run_steps(3);
+}
+
+/// The button of the dialog that asks before a quit stops what runs.
+const QUIT_ACTION: &str = "Quit and stop";
+
+/// Frames until the window is closing, for a second at most.
+fn until_quitting(h: &mut Harness<'static, App>) {
+    for _ in 0..50 {
+        h.run_steps(2);
+        if h.state().quitting() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_quit_stops_a_running_install_and_the_instance_stays_as_it_was() {
+    let f = Fixture::for_window("gui-ttw-flow-quit", &slow_manifest());
+    let hold = Hold::at(ASSETS);
+    let mut h = f.window_with(Some(Arc::clone(&hold)));
+    to_review(&mut h);
+    h.get_by_role_and_label(Role::Button, INSTALL).click();
+    until_held(&mut h, &hold);
+    close_window(&mut h);
+    assert!(!h.state().quitting(), "the window waits for the answer");
+    h.get_by_label(QUIT_ACTION).click();
+    h.run_steps(4);
+    hold.release_when_stopped();
+    assert!(
+        h.state_mut().wait_for_jobs(Duration::from_secs(60)),
+        "the install was stopped"
+    );
+    until_quitting(&mut h);
+    assert!(
+        h.state().quitting(),
+        "the window closes once the install ended"
+    );
+    assert!(!f.installed());
+}
+
 #[test]
 fn cancel_and_resume_are_reachable_by_keyboard_during_an_install() {
     let f = Fixture::for_window("gui-ttw-keys-cancel", &slow_manifest());

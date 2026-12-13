@@ -312,3 +312,49 @@ fn the_lod_acknowledgement_is_kept_beside_the_update_setting() {
     let back = Settings::load(&path);
     assert!(back.lod_advanced_understood && back.check_for_updates);
 }
+
+#[test]
+fn the_benchmark_window_is_minimized_until_chosen_and_is_kept_beside_the_other_settings() {
+    use raul_core::update::BenchWindow;
+    let dir = nvmod_testkit::TempDir::new("raul-settings-bench-window");
+    let path = dir.path().join("settings.toml");
+    assert_eq!(
+        Settings::load(&path).benchmark_window,
+        BenchWindow::Minimized
+    );
+    let mut s = Settings::load(&path);
+    s.benchmark_window = BenchWindow::FullScreen;
+    s.check_for_updates = true;
+    s.save(&path).unwrap();
+    let back = Settings::load(&path);
+    assert_eq!(back.benchmark_window, BenchWindow::FullScreen);
+    assert!(back.check_for_updates);
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("benchmark_window = \"fullscreen\"")
+    );
+    // A word the file does not know falls back to the default with the rest of the file.
+    std::fs::write(&path, "benchmark_window = \"windowed\"\n").unwrap();
+    assert_eq!(
+        Settings::load(&path).benchmark_window,
+        BenchWindow::Minimized
+    );
+}
+
+#[test]
+fn a_benchmark_window_is_read_by_its_word() {
+    use raul_core::update::BenchWindow;
+    for mode in BenchWindow::ALL {
+        assert_eq!(BenchWindow::parse(mode.word()), Some(mode));
+    }
+    assert_eq!(
+        BenchWindow::parse("Full-Screen"),
+        Some(BenchWindow::FullScreen)
+    );
+    assert_eq!(
+        BenchWindow::parse("minimised"),
+        Some(BenchWindow::Minimized)
+    );
+    assert_eq!(BenchWindow::parse("windowed"), None);
+}

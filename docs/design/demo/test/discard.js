@@ -34,7 +34,7 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
   await ev(() => change('Added', p => p.mods.push({ id: 'tst-mod', on: true, g: P().groups[0].id, at: Date.now(), opts: [] })));  // mod added
   await ev(() => A.doRemoveMod('nvac'));                                // mod removed (its archive stays)
   await ev(() => change('Moved', p => { p.mods.find(m => m.id === 'nmc').g = 'ug'; }));  // group membership
-  await ev(() => A.plugToggle(P().plugins[0].f));                       // plugin enabled or disabled
+  await ev(() => change('Plugin toggled', p => { p.plugins[0].on = !p.plugins[0].on; }));                       // plugin enabled or disabled
   await ev(() => change('Plugin moved', p => { const [x] = p.plugins.splice(1, 1); p.plugins.splice(0, 0, x); }));  // plugin order
   await ev(() => A.farQ('performance'));                                // LOD quality
   await ev(() => change('LOD', p => { p.far.fine = { ...farEff(p.far), dist: (farEff(p.far).dist % 5) + 1 }; }));  // LOD fine setting
@@ -58,12 +58,12 @@ const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m
 
   // Discard all
   await ev(() => { U.dlgFresh = true; render(); });
-  await click(act('vDiscard'));
+  await click('.dlg ' + act('vDiscard'));
   await pg.waitForTimeout(200);
   const left = await lines();
   ok(left.length === 0, `Discard all leaves no changes (${JSON.stringify(left)})`);
   ok(await ev(() => vchanges(P()).groups.length === 0 && !P().pending), 'the profile has no pending changes');
-  ok(!(await text()).includes('You have unsaved changes'), 'the changes bar is gone');
+  ok(!(await text()).includes('Unsaved changes'), 'the changes bar is gone');
   ok(!(await ev(() => !!U.dlg)), 'the dialog is closed');
   ok(await ev(() => P().mods.some(m => m.id === 'nvac') && !P().mods.some(m => m.id === 'tst-mod') && P().groups.some(g => g.name === 'Light and sky') && !P().groups.some(g => g.name === 'Test group')), 'the removed mod is back, the added one and the test group are gone, and the deleted group is back');
   await shot('after-discard');

@@ -136,6 +136,8 @@ impl<E: Exec> Parts for CliParts<E> {
             Err(_) => Vec::new(),
         };
         let active = status["active"].as_str().map(str::to_owned);
+        // A development build runs the engine built from source with it, unless one was installed by hand.
+        let built_from_source = status["development"].as_bool() == Some(true) && active.is_none();
         let channel = channel_of(status["channel"].as_str().unwrap_or("stable"));
         let offered = status["offered"]["version"].as_str();
         let update_to = offered
@@ -169,6 +171,7 @@ impl<E: Exec> Parts for CliParts<E> {
                     .unwrap_or_else(|| status["built_in"].as_str().unwrap_or_default().to_owned()),
                 update_to,
                 dev_build,
+                built_from_source,
                 notes: engine_notes,
             },
             builds,
@@ -227,6 +230,7 @@ mod tests {
         assert_eq!(report.engine.version, "0.24.0");
         assert_eq!(report.engine.update_to.as_deref(), Some("0.25.0"));
         assert!(!report.engine.dev_build);
+        assert!(!report.engine.built_from_source, "a release build");
         assert_eq!(report.builds, ["0.24.0", "0.23.0"]);
         assert_eq!(report.channel, Channel::Stable);
         assert_eq!(report.loot.updated_days_ago, Some(2));
@@ -387,5 +391,29 @@ mod tests {
         let stdout = format!("{{\"event\":{{\"event\":\"phase\"}}}}\n{line}\n");
         let doc = document(&stdout).unwrap();
         assert_eq!(doc["result"]["active"], "0.25.0");
+    }
+
+    #[test]
+    fn read_says_a_development_build_runs_the_engine_built_from_source_and_offers_none() {
+        let exec = ScriptedExec::new();
+        exec.on_run(
+            &[r#"{"ok":true,"result":{"channel":"stable","active":null,"installed":[],"built_in":"0.24.0","development":true,"offered":null}}"#],
+            0,
+            "",
+        );
+        exec.on_run(
+            &[r#"{"ok":true,"result":{"updated_days_ago":null,"messages":0,"new_messages":0}}"#],
+            0,
+            "",
+        );
+        exec.on_run(
+            &[r#"{"current":"0.0.0","newer":null,"releases":[]}"#],
+            0,
+            "",
+        );
+        let report = CliParts::new(exec).read().unwrap();
+        assert!(report.engine.built_from_source);
+        assert_eq!(report.engine.version, "0.24.0");
+        assert_eq!(report.engine.update_to, None);
     }
 }

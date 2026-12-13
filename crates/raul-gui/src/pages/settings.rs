@@ -100,7 +100,7 @@ crate::texts!(TEXTS {
     ABOUT_NOTE = "What the Toolbox is, and every bundled asset with its licence.";
     RETRY = "Try again";
     LABEL_NEXUS_KEY = "Nexus key";
-    HINT_NEXUS_KEY = "Checks your account. Premium downloads automatically. Without it you download by hand.";
+    HINT_NEXUS_KEY = "Checks your account. Premium downloads automatically. Without it you download manually.";
     NEXUS_KEY_HINT_TEXT = "Paste your key";
     NEXUS_GET_KEY = "Get your key";
     NEXUS_REPLACE = "Replace";
@@ -121,7 +121,7 @@ crate::texts!(TEXTS {
     NEXUS_NO_KEYRING_HINT = "This computer has no keyring";
     NEXUS_DOWNLOADS_PREMIUM = "The Toolbox downloads the files of a collection for you.";
     NEXUS_AUTOMATIC = "Automatic";
-    NEXUS_DOWNLOADS_HAND = "Free accounts download by hand. The Toolbox picks the file up.";
+    NEXUS_DOWNLOADS_HAND = "Free accounts download manually. The Toolbox picks the file up.";
     NEXUS_REMOVE_TITLE = "Remove the Nexus key?";
     NEXUS_REMOVE_BODY = "The Toolbox forgets the key. Files you downloaded stay.";
     NEXUS_REMOVE_ACTION = "Remove key";
@@ -154,7 +154,7 @@ crate::texts!(TEXTS {
     NEXUS_NOT_CHECKED = "Not checked yet";
     NEXUS_YES = "Yes";
     NEXUS_NO = "No";
-    NEXUS_NO_PREMIUM_NOTE = "Without premium, Nexus Mods files are downloaded by hand.";
+    NEXUS_NO_PREMIUM_NOTE = "Without premium, Nexus Mods files are downloaded manually.";
     NEXUS_SAVED = "Nexus Mods API key saved.";
     NEXUS_CLEARED = "Nexus Mods API key removed.";
     NEXUS_CHECKED_FOR = "Nexus Mods API key checked for {name}.";
@@ -1936,7 +1936,9 @@ pub(crate) fn start_job(
     // An action that is converted runs as a typed job in process (`raul_ui_service::direct`); the page reads its
     // answer the same way, so nothing above this call knows the difference.
     let started = match jobs.direct_job(command.id, &rest) {
-        Some(job) if then.is_none() => jobs.start_direct(entry.action, job, entry.writes),
+        Some(job) if then.is_none() => {
+            jobs.start_direct_as(entry.action, job, entry.writes, entry.args(rest))
+        }
         _ => jobs.start_then(entry.action, entry.args(rest), then, entry.writes),
     };
     started.map_err(|e| match e {
@@ -2035,20 +2037,28 @@ impl<P: Copy + PartialEq> Pending<P> {
     }
 }
 
-/// Why a command that ran did not succeed: the last line it wrote to standard error, or its exit code.
+/// How many of the last lines of standard error a failure shows.
+const STDERR_LINES: usize = 20;
+
+/// Why a command that ran did not succeed: the last lines it wrote to standard error (at most 20, each trimmed,
+/// blank ones left out), or its exit code when it wrote none.
 pub(crate) fn failure_of(out: &Output) -> String {
-    out.stderr
+    let mut lines: Vec<&str> = out
+        .stderr
         .lines()
         .rev()
         .map(str::trim)
-        .find(|l| !l.is_empty())
-        .map_or_else(
-            || match out.code {
-                Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
-                None => STOPPED.to_owned(),
-            },
-            str::to_owned,
-        )
+        .filter(|l| !l.is_empty())
+        .take(STDERR_LINES)
+        .collect();
+    lines.reverse();
+    if lines.is_empty() {
+        return match out.code {
+            Some(code) => EXITED_WITH.replace("{code}", &code.to_string()),
+            None => STOPPED.to_owned(),
+        };
+    }
+    lines.join("\n")
 }
 
 /// What a finished `raul config` command answered.
@@ -2369,6 +2379,36 @@ fn nexus_fixtures(config: &Config) -> Vec<Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
+        let stderr: String = (1..=30).fold(String::new(), |mut all, n| {
+            use std::fmt::Write as _;
+            let _ = write!(all, "  line {n}  \n\n");
+            all
+        });
+        let why = failure_of(&Output {
+            code: Some(1),
+            stdout: String::new(),
+            stderr,
+        });
+        let lines: Vec<&str> = why.lines().collect();
+        assert_eq!(lines.len(), 20, "{why}");
+        assert_eq!(lines[0], "line 11");
+        assert_eq!(lines[19], "line 30");
+    }
+
+    #[test]
+    fn a_failure_without_standard_error_names_the_exit_code_or_the_stop() {
+        let out = |code| Output {
+            code,
+            stdout: String::new(),
+            stderr: " \n".into(),
+        };
+        assert_eq!(failure_of(&out(Some(1))), "raul exited with code 1");
+        assert_eq!(failure_of(&out(None)), STOPPED);
+    }
+
     use crate::jobs::Jobs;
     use crate::shell::App;
     use egui_kittest::Harness;
@@ -2376,6 +2416,49 @@ mod tests {
     use raul_testkit::{covers, ids};
     use raul_ui_service::Exec;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn every_shared_group_block_folds_on_a_header_click_and_keeps_a_gap_under_its_header() {
+        let mut h = Harness::builder()
+            .with_size([600.0, 600.0])
+            .with_context_setup(crate::set_up)
+            .build_ui(|ui| {
+                section(ui, "t\u{1f}plain", "Plain", |ui| {
+                    ui.label("plain body");
+                });
+                section_counted(ui, "t\u{1f}counted", "Counted", Some(2), |ui| {
+                    ui.label("counted body");
+                });
+                section_tagged(
+                    ui,
+                    "t\u{1f}tagged",
+                    "Tagged",
+                    Some((Tone::Ok, None, "ok")),
+                    |ui| {
+                        ui.label("tagged body");
+                    },
+                );
+            });
+        h.run();
+        for (title, body) in [
+            ("Plain", "plain body"),
+            ("Counted", "counted body"),
+            ("Tagged", "tagged body"),
+        ] {
+            let head = h.get_by_label(title).rect();
+            let first = h.get_by_label(body).rect();
+            assert!(
+                first.top() - head.bottom() >= widgets::sizes::ROWS_GAP - 0.5,
+                "{title}: {head:?} {first:?}"
+            );
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_none(), "{title} did not fold");
+            h.get_by_label(title).click();
+            h.run_steps(2);
+            assert!(h.query_by_label(body).is_some(), "{title} did not unfold");
+        }
+    }
 
     /// Answers `raul config set` as the contract does and records every command. The free space and the mod list
     /// are answered too: the page surfaces a failed read of either (B30, B40), so the old silent failures would

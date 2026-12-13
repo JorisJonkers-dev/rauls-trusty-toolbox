@@ -129,7 +129,7 @@ pub fn items(
         what: "the Toolbox version, the system and the processor",
         data: format!(
             "raul {}\nos {}\narch {}\n",
-            env!("CARGO_PKG_VERSION"),
+            raul_core::build_info::label(),
             std::env::consts::OS,
             std::env::consts::ARCH
         )

@@ -329,6 +329,10 @@ pub fn apply(ctx: &egui::Context, display: Display) {
     ctx.set_theme(egui::Theme::Dark);
     let base = display.base();
     ctx.all_styles_mut(|style| {
+        // One cursor rule: chrome (labels, headings, captions) is not selectable and keeps the arrow; text worth
+        // copying opts in through `widgets::copyable`. Clickable egui widgets get the pointing hand.
+        style.interaction.selectable_labels = false;
+        style.visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
         style.text_styles = [
             (TextStyle::Body, FontId::proportional(base)),
             (TextStyle::Button, FontId::proportional(base)),

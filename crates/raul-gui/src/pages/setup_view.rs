@@ -228,6 +228,7 @@ pub fn profile_card(
         egui::Id::unique(("setup-profile-card", card.title)),
         sense,
     );
+    let response = crate::widgets::hand(response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, card.chosen, card.title)
     });

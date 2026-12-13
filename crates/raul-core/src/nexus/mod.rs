@@ -19,6 +19,7 @@ pub mod download;
 pub mod identity;
 pub mod key;
 pub mod redact;
+pub mod resolve;
 
 pub use client::{
     DownloadLink, DownloadUri, FileEntry, Header, Md5Match, ModInfo, NexusApi, NexusClient,

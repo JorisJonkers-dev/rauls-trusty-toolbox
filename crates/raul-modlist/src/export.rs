@@ -128,7 +128,9 @@ pub fn export_modlist(instance: &Path, options: &ExportOptions) -> Result<ModLis
             plugins,
             hide: Vec::new(),
             source,
+            how: None,
             note: None,
+            fomod: None,
         });
     }
 
@@ -329,6 +331,7 @@ fn source_of(meta: &BTreeMap<String, String>, has_folder: bool) -> (Source, Opti
                 .and_then(|v| v.parse::<u64>().ok())
                 .filter(|f| *f > 0),
             file_name: archive,
+            file_pattern: None,
             size: None,
             md5: None,
             uploaded: from_name.and_then(|p| p.uploaded),
@@ -336,6 +339,7 @@ fn source_of(meta: &BTreeMap<String, String>, has_folder: bool) -> (Source, Opti
         None => Source::Manual {
             url: None,
             file_name: archive,
+            file_pattern: None,
             note: Some(
                 if has_folder {
                     "no Nexus mod id in this Mod's meta.ini; find the file yourself"

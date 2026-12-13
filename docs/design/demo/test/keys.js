@@ -13,19 +13,19 @@ const fails = [], errs = []; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FA
   const ring = sel => ev(s => { const e = document.querySelector(s); const c = getComputedStyle(e); return { ow: c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth), bs: c.boxShadow }; }, sel);
   const ringOf = () => ev(() => { const e = document.activeElement; const c = getComputedStyle(e); return { tag: e.tagName, ow: c.outlineStyle === 'none' ? 0 : parseFloat(c.outlineWidth), bs: c.boxShadow, vis: e.matches(':focus-visible') }; });
   // text field
-  await w(300); await pg.click('[data-in="q"]'); await pg.keyboard.type('nev'); await w();
-  const r1 = await ring('[data-in="q"]'), r1b = await ring('.srch'); ok(r1.ow === 0 && r1b.ow === 0 && (r1.bs === 'none') && (r1b.bs === 'none'), `search field: no outline on the input or its pill ${JSON.stringify([r1, r1b])}`);
+  await w(300); await pg.click('[data-in="fbq"]'); await pg.keyboard.type('nev'); await w();
+  const r1 = await ring('[data-in="fbq"]'), r1b = await ring('.srch'); ok(r1.ow === 0 && r1b.ow === 0 && (r1.bs === 'none') && (r1b.bs === 'none'), `search field: no outline on the input or its pill ${JSON.stringify([r1, r1b])}`);
   await pg.screenshot({ path: `${OUT}/search-focused.png` });
-  await pg.fill('[data-in="q"]', '');
+  await pg.fill('[data-in="fbq"]', '');
   // mouse focus on a button: no ring
-  await pg.click('[data-act="filt"][data-arg="on"]'); await w(); const r2 = await ringOf(); ok(r2.tag === 'BUTTON' && !r2.vis && r2.ow === 0, `mouse-focused button: no ring ${JSON.stringify(r2)}`);
-  await pg.click('[data-act="filt"][data-arg="all"]');
+  await pg.click('[data-act="fbf"][data-arg="inst|on"]'); await w(); const r2 = await ringOf(); ok(r2.tag === 'BUTTON' && !r2.vis && r2.ow === 0, `mouse-focused button: no ring ${JSON.stringify(r2)}`);
+  await pg.click('[data-act="fbf"][data-arg="inst|all"]');
   // keyboard focus: one 1px line, no double ring
   await pg.keyboard.press('Tab'); await w(); const r3 = await ringOf(); ok(r3.vis && r3.ow <= 1 && (r3.bs === 'none' || !r3.bs.includes(',')), `keyboard focus: single subtle indicator ${JSON.stringify(r3)}`);
   await pg.screenshot({ path: `${OUT}/keyboard-focus-chip.png` });
   for (let i = 0; i < 6; i++) await pg.keyboard.press('Tab'); await w(); const r4 = await ringOf(); ok(r4.ow <= 1, `keyboard focus further on: ${JSON.stringify(r4)}`);
-  // select: keyboard only
-  await pg.click('.mrow[data-mod="nmc"] .ver'); await w(); await pg.click('#mg-nmc'); await pg.keyboard.press('Escape'); await w(); const r5 = await ringOf(); ok(r5.ow <= 1, `select focus: at most one 1px line ${JSON.stringify(r5)}`);
+  // the row's menu: open it, dismiss it, focus returns without a heavy ring
+  await pg.click('.mrow[data-mod="nmc"] .ver'); await w(); await pg.click('.mrow[data-mod="nmc"] [data-act="modMenu"]'); await pg.keyboard.press('Escape'); await w(); const r5 = await ringOf(); ok(r5.ow <= 1, `select focus: at most one 1px line ${JSON.stringify(r5)}`);
   // Enter submits: new group
   await pg.click('[data-act="newGroup"]'); await w(); await pg.keyboard.type('Weather'); await pg.screenshot({ path: `${OUT}/dialog-new-group.png` }); await pg.keyboard.press('Enter'); await w(300);
   ok(await ev(() => !U.dlg && P().groups.some(g => g.name === 'Weather')), 'Enter creates the group');

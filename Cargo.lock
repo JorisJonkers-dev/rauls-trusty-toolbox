@@ -2357,6 +2357,7 @@ dependencies = [
  "md-5",
  "raul-testkit",
  "serde",
+ "serde_json",
  "toml",
 ]
 

@@ -1087,7 +1087,7 @@ impl Versions {
     /// way back. The parts that ship inside the Toolbox update with it, so none is listed.
     fn toolbox_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         let t = *cx.tokens;
-        let version = self.state.raul().map(str::to_owned);
+        let version = self.state.raul().map(toolbox_shown);
         let newer = self
             .state
             .newer()
@@ -1178,6 +1178,7 @@ impl Versions {
                 version: r.engine.version.clone(),
                 update_to: r.engine.update_to.clone(),
                 dev_build: r.engine.dev_build,
+                built_from_source: r.engine.built_from_source,
                 unavailable: false,
                 notes: r.engine.notes.clone(),
             }),
@@ -1185,6 +1186,7 @@ impl Versions {
                 version: String::new(),
                 update_to: None,
                 dev_build: false,
+                built_from_source: false,
                 unavailable: true,
                 notes: Vec::new(),
             }),
@@ -1268,7 +1270,7 @@ impl Versions {
                             return;
                         }
                         if changing.as_ref() == Some(build) {
-                            widgets::progress_sized(ui, 80.0, None, Tone::Accent);
+                            job_bar_cell(ui, ("engine-change", build), None);
                         }
                         if !idle {
                             ui.disable();
@@ -1306,7 +1308,7 @@ impl Versions {
             }
             .show(ui, |ui| match loot {
                 Pace::Running(f) => {
-                    widgets::progress_sized(ui, 140.0, f, Tone::Accent);
+                    job_bar_cell(ui, "loot", f);
                 }
                 Pace::Idle => {
                     if !idle {
@@ -1355,13 +1357,19 @@ fn toolbox_trailing(
     match (&version, &newer) {
         (Some(v), Some(n)) => {
             let line = format!("{v} → {n}");
-            ui.label(RichText::new(line).monospace().color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(line).monospace().color(t.muted.color()));
         }
         (Some(v), None) => {
-            ui.label(RichText::new(v.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(v.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, Some(n)) => {
-            ui.label(RichText::new(n.as_str()).monospace().color(t.muted.color()));
+            crate::widgets::copyable(
+                ui,
+                RichText::new(n.as_str()).monospace().color(t.muted.color()),
+            );
         }
         (None, None) => {}
     }
@@ -1499,11 +1507,14 @@ fn engine_row(
                 }
                 let up = e.update_to.clone().unwrap_or_default();
                 let line = if up.is_empty() {
-                    e.version.clone()
+                    engine_shown(&e.version, e.built_from_source)
                 } else {
                     format!("{} → {up}", e.version)
                 };
-                ui.label(RichText::new(line).monospace().color(t.muted.color()));
+                crate::widgets::copyable(
+                    ui,
+                    RichText::new(line).monospace().color(t.muted.color()),
+                );
                 if !busy && !up.is_empty() {
                     let label = UPDATE_TO.replace("{version}", &up);
                     let pressed = ui
@@ -1530,7 +1541,10 @@ fn engine_row(
             indented(ui, |ui| {
                 if let Some(up) = &e.update_to {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(up).monospace().strong().color(t.text.color()));
+                        crate::widgets::copyable(
+                            ui,
+                            RichText::new(up).monospace().strong().color(t.text.color()),
+                        );
                         widgets::tag(ui, Tone::Info, IN_ENGINE_UPDATE);
                     });
                 }
@@ -1542,11 +1556,41 @@ fn engine_row(
     (engine_update, clicked && !e.unavailable)
 }
 
+/// How the engine's version shows: "0.24.0 (built from source)" in a development build, the version otherwise
+/// (ADR-0026, decision 6).
+fn engine_shown(version: &str, built_from_source: bool) -> String {
+    raul_core::build_info::engine_label_for(version, built_from_source)
+}
+
+/// How the Toolbox's own version shows: a development build says so, with its commit, instead of a bare `0.0.0`.
+fn toolbox_shown(version: &str) -> String {
+    raul_core::build_info::label_for(version, is_development(), raul_core::build_info::commit())
+}
+
+/// Whether this program is a development build. The tests of this page stand for a release build unless one says
+/// otherwise, because the test program itself is built from the source tree.
+#[cfg(not(test))]
+fn is_development() -> bool {
+    raul_core::build_info::development()
+}
+
+#[cfg(test)]
+thread_local! {
+    static DEVELOPMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_development() -> bool {
+    DEVELOPMENT.with(std::cell::Cell::get)
+}
+
 /// The engine row's data.
 struct EngineLine {
     version: String,
     update_to: Option<String>,
     dev_build: bool,
+    /// The engine that runs is the one built from source with a development build.
+    built_from_source: bool,
     unavailable: bool,
     notes: Vec<raul_ui_service::parts::NoteLine>,
 }
@@ -1637,7 +1681,7 @@ fn banner(
                 }
                 if let Some(fraction) = progress {
                     ui.add_space(6.0);
-                    widgets::progress(ui, fraction);
+                    widgets::job_progress_timed(ui, title, fraction, "", None);
                 }
             });
         });
@@ -1661,13 +1705,36 @@ fn install_program() -> Option<std::path::PathBuf> {
         .clone()
 }
 
-/// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
-/// window stays, so nothing is lost; answers whether this window was closed with it.
+/// Start raul again and close this window: the new version runs in a fresh process (on a Mac, the app bundle is opened
+/// again as a new instance, ADR-0031). When it cannot be started the window stays, so nothing is lost; answers whether
+/// this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
+    restart_with(
+        repaint,
+        Box::new(|program, args, env, cwd| {
+            raul_runner::start_program(program, args, env, cwd, false, None).map(drop)
+        }),
+    )
+}
+
+/// What starts a program: its path, its arguments, its environment and the folder it runs in.
+type Starter<'a> = dyn FnOnce(
+        &str,
+        &[String],
+        &std::collections::BTreeMap<String, String>,
+        &std::path::Path,
+    ) -> Result<(), String>
+    + 'a;
+
+/// [`restart`] with `start` in place of the runner, so a test can see what would be started and start nothing.
+fn restart_with(repaint: Option<&egui::Context>, start: Box<Starter<'_>>) -> Result<bool, String> {
+    use raul_core::selfupdate::layout::{Os, relaunch};
     let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    let again = relaunch(&program, appimage.as_deref(), Os::current());
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
+    start(&again.program.to_string_lossy(), &again.args, &env, &cwd)?;
     Ok(match repaint {
         Some(ctx) => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1900,6 +1967,18 @@ fn dev_report() -> PartsReport {
     report.engine.dev_build = true;
     report.channel = raul_ui_service::parts::Channel::Rolling;
     report
+}
+
+/// The shared job bar in a cell of a row: a fixed width, so the row's buttons keep their place.
+fn job_bar_cell(
+    ui: &mut egui::Ui,
+    key: impl std::hash::Hash + std::fmt::Debug,
+    fraction: Option<f32>,
+) {
+    ui.allocate_ui(egui::vec2(280.0, 0.0), |ui| {
+        ui.set_width(280.0);
+        widgets::job_progress_timed(ui, key, fraction, "", None);
+    });
 }
 
 #[cfg(test)]
@@ -2345,6 +2424,64 @@ mod tests {
     }
 
     #[test]
+    fn a_development_build_names_itself_and_its_engine_and_offers_no_update() {
+        DEVELOPMENT.with(|d| d.set(true));
+        let dev: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
+            engine: EnginePart {
+                update_to: None,
+                built_from_source: true,
+                ..demo_report().engine
+            },
+            notes: Vec::new(),
+            ..demo_report()
+        })));
+        let page = Versions::with(State {
+            shipped: Fetch::Ready(Shipped {
+                raul: "0.0.0".into(),
+            }),
+            update: Update::Checked {
+                raul: "0.0.0".into(),
+                newer: None,
+            },
+            status: Fetch::Ready(UpdateStatus {
+                updatable: false,
+                reason: Some(raul_core::build_info::NO_UPDATES.into()),
+                ..UpdateStatus::default()
+            }),
+            ..State::default()
+        })
+        .with_parts(dev);
+        let mut h = page_harness(page);
+        h.run_steps(4);
+        let commit = raul_core::build_info::commit();
+        assert!(
+            h.query_by_label(&format!("0.0.0 (local development build, commit {commit})"))
+                .is_some()
+                || commit == "unknown",
+            "the Toolbox row says what it is, with the commit"
+        );
+        assert!(
+            h.query_by_label("0.24.0 (built from source)").is_some(),
+            "the engine row says it is built from source"
+        );
+        assert!(
+            h.query_by_label_contains("Update to ").is_none(),
+            "no update is offered"
+        );
+        assert!(
+            h.query_by_label_contains("is not updated").is_some(),
+            "the page says why"
+        );
+        DEVELOPMENT.with(|d| d.set(false));
+    }
+
+    #[test]
+    fn the_engine_and_toolbox_show_as_themselves_in_a_release_build() {
+        assert_eq!(engine_shown("0.24.0", false), "0.24.0");
+        assert_eq!(engine_shown("0.24.0", true), "0.24.0 (built from source)");
+    }
+
+    #[test]
     fn the_engine_update_goes_to_the_source_when_pressed() {
         let fake = Arc::new(FakeParts::demo());
         let mut h = page_harness(checked_page(fake.clone()));
@@ -2531,6 +2668,49 @@ mod tests {
         assert!(
             !matches!(page.parts, Fetch::Idle),
             "the failed parts stay shown until the new read lands"
+        );
+    }
+
+    #[test]
+    fn a_restart_starts_the_install_again_as_its_layout_says_and_closes_this_window() {
+        use raul_core::selfupdate::layout::{Os, relaunch};
+        let program = install_program().expect("the test program has a path");
+        let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+        let expected = relaunch(&program, appimage.as_deref(), Os::current());
+        let started = std::cell::RefCell::new(Vec::new());
+        let note = |program: &str,
+                    args: &[String],
+                    _: &std::collections::BTreeMap<String, String>,
+                    cwd: &std::path::Path| {
+            started
+                .borrow_mut()
+                .push((program.to_owned(), args.to_vec(), cwd.to_path_buf()));
+            Ok(())
+        };
+        // With a window: it is closed once the new one has started.
+        let ctx = egui::Context::default();
+        assert_eq!(restart_with(Some(&ctx), Box::new(note)), Ok(true));
+        // Without one (a page outside the shell) this window stays, and the page says so.
+        assert_eq!(restart_with(None, Box::new(note)), Ok(false));
+        let here = std::env::current_dir().unwrap();
+        let wanted = (
+            expected.program.to_string_lossy().into_owned(),
+            expected.args,
+            here,
+        );
+        assert_eq!(*started.borrow(), [wanted.clone(), wanted]);
+    }
+
+    #[test]
+    fn a_restart_that_cannot_start_the_program_gives_the_reason_and_keeps_the_window() {
+        let ctx = egui::Context::default();
+        let refused = restart_with(
+            Some(&ctx),
+            Box::new(|_, _, _, _| Err("could not start /opt/raul/raul: no such file".to_owned())),
+        );
+        assert_eq!(
+            refused,
+            Err("could not start /opt/raul/raul: no such file".to_owned())
         );
     }
 

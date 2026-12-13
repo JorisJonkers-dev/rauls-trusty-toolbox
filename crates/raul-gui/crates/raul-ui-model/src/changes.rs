@@ -186,6 +186,7 @@ impl Changes {
 /// The changes from `current` (the version) to `now` (the live profile).
 pub fn between(current: &Snapshot, now: &Snapshot) -> Changes {
     let sections = [
+        // A mod that was only added to the profile is not a change to save: it counts once it is enabled.
         (Kind::Installed, installed_lines(current, now)),
         (Kind::Removed, removed_lines(current, now)),
         (Kind::Enabled, enabled_lines(current, now)),
@@ -228,7 +229,7 @@ fn plugin_names(s: &Snapshot) -> Vec<String> {
 fn installed_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
     now.mods
         .iter()
-        .filter(|m| !current.mods.iter().any(|c| c.name == m.name))
+        .filter(|m| m.enabled && !current.mods.iter().any(|c| c.name == m.name))
         .map(|m| {
             line(
                 &m.name,
@@ -244,7 +245,8 @@ fn removed_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
     current
         .mods
         .iter()
-        .filter(|c| !now.mods.iter().any(|m| m.name == c.name))
+        // A disabled mod that is deleted changes nothing the profile runs; an enabled one does.
+        .filter(|c| c.enabled && !now.mods.iter().any(|m| m.name == c.name))
         .map(|c| {
             line(
                 &c.name,
@@ -273,6 +275,12 @@ fn enabled_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
         .collect()
 }
 
+/// The names of `names` that `other` has too, in `names`' order: the order of what both have, so a mod added or
+/// deleted by itself moves nobody.
+fn shared(names: Vec<String>, other: &[String]) -> Vec<String> {
+    names.into_iter().filter(|n| other.contains(n)).collect()
+}
+
 /// The mods that changed group, as lines of the Groups section.
 fn membership_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
     now.mods
@@ -293,17 +301,20 @@ fn membership_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
 }
 
 fn order_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
-    moved(&mod_names(current), &mod_names(now))
-        .into_iter()
-        .map(|(name, from, to)| {
-            line(
-                &name,
-                Some(format!("#{from}")),
-                format!("#{to}"),
-                Some(Undo::Order),
-            )
-        })
-        .collect()
+    moved(
+        &shared(mod_names(current), &mod_names(now)),
+        &shared(mod_names(now), &mod_names(current)),
+    )
+    .into_iter()
+    .map(|(name, from, to)| {
+        line(
+            &name,
+            Some(format!("#{from}")),
+            format!("#{to}"),
+            Some(Undo::Order),
+        )
+    })
+    .collect()
 }
 
 /// Membership, groups added, renamed or deleted, and the order of the groups.
@@ -370,16 +381,19 @@ fn plugin_lines(current: &Snapshot, now: &Snapshot) -> Vec<Line> {
         })
         .collect();
     lines.extend(
-        moved(&plugin_names(current), &plugin_names(now))
-            .into_iter()
-            .map(|(name, from, to)| {
-                line(
-                    &name,
-                    Some(format!("#{from}")),
-                    format!("#{to}"),
-                    Some(Undo::PluginOrder),
-                )
-            }),
+        moved(
+            &shared(plugin_names(current), &plugin_names(now)),
+            &shared(plugin_names(now), &plugin_names(current)),
+        )
+        .into_iter()
+        .map(|(name, from, to)| {
+            line(
+                &name,
+                Some(format!("#{from}")),
+                format!("#{to}"),
+                Some(Undo::PluginOrder),
+            )
+        }),
     );
     lines
 }
@@ -835,5 +849,32 @@ mod tests {
         assert_eq!(longest_increasing(&[]), Vec::<usize>::new());
         assert_eq!(longest_increasing(&[0, 1, 2]), vec![2, 1, 0]);
         assert_eq!(longest_increasing(&[2, 0, 1]), vec![2, 1]);
+    }
+
+    #[test]
+    fn a_new_mod_that_is_off_is_no_change_until_it_is_enabled() {
+        let before = snap(&[("A", true)]);
+        let off = snap(&[("A", true), ("New", false)]);
+        assert!(between(&before, &off).is_empty());
+        let on = snap(&[("A", true), ("New", true)]);
+        assert_eq!(kinds(&between(&before, &on)), vec![Kind::Installed]);
+    }
+
+    #[test]
+    fn a_new_mod_at_the_top_moves_no_other_mod() {
+        let before = snap(&[("A", true), ("B", true)]);
+        let now = snap(&[("New", false), ("A", true), ("B", true)]);
+        assert!(between(&before, &now).is_empty());
+    }
+
+    #[test]
+    fn deleting_an_enabled_mod_is_a_change_and_a_disabled_one_is_not() {
+        let before = snap(&[("A", true), ("Off", false)]);
+        let gone_off = snap(&[("A", true)]);
+        assert!(between(&before, &gone_off).is_empty());
+        let before = snap(&[("A", true), ("On", true)]);
+        let c = between(&before, &gone_off);
+        assert_eq!(kinds(&c), vec![Kind::Removed]);
+        assert_eq!(c.len(), 1);
     }
 }

@@ -205,6 +205,25 @@ pub fn read_result(stdout: &str) -> Result<Outcome, String> {
     })
 }
 
+/// How up to date the built LOD is, as every page that shows its status tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    /// It matches the mods and the load order.
+    Current,
+    /// Something changed that may show in it.
+    MayBeStale,
+    /// The mods or the settings changed since it was built.
+    Stale,
+}
+
+impl Freshness {
+    /// Whether a rebuild is called for.
+    #[must_use]
+    pub fn needs_rebuild(self) -> bool {
+        self != Freshness::Current
+    }
+}
+
 /// Where the page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -397,6 +416,23 @@ pub fn estimate_command(instance: &str) -> Command {
         2,
         &["lod", "estimate", "--instance", instance],
     )
+}
+
+/// `raul lod masters --instance <dir>`: the plugins a run leaves out because a master they need is not there.
+pub fn masters_command(instance: &str) -> Command {
+    Command::read(
+        "lod-masters",
+        2,
+        &["lod", "masters", "--instance", instance],
+    )
+}
+
+/// How many plugins need masters that are not installed, in words, for the pages that say so before a build.
+pub fn masters_words(n: usize) -> String {
+    match n {
+        1 => "1 plugin needs a master that isn't installed".to_owned(),
+        n => format!("{n} plugins need masters that aren't installed"),
+    }
 }
 
 impl Progress {
@@ -695,6 +731,20 @@ mod tests {
         );
         assert_eq!(estimate_command("/i").rest(), ["--instance", "/i"]);
         assert_eq!(estimate_command("/i").id, "lod-estimate");
+    }
+
+    #[test]
+    fn the_masters_read_and_its_words() {
+        assert_eq!(masters_command("/i").id, "lod-masters");
+        assert_eq!(masters_command("/i").rest(), ["--instance", "/i"]);
+        assert_eq!(
+            masters_words(1),
+            "1 plugin needs a master that isn't installed"
+        );
+        assert_eq!(
+            masters_words(3),
+            "3 plugins need masters that aren't installed"
+        );
     }
 
     #[test]

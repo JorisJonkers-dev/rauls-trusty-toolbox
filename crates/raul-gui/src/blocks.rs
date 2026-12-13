@@ -150,17 +150,33 @@ pub fn error_card(
                     );
                 }
                 ui.add_space(4.0);
-                if widgets::small_button_icon(
-                    ui,
-                    ButtonKind::Ghost,
-                    Some(Icon::Copy),
-                    crate::catalogue::COPY_DETAILS,
-                )
-                .clicked()
-                {
-                    ui.ctx()
-                        .copy_text(crate::shell::copy_text(doing, title, copied));
-                }
+                // The actions of the card sit side by side on one row.
+                ui.horizontal(|ui| {
+                    if widgets::small_button_icon(
+                        ui,
+                        ButtonKind::Ghost,
+                        Some(Icon::Copy),
+                        crate::catalogue::COPY_DETAILS,
+                    )
+                    .clicked()
+                    {
+                        ui.ctx()
+                            .copy_text(crate::shell::copy_text(doing, title, copied));
+                    }
+                    // The failure log holds the whole of what failed; it is offered once there is one to open.
+                    if let Some(log) = raul_ui_service::failure_log::path().filter(|p| p.is_file())
+                        && widgets::small_button_icon(
+                            ui,
+                            ButtonKind::Ghost,
+                            Some(Icon::Folder),
+                            crate::catalogue::OPEN_LOG,
+                        )
+                        .clicked()
+                    {
+                        ui.ctx()
+                            .open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
+                    }
+                });
             });
         });
     });
@@ -169,6 +185,19 @@ pub fn error_card(
 /// A read or job on its way: a card with the turning refresh mark and `what`, and under it a progress bar when
 /// `progress` is `Some` (`Some(None)` is a bar of unknown length).
 pub fn working_card(ui: &mut egui::Ui, t: &Tokens, what: &str, progress: Option<Option<f32>>) {
+    working_card_timed(ui, t, what, progress, "", None);
+}
+
+/// [`working_card`] with the step line of the shared progress widget and, when the job names one, the seconds it
+/// still needs.
+pub fn working_card_timed(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    what: &str,
+    progress: Option<Option<f32>>,
+    step: &str,
+    left_hint: Option<f64>,
+) {
     let display = theme::display(ui.ctx());
     frame(ui, t, display.high_contrast, t.raise.color()).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -183,7 +212,7 @@ pub fn working_card(ui: &mut egui::Ui, t: &Tokens, what: &str, progress: Option<
         });
         if let Some(fraction) = progress {
             ui.add_space(8.0);
-            widgets::progress(ui, fraction);
+            widgets::job_progress_timed(ui, "card", fraction, step, left_hint);
         }
     });
 }

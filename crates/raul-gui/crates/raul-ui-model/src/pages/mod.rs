@@ -10,9 +10,11 @@
 //! fill, so adding a page's state never needs an edit outside it.
 
 pub mod benchmarks;
+pub mod collection_fomod;
 pub mod display;
 pub mod game_settings;
 pub mod home;
+pub mod installer_choices;
 pub mod load_order;
 pub mod lod;
 pub mod lod_quality;

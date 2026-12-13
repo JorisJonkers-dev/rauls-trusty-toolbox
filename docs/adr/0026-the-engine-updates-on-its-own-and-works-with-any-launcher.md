@@ -188,3 +188,17 @@ the Tale of Two Wastelands package as they are today.
 4. The engine lives in the storage folder and is outside the Toolbox's install unit.
 5. System shows every part's version with "Updates with the Toolbox" or "Updates on its own"; the channel (Stable or
    Rolling) is a setting.
+6. **A build from a local checkout is a development build** (owner, 2026-12-08, issue 951). Whether a build is a
+   release or a development build is decided once, when it is built: the release workflow (`release.yml`) sets
+   `RAUL_RELEASE_BUILD` while it compiles, and no other workflow and no local build does. `raul-core`'s `build_info`
+   reads it with `option_env!` and the commit with `build.rs` (from the `.git` files, no process is started). A
+   development build:
+   - shows as a "local development build" with its commit wherever the Toolbox version shows: the System page, About,
+     the details an error copies, the support bundle and `raul --version` (`raul version --json` keeps the plain
+     version in `raul` and adds `development` and `commit`);
+   - shows its engine as "built from source" (the engine linked into it, not a release);
+   - offers no Toolbox update (the install is never `updatable`, and the System page says why) and no engine update
+     (`raul engine status --check` offers none and `raul engine update` refuses), so a local binary is never swapped
+     for a release behind the developer's back.
+   Going back to an engine kept in the store, and removing one, still work. A release is never a development build:
+   the choice is a constant of the program, not a setting.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* ===== mock data: mods, plugins, parts, places. Names are public mod names; nothing here comes from anyone's own files. ===== */
+/* ===== mock data: mods, plugins, parts, locations. Names are public mod names; nothing here comes from anyone's own files. ===== */
 const BASE = ['FalloutNV.esm', 'DeadMoney.esm', 'HonestHearts.esm', 'OldWorldBlues.esm', 'LonesomeRoad.esm', 'GunRunnersArsenal.esm', 'ClassicPack.esm', 'MercenaryPack.esm', 'TribalPack.esm', 'CaravanPack.esm'];
 const TTWP = ['Fallout3.esm', 'Anchorage.esm', 'ThePitt.esm', 'BrokenSteel.esm', 'PointLookout.esm', 'Zeta.esm', 'TaleOfTwoWastelands.esm'];
 
@@ -58,7 +58,7 @@ const SEED = [
   { id: 'vplus', name: 'Vanilla+', blurb: 'The base game with fixes and a few light touches.', on: ['yup', 'nvac', 'nvtf', 'lrf', 'fco', 'nsk'], open: ['Fixes'], ttw: false, q: 'balanced', stable: true, swap: [],
     bench: [61, 63, 62, 64, 65] },
   { id: 'beaut', name: 'Beautiful', blurb: 'Textures, light and weather turned up.', on: ['yup', 'nvac', 'nvtf', 'nmc', 'ojo', 'wrp', 'ilo', 'nsk', 'fco', 'wfo'], open: ['Textures', 'Light and sky', 'Ungrouped'], ttw: false, q: 'high', stable: true, swap: [],
-    bench: [68, 70, 66, 71, 74] },
+    bench: [...Array.from({ length: 55 }, (_, i) => 62 + ((i * 7) % 11) + Math.floor(i / 14)), 68, 70, 66, 71, 74] },
   { id: 'hard', name: 'Hardcore', blurb: 'Both wastelands, tougher rules, fewer caps.', on: ['yup', 'nvac', 'nvtf', 'jsue', 'wmx', 'b42', 'tt'], open: ['Gameplay'], ttw: true, q: 'performance', stable: false, swap: [[1, 3], [5, 6]],
     bench: [58, 57, 59] }
 ];
@@ -102,6 +102,9 @@ const PARTS = [
 ];
 
 /* Settings › game folder picker (generic locations) */
+/* the size of each drive of the demo machine, in GB: a folder's space bar shows used, needed and free of this */
+const DRIVES = { C: 256, D: 500, E: 1000, F: 32 };
+const driveSize = p => DRIVES[String(p || '').charAt(0).toUpperCase()] || 500;
 const FOLDERS = {
   fnv: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas', true], ['GOG Games', 'C:\\GOG Games\\Fallout New Vegas', true], ['Downloads', 'C:\\Users\\Player\\Downloads', false]],
   fo3: [['Steam library', 'D:\\SteamLibrary\\steamapps\\common\\Fallout 3 goty', true], ['GOG Games', 'C:\\GOG Games\\Fallout 3 GOTY', true], ['Documents', 'C:\\Users\\Player\\Documents', false]],

@@ -206,7 +206,7 @@ Feature: Installed mods
 
   @US-MODS-22
   Scenario: The untested change card can be hidden and comes back
-    Then I see "This version hasn't been tested yet." with "A 20-minute test checks these mods in this order.", "Not now" and "Run stability test"
+    Then I see "Not tested yet" with "Not now" and "Run stability test"
     When I press "Not now"
     Then the card is gone and no toast is shown
     When I switch "NMC's Texture Pack" on

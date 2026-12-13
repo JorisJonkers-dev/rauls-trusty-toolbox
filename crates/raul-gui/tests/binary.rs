@@ -140,3 +140,47 @@ fn the_play_mode_without_the_engine_is_one_plain_refusal() {
         raul_engine::NO_ENGINE_LINE
     );
 }
+
+/// Runs `raul --key-on-stdin <args>` with `handed` on standard input; the exit code, standard output and standard error.
+fn raul_with_handoff(handed: &[u8], args: &[&str]) -> (i32, String, String) {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_raul"))
+        .arg("--key-on-stdin")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start raul");
+    child
+        .stdin
+        .take()
+        .expect("its standard input")
+        .write_all(handed)
+        .expect("hand the line over");
+    let out = child.wait_with_output().expect("raul ends");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn a_handed_over_key_is_taken_from_standard_input_and_the_command_runs_without_the_flag() {
+    let (code, out, _) = raul_with_handoff(b"handed-key\n", &["--version"]);
+    assert_eq!((code, out), raul(&["--version"]));
+    // No key is an answer too: the parent had none.
+    let (code, out, _) = raul_with_handoff(b"\n", &["--version"]);
+    assert_eq!((code, out), raul(&["--version"]));
+}
+
+#[test]
+fn a_handed_over_line_that_is_no_key_stops_raul_with_a_usage_error_and_is_not_echoed() {
+    let (code, out, err) = raul_with_handoff(b"has space\n", &["--version"]);
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(out, "", "the command did not run");
+    assert!(err.starts_with("raul: "), "{err}");
+    assert!(!err.contains("has space"), "{err}");
+}

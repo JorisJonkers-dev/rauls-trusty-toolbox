@@ -5277,6 +5277,7 @@ dependencies = [
 name = "raul-gui"
 version = "0.0.0"
 dependencies = [
+ "ctrlc",
  "cucumber",
  "eframe",
  "egui_kittest",
@@ -5310,6 +5311,7 @@ version = "0.0.0"
 dependencies = [
  "md-5",
  "serde",
+ "serde_json",
  "toml",
 ]
 

@@ -15,8 +15,6 @@ crate::texts!(TEXTS {
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
-    STABLE_NOW = "This version passed a stability test.";
-    NOT_STABLE = "This version has no passed test yet.";
     STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     LIST_READING_HOVER = "The mod list is still being read.";
@@ -28,14 +26,9 @@ crate::texts!(TEXTS {
     BUSY_STABILITY = "A stability test is running.";
     BUSY_GAME = "The game is running.";
     BUSY_REASON = "A job is running. The test can start when it ends.";
-    BANNER_TESTING = "This version is being tested.";
+    BANNER_TESTING = "Being tested";
     TESTING_NOW = "Testing now";
     STABILITY_BUSY_HOVER = "Another test is running.";
-    KNOWN_STABLE = "Known stable versions";
-    KNOWN_NONE = "None yet. A passed test adds the setup here.";
-    FORGET = "Forget";
-    KNOWN_PASSED = "Passed {date}";
-    MATCHES_NOW = "Matches now";
     STARTED = "Stability test started";
     FINISHED = "Stability test finished";
     FINISHED_PASSED = "Passed";
@@ -48,6 +41,15 @@ crate::texts!(TEXTS {
     LOG = "Log";
     LOG_CLEAN = "Clean";
     LOG_SCROLL = "Full log";
+    EXPORT_LOG = "Export log";
+    LOG_RUN = "Run";
+    LOG_RESIZE = "Resize the log";
+    EXPAND_LOG = "Expand log";
+    SHRINK_LOG = "Shrink log";
+    EXPORT_LOG_TITLE = "Export the log";
+    EXPORT_FILE = "stability-log.txt";
+    EXPORT_DONE = "Log saved";
+    EXPORT_FAILED = "The log could not be saved";
     WARNING = "Warning";
     ERROR = "Error";
     LOG_NONE = "No warnings or errors from the last runs.";
@@ -76,37 +78,6 @@ pub(super) fn setup_refusal(
         Some(_) => None,
     }
 }
-
-/// The title of a fold row, painted rather than made a node of its own (the row carries the name for assistive
-/// technology), and the demo's round fold button at its right end: the chevron points right, and down when `open`.
-pub(super) fn fold_title(ui: &mut egui::Ui, t: &Tokens, text: &str, open: bool) {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        egui::FontId::proportional(crate::theme::base(ui.ctx())),
-        t.muted.color(),
-    );
-    let row = ui.max_rect();
-    let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
-    ui.painter().galley(rect.min, galley, t.muted.color());
-    let centre = egui::pos2(row.right() - FOLD_BUTTON / 2.0, row.center().y);
-    ui.painter()
-        .circle_filled(centre, FOLD_BUTTON / 2.0, t.raise.color());
-    let angle = if open {
-        std::f32::consts::FRAC_PI_2
-    } else {
-        0.0
-    };
-    crate::icons::paint_turned(
-        ui.painter(),
-        egui::Rect::from_center_size(centre, egui::vec2(16.0, 16.0)),
-        Icon::Chev,
-        t.muted.color(),
-        angle,
-    );
-}
-
-/// The diameter of the round fold button (the demo's `.fold`).
-pub(super) const FOLD_BUTTON: f32 = 32.0;
 
 /// What the stability card was asked.
 pub(super) enum Click {
@@ -161,6 +132,18 @@ pub(super) fn run_panel(
     facts: &str,
     fraction: impl Into<Option<f32>>,
 ) {
+    run_panel_of(ui, t, stage, facts, fraction.into(), None);
+}
+
+/// [`run_panel`] for a run with an identity of its own (`run`): its clock counts from the run's start.
+pub(super) fn run_panel_of(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    stage: &str,
+    facts: &str,
+    fraction: Option<f32>,
+    run: Option<u64>,
+) {
     egui::Frame::new()
         .fill(t.sunk.color())
         .corner_radius(widgets::sizes::ROW_RADIUS)
@@ -170,10 +153,35 @@ pub(super) fn run_panel(
             ui.label(
                 RichText::new(stage).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
             );
-            ui.label(RichText::new(facts).color(t.muted.color()));
+            crate::widgets::copyable(ui, RichText::new(facts).color(t.muted.color()));
             ui.add_space(6.0);
-            widgets::progress(ui, fraction.into());
+            match run {
+                Some(run) => widgets::job_progress_of_run(ui, run, fraction, "", None),
+                None => widgets::job_progress_timed(ui, "run", fraction, "", None),
+            };
         });
+}
+
+/// The running stability test: the shared job bar (the step with the crashes on it, the time spent and left, the
+/// percentage) with Cancel beside it. Returns whether Cancel was pressed.
+pub(super) fn running_section(
+    ui: &mut egui::Ui,
+    step: &str,
+    fraction: f32,
+    estimate: Option<raul_ui_service::stability::Estimate>,
+) -> bool {
+    let mut cancel = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let cancel_width = 96.0;
+        let bar = (ui.available_width() - cancel_width - 12.0).max(120.0);
+        ui.allocate_ui(egui::vec2(bar, 0.0), |ui| {
+            ui.set_width(bar);
+            widgets::job_progress_at(ui, Some(fraction), step, estimate);
+        });
+        cancel = widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
+    });
+    cancel
 }
 
 /// Why a run that starts the game cannot start now: another picture run, benchmark or stability test is going, or the
@@ -187,28 +195,6 @@ pub fn game_busy(jobs: &crate::jobs::Jobs, shell: &super::ShellState) -> Option<
         _ if shell.playing_since.is_some() || shell.starting_game => Some(BUSY_GAME),
         _ => None,
     }
-}
-
-/// The running stability test as one progress section in the shared style (the LOD build's): the step, the facts line
-/// under it, and the bar with Cancel at its right end. Returns whether Cancel was pressed.
-pub(super) fn running_section(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    step: &str,
-    facts: &str,
-    fraction: f32,
-) -> bool {
-    let mut cancel = false;
-    ui.label(RichText::new(step).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())));
-    ui.label(RichText::new(facts).color(t.muted.color()));
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            cancel = widgets::small_button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
-            widgets::progress(ui, Some(fraction));
-        });
-    });
-    cancel
 }
 
 #[cfg(test)]

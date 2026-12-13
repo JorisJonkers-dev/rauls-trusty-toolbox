@@ -241,9 +241,11 @@ async function main() {
   const settle = (ms = 450) => page.waitForTimeout(ms);
 
   /* 1 setup: the Tale of Two Wastelands step and the collection's Mods step tick while setup is still going */
-  await click(act("wizNext")); await waitText("Found"); await click(act("wizNext")); await click(act("wizNext"));
+  /* the game folder is found by itself (the status chip is an icon; the line under the question says what was found) */
+  await click(act("wizNext")); await waitText("all DLC found"); await click(act("wizNext")); await click(act("wizNext"));
   await click(act("wizEngine")); await waitText("Installed", 20000); await click(act("wizNext"));
-  await waitText("Found", 8000);
+  /* the Fallout 3 folder is looked for when the TTW step opens: wait on the state, not on a word */
+  await (await dwin()).waitForFunction(() => S.wiz.fo3 && S.wiz.fo3.ok, null, { timeout: 8000 });
   await showMe("setup-ttw", "Install TTW");
   ok(!(await isDone("setup-ttw")), "the TTW setup step is not ticked before TTW is installed");
   await click(act("wizTtw", "add")); await waitText("installed", 20000); await expectTick("setup-ttw");
@@ -254,7 +256,8 @@ async function main() {
   await click(act("wizBack")); await click(act("wizProf", "hard")); await click(act("wizNext"));
   /* Hardcore's mods are installed on the Mods step (the files are taken as in the demo's own walk), then LOD and Finish */
   await dev(() => { wizListOf(S.wiz).mods.forEach(m => { MLS().dl["hard:" + m.id] = "ready"; }); render(); }); await settle();
-  await click(act("mlInstall")); await click(act("mlGo")); await waitText("mods installed", 20000); await click(act("wizNext"));
+  await click(act("mlInstall")); await click(act("mlGo"));
+  await waitText("7 of 7 installed", 20000); await (await dwin()).waitForFunction(() => wizModsLeft(S.wiz) === 0 && !(MLS().run && MLS().run.state === "running"), null, { timeout: 5000 }); await click(act("wizNext"));
   await click(act("wizFar", "later")); await click(act("wizNext")); await click(act("wizFinish"));
   await expectTick("setup");
   await page.waitForTimeout(300);
@@ -280,20 +283,22 @@ async function main() {
 
   /* 5 disable and undo: the tick comes only after both */
   await showMe("undo");
-  await click('button.cb[data-act="modToggle"][aria-checked="true"]'); await settle();
+  await click('button.sw[data-act="modToggle"][aria-checked="true"]'); await settle();
   ok(!(await isDone("undo")), "undo step ticked after only disabling a mod");
   await showMe("undo", "Undo");
   await click(act("undo"));
   await expectTick("undo");
 
-  /* 6 built into the engine, 7 a TTW DLC, 8 the generated LOD */
-  await showMe("builtin");
-  await click(act("sec", "builtin")); await expectTick("builtin");
+  /* 6 built into the engine (the group Managed by the Toolbox), 7 a TTW DLC, 8 the generated LOD (a row of that group) */
+  await showMe("builtin", "Managed by the Toolbox");
+  await click(act("sec", "managed")); await expectTick("builtin");
   await showMe("ttwdlc");
   ok(!(await isDone("ttwdlc")), "the DLC step is not ticked before a DLC is disabled");
   await click(act("ttwPart", "pitt")); await expectTick("ttwdlc");
   await showMe("genlod", "Generated LOD");
-  await click(act("rowOpen", "gen")); await expectTick("genlod");
+  ok(!(await isDone("genlod")), "the generated LOD step is ticked by opening the group alone");
+  await click('.g-managed [data-act="nav"][data-arg="far"]'); await expectTick("genlod");
+  await click(act("nav", "mods")); await settle();
 
   /* 9 view changes, 10 save a version */
   await showMe("changes", "View changes");
@@ -303,17 +308,21 @@ async function main() {
   await click(act("vCreateStart")); await demo.locator("#vcIn").fill("Tour version"); await click(act("vCreateOk"));
   await expectTick("saveversion");
 
-  /* 11 version size, 12 shared LOD, 13 delete an old version */
+  /* 11 version size, 12 shared LOD, 13 delete an old version (Delete version… sits in a version's More menu) */
   await showMe("vsizes");
   await click(act("nav", "vers")); await settle();
   ok(!(await isDone("vsizes")), "the version size step is not ticked by opening the page alone");
-  await click(act("vexp")); await expectTick("vsizes");
+  await click(act("fbSort", "vers|size")); await expectTick("vsizes");
   const shared = await dev(() => { const p = P(), v = p.versions.find((x) => vShare(p, x).startsWith("Shared")); return v ? v.id : null; });
   ok(!!shared, "an example version shares its LOD with another one");
-  await showMe("vshare");
-  await click(act("vexp", shared)); await expectTick("vshare");
+  await showMe("vshare", "A shared size");
+  ok(!(await isDone("vshare")), "the shared LOD step is ticked before a shared size was pointed at");
+  await demo.locator('[title^="Shared"]').first().hover(); await expectTick("vshare");
+  await page.mouse.move(0, 0);
+  const delId = await dev(() => { const p = P(), vs = p.versions.filter((x) => x.id !== p.cur); const v = vs.find((x) => vShare(p, x).startsWith("Shared")) || vs[vs.length - 1]; return v ? v.id : null; });
+  ok(!!delId, "there is an older version to delete");
   await showMe("vdel");
-  await click(act("vDelete", shared)); await settle();
+  await click(act("pmenu", "vm:" + delId)); await click('.menu [data-act="vDelete"]'); await settle();
   ok(!(await isDone("vdel")), "delete step ticked before the version was deleted");
   await click('[data-k="dlgok"]'); await expectTick("vdel");
 
@@ -325,11 +334,12 @@ async function main() {
   await click(act("mlCheck")); await waitText("Nothing has changed yet");
   ok(!(await isDone("collimp")), "import step ticked before the collection was kept");
   await click(act("mlKeep", "")); await expectTick("collimp");
-  await showMe("collnx", "Add from Nexus…");
-  await click(act("nxcOpen")); await click(act("nxcSample")); await click(act("nxcCheck")); await waitText("Add it as"); await expectTick("collnx");
+  await showMe("collnx", "More actions");
+  await click(act("pmenu", "x")); await click('.menu [data-act="nxcOpen"]'); await click(act("nxcSample")); await click(act("nxcCheck")); await waitText("Install it as"); await expectTick("collnx");
   await page.keyboard.press("Escape"); await settle();
   await click(act("mlOpen", "beautiful")); await settle();
-  await showMe("collone", "Enable");
+  await showMe("collone", "Enable"); /* the open collection is a page with tabs: its mods that are in the profile are on the Installed tab */
+  await click(act("mlTab", "in")); await settle();
   /* the profile's collection mods are all turned off, so that enabling one and then all have something to do */
   await dev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); L.mods.forEach((x) => { const pm = c.st.get(x.id) === "present" && mlProfMod(P(), x); if (pm) pm.on = false; }); render(); }); await settle();
   const one = await dev(() => { const L = mlBeautiful(), c = mlCounts(L, P()); const m = L.mods.find((x) => c.st.get(x.id) === "present" && mlProfMod(P(), x) && !mlProfMod(P(), x).on); return m ? [m.id, m.g] : null; });
@@ -355,7 +365,7 @@ async function main() {
 
   /* 20 stability test, 21 benchmark, 22 a result's profile */
   await showMe("stability");
-  await click(act("nav", "stab")); await click(act("stabGo", "tab"));
+  await click(act("nav", "stab")); await click(act("stabRun", "ext"));
   await expectTick("stability");
   await showMe("bench");
   await click(act("nav", "bench")); await click(act("benchGo", ""));
@@ -364,31 +374,38 @@ async function main() {
   await click('.chart [data-act="ptMenu"]'); await expectTick("benchpoint");
   await page.keyboard.press("Escape"); await settle(300);
 
-  /* 23 pictures with zoom, 24 two sides */
-  await showMe("pictures");
-  await click(act("nav", "pics")); await click(act("zoom", "4"));
-  await expectTick("pictures");
-  await showMe("picsides");
-  await click(act("picMenu", "B:p")); await click('.menu [data-act="picSet"]:not([aria-checked="true"])');
+  /* 23 pictures of a location, 24 two sides */
+  await showMe("pictures", "Open Side by side");
+  await click(act("nav", "pics")); await settle();
+  ok(!(await isDone("pictures")), "the pictures step is ticked by opening the page alone");
+  await showMe("pictures", "A location");
+  await click(act("picPlace", "primm")); await expectTick("pictures");
+  await showMe("picsides", "More actions");
+  await click(act("pmenu", "pc")); await click('.menu [data-act="picMenu"][data-arg="B:p"]'); await click('.menu [data-act="picSet"]:not([aria-checked="true"])');
   await expectTick("picsides");
 
-  /* 25 to 28 game settings: each one is saved on its own */
+  /* 25 to 28 game settings: a change makes an Unsaved settings bar, and Apply saves it */
   await showMe("gamesave");
   await click(act("nav", "game")); await settle();
   ok(!(await isDone("gamesave")), "the game settings step is not ticked by opening the page");
   await click(act("gfxVsync", "")); await settle(300);
-  ok(!(await isDone("gamesave")), "the game settings step is not ticked before Save changes");
+  ok(!(await isDone("gamesave")), "the game settings step is not ticked before Apply");
   await click(act("gsSave")); await expectTick("gamesave");
-  await showMe("windowed");
+  await showMe("windowed", "Windowed");
   ok(!(await isDone("windowed")), "the windowed step is not ticked by another setting");
-  await click(act("gfxSeg", "win:Windowed")); await click(act("gsSave")); await expectTick("windowed");
-  await showMe("cap");
-  await click(act("gsOpen", "cap")); await demo.locator('[data-k="gfx:cap"]').selectOption("Custom…");
-  await demo.locator('input[type="number"]').fill("100"); await demo.locator('input[type="number"]').press("Enter"); await settle(300);
+  await click(act("hselOpen", "gs:win")); await click(act("hselSet", "gs:win|2")); await settle(300);
+  ok(!(await isDone("windowed")), "the windowed step is not ticked before Apply");
+  await click(act("gsSave")); await expectTick("windowed");
+  await showMe("cap", "Frame rate limit");
+  await click(act("hselOpen", "gs:cap")); await click(act("hselSet", "gs:cap|1")); await settle(300);
+  ok(!(await isDone("cap")), "the frame rate step is not ticked before Apply");
   await click(act("gsSave")); await expectTick("cap");
-  await showMe("ini");
+  await showMe("ini", "INI files");
   ok(!(await isDone("ini")), "the INI step is not ticked by another setting");
-  await click(act("gsOpen", "shadow")); await click(act("gsHand", "shadow")); await click(act("gsSave")); await expectTick("ini");
+  await click(act("gsAdv")); await settle(300);
+  ok(!(await isDone("ini")), "the INI step is not ticked by showing the advanced settings");
+  await demo.locator('.gsini input[data-in="gsRaw"]').first().fill("7"); await settle(300);
+  await click(act("gsSave")); await expectTick("ini");
 
   /* 29 updates, 30 update all */
   await showMe("updates", "Open System");
