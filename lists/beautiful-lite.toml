@@ -398,10 +398,12 @@ plugins = ["FO3_Optimization.esm"]
 source = { type = "nexus", game = "newvegas", mod = 85909, file_name = "Fallout 3 Interior Optimization Project-85909-1-90-1772326061.7z", uploaded = 1772326061 }
 
 [[mods]]
-id = "contrasted-lod-noise-4k"
-name = "Contrasted LOD Noise 4k"
+id = "special-series-lodn"
+name = "Special Series LODN"
 group = "visual-improvements"
-source = { type = "nexus", game = "newvegas", mod = 85898, file_name = "Contrasted LOD Noise 4k-85898-1-2-1713025507(1).zip" }
+version = "1"
+source = { type = "nexus", game = "newvegas", mod = 92875, file_name = "LODN 1.0-92875-1-1751985218.zip", uploaded = 1751985218 }
+note = "Replaces Contrasted LOD Noise 4k, whose high-contrast tiling is the likely cause of moire and stripes in the distance. One loose file, textures/effects/noisemap.dds."
 
 [[mods]]
 id = "high-resolution-bloom"
