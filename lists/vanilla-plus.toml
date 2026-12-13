@@ -617,11 +617,20 @@ version = "3.0.1"
 source = { type = "nexus", game = "newvegas", mod = 85148, file_name = "Sleep Wait Hardcore Needs-85148-3-0-1-1768781095.zip", uploaded = 1768781095 }
 
 [[mods]]
-id = "clean-companion-wheel-256x256-edition"
-name = "Clean Companion Wheel 256x256 Edition"
+id = "companion-wheel-extender-espless"
+name = "Companion Wheel Extender - ESPless"
 group = "user-interface"
-version = "1.0"
-source = { type = "nexus", game = "newvegas", mod = 70486, file_name = "Clean Companion Wheel 256x256 Edition-70486-1-0-1709295718.7z", uploaded = 1709295718 }
+version = "1.0.0"
+source = { type = "nexus", game = "newvegas", mod = 94264, file_name = "Companion Wheel Extender-94264-1-0-0-1761854234.zip", uploaded = 1761854234 }
+note = "Replaces Clean Companion Wheel. The main file only; the Addon file adds pages for Dogmeat and the Extended Duty companions and is left out."
+
+[[mods]]
+id = "reinvented-the-companion-wheel"
+name = "Reinvented the (Companion) Wheel"
+group = "user-interface"
+version = "5.0"
+source = { type = "nexus", game = "newvegas", mod = 89902, file_name = "Reinvented the (Companion) Wheel-89902-5-0-1731849682.7z", uploaded = 1731849682 }
+note = "Needs Vanilla UI Plus and UIO above it, and its wheel textures win over theirs. Clean Companion Wheel is incompatible and is gone from this list."
 
 [[mods]]
 id = "character-preset-menu"
