@@ -498,7 +498,7 @@ impl Io {
             ui.label(RichText::new(MLI_IMPORT_BODY).color(t.muted.color()));
             let path_label = ui.label(RichText::new(MLI_PATH_HINT).color(t.muted.color()));
             ui.horizontal(|ui| {
-                let browse_width = 120.0;
+                let browse_width = 160.0;
                 let width = (ui.available_width() - browse_width).max(120.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.path_text)
@@ -760,20 +760,26 @@ impl Io {
                     });
                 });
             }
-            let name_label = ui.label(RichText::new(MLI_NAME_LABEL).color(t.muted.color()));
-            ui.add(
-                egui::TextEdit::singleline(&mut self.name_text)
-                    .char_limit(60)
-                    .desired_width(f32::INFINITY),
-            )
-            .labelled_by(name_label.id);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(MLI_MADE_FOR).color(t.muted.color()));
-                let labels = vec![MLI_NEW_VEGAS.to_owned(), MLI_WITH_TTW.to_owned()];
-                let at = usize::from(self.made == Made::Ttw);
-                if let Some(i) = widgets::segmented(ui, &labels, at) {
-                    self.made = if i == 1 { Made::Ttw } else { Made::Vanilla };
-                }
+            widgets::row_frame(ui, false, |ui| {
+                ui.horizontal(|ui| {
+                    let name_label = ui.label(MLI_NAME_LABEL);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.name_text)
+                            .char_limit(60)
+                            .desired_width(ui.available_width()),
+                    )
+                    .labelled_by(name_label.id);
+                });
+            });
+            widgets::row_frame(ui, false, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(MLI_MADE_FOR);
+                    let labels = vec![MLI_NEW_VEGAS.to_owned(), MLI_WITH_TTW.to_owned()];
+                    let at = usize::from(self.made == Made::Ttw);
+                    if let Some(i) = widgets::segmented(ui, &labels, at) {
+                        self.made = if i == 1 { Made::Ttw } else { Made::Vanilla };
+                    }
+                });
             });
             widgets::row_frame(ui, false, |ui| {
                 ui.horizontal(|ui| {
