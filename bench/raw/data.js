@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797159187500,
+  "lastUpdate": 1797160114341,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22392,6 +22392,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.868694,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "503e8793da2566614bb67e4d35b5a300303055da",
+          "message": "feat(gui): 25 more components of the design demo on egui (#1099)\n\nPart 3 of 4 of the component set in crates/raul-gui/src/ui: the 25 components built on the first two parts, among them rows, group, page, tabs, top bar, folder, footer and notice. Each is the 1:1 port of its Ui*.vue with behaviour tests in its own file. No page uses them yet.",
+          "timestamp": "2026-12-13T12:05:49+01:00",
+          "tree_id": "178010759fd323daf935dfffc823a9d5edbd168b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/503e8793da2566614bb67e4d35b5a300303055da"
+        },
+        "date": 1797160112990,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.2125589999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.215404,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 61.131759,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.164197,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.467366,
             "unit": "ms"
           }
         ]
