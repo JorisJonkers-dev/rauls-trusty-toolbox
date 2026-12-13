@@ -787,21 +787,21 @@ fn the_benchmark_shows_its_numbers_and_the_next_run_is_compared_with_the_one_bef
         .unwrap()
         .click();
     settle(&mut h);
-    assert!(h.query_by_label("No benchmark yet.").is_some());
-    h.get_by_label("Run benchmark").click();
+    assert!(h.query_by_label("No run yet. Press Run.").is_some());
+    h.get_by_label("Run").click();
     settle(&mut h);
     assert!(h.query_by_label("50 fps").is_some(), "the average");
     assert!(h.query_by_label("30 fps").is_some(), "the 1 % low");
     assert!(h.query_by_label("20.0 ms").is_some(), "the frame time");
     assert!(
-        h.query_by_label("\u{2014}").is_some(),
+        h.query_by_label("\u{2013}").is_some(),
         "nothing to compare with yet"
     );
-    h.get_by_label("Run benchmark").click();
+    h.get_by_label("Run").click();
     settle(&mut h);
     assert!(h.query_by_label("55 fps").is_some());
     assert!(h.query_by_label("+10 %").is_some(), "against the first run");
-    assert!(h.query_by_label("\u{2014}").is_none());
+    assert!(h.query_by_label("\u{2013}").is_none());
 }
 
 /// A benchmark that waits until it is let go.
@@ -862,7 +862,7 @@ fn a_benchmark_that_ends_after_a_new_profile_was_made_is_saved_to_the_profile_it
     let f = Fixture::new();
     let go = Arc::new(AtomicBool::new(false));
     let jobs = Jobs::in_context(f.context()).with_bench(Arc::new(HeldBench(go.clone())));
-    let state = saved_after_a_profile_was_made_during(&f, jobs, "Run benchmark", &go);
+    let state = saved_after_a_profile_was_made_during(&f, jobs, "Run", &go);
     let fps = |id: &str| {
         let last = state.per_profile.get(id)?.benchmark.last()?;
         Some(last.avg_fps)
@@ -910,7 +910,7 @@ fn running_benchmark(f: &Fixture) -> Harness<'static, App> {
         });
     settle(&mut h);
     open_page(&mut h, msg::PAGE_BENCHMARKS);
-    h.get_by_label("Run benchmark").click();
+    h.get_by_label("Run").click();
     h.run_steps(8);
     h
 }
@@ -952,7 +952,7 @@ fn a_running_benchmark_is_still_shown_with_cancel_after_leaving_the_page_and_com
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
     assert!(h.query_by_label(RUNNING_NOTE).is_none());
-    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert!(h.query_by_label("Run").is_some(), "Run is back");
     assert_eq!(h.query_all_by_label(CANCEL_RUN).count(), 0, "nothing runs");
     assert!(
         h.state_mut().wait_for_jobs(Duration::from_secs(10)),
@@ -992,7 +992,7 @@ fn a_running_benchmark_shows_a_snackbar_on_every_other_page_that_goes_to_its_pag
         h.state_mut().wait_for_jobs(Duration::from_secs(10)),
         "the run stopped"
     );
-    assert!(h.query_by_label("Run benchmark").is_some(), "Run is back");
+    assert!(h.query_by_label("Run").is_some(), "Run is back");
     assert!(h.query_by_label("Could not run").is_none());
 }
 
