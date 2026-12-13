@@ -137,23 +137,45 @@ components! {
     bar => "UiBar",
     bar_chart => "UiBarChart",
     button => "UiButton",
+    cat_card => "UiCatCard",
+    changelog => "UiChangelog",
     checkbox => "UiCheckbox",
     chip => "UiChip",
+    chip_strip => "UiChipStrip",
+    choice => "UiChoice",
     columns => "UiColumns",
+    dialog => "UiDialog",
     dot => "UiDot",
+    drag_ghost => "UiDragGhost",
+    empty => "UiEmpty",
+    field => "UiField",
+    find_bar => "UiFindBar",
+    float => "UiFloat",
     hit => "UiHit",
     icon => "UiIcon",
     kbd => "UiKbd",
     link => "UiLink",
+    log => "UiLog",
     log_box => "UiLogBox",
     menu => "UiMenu",
+    more => "UiMore",
+    next_button => "UiNextButton",
+    option => "UiOption",
     pair => "UiPair",
+    palette => "UiPalette",
+    panel => "UiPanel",
     path => "UiPath",
+    pick_list => "UiPickList",
     question => "UiQuestion",
     route_maps => "UiRouteMaps",
+    row => "UiRow",
+    run_split => "UiRunSplit",
     search => "UiSearch",
+    section => "UiSection",
     seg => "UiSeg",
+    select => "UiSelect",
     set_gap => "UiSetGap",
+    set_row => "UiSetRow",
     sidebar => "UiSidebar",
     site => "UiSite",
     slider => "UiSlider",
@@ -162,10 +184,14 @@ components! {
     stepper => "UiStepper",
     switch => "UiSwitch",
     tag => "UiTag",
+    task_card => "UiTaskCard",
     text => "UiText",
+    tip => "UiTip",
     tip_layer => "UiTipLayer",
     toggle => "UiToggle",
+    toolbar => "UiToolbar",
     welcome_mark => "UiWelcomeMark",
+    window => "UiWindow",
 }
 
 #[cfg(test)]
@@ -175,12 +201,12 @@ mod tests {
 
     #[test]
     fn every_component_of_the_demo_is_listed_once() {
-        assert_eq!(COMPONENTS.len(), 33);
+        assert_eq!(COMPONENTS.len(), 59);
         let mut names: Vec<&str> = COMPONENTS.iter().map(|c| c.name).collect();
         assert!(names.iter().all(|n| n.starts_with("Ui")));
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 33);
+        assert_eq!(names.len(), 59);
         let button = COMPONENTS.iter().find(|c| c.name == "UiButton");
         assert_eq!(button.map(|c| c.module), Some("button"));
         let tiles = COMPONENTS.iter().find(|c| c.name == "UiStatTiles");
