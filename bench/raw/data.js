@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797198373595,
+  "lastUpdate": 1797199447179,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22833,6 +22833,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.4874659999999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5082d30908a49c46a2f93dca14443f722590ad86",
+          "message": "feat(versions): draw the Versions page with the ui components\n\nThe profile Versions page is built from the shared ui components in the frame's slots: page bar with search and status filter, sortable list with Restore, Compare and a delete menu, pager, and the floating unsaved-changes bar. Restore, Use and Delete ask first; the delete lists what goes. section_words moves out of Load order into the About and Update page. Checked with unit and integration tests, fits-window, gallery, clippy and the full GUI test run.",
+          "timestamp": "2026-12-13T23:01:46+01:00",
+          "tree_id": "e8d07c24e00e5ce8cb49364c49072f6b98805ab3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5082d30908a49c46a2f93dca14443f722590ad86"
+        },
+        "date": 1797199445804,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.3536869999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.065671,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.98114,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.49061,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.197148,
             "unit": "ms"
           }
         ]
