@@ -23,6 +23,19 @@ pub fn quoted(list: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether the last frame painted text containing `needle`: the cards of a choice and the text under the sentence of an
+/// inline notice are painted, not nodes of the accessibility tree.
+fn painted<S>(h: &egui_kittest::Harness<'_, S>, needle: &str) -> bool {
+    fn walk(shape: &eframe::egui::Shape, needle: &str) -> bool {
+        match shape {
+            eframe::egui::Shape::Text(t) => t.galley.text().contains(needle),
+            eframe::egui::Shape::Vec(all) => all.iter().any(|s| walk(s, needle)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, needle))
+}
+
 impl World {
     /// Asserts a label or text on screen contains `text`. A page shows what a job wrote a moment after the job ends
     /// (a file watcher, a toast), so the window is given a few seconds to show it.
@@ -32,7 +45,7 @@ impl World {
         loop {
             let h = &mut self.win().harness;
             h.run_steps(2);
-            if h.query_all_by_label_contains(text).next().is_some() {
+            if h.query_all_by_label_contains(text).next().is_some() || painted(h, text) {
                 return;
             }
             if start.elapsed() > std::time::Duration::from_secs(10) {
@@ -54,12 +67,9 @@ impl World {
     /// Asserts no label on screen contains `text`.
     pub fn hides(&mut self, text: &str) {
         self.settle_frames();
+        let h = &self.win().harness;
         assert!(
-            self.win()
-                .harness
-                .query_all_by_label_contains(text)
-                .next()
-                .is_none(),
+            h.query_all_by_label_contains(text).next().is_none() && !painted(h, text),
             "the window shows {text:?}, and it should not"
         );
     }
@@ -76,7 +86,18 @@ impl World {
         let by_role: Vec<_> = h.query_all_by_role_and_label(button, label).collect();
         let exact: Vec<_> = h.query_all_by_label(label).collect();
         if let Some(node) = by_role.last().or(exact.last()) {
-            node.click();
+            // A step taller than the window has its buttons below the fold.
+            if node.rect().bottom() > 770.0 {
+                node.scroll_to_me();
+                h.run_steps(12);
+            }
+            let by_role: Vec<_> = h.query_all_by_role_and_label(button, label).collect();
+            let exact: Vec<_> = h.query_all_by_label(label).collect();
+            by_role
+                .last()
+                .or(exact.last())
+                .expect("still there")
+                .click();
         } else {
             let contains: Vec<_> = h.query_all_by_label_contains(label).collect();
             assert!(
@@ -91,7 +112,8 @@ impl World {
     /// Whether a label on screen contains `text` now, with no waiting: for what a window shows while a job runs.
     pub fn shows_now(&mut self, text: &str) -> bool {
         self.win().harness.run_steps(1);
-        self.win().harness.query_by_label_contains(text).is_some()
+        let h = &self.win().harness;
+        h.query_all_by_label_contains(text).next().is_some() || painted(h, text)
     }
 
     /// Makes the next folder dialog answer `path`, as if the person had chosen it.

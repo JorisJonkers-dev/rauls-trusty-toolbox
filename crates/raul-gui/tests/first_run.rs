@@ -16,7 +16,36 @@ use raul_core::context::Context;
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::load_order::SORT;
-use raul_gui::pages::setup::{FINISH, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_SKIP};
+use raul_gui::pages::setup::{FINISH, SET_UP_ENGINE, START};
+
+/// The words of the step nav as the shared component says them.
+const NEXT: &str = "Next";
+const TTW_SKIP: &str = "Skip";
+
+/// Whether a label or the painted text of the last frame contains `needle`.
+fn has_text<S>(h: &egui_kittest::Harness<'_, S>, needle: &str) -> bool {
+    h.query_all_by_label_contains(needle).next().is_some() || painted(h, needle)
+}
+
+/// Clicks `label` after scrolling it into the window: a step taller than the window has its buttons below the fold.
+fn click_in_view(h: &mut Harness<'static, App>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(12);
+    h.get_by_label(label).click();
+    settle(h);
+}
+
+/// Whether the last frame painted text containing `needle`: the cards of a choice paint their words.
+fn painted<S>(h: &egui_kittest::Harness<'_, S>, needle: &str) -> bool {
+    fn walk(shape: &eframe::egui::Shape, needle: &str) -> bool {
+        match shape {
+            eframe::egui::Shape::Text(t) => t.galley.text().contains(needle),
+            eframe::egui::Shape::Vec(all) => all.iter().any(|s| walk(s, needle)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, needle))
+}
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
 use raul_ui_service::{Exec, InProcessExec};
@@ -264,7 +293,7 @@ fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
     // The real `raul detect --folder` read the synthetic game: the line names the DLC it found missing (a synthetic
     // folder has none of them) and no version, since the synthetic executable has no version resource.
     assert!(
-        h.query_by_label_contains("DLC").is_some(),
+        h.query_all_by_label_contains("DLC").next().is_some(),
         "the game line comes from the real command"
     );
     for label in [NEXT, NEXT] {
@@ -287,11 +316,9 @@ fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
     // TTW: nothing to add on a synthetic machine, so skip it.
     h.get_by_label(TTW_SKIP).click();
     settle(&mut h);
-    h.get_by_label(NEXT_NO_TTW).click();
-    settle(&mut h);
     // Profile: the real dry run counted the bundled list; none of its archives is here, so all are still to download.
     assert!(
-        h.query_by_label_contains("to download").is_some(),
+        painted(&h, "to download"),
         "the Beautiful card says what is still to download"
     );
     // The bundled list is built from Tale of Two Wastelands, and an install of it is refused without that Mod in the
@@ -320,20 +347,16 @@ fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
     );
     // The Mods step: none of the archives is here, so the Mods wait; Skip for now leaves them for the Mods page.
     assert!(
-        h.query_by_label_contains("Raul gets the mods of").is_some(),
+        h.query_by_label_contains("Nexus Mods").is_some(),
         "the Beautiful card goes on to its Mods step"
     );
-    h.get_by_label("Skip for now").click();
-    settle(&mut h);
+    click_in_view(&mut h, "Skip");
     assert!(
-        h.query_by_label_contains("Later: finish the mods first")
-            .is_some(),
+        has_text(&h, "LOD is built from your mods"),
         "LOD waits for the skipped Mods"
     );
-    h.get_by_label(NEXT).click();
-    settle(&mut h);
-    h.get_by_label(FINISH).click();
-    settle(&mut h);
+    click_in_view(&mut h, NEXT);
+    click_in_view(&mut h, FINISH);
     assert_eq!(
         h.state().view(),
         raul_ui_model::pages::View::Page(raul_ui_model::pages::PageId::Home)

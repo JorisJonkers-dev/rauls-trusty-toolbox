@@ -15,7 +15,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::setup::{
-    BROWSE, FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, TTW_ADD, TTW_SKIP,
+    DONE_NOT_BUILT, FINISH, LABEL_GAME_FIND, LABEL_PROFILES, LABEL_STORAGE_FIND, LOD_HERO_HEAD,
+    SET_UP_ENGINE, ST_ADDED, START, TTW_TITLE,
 };
 use raul_gui::picker::{
     Picker, Reply,
@@ -32,6 +33,12 @@ use raul_ui_service::{
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// The words of the step nav and of a folder's Browse, as the shared components say them.
+const NEXT: &str = "Next";
+const SKIP: &str = "Skip";
+const TTW_SKIP: &str = SKIP;
+const BROWSE: &str = "Browse for the folder";
 
 /// The window, as the release app builds it, with the picker answering `picker`.
 fn window(picker: Picker) -> Harness<'static, App> {
@@ -160,37 +167,35 @@ fn first_run(sandbox: &isolate::Sandbox, ttw: bool) -> Done {
         View::Flow(Flow::Setup),
         "a first run opens the wizard"
     );
-    go(&mut h, START, "Find Fallout: New Vegas");
+    go(&mut h, START, LABEL_GAME_FIND);
     // On Windows the lookup reads the registry and Program Files, which a sandboxed home does not redirect, so the
     // game folder is picked there as a person picks it.
     if cfg!(windows) {
         browse(&mut h, 0, world.game());
     }
-    go(&mut h, NEXT, "Toolbox storage");
+    go(&mut h, NEXT, LABEL_STORAGE_FIND);
     browse(&mut h, 0, &storage);
-    go(&mut h, NEXT, "Install the engine");
+    go(&mut h, NEXT, SET_UP_ENGINE);
     press(&mut h, SET_UP_ENGINE);
     until_has(&mut h, "Installed");
-    go(&mut h, NEXT, "Tale of Two Wastelands");
+    go(&mut h, NEXT, TTW_TITLE);
     if ttw {
         let fo3 = world.fallout3().expect("the Fallout 3 copy").to_path_buf();
         let mpi = world.package().expect("the TTW package").to_path_buf();
         browse(&mut h, 0, &fo3);
         browse(&mut h, 1, &mpi);
-        press(&mut h, TTW_ADD);
-        until_has(&mut h, "TTW installed");
-        go(&mut h, NEXT, "Pick a starting profile");
+        press(&mut h, "Install");
+        until_has(&mut h, ST_ADDED);
+        go(&mut h, NEXT, LABEL_PROFILES);
     } else {
-        press(&mut h, TTW_SKIP);
-        go(&mut h, NEXT_NO_TTW, "Pick a starting profile");
+        go(&mut h, TTW_SKIP, LABEL_PROFILES);
     }
     // Profile: Empty, so nothing is downloaded. Its card names the profile `My profile`.
     h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
         .click();
     settle(&mut h);
-    go(&mut h, NEXT, "First LOD");
-    press(&mut h, LATER);
-    go(&mut h, NEXT, "You're set.");
+    go(&mut h, NEXT, LOD_HERO_HEAD);
+    go(&mut h, SKIP, DONE_NOT_BUILT);
     assert!(
         has(&h, FIRST_NAME),
         "the Done step shows the profile {FIRST_NAME:?}"
