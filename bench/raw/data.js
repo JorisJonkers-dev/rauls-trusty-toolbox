@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797263512260,
+  "lastUpdate": 1797265085074,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24058,6 +24058,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.054608,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb04cf5aa14d1d2031bcd20608f243ac8d43242a",
+          "message": "feat(ui): fill the component gaps between the app and the demo\n\nPicture double-click and keys with an image node for the empty frame, descriptions for SetRow help and Menu hints, a flag icon for First run, and Find off with a reason in Folder. Fixes #1126, fixes #1122.",
+          "timestamp": "2026-12-14T17:16:00+01:00",
+          "tree_id": "f53af2514cfaf1b7b07c74fd69a4fdb5f4c36a22",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/eb04cf5aa14d1d2031bcd20608f243ac8d43242a"
+        },
+        "date": 1797265083932,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.215055,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.446389,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 40.016163,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.043708,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.328348999999999,
             "unit": "ms"
           }
         ]
