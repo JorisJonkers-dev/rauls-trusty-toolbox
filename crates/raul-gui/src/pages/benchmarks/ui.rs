@@ -206,7 +206,8 @@ pub fn run_parts(narrow: bool) -> RowParts {
         RowParts {
             lead: Some(Track::Px(90.0)),
             tags: Some(Track::Px(80.0)),
-            meta: vec![Track::Px(64.0), Track::Px(72.0)],
+            // Wide enough for the header "Average fps" with its arrows.
+            meta: vec![Track::Px(104.0), Track::Px(72.0)],
             ..RowParts::default()
         }
     }

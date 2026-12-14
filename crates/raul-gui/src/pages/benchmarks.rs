@@ -86,7 +86,7 @@ crate::texts!(TEXTS {
     TILE_LATEST = "Latest";
     COL_DATE = "Date";
     COL_PROFILE = "Profile";
-    COL_FPS = "FPS";
+    COL_FPS = "Average fps";
     COL_LOW = "1 % low";
     ROUTE_NO_PATH = "No path, skipped";
     CARD_DISPLAY = "Display";
