@@ -9,11 +9,11 @@
 //! when the page is left, and Cancel stops it. A failed or cancelled run leaves the Instance as it was; Resume
 //! continues a stopped one with `--resume`. Done shows the Mod that was added.
 
-use super::home::Mark;
 use super::shared::{Pending, Visits, error_block, read_config, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::Icon;
+use crate::mark::Mark;
 use crate::picker::{Ask, Reply};
 use crate::shell;
 use crate::stepper;

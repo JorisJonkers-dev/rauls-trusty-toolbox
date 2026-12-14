@@ -15,7 +15,7 @@
 
 use crate::icons::{self, Icon};
 use crate::layout;
-use crate::pages::home::Mark;
+use crate::mark::Mark;
 use crate::theme::{self, Tokens};
 use crate::widgets::{self, ButtonKind};
 use eframe::egui::{self, RichText};

@@ -693,7 +693,10 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
     h.get_all_by_label(msg::PAGE_HOME).next().unwrap().click();
     h.run_steps(8);
     assert!(
-        h.query_by_label(TESTING_NOW).is_some(),
+        h.query_all_by_role(eframe::egui::Role::Status).any(|n| n
+            .accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains(TESTING_NOW))),
         "the Home status says it is being tested"
     );
     hold.store(true, Ordering::SeqCst);

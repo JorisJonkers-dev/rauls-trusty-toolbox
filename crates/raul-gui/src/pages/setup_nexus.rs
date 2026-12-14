@@ -85,9 +85,9 @@ pub(super) fn nexus_account_rows(
             }
         });
         if checking {
-            super::home::mark(ui, t, super::home::Mark::Working, NEXUS_CHECKING_SHORT);
+            crate::mark::mark(ui, t, crate::mark::Mark::Working, NEXUS_CHECKING_SHORT);
         } else if unchecked {
-            super::home::mark(ui, t, super::home::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
+            crate::mark::mark(ui, t, crate::mark::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
         } else if let Some(p) = premium {
             if let Some(name) = user {
                 ui.label(RichText::new(name).strong());
@@ -98,7 +98,7 @@ pub(super) fn nexus_account_rows(
                 widgets::tag(ui, Tone::Info, NEXUS_FREE);
             }
         } else {
-            super::home::mark(ui, t, super::home::Mark::Unset, NEXUS_NOT_CHECKED);
+            crate::mark::mark(ui, t, crate::mark::Mark::Unset, NEXUS_NOT_CHECKED);
         }
     });
     let (kept, kept_icon, hint) = match status.source {
@@ -243,17 +243,17 @@ pub(crate) fn path_field(
             leave = true;
         }
         match &f.save {
-            Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
+            Save::Saving => crate::mark::mark(ui, t, crate::mark::Mark::Working, MARK_SAVING),
             Save::Refused(_) | Save::Failed(_) => {
-                super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
+                crate::mark::mark(ui, t, crate::mark::Mark::Problem, MARK_NOT_SAVED);
             }
             Save::Idle if f.saved.is_some() => {
-                super::home::mark(ui, t, super::home::Mark::Ok, MARK_FOUND);
+                crate::mark::mark(ui, t, crate::mark::Mark::Ok, MARK_FOUND);
             }
             Save::Idle if required => {
-                super::home::mark(ui, t, super::home::Mark::Warning, MARK_NOT_SET);
+                crate::mark::mark(ui, t, crate::mark::Mark::Warning, MARK_NOT_SET);
             }
-            Save::Idle => super::home::mark(ui, t, super::home::Mark::Unset, MARK_NOT_SET),
+            Save::Idle => crate::mark::mark(ui, t, crate::mark::Mark::Unset, MARK_NOT_SET),
         }
     });
     ui.horizontal(|ui| {
