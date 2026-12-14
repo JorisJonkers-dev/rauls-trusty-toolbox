@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797263065457,
+  "lastUpdate": 1797263512260,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24009,6 +24009,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.313536,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5523d4b0d981c407738990aac0ab54bb80299c0e",
+          "message": "fix(gui): cut a column header that is wider than its column\n\nColumns cuts a label that does not fit its column with an ellipsis; the wide Benchmarks history gives Average fps room for its label and arrows.",
+          "timestamp": "2026-12-14T16:49:22+01:00",
+          "tree_id": "736f9349e4fc9c288627def25a40d6e545dc0361",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5523d4b0d981c407738990aac0ab54bb80299c0e"
+        },
+        "date": 1797263510856,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.3402209999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.050018,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.673941,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4904009999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.054608,
             "unit": "ms"
           }
         ]
