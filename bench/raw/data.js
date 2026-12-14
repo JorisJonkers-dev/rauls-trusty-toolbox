@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797265085074,
+  "lastUpdate": 1797266521909,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24107,6 +24107,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.328348999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "09e16c81d2a2cdcf38edd7d6f52a537694fc5070",
+          "message": "chore(deps): bump nv-rs to 0.32.0, whose scene crate is now nv-scene\n\nMoves the nv-rs pointer to release 0.32.0 and follows the scene crate rename fork-scene to nv-scene (0.1.1). Schema strings unchanged. Checked with clippy, fmt, raul-cli tests, GUI check and cargo deny.",
+          "timestamp": "2026-12-14T17:39:13+01:00",
+          "tree_id": "f8eb75b32d312445c871c3734dfbdaa71492cc95",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/09e16c81d2a2cdcf38edd7d6f52a537694fc5070"
+        },
+        "date": 1797266520253,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.167151,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.168106,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 61.710445,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.156695,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.905713,
             "unit": "ms"
           }
         ]
