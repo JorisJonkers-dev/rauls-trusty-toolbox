@@ -8,6 +8,10 @@
 //! it with the `ui` components and answers with [`view::Act`]s, `pictures.rs` takes in what happened, builds the snapshot
 //! and applies the acts, and `loader.rs` lists the sets and decodes the pictures on threads.
 //!
+//! Where the app differs from the demo: the app has no World control (the pictures of the engine are of one world), a
+//! picture shows the file the engine stored instead of a drawn scene, a version that is the newest of its profile says
+//! so in its name, and Left and Right step through the locations while no field has the keys.
+//!
 //! The page follows its run whichever page is open ([`Page::background`]), so new pictures that come in elsewhere are
 //! shown when the page is next drawn.
 
