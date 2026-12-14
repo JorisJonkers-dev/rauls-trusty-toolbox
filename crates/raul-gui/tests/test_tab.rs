@@ -561,8 +561,8 @@ fn assert_one_shared_bar(h: &Harness<'static, App>) {
     );
 }
 
-/// Opens the tab `name` of the Stability page's bar.
-fn open_tab(h: &mut Harness<'static, App>, name: &str) {
+/// Opens the tab `name` of the Stability page's bar, without waiting for jobs that are held on purpose.
+fn show_tab(h: &mut Harness<'static, App>, name: &str) {
     h.get_by_role_and_label(egui::accesskit::Role::Tab, name)
         .click();
     h.run_steps(4);
@@ -599,7 +599,7 @@ fn log_text(h: &Harness<'static, App>) -> String {
 
 /// Opens the Log tab and reads its box.
 fn full_log(h: &mut Harness<'static, App>) -> String {
-    open_tab(h, "Log");
+    show_tab(h, "Log");
     log_text(h)
 }
 
@@ -1267,7 +1267,7 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
     use raul_gui::pages::mods_test::LOG_RUN;
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
-    open_tab(&mut h, "Log");
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_RUN).is_none(), "no older run yet");
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -1316,7 +1316,7 @@ fn the_overview_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fo
         says(&h, " a short look at each · about "),
         "one line: the places and the estimate"
     );
-    open_tab(&mut h, "Log");
+    show_tab(&mut h, "Log");
     assert!(
         h.query_by_label_contains("Full log · ").is_none(),
         "no fold"
@@ -1362,7 +1362,7 @@ fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_warnin
         line(641, true, "Script error in Quest"),
     ];
     let mut h = f.stability(Script::PassWith(lines), fps(&[]));
-    open_tab(&mut h, "Log");
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_NONE).is_some());
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -1474,7 +1474,7 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
         full_log(&mut h).contains(CANCELLED),
         "the log says the run was cancelled"
     );
-    open_tab(&mut h, "Overview");
+    show_tab(&mut h, "Overview");
     latch.store(true, Ordering::SeqCst);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -1533,7 +1533,7 @@ fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_run_ready() {
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
     assert!(full_log(&mut h).contains(COULD_NOT_RUN));
-    open_tab(&mut h, "Overview");
+    show_tab(&mut h, "Overview");
     assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY));
 }

@@ -5,9 +5,8 @@
 
 pub(super) mod search;
 
-use crate::icons::Icon;
 use crate::theme::Tokens;
-use crate::widgets::{self, section_header_icon};
+use crate::widgets;
 use eframe::egui::{self, RichText};
 
 crate::texts!(TEXTS {
@@ -96,13 +95,6 @@ pub(super) fn setup_refusal(
     }
 }
 
-/// What the stability card was asked.
-pub(super) enum Click {
-    None,
-    Run,
-    Cancel,
-}
-
 /// Seconds since the Unix epoch.
 pub(super) fn now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -122,23 +114,6 @@ pub(super) fn refused_reason(e: &raul_ui_model::job::JobError) -> &'static str {
         raul_ui_model::job::JobError::Unknown(_) => JOB_UNKNOWN,
         raul_ui_model::job::JobError::NotCancellable(_) => JOB_ENDED,
     }
-}
-
-/// A card's header: the section bar with its icon and title, and `trailing` at its right end.
-pub(super) fn card_header(
-    ui: &mut egui::Ui,
-    title: &str,
-    icon: Option<Icon>,
-    trailing: impl FnOnce(&mut egui::Ui),
-) {
-    let response = section_header_icon(ui, title, None, icon);
-    let inner = response.rect.shrink2(egui::vec2(12.0, 0.0));
-    let mut right = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    trailing(&mut right);
 }
 
 /// The running panel: the stage, the facts and the progress bar, for a run with an identity of its own (`run`): its
