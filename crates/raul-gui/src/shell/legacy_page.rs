@@ -211,6 +211,10 @@ impl PageSlots for Legacy<'_, '_> {
         crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), self.view);
     }
 
+    fn keeps_end_room(&self) -> bool {
+        true
+    }
+
     fn column(&self) -> Option<f32> {
         (self.view == View::Flow(Flow::Setup)).then_some(crate::layout::WIZARD_WIDTH)
     }
