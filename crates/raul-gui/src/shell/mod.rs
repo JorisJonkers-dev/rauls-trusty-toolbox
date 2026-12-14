@@ -929,11 +929,21 @@ mod tests {
                     app
                 });
             h.run_steps(3);
-            // A job a page starts on its own answers from another thread, and the frame that takes the answer is
-            // not a repaint nobody asked for: let those answers in (a slow runner is later with them than a quick
-            // one) before judging whether the window rests.
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            h.run_steps(3);
+            // A job a page starts on its own (and the shell's own startup reads) answers from another thread, and
+            // the frame that takes the answer is not a repaint nobody asked for. Wait on exactly that, however slow
+            // the runner is: every job has ended and a frame has taken its answer without starting another one.
+            // A job that never ends is work in progress, and the check below judges it as such.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            loop {
+                let ended = h
+                    .state_mut()
+                    .wait_for_jobs(std::time::Duration::from_secs(10));
+                h.run_steps(3);
+                let rests = h.state_mut().wait_for_jobs(std::time::Duration::ZERO);
+                if (ended && rests) || std::time::Instant::now() >= deadline {
+                    break;
+                }
+            }
             if h.try_run().is_err() {
                 names.push(name);
             }
