@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797238394052,
+  "lastUpdate": 1797240908311,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23715,6 +23715,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.229753,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "724582a018706441932d81d592a15eaa7fa8c7e9",
+          "message": "refactor(gui): draw the TTW page with the shared ui components\n\nThe TTW page is one panel as in the demo: the Fallout 3 folder, the installer file with Get the file, and the TTW row with Install, stages and notices. Install checks with a dry run, then installs; Resume and Try again sit on the row. The report helpers moved to the shared page helpers, and StepProgress can slide for a phase of unknown share.",
+          "timestamp": "2026-12-14T10:32:26+01:00",
+          "tree_id": "717bb727173bbfbc72ce5d7b4cdfbb2b1b57f1d3",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/724582a018706441932d81d592a15eaa7fa8c7e9"
+        },
+        "date": 1797240906917,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.773893,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.209585,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 35.653873000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.0865229999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.731388,
             "unit": "ms"
           }
         ]
