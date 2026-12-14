@@ -2,7 +2,7 @@
 //! What only the setup wizard draws, as the demo's `art.js` and `wizard.js` draw it: the Welcome art, the bar of the
 //! Storage step in its warning colour, a status card with a button, and the starting-profile cards.
 
-use super::home::Mark;
+use crate::mark::Mark;
 use crate::icons::{self, Icon};
 use crate::theme::{self, Tokens};
 use eframe::egui::{self, Stroke};

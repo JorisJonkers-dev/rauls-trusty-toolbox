@@ -7,7 +7,7 @@
 //! The helpers at the end of this file start a [`Command`] through the jobs and read its answer. Home, Versions
 //! and the setup wizard use them too, since all four pages read and write the same configuration.
 
-use super::home::Mark;
+use crate::mark::Mark;
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::Icon;
@@ -1368,7 +1368,7 @@ fn status_cell(ui: &mut egui::Ui, t: &Tokens, mark: Mark, word: &str) {
             .max_rect(cell)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    super::home::mark(&mut inner, t, mark, word);
+    crate::mark::mark(&mut inner, t, mark, word);
 }
 
 /// The free space of the storage folder as its tag: "N GB free", and "low on space" under [`LOW_SPACE_GB`].
@@ -1472,16 +1472,16 @@ impl Settings {
                 selected: false,
             }
             .show_named_sub(ui, |ui| match (self.nexus.op, field) {
-                (Op::Saving, _) => super::home::mark_truncated(
+                (Op::Saving, _) => crate::mark::mark_truncated(
                     ui,
                     &t,
-                    super::home::Mark::Working,
+                    crate::mark::Mark::Working,
                     NEXUS_SAVING_SHORT,
                 ),
-                (Op::Clearing, _) => super::home::mark_truncated(
+                (Op::Clearing, _) => crate::mark::mark_truncated(
                     ui,
                     &t,
-                    super::home::Mark::Working,
+                    crate::mark::Mark::Working,
                     NEXUS_CLEARING_SHORT,
                 ),
                 (_, true) => {
@@ -1601,9 +1601,9 @@ pub(super) fn nexus_account_rows(
             }
         });
         if checking {
-            super::home::mark(ui, t, super::home::Mark::Working, NEXUS_CHECKING_SHORT);
+            crate::mark::mark(ui, t, crate::mark::Mark::Working, NEXUS_CHECKING_SHORT);
         } else if unchecked {
-            super::home::mark(ui, t, super::home::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
+            crate::mark::mark(ui, t, crate::mark::Mark::Warning, NEXUS_NOT_CHECKED_SHORT);
         } else if let Some(p) = premium {
             if let Some(name) = user {
                 ui.label(RichText::new(name).strong());
@@ -1614,7 +1614,7 @@ pub(super) fn nexus_account_rows(
                 widgets::tag(ui, Tone::Info, NEXUS_FREE);
             }
         } else {
-            super::home::mark(ui, t, super::home::Mark::Unset, NEXUS_NOT_CHECKED);
+            crate::mark::mark(ui, t, crate::mark::Mark::Unset, NEXUS_NOT_CHECKED);
         }
     });
     let (kept, kept_icon, hint) = match status.source {
@@ -1845,17 +1845,17 @@ pub(crate) fn path_field(
             leave = true;
         }
         match &f.save {
-            Save::Saving => super::home::mark(ui, t, super::home::Mark::Working, MARK_SAVING),
+            Save::Saving => crate::mark::mark(ui, t, crate::mark::Mark::Working, MARK_SAVING),
             Save::Refused(_) | Save::Failed(_) => {
-                super::home::mark(ui, t, super::home::Mark::Problem, MARK_NOT_SAVED);
+                crate::mark::mark(ui, t, crate::mark::Mark::Problem, MARK_NOT_SAVED);
             }
             Save::Idle if f.saved.is_some() => {
-                super::home::mark(ui, t, super::home::Mark::Ok, MARK_FOUND);
+                crate::mark::mark(ui, t, crate::mark::Mark::Ok, MARK_FOUND);
             }
             Save::Idle if required => {
-                super::home::mark(ui, t, super::home::Mark::Warning, MARK_NOT_SET);
+                crate::mark::mark(ui, t, crate::mark::Mark::Warning, MARK_NOT_SET);
             }
-            Save::Idle => super::home::mark(ui, t, super::home::Mark::Unset, MARK_NOT_SET),
+            Save::Idle => crate::mark::mark(ui, t, crate::mark::Mark::Unset, MARK_NOT_SET),
         }
     });
     ui.horizontal(|ui| {

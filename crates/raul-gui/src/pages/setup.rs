@@ -9,7 +9,7 @@
 //! progress and Cancel; Profile puts the Mods of the chosen Mod list that are in the downloads folder into the
 //! Instance and says how many still need a download; LOD sets the real texture-size setting the build uses and builds.
 
-use super::home::{Mark, mark};
+use crate::mark::{Mark, mark};
 use super::lod::{FarState, hero, step_text};
 use super::mod_lists::{self as collections, Event, PlanView, RowMarks};
 use super::settings::{

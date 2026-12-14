@@ -2,18 +2,36 @@
 //! `RecSnack.vue`: the "Not tested yet" bar of a page, shown when the profile's mods and order have not been tested
 //! and the person has not dismissed it for this state, and no test is running.
 
+use crate::pages::{PageCx, Task};
 use crate::ui::button::{Button, Kind};
 use crate::ui::toast::Toast;
 use crate::ui::types::IconName;
 use eframe::egui;
+use raul_ui_model::pages::{PageId, View};
 
 crate::texts!(TEXTS {
     TITLE = "Not tested yet";
+    HIDDEN_TOAST = "Hidden until the mod setup changes";
     NOT_NOW = "Not now";
     REVERT = "Revert to last stable version";
     RUN = "Run stability test";
     RUN_HOVER = "A 20-minute test checks these mods in this order.";
 });
+
+/// The toast after "Not now".
+pub const BANNER_HIDDEN_TOAST: &str = HIDDEN_TOAST;
+
+/// Asks the shell to open Home and ask whether to go back to the last stable setup.
+pub fn revert_to_stable(cx: &mut PageCx<'_>) {
+    cx.shell.go_to = Some(View::Page(PageId::Home));
+    cx.shell.task = Some(Task::RevertToStable);
+}
+
+/// Asks the shell to open the Stability tests page and start the run.
+pub fn run_stability_test(cx: &mut PageCx<'_>) {
+    cx.shell.go_to = Some(View::Page(PageId::Stability));
+    cx.shell.task = Some(Task::RunStabilityTest);
+}
 
 /// What the person pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

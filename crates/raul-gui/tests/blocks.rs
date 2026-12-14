@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable;
 use raul_gui::blocks;
 use raul_gui::catalogue::COPY_DETAILS;
 use raul_gui::layout;
-use raul_gui::pages::home::Mark;
+use raul_gui::mark::Mark;
 use raul_gui::theme;
 
 fn harness(add: impl FnMut(&mut egui::Ui) + 'static) -> Harness<'static, ()> {
