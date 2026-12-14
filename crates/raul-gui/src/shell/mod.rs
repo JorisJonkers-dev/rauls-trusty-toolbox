@@ -985,9 +985,7 @@ mod tests {
                 }
             }
         }
-        // Only the pages still drawn through the legacy frame are measured here; each page that moves to the frame
-        // seam takes its fixtures out of this count, so the floor goes down with them.
-        assert!(seen > 70, "the fixtures were measured: {seen}");
+        assert!(seen > 100, "the fixtures were measured: {seen}");
         assert!(off.is_empty(), "scrolls past its end: {off:?}");
     }
 
