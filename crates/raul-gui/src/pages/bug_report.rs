@@ -4,7 +4,7 @@
 //! sent: the player attaches the file to an issue. The dialog is drawn over the page, like the shell's dialogs.
 
 use super::PageCx;
-use super::settings::{NOT_SAVED, Pending, error_block, start};
+use super::shared::{NOT_SAVED, Pending, error_block, start};
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
 use crate::theme::{self, Tokens};
@@ -164,7 +164,7 @@ impl BugReport {
             };
             self.phase = match result {
                 Ok(out) if out.code == Some(0) => Phase::Saved(path),
-                Ok(out) => Phase::Failed(super::settings::failure_of(&out)),
+                Ok(out) => Phase::Failed(super::shared::failure_of(&out)),
                 Err(why) => Phase::Failed(why),
             };
         }

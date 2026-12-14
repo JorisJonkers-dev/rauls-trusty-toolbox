@@ -10,7 +10,7 @@
 //! as Not checked, Checking and a result, with Cancel) and results (the groups, each item with a tone tag and the
 //! way to fix it: its page, as the check names it).
 
-use super::settings::{Pending, failure_of, section_counted, start};
+use super::shared::{Pending, failure_of, section_counted, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::icons::Icon;

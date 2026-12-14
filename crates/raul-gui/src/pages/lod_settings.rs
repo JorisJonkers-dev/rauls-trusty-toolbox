@@ -10,9 +10,7 @@
 //! This is the controller of the tab: the LOD page owns it, calls [`LodSettings::update`] while the tab is shown and
 //! [`LodSettings::view`] for what to draw; [`ui`] draws it and [`LodSettings::apply`] does what the person did.
 
-use super::settings::{
-    NO_ANSWER, Pending, READ_TIMEOUT, Visits, failure_of, read_timed_out, start,
-};
+use super::shared::{NO_ANSWER, Pending, READ_TIMEOUT, Visits, failure_of, read_timed_out, start};
 use super::{Fixture, PageCx};
 use crate::dialog::{Answer, Dialog};
 use eframe::egui;

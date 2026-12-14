@@ -7,7 +7,7 @@ use super::{
     LIST_HINT, LodSettings, NOT_RESTORED, NOT_SAVED, SCALES_HINT, UNREADABLE, default_text,
     warning_text,
 };
-use crate::pages::settings::without_command_hints;
+use crate::pages::shared::without_command_hints;
 use raul_drivers::lod::settings::descriptor;
 use raul_ui_model::pages::lod_quality::{
     TEXTURE_SIZES, TREE_DENSITIES, density_choice, texture_size, tree_density,

@@ -8,7 +8,7 @@
 //! leaves the Instance as it was. The output folder is shown read only; its home is Settings.
 
 use super::lod_settings::CUSTOM;
-use super::settings::{NO_ANSWER, Pending, Visits, failure_of, read_timed_out, start};
+use super::shared::{NO_ANSWER, Pending, Visits, failure_of, read_timed_out, start};
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
@@ -1756,7 +1756,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::pages::settings::READ_TIMEOUT;
+    use crate::pages::shared::READ_TIMEOUT;
     use crate::ui::status::Kind as StatusKind;
     use egui_kittest::kittest::NodeT;
 

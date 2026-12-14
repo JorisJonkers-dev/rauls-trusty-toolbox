@@ -9,7 +9,7 @@
 use super::home::{BANNER_HIDDEN_TOAST, revert_to_stable, run_stability_test};
 use super::mods_install::{self as install_panel, Panel};
 use super::parts::{confirm, name};
-use super::settings::{Pending, Visits, failure_of, start};
+use super::shared::{Pending, Visits, failure_of, start};
 use super::{Fixture, ModRead, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::changes;
@@ -1174,12 +1174,12 @@ impl Mods {
         let scope = format!("installed\u{1f}{profile}");
         if self.folds_scope == scope {
             for (group, open) in &self.folds {
-                if super::settings::group_fold(ctx, &scope, group) != Some(*open) {
-                    super::settings::set_group_fold(ctx, &scope, group, *open);
+                if super::shared::group_fold(ctx, &scope, group) != Some(*open) {
+                    super::shared::set_group_fold(ctx, &scope, group, *open);
                 }
             }
         } else {
-            self.folds = super::settings::group_folds(ctx, &scope);
+            self.folds = super::shared::group_folds(ctx, &scope);
             self.folds_scope = scope;
         }
     }

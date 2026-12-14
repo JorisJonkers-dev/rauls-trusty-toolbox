@@ -12,7 +12,7 @@
 //! the person pressed, and `rows.rs` draws the mods in their groups (the setup wizard's Mods step shares it).
 
 use super::collection_choices::{self as choices, Waiting};
-use super::settings::{Pending, Visits, failure_of, start};
+use super::shared::{Pending, Visits, failure_of, start};
 use super::{Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
@@ -2259,7 +2259,7 @@ impl ModLists {
                 if let Some(list) = self.state.open.clone() {
                     let scope =
                         format!("by-hand-done\u{1f}{}\u{1f}{list}", cx.shell.active_profile);
-                    super::settings::set_group_fold(ctx, &scope, &id, on);
+                    super::shared::set_group_fold(ctx, &scope, &id, on);
                 }
             }
             Act::HandOpen(id) => {
@@ -3595,11 +3595,11 @@ mod tests {
         // The fold is kept for this profile and list: another profile has none, so its groups start as they did.
         let ctx = h.ctx.clone();
         assert_eq!(
-            super::super::settings::group_fold(&ctx, "collections\u{1f}Default\u{1f}tiny", "g"),
+            super::super::shared::group_fold(&ctx, "collections\u{1f}Default\u{1f}tiny", "g"),
             Some(false)
         );
         assert_eq!(
-            super::super::settings::group_fold(&ctx, "collections\u{1f}Hardcore\u{1f}tiny", "g"),
+            super::super::shared::group_fold(&ctx, "collections\u{1f}Hardcore\u{1f}tiny", "g"),
             None
         );
     }

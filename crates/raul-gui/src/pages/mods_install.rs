@@ -6,7 +6,7 @@
 //! back.
 
 use super::PageCx;
-use super::settings::{Pending, failure_of, start};
+use super::shared::{Pending, failure_of, start};
 use crate::catalogue::ErrorText;
 use crate::picker::{Ask, Reply};
 use crate::ui::big_picture::BigPicture;

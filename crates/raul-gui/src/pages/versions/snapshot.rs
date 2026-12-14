@@ -2,8 +2,8 @@
 //! From the page's state to what one frame draws: pure functions of the state, tested without drawing.
 
 use super::view::{
-    Act, BarView, Body, BuildView, BuildsView, Card, Detail, JobView, NoticeView, Press, RowView,
-    Snapshot, UpdatesView, job_bar, step_of,
+    Act, BarView, Body, BuildView, BuildsView, Card, Detail, FoldersView, JobView, NoticeView,
+    Press, RowView, Snapshot, UpdatesView, job_bar, step_of,
 };
 use super::{
     CHECK_AGAIN, DOWNLOADED, ENGINE_KEEPS, ENGINE_LABEL, ENGINE_STAGE_INSTALLING,
@@ -19,6 +19,7 @@ use super::{
     engine_shown, toolbox_shown,
 };
 use crate::catalogue::ErrorText;
+use crate::pages::folders::{folder_view, label_of};
 use crate::pages::parts::page_acts;
 use crate::ui::changelog::{LineKind, Release};
 use crate::ui::kv::KvItem;
@@ -26,7 +27,7 @@ use crate::ui::notice::Kind as NoticeKind;
 use crate::ui::status::Kind as StatusKind;
 use crate::ui::types::IconName;
 use crate::widgets::Tone;
-use raul_ui_model::pages::settings::Fetch;
+use raul_ui_model::pages::settings::{Fetch, Key};
 use raul_ui_model::pages::versions::{Apply, Update};
 use raul_ui_service::parts::{NoteLine, PartsReport, ReleaseNote};
 
@@ -90,6 +91,33 @@ pub fn lines_of(lines: &[NoteLine]) -> Vec<(LineKind, String)> {
 }
 
 impl Versions {
+    /// The Folders tab: the game and the storage folders.
+    pub(super) fn folders_view(&self) -> FoldersView {
+        match &self.folders.state.config {
+            Fetch::Idle | Fetch::Loading => FoldersView::Reading,
+            Fetch::Failed(why) => FoldersView::Failed(why.clone()),
+            Fetch::Ready(_) => FoldersView::Listed(
+                [
+                    (Key::NewVegas, false),
+                    (Key::Fallout3, true),
+                    (Key::StorageRoot, false),
+                ]
+                .into_iter()
+                .map(|(key, optional)| {
+                    folder_view(
+                        key,
+                        label_of(key).to_owned(),
+                        optional,
+                        false,
+                        self.folders.state.field(key),
+                        self.folders.room(),
+                    )
+                })
+                .collect(),
+            ),
+        }
+    }
+
     /// What this frame draws.
     pub(super) fn snapshot(&self) -> Snapshot {
         let body = match self.tab {

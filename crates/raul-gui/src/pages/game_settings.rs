@@ -19,7 +19,7 @@
 mod slots;
 mod view;
 
-use super::settings::{Pending, failure_of, settle, start, without_command_hints};
+use super::shared::{Pending, failure_of, settle, start, without_command_hints};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::ErrorText;
 use crate::pages::parts::confirm::Answer;
