@@ -276,7 +276,16 @@ fn settle(h: &mut Harness<'static, App>) {
 /// Opens the first notice's Details link: what a notice says behind it is in a dialog until it is opened.
 fn open_details(h: &mut Harness<'static, App>) {
     // The link is measured on the notice's first frame and drawn on the next.
-    wait_for_label(h, "Details");
+    // Exactly "Details": a section's "Details for ..." button holds the word too, and shows before the notice's link.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while h.query_all_by_label("Details").next().is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the notice's Details link never showed"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(10));
+    }
     h.get_all_by_label("Details")
         .next()
         .expect("a notice with details")
