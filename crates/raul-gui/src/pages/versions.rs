@@ -864,7 +864,6 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
     fn over(&mut self, _ui: &mut egui::Ui) {}
 }
 
-
 impl Versions {
     /// Whether the newer release is installed already: it needs a restart, and is no longer out.
     fn installed(&self) -> bool {
@@ -1211,6 +1210,7 @@ fn update_answer(out: &Output) -> Result<(Shipped, Option<Release>), String> {
 }
 
 /// The states the tests run.
+#[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let shipped = Shipped {
         raul: "0.5.0".into(),
@@ -1344,7 +1344,7 @@ fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
     );
     let mut refused = folders::Folders::with(config.clone(), Some(142_000_000_000));
     if let Some(field) = refused.state.field_mut(Key::Fallout3) {
-        field.draft = "/games/not-a-game".to_owned();
+        "/games/not-a-game".clone_into(&mut field.draft);
         field.save = Save::Refused("That folder holds no Fallout 3.".to_owned());
     }
     vec![
@@ -1353,10 +1353,7 @@ fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
             page(folders::Folders::with(config, Some(142_000_000_000))),
         ),
         Fixture::new("folders-refused", page(refused)),
-        Fixture::new(
-            "folders-reading",
-            page(folders::Folders::reading()),
-        ),
+        Fixture::new("folders-reading", page(folders::Folders::reading())),
         Fixture::new(
             "folders-failed",
             page(folders::Folders::failed(

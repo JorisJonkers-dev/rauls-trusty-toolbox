@@ -4,13 +4,13 @@
 use super::*;
 use crate::jobs::Jobs;
 use crate::shell::App;
+use crate::ui::status::Kind as StatusKind;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use crate::ui::status::Kind as StatusKind;
 use raul_testkit::{covers, ids};
-use view::{Act, Tab};
 use raul_ui_service::Exec;
 use std::sync::{Arc, Mutex};
+use view::{Act, Tab};
 
 #[derive(Default)]
 struct Recording {
@@ -42,8 +42,7 @@ impl Recording {
 impl Exec for Recording {
     fn run(&self, args: &[String]) -> Result<Output, String> {
         self.calls.lock().unwrap().push(args.to_vec());
-        if self.fail_update && args.get(..2) == Some(&["update".to_owned(), "check".to_owned()])
-        {
+        if self.fail_update && args.get(..2) == Some(&["update".to_owned(), "check".to_owned()]) {
             return Ok(Output {
                 code: Some(1),
                 stdout: String::new(),
@@ -102,11 +101,7 @@ fn harness(name: &str, exec: Arc<Recording>) -> Harness<'static, App> {
 
 /// Runs frames until `command` was started, and answers with what it was started with. The last call of it
 /// counts, since a fixture may already have run it.
-fn wait_for_call(
-    h: &mut Harness<'static, App>,
-    exec: &Recording,
-    command: &str,
-) -> Vec<String> {
+fn wait_for_call(h: &mut Harness<'static, App>, exec: &Recording, command: &str) -> Vec<String> {
     for _ in 0..200 {
         h.run_steps(2);
         let found = exec
@@ -259,11 +254,7 @@ fn wait_for_label(h: &mut Harness<'static, App>, label: &str) {
 }
 
 /// Runs frames until the calls `calls` reports hold `call`: a change to a part runs on a thread of its own.
-fn wait_for_part_call(
-    h: &mut Harness<'static, App>,
-    calls: impl Fn() -> Vec<String>,
-    call: &str,
-) {
+fn wait_for_part_call(h: &mut Harness<'static, App>, calls: impl Fn() -> Vec<String>, call: &str) {
     for _ in 0..200 {
         h.run_steps(2);
         if calls().iter().any(|c| c == call) {
@@ -1262,7 +1253,10 @@ fn in_the_smallest_window_the_buttons_of_a_row_wrap_under_its_name() {
     let back = h
         .get_by_label(&GO_BACK.replace("{version}", "0.4.0"))
         .rect();
-    assert!(back.right() <= 402.0, "the way back stays in the window: {back:?}");
+    assert!(
+        back.right() <= 402.0,
+        "the way back stays in the window: {back:?}"
+    );
     let sub = h
         .query_all_by_label_contains(ROLE_TOOLBOX)
         .next()
@@ -1477,10 +1471,7 @@ fn folders_window(
     exec: &Arc<FolderExec>,
     picker: crate::picker::Picker,
 ) -> Harness<'static, App> {
-    let mut fixture = fixtures()
-        .into_iter()
-        .find(|f| f.name == fixture)
-        .unwrap();
+    let mut fixture = fixtures().into_iter().find(|f| f.name == fixture).unwrap();
     fixture.shell.picker = picker;
     let app = App::fixture(
         fixture,
@@ -1547,7 +1538,9 @@ fn opening_the_folders_tab_reads_the_configuration_and_the_room_of_the_storage()
         Some("/s")
     );
     until(&mut h, "the room", |h| {
-        h.query_all_by_label_contains("142 GB free").next().is_some()
+        h.query_all_by_label_contains("142 GB free")
+            .next()
+            .is_some()
     });
     assert!(exec.ran(&["space", "--folder", "/s"]));
 }
@@ -1580,7 +1573,9 @@ fn a_picked_folder_is_saved_as_if_it_were_typed_and_a_missing_dialog_says_so() {
     let mut h = folders_window("active", &exec, picked);
     open_folders(&mut h);
     until(&mut h, "the folders", |h| {
-        h.query_all_by_label("Browse for the folder").next().is_some()
+        h.query_all_by_label("Browse for the folder")
+            .next()
+            .is_some()
     });
     h.get_all_by_label("Browse for the folder")
         .next()
@@ -1613,7 +1608,10 @@ fn the_open_button_of_a_folder_is_pressed_without_leaving_the_page() {
         .unwrap()
         .click();
     h.run_steps(4);
-    assert!(h.query_by_role_and_label(egui::Role::TextInput, FOLDER_FNV).is_some());
+    assert!(
+        h.query_by_role_and_label(egui::Role::TextInput, FOLDER_FNV)
+            .is_some()
+    );
 }
 
 #[test]
@@ -1677,7 +1675,7 @@ fn the_bar_has_one_main_action_and_the_rest_in_the_menu() {
     page.parts = Fetch::Failed("unread".to_owned());
     let bar = page.bar_view();
     assert_eq!(bar.main.as_ref().map(|(act, _)| act), Some(&Act::Check));
-    assert!(bar.rest.is_empty());
+    assert_eq!(bar.rest.len(), 0);
     // While a check or the Toolbox's change runs, the bar has no actions: the job card has its Cancel.
     page.state.update = Update::Checking;
     assert!(page.bar_view().main.is_none());
@@ -1732,7 +1730,12 @@ fn the_cards_follow_the_demos_order_and_each_failure_can_be_copied() {
     let view::Card::Notice(failed) = &cards[0] else {
         panic!("the first card is a notice");
     };
-    assert!(failed.copy.as_deref().is_some_and(|c| c.contains("could not be read")));
+    assert!(
+        failed
+            .copy
+            .as_deref()
+            .is_some_and(|c| c.contains("could not be read"))
+    );
     let view::Card::Notice(done) = &cards[4] else {
         panic!("the installed notice");
     };
@@ -1756,7 +1759,10 @@ fn the_cards_of_a_step_that_runs_or_ended_say_what_it_is_doing() {
         other => panic!("a job card first, not {other:?}"),
     };
     page.state.apply = Apply::Downloading;
-    assert_eq!(job(&page.cards()).bar.left.as_deref(), Some(SUB_DOWNLOADING));
+    assert_eq!(
+        job(&page.cards()).bar.left.as_deref(),
+        Some(SUB_DOWNLOADING)
+    );
     page.state.apply = Apply::Installing;
     assert_eq!(job(&page.cards()).bar.left.as_deref(), Some(SUB_INSTALLING));
     page.toolbox = Pace::Running(Some(0.6));
@@ -1804,7 +1810,7 @@ fn the_reads_that_are_not_done_say_so() {
     assert_eq!(notices(&page.cards())[0], WAITING_NOTE);
     let release = |notes: Vec<raul_ui_service::parts::ReleaseNote>| snapshot::releases_of(&notes);
     let shown = release(demo_report().notes);
-    assert!(!shown.is_empty());
+    assert_ne!(shown.len(), 0);
     assert_eq!(snapshot::rules_updated(None), RULES_NEVER);
     assert_eq!(snapshot::rules_updated(Some(1)), RULES_UPDATED_ONE);
     assert_eq!(
@@ -1828,8 +1834,13 @@ fn the_rows_say_what_each_part_is_and_what_can_be_done_with_it() {
         Some("Update to 0.6.0")
     );
     let engine = &updates.rows[2];
-    assert_eq!(engine.update.as_ref().map(|p| &p.act), Some(&Act::UpdateEngine));
-    let builds = updates.builds.expect("the engine is read, so are its builds");
+    assert_eq!(
+        engine.update.as_ref().map(|p| &p.act),
+        Some(&Act::UpdateEngine)
+    );
+    let builds = updates
+        .builds
+        .expect("the engine is read, so are its builds");
     assert!(builds.builds.iter().any(|b| b.in_use));
 }
 
@@ -1855,9 +1866,15 @@ fn in_the_smallest_window_the_builds_wrap_their_buttons_under_the_name() {
     let h = narrow_window("update-engine-builds", 402.0);
     for label in [USE_BUILD, REMOVE_BUILD] {
         let button = h.get_by_label(label).rect();
-        assert!(button.right() <= 402.0, "{label} stays in the window: {button:?}");
+        assert!(
+            button.right() <= 402.0,
+            "{label} stays in the window: {button:?}"
+        );
     }
-    assert!(h.query_by_label(IN_USE).is_some(), "the build that runs says so");
+    assert!(
+        h.query_by_label(IN_USE).is_some(),
+        "the build that runs says so"
+    );
 }
 
 #[test]

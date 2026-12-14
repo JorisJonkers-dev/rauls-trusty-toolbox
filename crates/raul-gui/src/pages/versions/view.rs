@@ -319,10 +319,8 @@ pub fn step_of(fraction: Option<f32>) -> usize {
             3
         } else if quarter >= 2.0 {
             2
-        } else if quarter >= 1.0 {
-            1
         } else {
-            0
+            usize::from(quarter >= 1.0)
         }
     })
 }

@@ -86,7 +86,7 @@ fn tag_of(key: Key) -> String {
 }
 
 /// The gigabytes in `bytes`.
-#[allow(clippy::cast_precision_loss)]
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn gigabytes(bytes: u64) -> f32 {
     (bytes as f64 / 1e9) as f32
 }

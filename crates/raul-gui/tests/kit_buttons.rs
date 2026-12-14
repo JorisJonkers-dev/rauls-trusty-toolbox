@@ -48,7 +48,9 @@ fn fixture(slug: &str, name: &str, exec: &Arc<Recording>) -> Harness<'static, Ap
 
 /// Whether the page says the check just ended.
 fn checked_now(h: &Harness<'static, App>) -> bool {
-    h.query_all_by_label_contains("Checked just now").next().is_some()
+    h.query_all_by_label_contains("Checked just now")
+        .next()
+        .is_some()
 }
 
 #[test]

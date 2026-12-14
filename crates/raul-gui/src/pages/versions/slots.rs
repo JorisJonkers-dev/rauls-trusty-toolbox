@@ -155,7 +155,9 @@ pub fn body(ui: &mut egui::Ui, snap: &Snapshot, acts: &Acts) {
                 ui.push_id("system-builds", |ui| builds_group(ui, builds, acts));
             }
         }
-        Body::Folders(folders) => ui.push_id("system-folders", |ui| folders_panel(ui, folders, acts)).inner,
+        Body::Folders(folders) => {
+            ui.push_id("system-folders", |ui| folders_panel(ui, folders, acts));
+        }
     }
 }
 
@@ -425,9 +427,11 @@ fn folders_panel(ui: &mut egui::Ui, view: &FoldersView, acts: &Acts) {
 }
 
 fn one_folder(ui: &mut egui::Ui, view: &FolderView, acts: &Acts) {
-    let id = egui::Id::NULL.with("system-folder-field").with(view.key.name());
-    let mut folder = Folder::new(id, view.label.clone(), view.path.clone(), view.state)
-        .none(FOLDER_NONE);
+    let id = egui::Id::NULL
+        .with("system-folder-field")
+        .with(view.key.name());
+    let mut folder =
+        Folder::new(id, view.label.clone(), view.path.clone(), view.state).none(FOLDER_NONE);
     if let Some(why) = &view.why {
         folder = folder.why(why.clone());
     }

@@ -7,16 +7,16 @@ use super::view::{
 };
 use super::{
     CHECK_AGAIN, DOWNLOADED, ENGINE_KEEPS, ENGINE_LABEL, ENGINE_STAGE_INSTALLING,
-    ENGINE_STAGE_STARTS, ENGINE_UNAVAILABLE, ENGINE_UPDATING, GO_BACK,
-    IN_ENGINE_UPDATE, INSTALLED, INSTALLED_NOW, INSTALLED_TAG,
-    PARTS_FAILED, PARTS_UNREAD, READING_PARTS, ROLE_ENGINE, ROLE_TOOLBOX, ROLLING_BACK,
-    RULES_DETAIL, RULES_MESSAGES, RULES_NEVER, RULES_NEW, RULES_NO_MESSAGES, RULES_ROW, RULES_SUB,
-    RULES_UP_TO_DATE, RULES_UPDATED, RULES_UPDATED_ONE, RULES_UPDATING, RULES_USED, RULES_USED_KEY,
-    STAGE_CHECKING, STAGE_DOWNLOADING, STAGE_INSTALLING, STAGE_RESTARTING, STEP_OF, SUB_DOWNLOADING,
-    SUB_INSTALLING, TITLE_NOT_HERE, TITLE_READY, TITLE_UPDATED, TITLE_WENT_BACK, TOOLBOX_CURRENT,
-    TOOLBOX_LABEL, TOOLBOX_UPDATE, TRY_AGAIN, UPDATE_FAILED, UPDATE_READING, UPDATE_RULES, UPDATE_TO,
-    UPDATING_TO, VERSION_UNKNOWN, VERSION_UNREADABLE, WAITING_NOTE, WENT_BACK, WHATS_NEW, Part,
-    Versions, engine_shown, toolbox_shown,
+    ENGINE_STAGE_STARTS, ENGINE_UNAVAILABLE, ENGINE_UPDATING, GO_BACK, IN_ENGINE_UPDATE, INSTALLED,
+    INSTALLED_NOW, INSTALLED_TAG, PARTS_FAILED, PARTS_UNREAD, Part, READING_PARTS, ROLE_ENGINE,
+    ROLE_TOOLBOX, ROLLING_BACK, RULES_DETAIL, RULES_MESSAGES, RULES_NEVER, RULES_NEW,
+    RULES_NO_MESSAGES, RULES_ROW, RULES_SUB, RULES_UP_TO_DATE, RULES_UPDATED, RULES_UPDATED_ONE,
+    RULES_UPDATING, RULES_USED, RULES_USED_KEY, STAGE_CHECKING, STAGE_DOWNLOADING,
+    STAGE_INSTALLING, STAGE_RESTARTING, STEP_OF, SUB_DOWNLOADING, SUB_INSTALLING, TITLE_NOT_HERE,
+    TITLE_READY, TITLE_UPDATED, TITLE_WENT_BACK, TOOLBOX_CURRENT, TOOLBOX_LABEL, TOOLBOX_UPDATE,
+    TRY_AGAIN, UPDATE_FAILED, UPDATE_READING, UPDATE_RULES, UPDATE_TO, UPDATING_TO,
+    VERSION_UNKNOWN, VERSION_UNREADABLE, Versions, WAITING_NOTE, WENT_BACK, WHATS_NEW,
+    engine_shown, toolbox_shown,
 };
 use crate::catalogue::ErrorText;
 use crate::pages::parts::page_acts;
@@ -120,12 +120,7 @@ impl Versions {
     /// Toolbox step and the engine update together, or the check when nothing is due, and the check goes to the menu
     /// beside the other one.
     #[allow(clippy::type_complexity)]
-    fn bar_acts(
-        &self,
-    ) -> (
-        Option<(Act, page_acts::Act)>,
-        Vec<(Act, page_acts::Act)>,
-    ) {
+    fn bar_acts(&self) -> (Option<(Act, page_acts::Act)>, Vec<(Act, page_acts::Act)>) {
         if self.state.update == Update::Checking || self.toolbox_busy() {
             return (None, Vec::new());
         }
@@ -139,9 +134,7 @@ impl Versions {
         // While a part is read or changed the engine update cannot start: the button waits, rather than take a
         // press and drop it.
         let ready = self.reading.is_none() || !self.engine_due();
-        let mut main = page_acts::Act::new(label)
-            .icon(IconName::Dl)
-            .dis(!ready);
+        let mut main = page_acts::Act::new(label).icon(IconName::Dl).dis(!ready);
         if let Some(line) = self.available_line() {
             main = main.title(line);
         }
@@ -343,7 +336,12 @@ impl Versions {
                 rows.push(self.engine_row(report));
             }
             (None, Fetch::Failed(_)) => {
-                rows.push(unavailable_row(Part::Rules, RULES_ROW, RULES_SUB, IconName::Load));
+                rows.push(unavailable_row(
+                    Part::Rules,
+                    RULES_ROW,
+                    RULES_SUB,
+                    IconName::Load,
+                ));
                 rows.push(self.toolbox_row());
                 rows.push(unavailable_row(
                     Part::Engine,
@@ -423,9 +421,7 @@ impl Versions {
             (Some(v), None) => (StatusKind::Ok, TOOLBOX_CURRENT.replace("{version}", v)),
             (None, _) => match &self.state.shipped {
                 Fetch::Idle | Fetch::Loading => (StatusKind::Run, UPDATE_READING.to_owned()),
-                Fetch::Failed(_) | Fetch::Ready(_) => {
-                    (StatusKind::Off, VERSION_UNKNOWN.to_owned())
-                }
+                Fetch::Failed(_) | Fetch::Ready(_) => (StatusKind::Off, VERSION_UNKNOWN.to_owned()),
             },
         };
         let notes = match &self.parts {
@@ -444,15 +440,11 @@ impl Versions {
                 act: Act::UpdateToolbox,
                 dis: false,
             }),
-            back: self
-                .state
-                .go_back_to()
-                .filter(|_| !busy)
-                .map(|p| Press {
-                    label: GO_BACK.replace("{version}", p),
-                    act: Act::GoBack,
-                    dis: false,
-                }),
+            back: self.state.go_back_to().filter(|_| !busy).map(|p| Press {
+                label: GO_BACK.replace("{version}", p),
+                act: Act::GoBack,
+                dis: false,
+            }),
             open: self.open == Some(Part::Toolbox),
             detail: if notes.is_empty() {
                 Detail::None
@@ -485,13 +477,12 @@ impl Versions {
         };
         let release = match &engine.update_to {
             Some(to) => Some(
-                Release::new(to, "", lines_of(&engine.notes)).tag(IN_ENGINE_UPDATE, StatusKind::Info),
+                Release::new(to, "", lines_of(&engine.notes))
+                    .tag(IN_ENGINE_UPDATE, StatusKind::Info),
             ),
-            None if !engine.notes.is_empty() => Some(Release::new(
-                &engine.version,
-                "",
-                lines_of(&engine.notes),
-            )),
+            None if !engine.notes.is_empty() => {
+                Some(Release::new(&engine.version, "", lines_of(&engine.notes)))
+            }
             None => None,
         };
         RowView {
