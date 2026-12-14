@@ -4,7 +4,7 @@
   "description": "Dev dependency of site/check.js only; the site itself needs no Node.",
   "license": "GPL-3.0-only",
   "devDependencies": {
-    "playwright-core": "1.65.1"
+    "playwright-core": "1.65.2"
   },
-  "packageManager": "pnpm@12.25.1"
+  "packageManager": "pnpm@12.27.0"
 }

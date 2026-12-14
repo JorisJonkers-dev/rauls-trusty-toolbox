@@ -369,7 +369,7 @@ pub fn visuals(t: &Tokens) -> egui::Visuals {
     v.window_corner_radius = CornerRadius::same(12);
     v.extreme_bg_color = t.sunk.color();
     v.faint_bg_color = t.hover.color();
-    v.code_bg_color = t.bg.color();
+    v.code.bg_color = t.bg.color();
     v.warn_fg_color = t.warn.color();
     v.error_fg_color = t.err.color();
     v.selection.bg_fill = t.sel.color();

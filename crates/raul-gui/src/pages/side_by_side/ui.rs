@@ -211,7 +211,9 @@ fn one(ui: &mut egui::Ui, pane: &Pane, body: &Body, acts: &Acts) {
             version_menu(ui, pane, acts);
         });
     let out = match &pane.art {
-        Art::Ready(texture) => picture.texture(texture.id(), texture.size_vec2()).show(ui),
+        Art::Ready(texture) => picture
+            .texture(texture.id(), texture.resolution_vec2())
+            .show(ui),
         Art::Loading => picture
             .paint(|painter, _| {
                 painter.text(
