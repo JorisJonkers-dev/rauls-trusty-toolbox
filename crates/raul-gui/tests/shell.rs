@@ -338,13 +338,14 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
     );
     for _ in 0..200 {
         h.run_steps(2);
-        if h.query_by_label(&shown).is_some() {
+        if h.query_all_by_label_contains(&shown).next().is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label(&shown).is_some(),
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some()
+            && h.query_all_by_label_contains(&shown).next().is_some(),
         "the Toolbox's own version is plain text, as a development build says it"
     );
     for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
