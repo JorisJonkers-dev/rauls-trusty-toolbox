@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The Benchmarks page of the Play group (demo: "Benchmarks", US-TESTS-06): the benchmark card with Run and Cancel, the
-//! last result with its four numbers, and the history chart of every run kept for the profile.
+//! The Benchmarks page of the Play group (demo: "Benchmarks", US-TESTS-06, `BenchPage.vue`): four tabs. The overview has
+//! the speed of the last run (or the run going on) with its four numbers and the history chart; the history lists every
+//! run kept for the profile; the settings say what the benchmark runs with, the game settings or its own; the routes
+//! show the route each place of the last run walked.
 //!
 //! Run starts `raul bench game` as a job in this process ([`raul_ui_service::benchmark`]). Every run is kept per profile
 //! with the mod setup it measured, and the chart draws them over time; hovering a point says which profile and mods the
 //! run used. The page follows its run whichever page is open ([`Page::background`]), so a run that ends elsewhere is
-//! recorded then. Under the last result, a small map of each place shows the route the run walked there, planned with
-//! the game's own pathing (`route_map`).
+//! recorded then. The routes are planned with the game's own pathing.
+//!
+//! The page draws in the frame's slots: `view.rs` is the plain data and the pure functions that build it, `ui.rs` draws
+//! it with the `ui` components and answers with [`view::Act`]s, `page.rs` takes in what happened, builds the snapshot
+//! and applies the acts.
 
-mod chart;
-mod route_map;
+mod page;
+mod ui;
+pub mod view;
 
-use super::game_settings::GameSettings;
-use super::mods_test::{
-    CANCEL_RUN, Click, REASON_UNKNOWN, card_header, count, refused_reason, run_panel,
-};
+use super::mods_test::{REASON_UNKNOWN, count, refused_reason};
 use super::{Page, PageCx, Task};
-use crate::icons::Icon;
-use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Tone};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_core::game_settings::Values;
 use raul_core::stability::Setup;
 use raul_core::update::{BenchWindow, Settings};
@@ -34,14 +34,24 @@ use std::time::{Duration, Instant};
 
 crate::texts!(TEXTS {
     BENCHMARK = "Benchmark";
-    RUN_BENCHMARK = "Run benchmark";
-    NO_BENCHMARK = "No benchmark yet.";
+    RUN_BENCHMARK = "Run";
+    RUN_BENCHMARK_TITLE = "Run the benchmark";
+    TAB_OVERVIEW = "Overview";
+    TAB_HISTORY = "History";
+    TAB_SETTINGS = "Settings";
+    TAB_ROUTES = "Routes";
+    MENU_TITLE = "Window and settings of the run";
+    NO_BENCHMARK = "No run yet. Press Run.";
+    NO_ROUTES = "No runs yet.";
+    NO_RUNS = "No runs of this profile.";
+    CHART_LABEL = "Average fps per run";
+    SECTION_AVERAGE = "Average fps";
+    SECTION_ROUTES = "Routes walked";
     BENCHMARK_HOVER = "There is no Instance to test.";
     BENCHMARK_BUSY_HOVER = "Another test is running.";
     BENCHMARK_RUNNING = "Running the benchmark route";
     BENCHMARK_RUNNING_NOTE = "The game starts and walks a few places";
     BENCHMARK_PLACES_NOTE = "{n} of {m} places measured";
-    BENCHMARK_LIVE_NOTE = "{live} · {note}";
     LABEL_WINDOW = "Game window";
     WINDOW_HEADLESS = "Headless";
     WINDOW_MINIMIZED = "Minimized";
@@ -50,14 +60,12 @@ crate::texts!(TEXTS {
     HINT_MINIMIZED = "The game starts minimized and silent. Open its window to watch; it ignores keys and clicks until the benchmark ends.";
     HINT_FULL_SCREEN = "The game fills the screen with a frame rate counter, silent. It ignores keys and clicks; close its window to cancel.";
     LABEL_SETTINGS = "Settings";
+    SETTINGS_SECTION = "Benchmark settings";
     SETTINGS_SAME = "Same as game";
     SETTINGS_CUSTOM = "Custom";
+    OPEN_GAME_SETTINGS = "Open Game settings →";
     HINT_SETTINGS_SAME = "The run uses what the Game settings page has. Your game settings never change.";
     HINT_SETTINGS_CUSTOM = "Custom, for the benchmark alone: {settings}";
-    EDIT_SETTINGS = "Edit settings";
-    CLOSE_SETTINGS = "Close";
-    EDITOR_NOTE = "These settings are saved with the profile and hold for the benchmark only.";
-    EDITOR_REGION = "Custom benchmark settings";
     LAST_RUN_SETTINGS = "Last run: {settings}";
     RUN_SAME_SETTINGS = "Same as the game settings";
     RUN_CUSTOM_SETTINGS = "Custom";
@@ -69,30 +77,57 @@ crate::texts!(TEXTS {
     RUN_PROFILE = "Profile · {name}";
     RUN_MODS = "Mods of this run · {n}";
     RUN_MODS_NONE = "The mods of this run were not kept.";
-    RUN_MODS_MORE = "and {n} more";
+    SETUP_CHANGED = "Setup changed";
     TILE_AVERAGE = "Average";
     TILE_LOW = "1 % low";
-    TILE_P99 = "p99 {ms} ms";
-    TILE_FRAME = "Frame time";
+    TILE_FRAME = "Frame · p99 {ms} ms";
     TILE_AGAINST = "Against";
     TILE_FIRST = "First run";
-    CHART_EMPTY_NOW = "Run a benchmark to fill this in.";
-    CHART_EMPTY = "Run the benchmark twice to see a history.";
-    CHART_LEGEND_AVERAGE = "Average fps";
-    CHART_LEGEND_LOW = "1 % low, dashed";
-    CHART_LEGEND_CHANGES = "Changes to the setup";
-    CHART_LEGEND_SETTINGS = "Different settings";
-    DETAILS = "Details";
-    ROUTES_WALKED = "Routes walked";
-    ROUTE_LABEL = "{place} · {units} units";
-    ROUTE_NAME = "{place}: route of {n} points";
+    TILE_LATEST = "Latest";
+    COL_DATE = "Date";
+    COL_PROFILE = "Profile";
+    COL_FPS = "Average fps";
+    COL_LOW = "1 % low";
     ROUTE_NO_PATH = "No path, skipped";
-    ROUTE_NO_PATH_NAME = "{place}: no path, skipped";
+    CARD_DISPLAY = "Display";
+    CARD_GRAPHICS = "Graphics";
+    CARD_GAMEPLAY = "Gameplay";
+    CARD_AUDIO = "Audio";
+    CARD_CONTROLS = "Controls";
+    LABEL_DISPLAY = "Display";
+    LABEL_RESOLUTION = "Resolution";
+    LABEL_WINDOW_MODE = "Window mode";
+    LABEL_FRAME_CAP = "Frame rate limit";
+    LABEL_VSYNC = "V-sync";
+    LABEL_UPSCALING = "Upscaling";
+    LABEL_LOOK = "Look";
+    LABEL_SHADOW = "Shadow distance";
+    LABEL_ANISOTROPY = "Texture filtering";
+    LABEL_FOV = "Field of view";
+    LABEL_SUBTITLES = "Subtitles";
+    LABEL_VOLUME = "Master volume";
+    LABEL_MUSIC = "Music";
+    LABEL_SENSITIVITY = "Mouse sensitivity";
+    LABEL_ACCEL = "Mouse acceleration";
+    LABEL_VERTICAL = "Vertical = horizontal";
+    LABEL_INVERT = "Invert mouse Y";
+    HELP_UNVERIFIED = "Not verified for New Vegas yet";
+    HELP_UPSCALING = "Smaller render, sharper, more FPS";
+    HELP_LOOK = "Original is the game’s own light";
+    HELP_ANISOTROPY = "Sharper at steep angles";
+    HELP_VERTICAL = "Same speed up and down";
+    WINDOW_MODE_FULLSCREEN = "Fullscreen";
+    WINDOW_MODE_BORDERLESS = "Borderless";
+    WINDOW_MODE_WINDOWED = "Windowed";
+    CAP_OFF = "Off";
+    UPSCALING_OFF = "Off";
+    UPSCALING_FSR = "FSR";
+    LOOK_ORIGINAL = "Original";
+    LOOK_MODERN = "Modern";
 });
 
 /// The Benchmarks page: the run, its last result and the history of the profile.
-#[derive(Debug, Default)]
-#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug)]
 pub struct BenchmarksPage {
     /// Its toolkit-free state: whether a run goes on and why the last one could not.
     pub state: State,
@@ -106,10 +141,6 @@ pub struct BenchmarksPage {
     run_setup: Option<Setup>,
     /// The game settings the run takes, as they were at its start.
     run_settings: Option<RunSettings>,
-    /// The custom settings are open for editing.
-    editing: bool,
-    /// The Game settings controls over the custom settings, while they are open.
-    editor: Option<GameSettings>,
     /// Cancel was pressed; the job has not ended yet.
     stopping: bool,
     /// The places measured and the places of the route, once the run tells them (A62).
@@ -122,8 +153,22 @@ pub struct BenchmarksPage {
     window_changed: bool,
     /// The palette asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
-    /// What the chart remembers between frames: the point the pointer or the keyboard last chose.
-    chart: chart::ChartState,
+    /// The tab shown.
+    tab: view::Tab,
+    /// How the history is sorted.
+    list: crate::ui::types::ListState,
+    /// The page of the history shown, from 0.
+    history_page: usize,
+    /// The rows a page of the history holds.
+    history_size: usize,
+    /// What this frame draws, built once a frame.
+    frame: Option<view::Snapshot>,
+}
+
+impl Default for BenchmarksPage {
+    fn default() -> Self {
+        BenchmarksPage::with(State::default(), BenchmarkRecord::default())
+    }
 }
 
 impl BenchmarksPage {
@@ -132,8 +177,29 @@ impl BenchmarksPage {
         BenchmarksPage {
             state,
             bench,
-            ..BenchmarksPage::default()
+            job: None,
+            started: None,
+            run_setup: None,
+            run_settings: None,
+            stopping: false,
+            places: None,
+            live: None,
+            window: None,
+            window_changed: false,
+            autostart: false,
+            tab: view::Tab::default(),
+            list: view::fresh_list(),
+            history_page: 0,
+            history_size: crate::ui::pager::PAGE_SIZES[0],
+            frame: None,
         }
+    }
+
+    /// The same page with `tab` open.
+    #[must_use]
+    pub fn on(mut self, tab: view::Tab) -> BenchmarksPage {
+        self.tab = tab;
+        self
     }
 
     /// Whether a benchmark goes on.
@@ -141,7 +207,7 @@ impl BenchmarksPage {
         self.job.is_some()
     }
 
-    /// Why Run cannot start now, in words; `None` when it can. The card and an autostart both ask this, so a palette
+    /// Why Run cannot start now, in words; `None` when it can. The bar and an autostart both ask this, so a palette
     /// run never starts what the button would not, and an empty setup nobody read is never measured.
     fn cannot_start(
         setup: Option<&Setup>,
@@ -161,7 +227,7 @@ impl BenchmarksPage {
     /// Starts the benchmark as a job, for `setup` of the profile the request names.
     fn start(
         &mut self,
-        ui: &egui::Ui,
+        ctx: &egui::Context,
         cx: &mut PageCx<'_>,
         setup: Setup,
         settings: Option<RunSettings>,
@@ -184,18 +250,18 @@ impl BenchmarksPage {
                 self.stopping = false;
                 self.state.running = true;
                 self.state.error = None;
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
             }
             Err(e) => self.state.error = Some(refused_reason(&e).to_owned()),
         }
     }
 
-    /// Cancel: the card goes back to its last result at once; the job ends at its next safe point.
+    /// Cancel: the page goes back to its last result at once; the job ends at its next safe point.
     fn stop(&mut self, cx: &mut PageCx<'_>) {
         if let Some(id) = self.job {
             let _ = cx.jobs.cancel(id);
             self.stopping = true;
-            // The card stops counting the seconds and offers Run again, as the Stability tests card does.
+            // The page stops counting the seconds and offers Run again, as the Stability tests card does.
             self.state.running = false;
             cx.shell.status = Some(STOPPING_BENCH.to_owned());
         }
@@ -281,108 +347,6 @@ impl BenchmarksPage {
         self.bench.push_with(r, &sig, &mods, settings);
     }
 
-    /// The Game window row: how the game's window is while a benchmark runs. A choice is kept at once.
-    fn window_row(&mut self, ui: &mut egui::Ui) {
-        let window = self.window.unwrap_or_default();
-        let hint = match window {
-            BenchWindow::Headless => HINT_HEADLESS,
-            BenchWindow::Minimized => HINT_MINIMIZED,
-            BenchWindow::FullScreen => HINT_FULL_SCREEN,
-        };
-        let mut chosen = None;
-        widgets::Row {
-            title: LABEL_WINDOW,
-            sub: Some(hint),
-            selected: false,
-        }
-        .show_named_sub(ui, |ui| {
-            let labels = [
-                WINDOW_HEADLESS.to_owned(),
-                WINDOW_MINIMIZED.to_owned(),
-                WINDOW_FULL_SCREEN.to_owned(),
-            ];
-            let at = BenchWindow::ALL.iter().position(|w| *w == window);
-            chosen = widgets::segmented(ui, &labels, at.unwrap_or(1))
-                .and_then(|i| BenchWindow::ALL.get(i).copied());
-        });
-        if let Some(w) = chosen.filter(|w| *w != window) {
-            self.window = Some(w);
-            self.window_changed = true;
-        }
-    }
-
-    /// The Settings row: whether the run takes the game settings or settings of its own, and the way to edit them. A
-    /// choice is kept with the profile at once.
-    fn settings_row(&mut self, ui: &mut egui::Ui, game: Option<&Values>) {
-        let custom = self.bench.choice.custom;
-        let hint = if custom {
-            let shown = self.custom_values(game);
-            HINT_SETTINGS_CUSTOM.replace("{settings}", &describe_settings(&shown))
-        } else {
-            HINT_SETTINGS_SAME.to_owned()
-        };
-        let mut chosen = None;
-        let mut toggle = false;
-        widgets::Row {
-            title: LABEL_SETTINGS,
-            sub: Some(&hint),
-            selected: false,
-        }
-        .show_named_sub(ui, |ui| {
-            let labels = [SETTINGS_SAME.to_owned(), SETTINGS_CUSTOM.to_owned()];
-            chosen = widgets::segmented(ui, &labels, usize::from(custom));
-            if custom {
-                let label = if self.editing {
-                    CLOSE_SETTINGS
-                } else {
-                    EDIT_SETTINGS
-                };
-                toggle = widgets::small_button(ui, ButtonKind::Ghost, label).clicked();
-            }
-        });
-        if let Some(i) = chosen.filter(|i| (*i == 1) != custom) {
-            self.bench.choice.custom = i == 1;
-            if i == 1 {
-                // Custom starts from what the game settings are now.
-                let start = self.custom_values(game);
-                self.bench.choice.values = Some(start);
-            } else {
-                self.editing = false;
-                self.editor = None;
-            }
-        }
-        if toggle {
-            self.editing = !self.editing;
-            if !self.editing {
-                self.editor = None;
-            }
-        }
-    }
-
-    /// The custom settings: the ones kept with the profile, else the game settings as they are now.
-    fn custom_values(&self, game: Option<&Values>) -> Values {
-        self.bench
-            .choice
-            .values
-            .clone()
-            .or_else(|| game.cloned())
-            .unwrap_or_default()
-    }
-
-    /// The Game settings controls over the custom settings; every edit is kept with the profile at once.
-    fn editor_view(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>, t: &Tokens) {
-        let start = self.custom_values(cx.shell.game_settings.as_ref());
-        let editor = self
-            .editor
-            .get_or_insert_with(|| GameSettings::editor(start));
-        ui.label(RichText::new(EDITOR_NOTE).color(t.muted.color()));
-        ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        let now = editor.edit_cards(ui, cx);
-        if self.bench.choice.values.as_ref() != Some(&now) {
-            self.bench.choice.values = Some(now);
-        }
-    }
-
     /// The person's setting, read once; written when the control changed it.
     fn sync_window(&mut self, cx: &PageCx<'_>) -> BenchWindow {
         let file = cx.jobs.context().settings_file();
@@ -403,118 +367,6 @@ impl BenchmarksPage {
         }
         window
     }
-
-    /// The benchmark card: Run (or Cancel), the progress while it runs, the last failure, the last result and its history.
-    fn card(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        profile: &str,
-        refuse: Option<&'static str>,
-    ) -> Click {
-        let mut click = Click::None;
-        let running = self.state.running;
-        widgets::card(ui, |ui| {
-            card_header(ui, BENCHMARK, Some(Icon::Bolt), |ui| {
-                if running {
-                    if widgets::small_button(ui, ButtonKind::Ghost, CANCEL_RUN).clicked() {
-                        click = Click::Cancel;
-                    }
-                    return;
-                }
-                let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
-                    widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Primary,
-                        Some(Icon::Play),
-                        RUN_BENCHMARK,
-                    )
-                });
-                let clicked = button.inner.clicked();
-                button
-                    .response
-                    .on_disabled_hover_text(refuse.unwrap_or(BENCHMARK_BUSY_HOVER));
-                if refuse.is_none() && clicked {
-                    click = Click::Run;
-                }
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            if running {
-                let secs = self.started.map_or(0, |at| at.elapsed().as_secs());
-                // The bar fills with the places measured once the run tells them, and moves until then (A62).
-                let (note, fraction) = match self.places {
-                    Some((n, m)) => (
-                        BENCHMARK_PLACES_NOTE
-                            .replace("{n}", &n.to_string())
-                            .replace("{m}", &m.to_string())
-                            .replace("{s}", &secs.to_string()),
-                        #[allow(clippy::cast_precision_loss)]
-                        Some(n as f32 / m as f32),
-                    ),
-                    None => (
-                        BENCHMARK_RUNNING_NOTE.replace("{s}", &secs.to_string()),
-                        None,
-                    ),
-                };
-                let note = match &self.live {
-                    Some(live) => BENCHMARK_LIVE_NOTE
-                        .replace("{live}", live)
-                        .replace("{note}", &note),
-                    None => note,
-                };
-                run_panel(ui, t, BENCHMARK_RUNNING, &note, fraction);
-                ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            } else {
-                self.window_row(ui);
-                let game = cx.shell.game_settings.clone();
-                self.settings_row(ui, game.as_ref());
-                if self.bench.choice.custom && self.editing {
-                    ui.add_space(crate::layout::SECTION_HEADER_GAP);
-                    ui.scope(|ui| {
-                        ui.set_width(ui.available_width());
-                        self.editor_view(ui, cx, t);
-                    });
-                    ui.add_space(crate::layout::SECTION_HEADER_GAP);
-                }
-            }
-            if let Some(why) = &self.state.error {
-                widgets::row_frame(ui, false, |ui| {
-                    widgets::status_text(ui, Tone::Err, COULD_NOT_BENCH);
-                    ui.add(egui::Label::new(RichText::new(why).color(t.muted.color())).wrap());
-                });
-                ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            }
-            if self.bench.last().is_some() {
-                chart::result_view(ui, t, &self.bench, &mut self.chart, profile);
-                if let Some(run) = self.bench.runs.last().and_then(|r| r.settings.as_ref()) {
-                    ui.add_space(crate::layout::SECTION_HEADER_GAP);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(LAST_RUN_SETTINGS.replace("{settings}", &run_text(run)))
-                                .color(t.muted.color()),
-                        )
-                        .wrap(),
-                    );
-                }
-                if let Some(last) = self.bench.last().filter(|r| !r.capped.is_empty()) {
-                    ui.add_space(crate::layout::SECTION_HEADER_GAP);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(CAPPED_NOTE.replace("{places}", &last.capped.join(", ")))
-                                .color(t.muted.color()),
-                        )
-                        .wrap(),
-                    );
-                }
-            } else if !running {
-                ui.label(RichText::new(NO_BENCHMARK).color(t.muted.color()));
-                ui.add_space(crate::layout::SECTION_HEADER_GAP);
-                chart::empty_view(ui, t);
-            }
-        });
-        click
-    }
 }
 
 impl Page for BenchmarksPage {
@@ -530,44 +382,13 @@ impl Page for BenchmarksPage {
         count(self.bench.runs.len(), "run")
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let profile = cx.shell.active_profile.clone();
-        let window = self.sync_window(cx);
-        // What the run takes: the custom settings, or none, which is the same as the game settings.
-        let game = cx.shell.game_settings.clone();
-        let choice = self.bench.choice.clone();
-        let for_run = choice.for_run(&game.clone().unwrap_or_default());
-        // What the result records: known for custom settings, and for the game settings once the page that has them has
-        // read them; a run never says what it did not know.
-        let recorded = (choice.custom || game.is_some())
-            .then(|| choice.recorded(&game.clone().unwrap_or_default()));
-        let request = cx.shell.instance.as_deref().map(|i| BenchmarkRequest {
-            instance: Some(i.into()),
-            profile: Some(profile.clone()).filter(|p| !p.is_empty()),
-            window: Some(window),
-            settings: for_run,
-        });
-        // Until the Mods page has read its list there is no setup to measure, and the refusal says which (A59).
-        let setup = cx.shell.mod_setup.clone();
-        let busy = super::mods_test::game_busy(cx.jobs, cx.shell);
-        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
-        let mut click = self.card(ui, cx, &t, &profile, refuse);
-        if std::mem::take(&mut self.autostart) {
-            click = Click::Run;
-        }
-        match (click, request) {
-            (Click::Run, Some(request)) => {
-                if let Some(why) = refuse {
-                    self.state.error = Some(why.to_owned());
-                } else if let Some(setup) = setup {
-                    self.start(ui, cx, setup, recorded, &request);
-                }
-            }
-            (Click::Run, None) => self.state.error = Some(BENCHMARK_HOVER.to_owned()),
-            (Click::Cancel, _) => self.stop(cx),
-            _ => {}
-        }
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        Some(self.draw(ui, shell, cx))
     }
 
     fn restore(&mut self, saved: &crate::store::AppState) {
@@ -693,6 +514,48 @@ fn history_with_settings() -> BenchmarkRecord {
     bench
 }
 
+/// The history with the routes the last run walked: two places with a route and one the pathing found none for.
+fn history_with_routes() -> BenchmarkRecord {
+    let mut bench = history();
+    if let Some(run) = bench.runs.last_mut() {
+        run.result.routes = vec![
+            raul_cli::scene::BenchRoute {
+                place: "freeside".to_owned(),
+                points: vec![[0.0, 0.0], [600.0, 150.0], [1_300.0, 700.0]],
+                no_path: None,
+            },
+            raul_cli::scene::BenchRoute {
+                place: "goodsprings".to_owned(),
+                points: vec![[0.0, 0.0], [300.0, 900.0], [500.0, 1_100.0]],
+                no_path: None,
+            },
+            raul_cli::scene::BenchRoute {
+                place: "big_mt".to_owned(),
+                points: Vec::new(),
+                no_path: Some("no navmesh".to_owned()),
+            },
+        ];
+    }
+    bench
+}
+
+/// Fourteen runs over as many days: more than a page of the history holds.
+fn long_history() -> BenchmarkRecord {
+    let mods = ["Sample Texture Pack".to_owned()];
+    let mut bench = BenchmarkRecord::default();
+    for i in 0..14_u64 {
+        bench.push(
+            result(
+                1_732_320_000 + i * 86_400,
+                50.0 + f64::from(u32::try_from(i).unwrap_or(0)),
+            ),
+            "a",
+            &mods,
+        );
+    }
+    bench
+}
+
 /// The states the page's tests run (UI-RULES S1): the history, a run going on, a run that just ended and one that
 /// could not run.
 pub fn fixtures() -> Vec<super::Fixture> {
@@ -734,12 +597,306 @@ pub fn fixtures() -> Vec<super::Fixture> {
             "settings",
             BenchmarksPage::with(State::default(), history_with_settings()),
         ),
+        with_shell(
+            "runs",
+            BenchmarksPage::with(State::default(), history()).on(view::Tab::History),
+        ),
+        with_shell(
+            "settings-tab",
+            BenchmarksPage::with(State::default(), history_with_settings()).on(view::Tab::Settings),
+        ),
+        with_shell(
+            "long",
+            BenchmarksPage::with(State::default(), long_history()).on(view::Tab::History),
+        ),
+        with_shell(
+            "routes",
+            BenchmarksPage::with(State::default(), history_with_routes()).on(view::Tab::Routes),
+        ),
     ]
 }
 
 #[cfg(test)]
 mod tests {
+    use super::view::{Act, Pick, Tab};
     use super::*;
+    use crate::jobs::Jobs;
+    use crate::pages::ShellState;
+    use crate::shell::App;
+    use crate::ui::types::SortDir;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use raul_ui_service::{Exec, Output};
+    use std::sync::Arc;
+
+    /// Every command succeeds and prints nothing that matters.
+    struct Quiet;
+
+    impl Exec for Quiet {
+        fn run(&self, _args: &[String]) -> Result<Output, String> {
+            Ok(Output {
+                code: Some(0),
+                stdout: "{}".into(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    /// A window of `size` with the page's fixture `name`.
+    fn app_of(name: &str, size: [f32; 2]) -> Harness<'static, App> {
+        let fixture = fixtures()
+            .into_iter()
+            .find(|f| f.name == name)
+            .expect("the fixture");
+        let mut h = Harness::builder()
+            .with_size(size)
+            .with_accessibility_check(false)
+            .build_eframe(move |cc| {
+                crate::set_up(&cc.egui_ctx);
+                App::fixture(fixture, Jobs::new(Arc::new(Quiet)).scripted(&[]))
+            });
+        h.run_steps(4);
+        h
+    }
+
+    /// Runs `check` on a page holding `bench` and a shell with an Instance.
+    fn with_cx(
+        bench: BenchmarkRecord,
+        instance: bool,
+        check: impl FnOnce(&mut BenchmarksPage, &mut PageCx<'_>),
+    ) {
+        let t = crate::theme::DARK;
+        let mut shell = ShellState::default();
+        if instance {
+            shell.instance = Some(FIXTURE_INSTANCE.to_owned());
+        }
+        let mut dialogs = crate::dialog::Dialogs::default();
+        let mut jobs = Jobs::new(Arc::new(Quiet)).scripted(&[]);
+        let mut cx = PageCx {
+            tokens: &t,
+            shell: &mut shell,
+            dialogs: &mut dialogs,
+            jobs: &mut jobs,
+            repaint: None,
+        };
+        let mut page = BenchmarksPage::with(State::default(), bench);
+        check(&mut page, &mut cx);
+    }
+
+    #[test]
+    fn the_overview_shows_the_tiles_the_chart_and_the_marks_of_the_history() {
+        let h = app_of("history", [1280.0, 900.0]);
+        h.get_by_label("Average");
+        h.get_by_label("59 fps");
+        h.get_by_label("Average fps per run");
+        h.get_by_label("Setup changed: Added Sample Quest");
+        assert_eq!(
+            h.query_all_by_role(egui::accesskit::Role::Button)
+                .filter(|n| {
+                    egui_kittest::kittest::NodeT::accesskit_node(n)
+                        .label()
+                        .is_some_and(|l| l.contains("fps average, "))
+                })
+                .count(),
+            3
+        );
+    }
+
+    #[test]
+    fn a_run_that_goes_on_shows_its_job_card_and_cancel_in_place_of_run() {
+        let h = app_of("running", [1280.0, 900.0]);
+        h.get_by_label(BENCHMARK_RUNNING);
+        h.get_by_label("Cancel");
+        assert!(h.query_by_label(RUN_BENCHMARK).is_none());
+        assert!(h.query_by_label(MENU_TITLE).is_none());
+        assert!(h.query_by_label("Average").is_none(), "the result waits");
+    }
+
+    #[test]
+    fn a_failed_run_says_so_over_an_empty_page_and_the_empty_page_says_what_to_do() {
+        let h = app_of("failed", [1280.0, 900.0]);
+        h.get_by_label(COULD_NOT_BENCH);
+        h.get_by_label("The engine stopped with code 1 before the route began.");
+        h.get_by_label(NO_BENCHMARK);
+        let h = app_of("empty", [1280.0, 900.0]);
+        h.get_by_label(NO_BENCHMARK);
+        assert!(h.query_by_label(COULD_NOT_BENCH).is_none());
+    }
+
+    #[test]
+    fn the_tabs_switch_the_body() {
+        let mut h = app_of("history", [1280.0, 900.0]);
+        let tab = |h: &mut Harness<'static, App>, label: &str| {
+            h.get_by_role_and_label(egui::accesskit::Role::Tab, label)
+                .click();
+            h.run_steps(4);
+        };
+        tab(&mut h, TAB_HISTORY);
+        assert!(h.query_all_by_label("Date").count() >= 1);
+        assert!(h.query_by_label("Average fps per run").is_none());
+        tab(&mut h, TAB_SETTINGS);
+        h.get_by_label(OPEN_GAME_SETTINGS);
+        assert!(h.query_all_by_label("Window mode").count() >= 1);
+        tab(&mut h, TAB_ROUTES);
+        h.get_by_label(NO_ROUTES);
+        tab(&mut h, TAB_OVERVIEW);
+        h.get_by_label("Average fps per run");
+    }
+
+    #[test]
+    fn the_routes_tab_draws_a_map_for_each_place_and_says_why_one_has_none() {
+        let h = app_of("routes", [1280.0, 900.0]);
+        h.get_by_label("Freeside: route of 3 points");
+        h.get_by_label("Freeside \u{b7} 1,509 units");
+        h.get_by_label_contains(": No path, skipped");
+    }
+
+    #[test]
+    fn the_history_tab_lists_the_runs_in_pages_and_sorts_by_a_column() {
+        let mut h = app_of("long", [1280.0, 1400.0]);
+        // Newest first: the 63 fps run is on the first page, the oldest is on the second.
+        h.get_by_label("63");
+        assert!(h.query_by_label("50").is_none());
+        h.get_by_label("Latest");
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Next")
+            .click();
+        h.run_steps(4);
+        h.get_by_label("50");
+        assert!(h.query_by_label("63").is_none());
+        // A sort goes back to the first page.
+        h.get_by_role_and_label(egui::accesskit::Role::Button, COL_FPS)
+            .click();
+        h.run_steps(4);
+        h.get_by_label("50");
+        assert!(h.query_by_label("63").is_none(), "lowest first");
+    }
+
+    /// Whether the button called `label` is the chosen one of its control.
+    fn is_chosen(h: &Harness<'static, App>, label: &str) -> bool {
+        let node = h.get_by_role_and_label(egui::accesskit::Role::Button, label);
+        let node = egui_kittest::kittest::NodeT::accesskit_node(&node);
+        node.is_selected() == Some(true) || node.toggled() == Some(egui::accesskit::Toggled::True)
+    }
+
+    #[test]
+    fn the_settings_tab_edits_the_custom_settings_only() {
+        let mut h = app_of("settings-tab", [1280.0, 1400.0]);
+        assert!(is_chosen(&h, SETTINGS_CUSTOM));
+        assert!(is_chosen(&h, "Fullscreen"), "the fixture's own settings");
+        h.get_by_label("Windowed").click();
+        h.run_steps(4);
+        assert!(is_chosen(&h, "Windowed"));
+        // The run takes the game settings: the controls are off and press nothing.
+        let mut h = app_of("history", [1280.0, 1400.0]);
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, TAB_SETTINGS)
+            .click();
+        h.run_steps(4);
+        assert!(is_chosen(&h, SETTINGS_SAME));
+        h.get_by_label("Windowed").click();
+        h.run_steps(4);
+        assert!(is_chosen(&h, SETTINGS_SAME));
+        assert!(!is_chosen(&h, "Windowed"));
+        h.get_by_label(OPEN_GAME_SETTINGS).click();
+        h.run_steps(4);
+        assert!(
+            h.query_by_label(OPEN_GAME_SETTINGS).is_none(),
+            "the page left"
+        );
+    }
+
+    #[test]
+    fn what_the_person_did_changes_the_state_of_the_page() {
+        with_cx(history(), true, |page, cx| {
+            let ctx = egui::Context::default();
+            page.apply(cx, &ctx, vec![Act::Tab(Tab::Routes)]);
+            assert_eq!(page.tab, Tab::Routes);
+            page.history_page = 3;
+            let mut list = page.list.clone();
+            list.d = SortDir::Asc;
+            page.apply(cx, &ctx, vec![Act::Sort(list.clone())]);
+            assert_eq!((page.list.clone(), page.history_page), (list, 0));
+            page.apply(cx, &ctx, vec![Act::Page(2, 25)]);
+            assert_eq!((page.history_page, page.history_size), (2, 25));
+            page.apply(
+                cx,
+                &ctx,
+                vec![Act::Pick(Pick::Window(BenchWindow::Headless))],
+            );
+            assert_eq!(page.window, Some(BenchWindow::Headless));
+            assert!(page.window_changed);
+            page.apply(cx, &ctx, vec![Act::OpenGameSettings]);
+            assert_eq!(cx.shell.go_to, Some(View::Page(PageId::GameSettings)));
+        });
+    }
+
+    #[test]
+    fn custom_settings_start_from_the_game_settings_and_are_edited_only_while_chosen() {
+        with_cx(BenchmarkRecord::default(), true, |page, cx| {
+            let ctx = egui::Context::default();
+            let game = Values {
+                width: 1280,
+                height: 720,
+                ..Values::default()
+            };
+            cx.shell.game_settings = Some(game.clone());
+            let other = Values {
+                fov: 90,
+                ..Values::default()
+            };
+            page.apply(cx, &ctx, vec![Act::Edit(other.clone())]);
+            assert_eq!(page.bench.choice.values, None, "nothing to edit yet");
+            page.apply(cx, &ctx, vec![Act::Pick(Pick::Custom(true))]);
+            assert!(page.bench.choice.custom);
+            assert_eq!(page.bench.choice.values, Some(game.clone()));
+            page.apply(cx, &ctx, vec![Act::Edit(other.clone())]);
+            assert_eq!(page.bench.choice.values, Some(other.clone()));
+            page.apply(cx, &ctx, vec![Act::Pick(Pick::Custom(false))]);
+            assert!(!page.bench.choice.custom);
+            assert_eq!(
+                page.bench.choice.values,
+                Some(other.clone()),
+                "kept for later"
+            );
+            page.apply(cx, &ctx, vec![Act::Pick(Pick::Custom(true))]);
+            assert_eq!(page.bench.choice.values, Some(other));
+        });
+    }
+
+    #[test]
+    fn run_without_an_instance_or_a_setup_says_why_and_starts_nothing() {
+        with_cx(BenchmarkRecord::default(), false, |page, cx| {
+            let ctx = egui::Context::default();
+            page.apply(cx, &ctx, vec![Act::Run]);
+            assert_eq!(page.state.error.as_deref(), Some(BENCHMARK_HOVER));
+            assert!(!page.running());
+        });
+        with_cx(BenchmarkRecord::default(), true, |page, cx| {
+            let ctx = egui::Context::default();
+            page.apply(cx, &ctx, vec![Act::Run]);
+            let why = page.state.error.clone().expect("the setup was not read");
+            assert_ne!(why, BENCHMARK_HOVER);
+            assert!(!page.running());
+        });
+    }
+
+    #[test]
+    fn cancel_without_a_run_does_nothing() {
+        with_cx(BenchmarkRecord::default(), true, |page, cx| {
+            let ctx = egui::Context::default();
+            page.apply(cx, &ctx, vec![Act::Cancel]);
+            assert!(!page.stopping && cx.shell.status.is_none());
+        });
+    }
+
+    #[test]
+    fn the_page_says_how_many_runs_it_keeps() {
+        let page = BenchmarksPage::with(State::default(), history());
+        assert_eq!(page.state_line(), "3 runs");
+        assert_eq!(page.title(), crate::catalogue::PAGE_BENCHMARKS);
+        assert_eq!(page.view(), View::Page(PageId::Benchmarks));
+        assert!(!page.holds_profile() && page.running_jobs().is_empty());
+        assert_ne!(page.texts().len(), 0);
+    }
 
     #[test]
     fn a_run_says_whether_its_settings_were_the_games_or_its_own() {
