@@ -7,8 +7,7 @@ use super::PageCx;
 use crate::catalogue::{self as msg, ErrorText};
 use crate::jobs::Jobs;
 use crate::shell;
-use crate::theme::{self, Tokens};
-use crate::widgets;
+use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Key};
@@ -77,36 +76,6 @@ pub(crate) fn set_group_fold(ctx: &egui::Context, scope: &str, group: &str, open
     let mut all = folds(ctx);
     all.insert(scoped_key(scope, group), open);
     set_folds(ctx, all);
-}
-
-/// A foldable section card that also shows how many rows it holds, left of the chevron (the demo's `sech` count). It
-/// starts open; the folds are kept in the window and saved in the state file. Only the Doctor still draws it.
-pub(crate) fn section_counted(
-    ui: &mut egui::Ui,
-    id: &str,
-    title: &str,
-    count: Option<usize>,
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    let mut open = folds(ui.ctx()).get(id).copied().unwrap_or(true);
-    widgets::card(ui, |ui| {
-        let header = widgets::section_header_open(ui, title, Some(open));
-        if header.clicked() {
-            open = !open;
-        }
-        let t = theme::display(ui.ctx()).tokens();
-        if let Some(n) = count {
-            widgets::header_count(ui, &header.rect, n, &t);
-        }
-        if open {
-            body(ui);
-        }
-    });
-    let mut all = folds(ui.ctx());
-    if all.get(id).copied().unwrap_or(true) != open {
-        all.insert(id.to_owned(), open);
-        set_folds(ui.ctx(), all);
-    }
 }
 
 /// Tells the shell the New Vegas folder the top bar shows, and lifts a Play block a new path may have fixed; Home
@@ -370,8 +339,6 @@ pub(crate) fn without_command_hints(said: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
 
     #[test]
     fn a_failure_shows_the_last_twenty_lines_of_standard_error_trimmed() {
@@ -400,37 +367,6 @@ mod tests {
         };
         assert_eq!(failure_of(&out(Some(1))), "raul exited with code 1");
         assert_eq!(failure_of(&out(None)), STOPPED);
-    }
-
-    #[test]
-    fn a_counted_section_folds_on_a_header_click_and_keeps_a_gap_under_its_header() {
-        let mut h = Harness::builder()
-            .with_size([600.0, 600.0])
-            .with_context_setup(crate::set_up)
-            .build_ui(|ui| {
-                section_counted(ui, "t\u{1f}counted", "Counted", Some(2), |ui| {
-                    ui.label("counted body");
-                });
-            });
-        h.run();
-        let head = h.get_by_label("Counted").rect();
-        let first = h.get_by_label("counted body").rect();
-        assert!(
-            first.top() - head.bottom() >= widgets::sizes::ROWS_GAP - 0.5,
-            "{head:?} {first:?}"
-        );
-        h.get_by_label("Counted").click();
-        h.run_steps(2);
-        assert!(
-            h.query_by_label("counted body").is_none(),
-            "it did not fold"
-        );
-        h.get_by_label("Counted").click();
-        h.run_steps(2);
-        assert!(
-            h.query_by_label("counted body").is_some(),
-            "it did not unfold"
-        );
     }
 
     #[test]
