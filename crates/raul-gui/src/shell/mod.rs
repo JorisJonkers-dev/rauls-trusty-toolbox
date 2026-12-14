@@ -1036,6 +1036,10 @@ mod tests {
             "update-installing",
             "update-downloading",
             "engine-updating",
+            // System: the rules update runs (their status turns), and the folders are read.
+            "engine-dev-build",
+            "update-all-chained",
+            "folders-reading",
             "demo-running",
             "saving",
             "reading",
