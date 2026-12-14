@@ -7,9 +7,8 @@ pub(super) mod log;
 pub(super) mod search;
 
 use crate::icons::Icon;
-use crate::theme::Tokens;
 use crate::widgets::{self, section_header_icon};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 crate::texts!(TEXTS {
     STABILITY = "Stability test";
@@ -122,34 +121,6 @@ pub(super) fn card_header(
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     trailing(&mut right);
-}
-
-/// The running panel: the stage, the facts and the progress bar, for a run with an identity of its own (`run`): its
-/// clock counts from the run's start.
-pub(super) fn run_panel_of(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    stage: &str,
-    facts: &str,
-    fraction: Option<f32>,
-    run: Option<u64>,
-) {
-    egui::Frame::new()
-        .fill(t.sunk.color())
-        .corner_radius(widgets::sizes::ROW_RADIUS)
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(stage).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
-            );
-            crate::widgets::copyable(ui, RichText::new(facts).color(t.muted.color()));
-            ui.add_space(6.0);
-            match run {
-                Some(run) => widgets::job_progress_of_run(ui, run, fraction, "", None),
-                None => widgets::job_progress_timed(ui, "run", fraction, "", None),
-            };
-        });
 }
 
 /// The running stability test: the shared job bar (the step with the crashes on it, the time spent and left, the
