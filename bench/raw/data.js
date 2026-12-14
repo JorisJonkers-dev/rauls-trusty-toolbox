@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797202697944,
+  "lastUpdate": 1797207183122,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22931,6 +22931,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.773335,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6e8a469a2c065134767e4a944806276d09d32480",
+          "message": "refactor(game-settings): draw the Game settings page with the ui components (#1116)\n\nGame settings is drawn through Page::frame from a snapshot, like the other ported pages: view.rs holds the plain data, slots.rs the drawing. Save changes is the main button and Discard sits in the menu. The shared ini component stacks files over lines below 600 pt so the page fits the smallest window. The old drawing code is deleted. Checked with the full GUI suite, clippy and fmt locally and on CI.",
+          "timestamp": "2026-12-14T01:10:55+01:00",
+          "tree_id": "062d545339f5e28ecef686cbeb459f8b30338b53",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6e8a469a2c065134767e4a944806276d09d32480"
+        },
+        "date": 1797207181653,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.186567,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.421652,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 40.991782,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.0428310000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.676152999999999,
             "unit": "ms"
           }
         ]
