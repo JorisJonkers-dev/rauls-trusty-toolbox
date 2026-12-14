@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797228578843,
+  "lastUpdate": 1797229783900,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23519,6 +23519,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.084024,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5b1549331580fd59e18f114c226eb2c4a4f33cc9",
+          "message": "test(gui): measure more than 100 pages in the page-end scroll check again (#1134)\n\nRestores the floor of the page-end scroll check to 100. Since #1130 the frame's body writes the scroll probe, so ported pages are measured as well; lowering it to 70 in #1131 was not needed. Checked locally and on CI.",
+          "timestamp": "2026-12-14T07:26:56+01:00",
+          "tree_id": "96635ed543dce3b2820cfaf8519aaabdc009657c",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5b1549331580fd59e18f114c226eb2c4a4f33cc9"
+        },
+        "date": 1797229782164,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.820395,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.278327,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.887983999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.1397429999999997,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.245531,
             "unit": "ms"
           }
         ]
