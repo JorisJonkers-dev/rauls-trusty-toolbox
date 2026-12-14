@@ -1013,7 +1013,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/settings.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
+                "crates/raul-gui/src/pages/settings/tests.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
               ],
               "platforms": {
                 "linux": true,
@@ -1027,7 +1027,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/versions.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
+                "crates/raul-gui/src/pages/versions/tests.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
               ],
               "platforms": {
                 "linux": true,
@@ -1041,8 +1041,8 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page",
-                "crates/raul-gui/src/pages/home.rs::a_play_stopped_by_two_checks_lists_both_and_counts_them"
+                "crates/raul-gui/src/pages/home/tests.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page",
+                "crates/raul-gui/src/pages/home/tests.rs::a_play_stopped_by_two_checks_lists_both_and_counts_them"
               ],
               "platforms": {
                 "linux": true,

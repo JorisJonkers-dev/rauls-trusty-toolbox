@@ -9,21 +9,23 @@
 //! progress and Cancel; Profile puts the Mods of the chosen Mod list that are in the downloads folder into the
 //! Instance and says how many still need a download; LOD sets the real texture-size setting the build uses and builds.
 
-use super::home::{Mark, mark};
 use super::lod::{FarState, hero, step_text};
 use super::mod_lists::{self as collections, Event, PlanView, RowMarks};
-use super::settings::{
-    NEXUS_REMOVE_DIALOG, Pending, Visits, WAITING, available, config_answer, error_block,
-    failure_of, nexus_account_rows, open_remove, path_field, read_config, saved_key, settle,
-    share_config, start, start_then,
+use super::setup_nexus::{
+    NEXUS_REMOVE_DIALOG, nexus_account_rows, open_remove, path_field, saved_key,
 };
 use super::setup_view::{self, Card};
+use super::shared::{
+    Pending, Visits, WAITING, available, config_answer, error_block, failure_of, read_config,
+    settle, share_config, start, start_then,
+};
 use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Dialog, PickList, PickOutcome, PickRow};
 use crate::icons::Icon;
 use crate::layout;
+use crate::mark::{Mark, mark};
 use crate::picker::{Ask, Reply};
 use crate::stepper;
 use crate::theme::{self, Tokens};
@@ -2608,11 +2610,10 @@ impl Setup {
         };
         let counts = Counts::of(&rows);
         ui.add_space(12.0);
-        collections::filter_bar(ui, t, &mut self.list_view, &counts);
+        collections::filter_bar(ui, &mut self.list_view, &counts);
         let marks: Vec<RowMarks> = rows.iter().map(|_| RowMarks::default()).collect();
         self.list_view.scope = format!("setup-mods\u{1f}{}", doc.id);
-        for (event, i) in collections::plan_groups(ui, t, &mut self.list_view, &doc, &rows, &marks)
-        {
+        for (event, i) in collections::plan_groups(ui, &mut self.list_view, &doc, &rows, &marks) {
             match event {
                 Event::Open => {
                     if let Some(url) = rows[i].page.as_deref().filter(|u| lists_model::openable(u))
@@ -4361,6 +4362,13 @@ mod tests {
         assert_eq!(read.shared.setup, out.shared.setup);
     }
 
+    /// The row of the Mod called `name`: its button, as the name is said again in the row's text.
+    fn row_of(h: &Harness<'static, crate::shell::App>, name: &str) -> Option<()> {
+        h.query_all_by_label(name)
+            .any(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::Button)
+            .then_some(())
+    }
+
     /// The Mods step of a profile that was read, so the list of its Mods is read as it is in the wizard.
     fn listed() -> State {
         State {
@@ -4380,13 +4388,13 @@ mod tests {
         settle(&mut h);
         for name in ["Alpha Mod", "Bravo Mod", "Charlie Mod"] {
             assert!(
-                h.query_by_label(name).is_some(),
+                row_of(&h, name).is_some(),
                 "{name} is listed on the Mods step"
             );
         }
         assert!(
-            h.query_by_label("Present 1").is_some(),
-            "the filter counts the Mods the Profile has"
+            h.query_all_by_label_contains("1 of 3").next().is_some(),
+            "the group counts the Mods the Profile has"
         );
     }
 
@@ -4398,9 +4406,9 @@ mod tests {
         settle(&mut h);
         h.get_by_label("Present 1").click();
         settle(&mut h);
-        assert!(h.query_by_label("Charlie Mod").is_some());
+        assert!(row_of(&h, "Charlie Mod").is_some());
         assert!(
-            h.query_by_label("Bravo Mod").is_none(),
+            row_of(&h, "Bravo Mod").is_none(),
             "a Mod that is not present is filtered out"
         );
     }

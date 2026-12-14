@@ -277,20 +277,28 @@ impl Groups {
                 empty_text,
             }
         };
+        // One pass over the rows puts each in its group's bucket, the last bucket being the Mods of none: a list of
+        // thousands of Mods is not searched once per Mod.
+        let owner: std::collections::HashMap<&str, usize> = self
+            .list
+            .iter()
+            .enumerate()
+            .flat_map(|(i, g)| g.members.iter().map(move |m| (m.as_str(), i)))
+            .collect();
+        let mut buckets: Vec<Vec<&ModRow>> = vec![Vec::new(); self.list.len() + 1];
+        for row in rows {
+            let at = owner
+                .get(row.name.as_str())
+                .copied()
+                .unwrap_or(self.list.len());
+            buckets[at].push(row);
+        }
+        let loose = buckets.pop().unwrap_or_default();
         let mut out: Vec<Section> = self
             .list
             .iter()
-            .map(|g| {
-                let members = rows
-                    .iter()
-                    .filter(|r| g.members.contains(&r.name))
-                    .collect();
-                build(&g.name, false, open(&g.name), members)
-            })
-            .collect();
-        let loose = rows
-            .iter()
-            .filter(|r| self.group_of(&r.name).is_none())
+            .zip(buckets)
+            .map(|(g, members)| build(&g.name, false, open(&g.name), members))
             .collect();
         out.push(build(UNGROUPED, true, true, loose));
         if filtered {

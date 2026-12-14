@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 crate::texts!(TEXTS {
     GRIP_MOVE = "Drag to move. Keyboard: Alt+Up or Alt+Down.";
+    MOVE_NAMED = "Move {name}";
     GRIP_FIXED = "Fixed position";
     DETAILS_FOR = "Details for";
     THIS_ROW = "this row";
@@ -914,6 +915,12 @@ impl<'a> Row<'a> {
                         .on_hover_cursor(egui::CursorIcon::NotAllowed)
                         .on_hover_text(GRIP_FIXED)
                 } else if drags {
+                    // The handle is a thing a screen reader finds and names; the keyboard moves the row with
+                    // Alt+Up and Alt+Down on its name.
+                    let named = MOVE_NAMED.replace("{name}", self.name.as_deref().unwrap_or_default());
+                    handle.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, &named)
+                    });
                     handle
                         .on_hover_cursor(egui::CursorIcon::Grab)
                         .on_hover_text(GRIP_MOVE)
@@ -1665,6 +1672,26 @@ mod tests {
             h.get_by_role_and_label(egui::Role::Label, "Flora")
                 .is_focused(),
             "the arrows did not move the focus"
+        );
+    }
+
+    #[test]
+    fn the_handle_of_a_row_that_moves_is_a_named_thing_and_a_fixed_one_is_not() {
+        let mut h = testing::harness(|ui| {
+            Row::new()
+                .name("Flora")
+                .grip(Grip::Yes)
+                .reorder(egui::Id::unique("flora"))
+                .show(ui);
+            Row::new().name("Base").grip(Grip::Fixed).show(ui);
+        });
+        h.run_steps(2);
+        let handle = h.get_by_role_and_label(egui::Role::Button, "Move Flora");
+        testing::assert_close(handle.rect().width(), GRIP_W);
+        assert!(
+            h.query_by_role_and_label(egui::Role::Button, "Move Base")
+                .is_none(),
+            "a row that cannot move has no handle to name"
         );
     }
 

@@ -137,9 +137,15 @@ impl<'a> StateHero<'a> {
             egui::vec2(width, content + 2.0 * tokens::PAD_CARD),
             egui::Sense::hover(),
         );
-        let (name, description) = (self.title.clone(), self.sub.clone());
+        // What assistive technology reads under the title: the line under it, then the line at the right end.
+        let name = self.title.clone();
+        let description = [self.sub.clone(), self.aside.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(". ");
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Status, true, &name));
-        if let Some(description) = description {
+        if !description.is_empty() {
             ui.ctx().accesskit_node_builder(response.id, |node| {
                 node.set_description(description);
             });
@@ -264,6 +270,31 @@ mod tests {
         assert!(rect.height() > ICON + 2.0 * tokens::PAD_CARD, "{rect:?}");
         assert_eq!(testing::text_colour(&h, "Stable"), Some(c.text));
         assert_eq!(testing::text_colour(&h, "9 Dec, 7 min"), Some(c.muted));
+    }
+
+    #[test]
+    fn the_aside_is_read_after_the_line_under_the_title() {
+        let h = testing::harness(|ui| {
+            StateHero::new(IconName::Err, HeroTone::Err, "Crashed")
+                .sub("Hardcore")
+                .aside("Next: test again")
+                .show(ui);
+        });
+        let node = testing::node(&h, egui::Role::Status, "Crashed");
+        assert_eq!(
+            node.accesskit_node().description().as_deref(),
+            Some("Hardcore. Next: test again")
+        );
+        let h = testing::harness(|ui| {
+            StateHero::new(IconName::Err, HeroTone::Err, "Crashed")
+                .aside("Next: test again")
+                .show(ui);
+        });
+        let node = testing::node(&h, egui::Role::Status, "Crashed");
+        assert_eq!(
+            node.accesskit_node().description().as_deref(),
+            Some("Next: test again")
+        );
     }
 
     #[test]

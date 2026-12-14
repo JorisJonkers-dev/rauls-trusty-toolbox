@@ -46,6 +46,13 @@ fn fixture(slug: &str, name: &str, exec: &Arc<Recording>) -> Harness<'static, Ap
     h
 }
 
+/// Whether the page says the check just ended.
+fn checked_now(h: &Harness<'static, App>) -> bool {
+    h.query_all_by_label_contains("Checked just now")
+        .next()
+        .is_some()
+}
+
 #[test]
 fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
     for (slug, name, checking) in [
@@ -55,14 +62,25 @@ fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
         let exec = Arc::new(Recording::default());
         let mut h = fixture(slug, name, &exec);
         assert_eq!(h.query_all_by_label_contains(checking).count(), 0);
+        // The System bar keeps Check again in its menu while an update is due: the main action is the update.
+        if h.query_all_by_label("Check again").next().is_none() {
+            let more = h
+                .query_all_by_label("More actions")
+                .next()
+                .expect("the bar's menu button");
+            more.click();
+            h.run_steps(3);
+        }
         h.get_all_by_label("Check again").next().unwrap().click();
         for _ in 0..40 {
             h.run_steps(1);
-            if h.query_all_by_label_contains(checking).count() > 0 {
+            if h.query_all_by_label_contains(checking).count() > 0 || checked_now(&h) {
                 break;
             }
         }
+        // The check may be over before a frame shows it running; the System bar then says when it was.
         let started = h.query_all_by_label_contains(checking).count() > 0
+            || checked_now(&h)
             || !exec.calls.lock().unwrap().is_empty();
         assert!(started, "{slug}-{name}: Check again started the check");
     }
@@ -134,10 +152,10 @@ fn the_palette_opens_a_profile_dialog_and_switches_profiles() {
 }
 
 #[test]
-fn fine_tune_without_an_instance_offers_open_settings() {
+fn the_lod_page_without_an_instance_offers_open_settings() {
     let exec = Arc::new(Recording::default());
     let mut app = App::new(Jobs::new(exec));
-    app.open(View::Flow(raul_ui_model::pages::Flow::LodSettings));
+    app.open(View::Page(PageId::Lod));
     let mut h = Harness::builder()
         .with_size([1280.0, 900.0])
         .build_eframe(|cc| {
@@ -146,11 +164,11 @@ fn fine_tune_without_an_instance_offers_open_settings() {
         });
     h.run_steps(10);
     assert!(
-        h.query_by_label_contains("the LOD settings belong to its Instance")
+        h.query_by_label_contains("LOD is generated for the Instance")
             .is_some(),
-        "the LOD settings flow says it needs an Instance"
+        "the LOD page says it needs an Instance"
     );
-    h.get_by_label("Open Settings").click();
+    h.get_all_by_label("Settings").last().unwrap().click();
     h.run_steps(6);
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
 }

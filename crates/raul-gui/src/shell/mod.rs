@@ -149,7 +149,7 @@ impl App {
     pub fn with_store(mut self, mut store: Store, ctx: &egui::Context) -> App {
         let state = store.load();
         crate::set_up_with(ctx, state.shared.appearance);
-        pages::settings::set_folds(ctx, state.shared.folds.clone());
+        pages::shared::set_folds(ctx, state.shared.folds.clone());
         for page in &mut self.pages {
             page.restore(&state);
         }
@@ -174,7 +174,7 @@ impl App {
             ..AppState::default()
         };
         state.shared.appearance = theme::display(ctx);
-        state.shared.folds = pages::settings::folds(ctx);
+        state.shared.folds = pages::shared::folds(ctx);
         for page in &self.pages {
             page.capture(&mut state);
         }
@@ -1022,11 +1022,13 @@ mod tests {
         // a bar, a countdown) may keep asking.
         const ANIMATED: &[&str] = &[
             "checking",
+            "play-checking",
             "running",
             "install-installing",
             "loading",
             "waiting-for-file",
             "installing",
+            "downloading",
             "sorting",
             "applying",
             "generating",
@@ -1035,6 +1037,10 @@ mod tests {
             "update-installing",
             "update-downloading",
             "engine-updating",
+            // System: the rules update runs (their status turns), and the folders are read.
+            "engine-dev-build",
+            "update-all-chained",
+            "folders-reading",
             "demo-running",
             "saving",
             "reading",
@@ -1044,6 +1050,8 @@ mod tests {
             "installing-no-estimate",
             "cancelling",
             "run-in-progress",
+            "settings-loading",
+            "settings-run-in-progress",
             // The top bar's Play is a busy button while `raul run` is on its way (the demo's turning `ui-busy`).
             "starting",
         ];

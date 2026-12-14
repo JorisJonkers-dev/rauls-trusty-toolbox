@@ -101,7 +101,6 @@ fn page_of_view(view: View) -> Option<PageId> {
     match view {
         View::Page(page) => Some(page),
         View::Flow(Flow::Ttw) => Some(PageId::Mods),
-        View::Flow(Flow::LodSettings) => Some(PageId::Lod),
         View::Flow(Flow::Setup) => None,
     }
 }
@@ -364,7 +363,6 @@ mod tests {
                 .collect()
         };
         assert_eq!(marked(View::Flow(Flow::Ttw)), ["mods"]);
-        assert_eq!(marked(View::Flow(Flow::LodSettings)), ["lod"]);
         assert_eq!(marked(View::Flow(Flow::Setup)), Vec::<String>::new());
         assert_eq!(current_id(View::Flow(Flow::Ttw)), "");
         assert_eq!(current_id(View::Page(PageId::Doctor)), "doctor");

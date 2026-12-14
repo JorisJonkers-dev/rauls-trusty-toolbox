@@ -119,6 +119,11 @@ pub trait PageSlots {
     fn column(&self) -> Option<f32> {
         None
     }
+    /// Whether the body keeps the room after its last block itself (the old pages' adapter does); the frame leaves the
+    /// room after the body of every other page.
+    fn keeps_end_room(&self) -> bool {
+        false
+    }
 }
 
 /// The side padding of the scrolling area of a page in a page area `width` wide (`--gut`).
@@ -345,7 +350,13 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
         let slots = std::cell::RefCell::new(&mut *page);
         Page::new(view.page_key.clone())
             .bar(|ui| slots.borrow_mut().bar(ui))
-            .show(&mut inner, |ui| slots.borrow_mut().body(ui));
+            .show(&mut inner, |ui| {
+                let top = ui.max_rect().top();
+                slots.borrow_mut().body(ui);
+                if !slots.borrow().keeps_end_room() {
+                    end_room(ui, top);
+                }
+            });
         drop(inner);
         page.over(ui);
     });
@@ -358,6 +369,34 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
             y1: area.max.y.into(),
         });
     });
+}
+
+/// The room after the last block of a body that does not fit, so scrolling clears it from the action bar over the page;
+/// a body that ends above the bar has no use for it and does not scroll into empty space (the same rule as the old
+/// pages'). `top` is where the body's content starts.
+fn end_room(ui: &mut egui::Ui, top: f32) {
+    let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
+    let viewport = ui.clip_rect().height();
+    let drawn = ui.min_rect().bottom();
+    if drawn - top > viewport - bar {
+        // From where the next block would start, whether or not a gap already follows the last one.
+        ui.add_space((drawn + crate::layout::PAGE_END_ROOM - ui.cursor().min.y).max(0.0));
+    }
+    #[cfg(test)]
+    {
+        let probe = super::legacy_page::PageScroll {
+            content_height: ui.min_rect().height(),
+            drawn_bottom: drawn,
+            content_top: top,
+            viewport_height: viewport,
+        };
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::unique(super::legacy_page::PAGE_SCROLL_PROBE),
+                probe,
+            );
+        });
+    }
 }
 
 /// The footer: Shortcuts at the right, in the demo's footer, and at the left the app's status line, with Copy details

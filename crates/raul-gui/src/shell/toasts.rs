@@ -36,7 +36,6 @@ impl App {
         let mut running = self.running();
         running.retain(|r| r.view != view);
         let mut go_to = None;
-        let mut stack = 0.0_f32;
         // One width for the whole stack: the widest content on one row, up to the maximum.
         let width = snackbar_width(
             ctx,
@@ -47,7 +46,7 @@ impl App {
             ),
         );
         if !items.is_empty() || !running.is_empty() {
-            let shown = egui::Area::new(egui::Id::unique("toasts"))
+            egui::Area::new(egui::Id::unique("toasts"))
                 .order(egui::Order::Tooltip)
                 .anchor(
                     egui::Align2::CENTER_BOTTOM,
@@ -70,10 +69,6 @@ impl App {
                         );
                     }
                 });
-            stack = shown.response.rect.height();
-            ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_width_id(), width));
-        } else {
-            ctx.data_mut(|d| d.remove_temp::<f32>(crate::pages::home::toast_width_id()));
         }
         if let Some(view) = go_to {
             self.shell.go_to = Some(view);
@@ -81,8 +76,6 @@ impl App {
         if !running.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
-        // The snackbar of the untested notice sits above the toasts: it reads this next frame.
-        ctx.data_mut(|d| d.insert_temp(crate::pages::home::toast_stack_id(), stack));
         if let Some(id) = dismissed {
             self.shell.toasts.dismiss(id);
         }

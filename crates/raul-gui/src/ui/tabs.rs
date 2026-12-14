@@ -140,9 +140,10 @@ impl<'a> Tabs<'a> {
             strip.spacing_mut().item_spacing.x = TAB_GAP;
             let mut ids = Vec::with_capacity(tabs.len());
             let mut focused = None;
+            let pad = tab_pad(&strip, tabs, row.width());
             for (index, tab) in tabs.iter().enumerate() {
                 let chosen = cur.as_deref() == Some(tab.id.as_str());
-                let pressed = tab_button(&mut strip, &c, tab, chosen);
+                let pressed = tab_button(&mut strip, &c, tab, chosen, pad);
                 if pressed.clicked() {
                     picked = Some(index);
                 }
@@ -199,8 +200,31 @@ impl<'a> Tabs<'a> {
     }
 }
 
+/// The least room on each side of a tab's label.
+const MIN_PAD: f32 = 4.0;
+
+/// The room on each side of a label: `GAP_L`, less when the tabs would run past the end of a row of `width`.
+fn tab_pad(ui: &egui::Ui, tabs: &[Tab], width: f32) -> f32 {
+    if tabs.is_empty() {
+        return tokens::GAP_L;
+    }
+    let font = tokens::regular(ui, tokens::FS);
+    let labels: f32 = tabs
+        .iter()
+        .map(|t| {
+            ui.painter()
+                .layout_no_wrap(t.label.clone(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        })
+        .sum();
+    let gaps = TAB_GAP * (tabs.len() - 1) as f32;
+    let room = (width - labels - gaps) / (2.0 * tabs.len() as f32);
+    room.clamp(MIN_PAD, tokens::GAP_L)
+}
+
 /// Draws one tab and returns its response.
-fn tab_button(ui: &mut egui::Ui, c: &Colors, tab: &Tab, chosen: bool) -> egui::Response {
+fn tab_button(ui: &mut egui::Ui, c: &Colors, tab: &Tab, chosen: bool, pad: f32) -> egui::Response {
     let builder = egui::UiBuilder::new()
         .id_salt(("tab", &tab.id))
         .sense(egui::Sense::click())
@@ -221,11 +245,11 @@ fn tab_button(ui: &mut egui::Ui, c: &Colors, tab: &Tab, chosen: bool) -> egui::R
                 colour,
             );
             let (rect, _) = ui.allocate_exact_size(
-                egui::vec2(tokens::GAP_L + galley.size().x, galley.size().y),
+                egui::vec2(pad + galley.size().x, galley.size().y),
                 egui::Sense::hover(),
             );
             ui.painter().galley(
-                egui::pos2(rect.left() + tokens::GAP_L, rect.top()),
+                egui::pos2(rect.left() + pad, rect.top()),
                 galley,
                 colour,
             );
@@ -238,7 +262,7 @@ fn tab_button(ui: &mut egui::Ui, c: &Colors, tab: &Tab, chosen: bool) -> egui::R
                 Dot::new(dot.sev, dot.why.clone()).show(ui);
             }
             // Room that nothing follows has to be taken, or the tab ends at its last part.
-            ui.allocate_space(egui::vec2(tokens::GAP_L, 1.0));
+            ui.allocate_space(egui::vec2(pad, 1.0));
         })
         .response;
     // A `Ui` has no bounds in the accessibility tree until its response reports them.
@@ -308,6 +332,23 @@ mod tests {
     use crate::ui::chip;
     use crate::ui::testing;
     use egui_kittest::kittest::{NodeT, Queryable};
+
+    #[test]
+    fn the_room_around_a_label_shrinks_to_keep_the_tabs_in_a_narrow_row() {
+        let list = tabs();
+        let h = testing::harness_state(Vec::new(), |ui, pads: &mut Vec<f32>| {
+            pads.clear();
+            pads.push(tab_pad(ui, &list, 4000.0));
+            pads.push(tab_pad(ui, &list, 150.0));
+            pads.push(tab_pad(ui, &list, 1.0));
+            pads.push(tab_pad(ui, &[], 1.0));
+        });
+        let got = h.state();
+        assert_eq!(got[0], tokens::GAP_L, "a wide row keeps the whole room");
+        assert!(got[1] < tokens::GAP_L && got[1] > MIN_PAD, "{got:?}");
+        assert_eq!(got[2], MIN_PAD, "never less than the least room");
+        assert_eq!(got[3], tokens::GAP_L, "no tabs, no change");
+    }
 
     fn tabs() -> Vec<Tab> {
         vec![

@@ -101,7 +101,7 @@ impl App {
                                 .failure(id)
                                 .map_or_else(String::new, |f| f.what.clone())
                         },
-                        crate::pages::settings::failure_of,
+                        crate::pages::shared::failure_of,
                     );
                     self.shell
                         .toast(INSTANCE_UNREAD.replace("{why}", without_command(&why)));
@@ -196,7 +196,7 @@ impl App {
         if watch.job.is_none() && watch.again {
             watch.again = false;
             watch.instance = Some(instance.clone());
-            watch.job = crate::pages::settings::start_job(
+            watch.job = crate::pages::shared::start_job(
                 &mut self.jobs,
                 &self.shell.active_profile,
                 &raul_ui_model::pages::profile_versions::list_command(&instance),

@@ -6,15 +6,18 @@
 
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use nvmod_testkit::{BaseBuilder, PluginBuilder, TempDir, write_file};
 use raul_core::context::Context;
+#[path = "common/installed.rs"]
+mod installed;
+
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::mods::{
-    DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLE_HOVER, ENABLED_STATUS, GENERATED_NOTE, MOVE_UP,
-    MOVED_STATUS, REGENERATE, REMOVE, REMOVE_ACTION, REMOVE_PROFILES, REMOVED_STATUS,
-    REMOVED_WITH_LOD_STATUS, TAG_GENERATED, UNDO, UNDONE_STATUS,
+    DELETE, DELETE_ACTION, DISABLED_STATUS, ENABLED_STATUS, GENERATED_NOTE, MOVED_STATUS,
+    REGENERATE, REMOVE_ACTION, REMOVE_PROFILES, REMOVED_STATUS, REMOVED_WITH_LOD_STATUS,
+    TAG_GENERATED, UNDONE_STATUS,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -179,10 +182,8 @@ fn settle(h: &mut Harness<'static, App>) {
     }
 }
 
-/// The name of the box that turns the Mod `name` on or off.
-fn box_of(name: &str) -> String {
-    format!("{ENABLE_HOVER} {name}")
-}
+/// The item of a Mod's menu that moves it one place up.
+const MOVE_UP: &str = "Move up";
 
 fn status(h: &mut Harness<'static, App>) -> Option<String> {
     h.state_mut().shell_mut().status.clone()
@@ -192,19 +193,17 @@ fn status(h: &mut Harness<'static, App>) -> Option<String> {
 fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_leave_out() {
     let f = Fixture::new();
     let mut h = f.app();
-    assert!(h.query_by_label(LOD).is_some(), "its own card shows it");
+    open_built_in(&mut h);
+    assert!(h.query_by_label(LOD).is_some(), "its own row shows it");
     assert!(
         h.query_by_label("All 2").is_some(),
         "the filter counts leave it out"
     );
-    h.get_by_role(egui::Role::TextInput).click();
+    h.get_by_role(egui::Role::SearchInput).click();
     h.run_steps(2);
-    h.get_by_role(egui::Role::TextInput).type_text("Alpha");
+    h.get_by_role(egui::Role::SearchInput).type_text("Alpha");
     h.run_steps(8);
-    assert!(
-        h.query_by_label("Alpha").is_some(),
-        "the search found the Mod it names"
-    );
+    assert!(has_row(&h, "Alpha"), "the search found the Mod it names");
     assert!(
         h.query_by_label(LOD).is_none(),
         "a search hides the generated LOD"
@@ -215,16 +214,15 @@ fn the_generated_lod_is_a_card_of_its_own_that_a_search_hides_and_the_counts_lea
 fn the_generated_lod_group_switch_turns_the_lod_off_and_on_in_the_real_list() {
     let f = Fixture::new();
     let mut h = f.app();
-    // The group's switch is the generated LOD's own switch, as the demo's GENERATED LOD header has it.
-    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
-        .click();
+    // The switch of the generated LOD's row turns that Mod off and on.
+    open_built_in(&mut h);
+    toggle(&mut h, LOD);
     settle(&mut h);
     assert!(
         f.modlist().contains(&format!("-{LOD}")),
         "the group's switch turns the generated LOD off in the mod list"
     );
-    h.get_by_role_and_label(egui::Role::Switch, "Generated LOD enabled or disabled")
-        .click();
+    toggle(&mut h, LOD);
     settle(&mut h);
     assert!(f.modlist().contains(&format!("+{LOD}")), "and on again");
 }
@@ -235,42 +233,40 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     let f = Fixture::new();
     let mut h = f.app();
     assert!(
-        h.query_by_label("2 of 2 enabled").is_some(),
-        "the header counts the Mods, not the generated LOD"
+        h.query_all_by_label("2 of 2 enabled").next().is_some(),
+        "the bar counts the Mods, not the generated LOD"
     );
     assert_eq!(
         h.query_all_by_label(TAG_GENERATED).count(),
-        1,
-        "only the LOD Mod is tagged"
+        0,
+        "the generated LOD is a row of Built in, not a Mod of the person's groups"
     );
 
-    // Turn Beta off from its detail, then on again: reversible, so nothing asks.
-    h.get_by_label("Beta").click();
-    h.run_steps(4);
-    h.get_by_label(&box_of("Beta")).click();
+    // Turn Beta off with its switch, then on again: reversible, so nothing asks.
+    toggle(&mut h, "Beta");
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(DISABLED_STATUS));
     assert_eq!(f.modlist()[2], "-Beta");
-    h.get_by_label(&box_of("Beta")).click();
+    toggle(&mut h, "Beta");
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(ENABLED_STATUS));
     assert_eq!(f.modlist()[2], "+Beta");
 
-    // Undo, in the floating bar, takes the last change back through the journal and is off afterwards.
-    h.get_by_label(UNDO).click();
+    // Undo, in the menu of the page bar, takes the last change back through the journal and is gone afterwards.
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(UNDONE_STATUS));
     assert_eq!(f.modlist()[2], "-Beta", "the enable was taken back");
     assert!(
-        h.query_by_label(UNDO).is_none(),
-        "nothing is left to undo, so the button is not shown"
+        h.query_by_label("More actions").is_none(),
+        "nothing is left to undo, so the menu is not shown"
     );
-    h.get_by_label(&box_of("Beta")).click();
+    toggle(&mut h, "Beta");
     settle(&mut h);
     assert_eq!(f.modlist()[2], "+Beta");
 
-    // Move Beta up one place: it passes the LOD Mod.
-    h.get_by_label(MOVE_UP).click();
+    // Move Beta up one place from its menu: it passes the LOD Mod.
+    installed::pick(&mut h, "Beta", MOVE_UP);
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(MOVED_STATUS));
     assert_eq!(
@@ -278,11 +274,11 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
         ["+Alpha".to_owned(), "+Beta".to_owned(), format!("+{LOD}")]
     );
 
-    // The generated LOD Mod has its own card: no Remove, one line why, and Regenerate opens the LOD page.
-    h.get_by_label(LOD).click();
-    h.run_steps(4);
+    // The generated LOD Mod has its own row: no Remove, one line why, and Regenerate opens the LOD page.
+    open_built_in(&mut h);
+    open(&mut h, LOD);
     assert!(
-        h.query_by_label(REMOVE).is_none(),
+        h.query_by_label("Remove…").is_none(),
         "a generated Mod is not removed here"
     );
     assert!(h.query_by_label(GENERATED_NOTE).is_some());
@@ -295,12 +291,18 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
     remove_asks_once_and_undo_brings_it_back(&mut h, &f);
 
     // Delete on the generated LOD Mod asks once, then takes it out the same way (issue 417).
-    h.get_by_label(LOD).click();
-    h.run_steps(4);
+    open_built_in(&mut h);
+    if h.query_by_label(DELETE).is_none() {
+        open(&mut h, LOD);
+    }
     h.get_by_label(DELETE).click();
     h.run_steps(4);
-    assert!(h.state().dialogs().is_open(), "Delete asks first");
-    h.get_all_by_label(DELETE_ACTION).last().unwrap().click();
+    assert!(
+        h.query_by_role_and_label(egui::Role::Heading, "Delete the generated LOD?")
+            .is_some(),
+        "Delete asks first"
+    );
+    h.get_by_label(DELETE_ACTION).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(REMOVED_STATUS));
     assert_eq!(f.modlist(), ["+Beta".to_owned()]);
@@ -310,17 +312,18 @@ fn the_page_lists_changes_and_removes_mods_and_leaves_the_generated_lod_mod_to_t
 /// Remove asks once and says what it removes; Cancel keeps the Mod, Remove takes it out, and Undo brings it back.
 fn remove_asks_once_and_undo_brings_it_back(h: &mut Harness<'static, App>, f: &Fixture) {
     // Remove asks once; Cancel keeps the Mod, Remove takes it out.
-    h.get_by_label("Alpha").click();
-    h.run_steps(4);
-    h.get_by_label(REMOVE).click();
-    h.run_steps(4);
-    assert!(h.state().dialogs().is_open(), "Remove asks first");
+    installed::pick(h, "Alpha", DELETE);
+    assert!(
+        h.query_by_role_and_label(egui::Role::Heading, "Remove this Mod?")
+            .is_some(),
+        "Remove asks first"
+    );
     assert!(
         h.query_by_label(REMOVE_PROFILES).is_some(),
         "it names the profiles that lose the Mod"
     );
     assert!(
-        h.query_by_label("Default · No version uses it").is_some(),
+        h.query_by_label("Default").is_some() && h.query_by_label("No version uses it").is_some(),
         "the profile that lists it, with no version holding the Mod"
     );
     h.get_by_label(msg::CANCEL).click();
@@ -329,9 +332,8 @@ fn remove_asks_once_and_undo_brings_it_back(h: &mut Harness<'static, App>, f: &F
         f.path("storage/instance/mods/Alpha").is_dir(),
         "Cancel removes nothing"
     );
-    h.get_by_label(REMOVE).click();
-    h.run_steps(4);
-    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    installed::pick(h, "Alpha", DELETE);
+    h.get_by_label(REMOVE_ACTION).click();
     // The toast text is painted, not a node, and a toast lasts a few seconds of frames: look for it while the
     // removal is still ending. Undo is the toast's own.
     let mut seen = false;
@@ -357,23 +359,20 @@ fn remove_asks_once_and_undo_brings_it_back(h: &mut Harness<'static, App>, f: &F
     assert!(!f.path("storage/instance/mods/Alpha").exists());
     assert_eq!(f.modlist(), ["+Beta".to_owned(), format!("+{LOD}")]);
     assert!(
-        h.query_by_label("1 of 1 enabled").is_some(),
+        h.query_all_by_label("1 of 1 enabled").next().is_some(),
         "the list is read again"
     );
 
-    // The removal has a toast with Undo, and Undo brings the Mod back from the trash.
-    h.get_all_by_label(UNDO).last().unwrap().click();
+    // The removal has a toast with Undo and the bar's menu has it too; Undo brings the Mod back from the trash.
+    installed::undo(h);
     settle(h);
     assert!(
         f.path("storage/instance/mods/Alpha").is_dir(),
         "Undo brings the Mod back"
     );
     assert!(f.modlist().contains(&"+Alpha".to_owned()));
-    h.get_by_label("Alpha").click();
-    h.run_steps(4);
-    h.get_by_label(REMOVE).click();
-    h.run_steps(4);
-    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    installed::pick(h, "Alpha", DELETE);
+    h.get_by_label(REMOVE_ACTION).click();
     settle(h);
 }
 
@@ -418,11 +417,8 @@ fn removing_the_mod_that_the_packed_lod_needs_takes_the_generated_lod_out_with_i
     let f = Fixture::new();
     packed_lod(&f);
     let mut h = f.app();
-    h.get_by_label("Master Pack").click();
-    h.run_steps(4);
-    h.get_by_label(REMOVE).click();
-    h.run_steps(4);
-    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    installed::pick(&mut h, "Master Pack", DELETE);
+    h.get_by_label(REMOVE_ACTION).click();
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(REMOVED_WITH_LOD_STATUS));
     assert_eq!(f.modlist(), ["+Alpha".to_owned()], "both Mods are gone");
@@ -433,7 +429,7 @@ fn removing_the_mod_that_the_packed_lod_needs_takes_the_generated_lod_out_with_i
         "no command-line flag in the window"
     );
     // Undo takes the last change back: the Mod is there again.
-    h.get_by_label(UNDO).click();
+    installed::undo(&mut h);
     settle(&mut h);
     assert_eq!(status(&mut h).as_deref(), Some(UNDONE_STATUS));
     assert!(f.modlist().contains(&"+Master Pack".to_owned()));
@@ -466,11 +462,8 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
     std::fs::write(path, text).unwrap();
     f.raul(&["stage", "--instance", &f.s("storage/instance")]);
     let mut h = f.app();
-    h.get_by_label("Master Pack").click();
-    h.run_steps(4);
-    h.get_by_label(REMOVE).click();
-    h.run_steps(4);
-    h.get_all_by_label(REMOVE_ACTION).last().unwrap().click();
+    installed::pick(&mut h, "Master Pack", DELETE);
+    h.get_by_label(REMOVE_ACTION).click();
     settle(&mut h);
     assert!(
         f.path("storage/instance/mods/Master Pack").is_dir(),
@@ -480,18 +473,21 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
         f.path(&format!("storage/instance/mods/{LOD}")).is_dir(),
         "the generated LOD stays"
     );
-    assert!(
-        h.query_all_by_label_contains("Patch.esp").next().is_some(),
-        "the window names what is in the way"
+    // The refusal is a notice: its sentence is the label and the rest is its description.
+    let alert = h.get_by_role(egui::Role::Alert);
+    let said = format!(
+        "{} {}",
+        alert.accesskit_node().label().unwrap_or_default(),
+        alert.accesskit_node().description().unwrap_or_default()
     );
     assert!(
-        h.query_all_by_label_contains("--force").next().is_none(),
-        "no flag in the text"
+        said.contains("Patch.esp"),
+        "the window names what is in the way: {said}"
     );
+    assert!(!said.contains("--force"), "no flag in the text: {said}");
     assert!(
-        h.query_all_by_label_contains("Turn those Mods off or remove them first")
-            .next()
-            .is_some()
+        said.contains("Turn those Mods off or remove them first"),
+        "{said}"
     );
 }
 
@@ -499,13 +495,12 @@ fn removing_a_mod_that_a_plain_mod_needs_is_refused_in_plain_words_with_no_flag(
 fn a_mods_tick_box_and_its_groups_switch_change_the_real_mod_list() {
     let f = Fixture::new();
     let mut h = f.app();
-    // The tick box of the last Mod (Beta) turns it off, and a second click turns it on again.
-    let beta = format!("{} Beta", raul_gui::pages::mods::ENABLE_HOVER);
-    h.get_by_role_and_label(egui::Role::CheckBox, &beta).click();
+    // The switch of the last Mod (Beta) turns it off, and a second click turns it on again.
+    toggle(&mut h, "Beta");
     settle(&mut h);
-    assert_eq!(f.modlist()[2], "-Beta", "the tick box turned Beta off");
+    assert_eq!(f.modlist()[2], "-Beta", "the switch turned Beta off");
     // With one Mod off the group is mixed; its switch turns every Mod on in one click.
-    h.get_by_role_and_label(egui::Role::Switch, "All Mods in Ungrouped")
+    h.get_by_role_and_label(egui::Role::Switch, "All mods in Ungrouped")
         .click();
     settle(&mut h);
     assert!(
@@ -513,15 +508,16 @@ fn a_mods_tick_box_and_its_groups_switch_change_the_real_mod_list() {
         "the mixed group switch turned all on: {:?}",
         f.modlist()
     );
-    // The keyboard does the same as the click: focus the tick box and press Space.
-    h.get_by_role_and_label(egui::Role::CheckBox, &beta).focus();
+    // The keyboard does the same as the click: focus the switch and press Space.
+    let beta = switch_label(&h, "Beta");
+    h.get_by_role_and_label(egui::Role::Switch, &beta).focus();
     h.run_steps(2);
     h.key_press(egui::Key::Space);
     settle(&mut h);
     assert_eq!(
         f.modlist()[2],
         "-Beta",
-        "Space on the tick box turned Beta off"
+        "Space on the switch turned Beta off"
     );
 }
 
@@ -563,23 +559,23 @@ fn enabling_a_collection_shows_its_groups_on_the_installed_page_in_its_order_and
     f.raul(&["modlist", "enable", &list, "--instance", &inst]);
     let h = f.app();
     let essential = h
-        .get_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
+        .get_by_role_and_label(egui::Role::Switch, "All mods in Essential mods")
         .rect();
     let fixes = h
-        .get_by_role_and_label(egui::Role::Switch, "All Mods in Fixes")
+        .get_by_role_and_label(egui::Role::Switch, "All mods in Fixes")
         .rect();
     assert!(
         essential.min.y < fixes.min.y,
         "the groups come in the collection's order: {essential:?} {fixes:?}"
     );
-    assert!(h.query_by_label("Alpha").is_some() && h.query_by_label("Beta").is_some());
+    assert!(has_row(&h, "Alpha") && has_row(&h, "Beta"));
 
     f.raul(&["modlist", "enable", &list, "--off", "--instance", &inst]);
     let h = f.app();
     assert!(
-        h.query_by_role_and_label(egui::Role::Switch, "All Mods in Essential mods")
+        h.query_by_role_and_label(egui::Role::Switch, "All mods in Essential mods")
             .is_some()
-            && h.query_by_role_and_label(egui::Role::Switch, "All Mods in Fixes")
+            && h.query_by_role_and_label(egui::Role::Switch, "All mods in Fixes")
                 .is_some(),
         "the groups stay when the collection is off"
     );
@@ -608,5 +604,47 @@ fn a_long_mo2_list_shows_every_mod_and_group() {
             h.query_all_by_label_contains(group).next().is_some(),
             "{group} shows"
         );
+    }
+}
+
+// ---- the Installed page, the way a person uses it ----
+
+/// Clicks the row of the Mod `name` (its fold), and runs a few frames.
+fn open<S>(h: &mut Harness<'_, S>, name: &str) {
+    h.get_by_role_and_label(egui::Role::Button, name).click();
+    h.run_steps(4);
+}
+
+/// Whether the row of `name` is drawn.
+fn has_row<S>(h: &Harness<'_, S>, name: &str) -> bool {
+    h.query_by_role_and_label(egui::Role::Button, name)
+        .is_some()
+}
+
+/// The label of the switch of the Mod `name` in the state it is in now.
+fn switch_label<S>(h: &Harness<'_, S>, name: &str) -> String {
+    for state in ["enabled", "disabled"] {
+        let label = format!("{name} {state}");
+        if h.query_by_role_and_label(egui::Role::Switch, &label)
+            .is_some()
+        {
+            return label;
+        }
+    }
+    panic!("no switch for {name}");
+}
+
+/// Clicks the switch of the Mod `name`.
+fn toggle<S>(h: &mut Harness<'_, S>, name: &str) {
+    let label = switch_label(h, name);
+    h.get_by_role_and_label(egui::Role::Switch, &label).click();
+}
+
+/// Opens the "Built in" group, which starts folded.
+fn open_built_in(h: &mut Harness<'_, App>) {
+    if h.query_by_label("Generated LOD (Default)").is_none() {
+        h.get_by_role_and_label(egui::Role::Button, "Built in")
+            .click();
+        h.run_steps(4);
     }
 }

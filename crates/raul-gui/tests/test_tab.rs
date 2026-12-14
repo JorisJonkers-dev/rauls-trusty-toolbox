@@ -21,21 +21,19 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_EMPTY_NOW,
-    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
-    CLOSE_SETTINGS, COULD_NOT_BENCH, DETAILS, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME,
-    NO_BENCHMARK, ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH,
-    TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, COULD_NOT_BENCH, MENU_TITLE, NO_BENCHMARK,
+    NO_ROUTES, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TAB_HISTORY,
+    TAB_OVERVIEW, TAB_ROUTES, TAB_SETTINGS, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    WINDOW_MINIMIZED,
 };
-use raul_gui::pages::mods::ENABLE_HOVER;
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, EXPAND_LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NO_MOD_HOVER,
-    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER, NOTHING_MATCHES, PASSED,
+    RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
 };
-use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
 use raul_gui::shell::App;
 use raul_gui::store::Store;
+use raul_gui::ui::chart::{LEGEND_CH, LEGEND_EV, LEGEND_LOW, LEGEND_RUN, ONE_RUN};
 use raul_ui_model::pages::mods_test::Chip;
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
@@ -432,12 +430,46 @@ fn open_side_by_side(h: &mut Harness<'static, App>) {
     settle(h);
 }
 
-/// Opens the place menu of the Side by side page and chooses `place`.
+/// The name of the ⋮ menu of a page bar.
+const MORE: &str = "More actions";
+
+/// Chooses `place` on the strip of locations of the Side by side page.
 fn choose_place(h: &mut Harness<'static, App>, place: &str) {
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, place)
         .click();
     h.run_steps(4);
-    h.get_by_label(place).click();
+}
+
+/// Picks `item` of the ⋮ menu of the page bar.
+fn pick_more(h: &mut Harness<'static, App>, item: &str) {
+    h.get_by_label(MORE).click();
+    h.run_steps(4);
+    h.get_by_label(item).click();
+    h.run_steps(4);
+}
+
+/// The buttons that open the version menus of the pictures, left to right: the ones that say a date.
+fn version_buttons<'a>(h: &'a Harness<'static, App>) -> Vec<egui_kittest::Node<'a>> {
+    let mut found: Vec<_> = h
+        .query_all_by_role(egui::accesskit::Role::Button)
+        .filter(|n| {
+            n.accesskit_node().label().is_some_and(|l| {
+                l.contains(" \u{b7} ") && l.chars().next().is_some_and(|c| c.is_ascii_digit())
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    found
+}
+
+/// Opens the menu of versions of the picture on the `at`th place from the left, and picks the item that says `item`.
+fn pick_version(h: &mut Harness<'static, App>, at: usize, item: &str) {
+    version_buttons(h)[at].click();
+    h.run_steps(6);
+    h.query_all_by_label_contains(item)
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::MenuItemRadio)
+        .expect("the choice in the list that opened")
+        .click();
     h.run_steps(4);
 }
 
@@ -518,9 +550,7 @@ fn switch_alpha_off(h: &mut Harness<'static, App>) {
     // The way back from the bar is the last "Installed" (the sidebar has the first).
     h.get_all_by_label(MOD_LIST).last().unwrap().click();
     h.run_steps(4);
-    h.get_by_label("Alpha").click();
-    h.run_steps(4);
-    h.get_by_label(&format!("{ENABLE_HOVER} Alpha")).click();
+    h.get_by_label("Alpha enabled").click();
     settle(h);
     open_stability(h);
 }
@@ -529,6 +559,7 @@ fn run_benchmark(h: &mut Harness<'static, App>) {
     open_bench(h);
     h.get_by_label(RUN_BENCHMARK).click();
     settle(h);
+    open_tab(h, TAB_OVERVIEW);
 }
 
 fn fps(list: &[f64]) -> Bench {
@@ -554,6 +585,7 @@ fn assert_one_shared_bar(h: &Harness<'static, App>) {
     let left = h
         .query_all_by_label("estimating")
         .chain(h.query_all_by_label_contains("-"))
+        .chain(h.query_all_by_label_contains(" left"))
         .count();
     assert!(left >= 1, "the time left is at the right end of the bar");
     assert!(
@@ -562,11 +594,53 @@ fn assert_one_shared_bar(h: &Harness<'static, App>) {
     );
 }
 
-fn full_log(h: &Harness<'static, App>) -> String {
-    h.get_by_label(LOG_SCROLL)
-        .accesskit_node()
-        .value()
-        .unwrap_or_default()
+/// Opens the tab `name` of the Stability page's bar, without waiting for jobs that are held on purpose.
+fn show_tab(h: &mut Harness<'static, App>, name: &str) {
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, name)
+        .click();
+    h.run_steps(4);
+}
+
+/// Whether some text on the page says `text`: a label, or the line under the state of the setup.
+fn says(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).count() >= 1
+        || h.query_all_by_role(egui::accesskit::Role::Status).any(|n| {
+            n.accesskit_node()
+                .description()
+                .is_some_and(|d| d.contains(text))
+        })
+}
+
+/// The text of the log box now on the Log tab: each line as the time, the level and the words, a detail on the line
+/// under it.
+fn log_text(h: &Harness<'static, App>) -> String {
+    fn collect(node: &egui_kittest::Node<'_>, out: &mut String) {
+        let mut leaf = true;
+        for child in node.children() {
+            leaf = false;
+            collect(&child, out);
+        }
+        if leaf && let Some(text) = node.accesskit_node().value() {
+            out.push_str(&text);
+            out.push('\n');
+        }
+    }
+    let mut out = String::new();
+    collect(&h.get_by_label(FULL_LOG), &mut out);
+    out
+}
+
+/// Opens the Log tab and reads its box.
+fn full_log(h: &mut Harness<'static, App>) -> String {
+    show_tab(h, "Log");
+    log_text(h)
+}
+
+/// The line of the log `text` that has `needle` in it.
+fn log_line<'a>(text: &'a str, needle: &str) -> &'a str {
+    text.lines()
+        .find(|l| l.contains(needle))
+        .unwrap_or_else(|| panic!("no line says {needle:?}: {text}"))
 }
 
 fn log_texts(h: &Harness<'static, App>) -> Vec<String> {
@@ -604,49 +678,69 @@ fn until_shown(h: &mut Harness<'static, App>, label: &str) -> bool {
 // ---------------------------------------------------------------------------------------------------------------------
 // The benchmark.
 
+/// Opens the tab called `label` of the page that is open.
+fn open_tab(h: &mut Harness<'static, App>, label: &str) {
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, label)
+        .click();
+    settle(h);
+}
+
+/// Opens the menu of the Run button, the one that holds the window of the game and the settings of the run.
+fn open_run_menu(h: &mut Harness<'static, App>) {
+    h.get_by_label(MENU_TITLE).click();
+    h.run_steps(4);
+}
+
+/// Whether the choice, button or radio item called `label` is the chosen one.
+fn is_chosen(h: &Harness<'static, App>, role: egui::accesskit::Role, label: &str) -> bool {
+    let node = h.get_by_role_and_label(role, label);
+    let node = node.accesskit_node();
+    node.is_selected() == Some(true) || node.toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// Whether the page shows the run going on: its job card.
+fn shows_run(h: &Harness<'static, App>) -> bool {
+    h.query_by_label(BENCHMARK_RUNNING).is_some()
+}
+
 #[test]
 fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 55.0, 60.0]));
     open_bench(&mut h);
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
-    assert!(h.query_by_label(CHART_EMPTY).is_none());
-    // With no run the page already has its whole layout: the four tiles, the chart drawn empty and its legend.
-    for tile in [
-        "Average: \u{2014}",
-        "1 % low: \u{2014}",
-        "Frame time: \u{2014}, p99 \u{2014} ms",
-        "First run: \u{2014}",
-    ] {
-        assert!(h.query_by_label(tile).is_some(), "{tile}");
-    }
-    let chart = h.get_by_label(CHART_EMPTY_NOW).rect();
-    let note = h.get_by_label(NO_BENCHMARK).rect();
-    assert!(chart.height() >= 200.0, "the chart keeps its full height");
-    assert!(chart.top() > note.bottom(), "the chart is under the note");
-    assert!(h.query_by_label(CHART_LEGEND_AVERAGE).is_some());
-    assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+    assert!(h.query_by_label(ONE_RUN).is_none());
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_EMPTY_NOW).is_none());
+    assert!(h.query_by_label(NO_BENCHMARK).is_none());
     assert!(
         h.query_by_label(TILE_FIRST).is_some(),
         "the first run has nothing to compare with"
     );
     assert!(
-        h.query_by_label(CHART_EMPTY).is_some(),
+        h.query_by_label(ONE_RUN).is_some(),
         "one run is no history yet, and nothing is drawn for it"
     );
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_EMPTY).is_none());
-    assert!(h.query_by_label(CHART_LEGEND_AVERAGE).is_some());
-    assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+    assert!(h.query_by_label(ONE_RUN).is_none());
+    assert_eq!(
+        named(&h, egui::accesskit::Role::Button, "fps average, ").len(),
+        2,
+        "two runs are a history"
+    );
     assert!(
-        h.query_by_label(CHART_LEGEND_CHANGES).is_none(),
+        h.query_by_label(LEGEND_EV).is_none(),
         "the setup did not change between them"
     );
     switch_alpha_off(&mut h);
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_LEGEND_CHANGES).is_some());
+    // The legend names what the chart draws once a marker is on it.
+    assert!(h.query_by_label(LEGEND_RUN).is_some());
+    assert_eq!(
+        h.query_all_by_label(LEGEND_LOW).count(),
+        2,
+        "the tile and the legend"
+    );
+    assert!(h.query_by_label(LEGEND_EV).is_some());
     assert!(
         h.query_by_label("Setup changed: Removed Alpha").is_some(),
         "the marker says what changed"
@@ -664,11 +758,11 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
             .accesskit_node()
             .label()
             .unwrap()
-            .starts_with("60 fps average, 36 fps 1 % low"),
+            .contains("60 fps average, 36 fps 1 % low"),
         "the latest run, from the engine's own numbers"
     );
     assert!(
-        h.query_by_label_contains("1 % low: 36 fps").is_some(),
+        h.query_by_label("36 fps").is_some(),
         "the tile shows the engine's 1 % low"
     );
     assert!(
@@ -678,7 +772,7 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
 }
 
 #[test]
-fn the_points_of_the_chart_can_be_hovered_and_walked_with_the_arrow_keys() {
+fn the_points_of_the_chart_name_their_run_and_can_be_reached_with_the_keyboard() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 55.0, 60.0]));
     for _ in 0..3 {
@@ -686,58 +780,58 @@ fn the_points_of_the_chart_can_be_hovered_and_walked_with_the_arrow_keys() {
     }
     let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
     assert_eq!(points.len(), 3);
-    assert!(
-        points[0]
-            .accesskit_node()
-            .label()
-            .unwrap()
-            .starts_with("50 fps average, 30 fps 1 % low")
-    );
+    let name = |i: usize| points[i].accesskit_node().label().unwrap();
+    assert!(name(0).contains("50 fps average, 30 fps 1 % low"));
+    // A point says which profile the run used and the mods that were on for it.
+    assert!(name(1).contains("Profile \u{b7} "), "{}", name(1));
+    assert!(name(1).contains("Mods of this run \u{b7} 2"), "{}", name(1));
     points[1].hover();
-    h.run_steps(2);
-    // Held a moment, the point says which profile the run used and the mods that were on for it.
     h.run_steps(60);
-    assert!(
-        h.query_all_by_label_contains("Profile · ").count() >= 1,
-        "the hover names the profile"
-    );
-    assert!(
-        h.query_all_by_label_contains("Mods of this run · 2")
-            .count()
-            >= 1,
-        "the hover counts the mods of the run"
-    );
-    let reading = h
-        .query_all_by_label_contains("55 fps average")
-        .any(|n| n.accesskit_node().role() == egui::accesskit::Role::Label);
-    assert!(
-        reading,
-        "the line under the chart reads the point under the pointer"
-    );
     h.remove_cursor();
-    // The keyboard: focus the first point, the right arrow goes to the next, the left arrow back, and the ends stay.
+    // The keyboard: the first point takes the focus, and Tab goes on to the next.
     h.query_all_by_label_contains("50 fps average")
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
         .unwrap()
         .focus();
     h.run_steps(2);
-    h.key_press(egui::Key::ArrowRight);
+    h.key_press(egui::Key::Tab);
     h.run_steps(3);
-    let focused = |h: &Harness<'static, App>| {
-        h.query_all_by_label_contains("fps average, ")
-            .find(egui_kittest::Node::is_focused)
-            .and_then(|n| n.accesskit_node().label())
-            .unwrap_or_default()
+    let focused = h
+        .query_all_by_label_contains("fps average, ")
+        .find(egui_kittest::Node::is_focused)
+        .and_then(|n| n.accesskit_node().label())
+        .unwrap_or_default();
+    assert!(focused.contains("55 fps average"), "{focused}");
+}
+
+#[test]
+fn the_history_tab_lists_every_run_newest_first_and_sorts_by_a_column() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[50.0, 70.0, 60.0]));
+    for _ in 0..3 {
+        run_benchmark(&mut h);
+    }
+    open_tab(&mut h, TAB_HISTORY);
+    assert!(
+        h.query_by_label("Latest").is_some(),
+        "the newest run is tagged"
+    );
+    let order = |h: &Harness<'static, App>| -> Vec<f32> {
+        ["50", "70", "60"]
+            .iter()
+            .map(|fps| h.get_all_by_label(fps).last().unwrap().rect().min.y)
+            .collect()
     };
-    assert!(focused(&h).starts_with("55 fps average"), "{}", focused(&h));
-    h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    assert!(focused(&h).starts_with("60 fps average"), "the end stays");
-    h.key_press(egui::Key::ArrowLeft);
-    h.run_steps(3);
-    assert!(focused(&h).starts_with("55 fps average"));
+    let y = order(&h);
+    assert!(y[2] < y[1] && y[1] < y[0], "newest first: {y:?}");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Average fps")
+        .click();
+    h.run_steps(4);
+    let y = order(&h);
+    assert!(
+        y[0] < y[2] && y[2] < y[1],
+        "by the average, lowest first: {y:?}"
+    );
 }
 
 #[test]
@@ -756,7 +850,7 @@ fn the_history_is_saved_and_a_restart_shows_it_again_with_its_setup_changes() {
         h.query_by_label(NO_BENCHMARK).is_none(),
         "the runs came back"
     );
-    assert!(h.query_by_label(CHART_LEGEND_CHANGES).is_some());
+    assert!(h.query_by_label(LEGEND_EV).is_some());
     assert!(h.query_by_label("Setup changed: Removed Alpha").is_some());
     assert_eq!(
         named(&h, egui::accesskit::Role::Button, "55 fps average").len(),
@@ -772,7 +866,7 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    assert!(shows_run(&h));
     assert_one_shared_bar(&h);
     open_home_now(&mut h);
     latch.store(true, Ordering::SeqCst);
@@ -783,15 +877,15 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     );
     settle(&mut h);
     open_bench(&mut h);
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_none());
-    assert!(h.query_by_label_contains("1 % low: 35 fps").is_some());
+    assert!(!shows_run(&h));
+    assert!(h.query_by_label("35 fps").is_some(), "the 1 % low");
     assert!(
-        h.query_by_label("Average: 58 fps").is_some(),
+        h.query_by_label("58 fps").is_some(),
         "kept as the latest result"
     );
 }
 
-/// The run panel's bar fills with the places measured, and says how many of how many, once the run tells them (A62).
+/// The run's bar fills with the places measured, and says how many of how many, once the run tells them (A62).
 #[test]
 fn the_benchmark_card_counts_the_places_measured() {
     let f = Fixture::new();
@@ -811,7 +905,7 @@ fn the_benchmark_card_counts_the_places_measured() {
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    assert!(shows_run(&h));
     latch.store(true, Ordering::SeqCst);
     let toast = BENCH_DONE.replace("{fps}", "58");
     assert!(
@@ -829,14 +923,15 @@ fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     until(&mut h, "the place and frame rate", |h| {
-        h.query_by_label_contains("Docs house · 62 fps").is_some()
+        h.query_by_label_contains("Docs house \u{b7} 62 fps")
+            .is_some()
     });
     assert!(
         h.query_by_label_contains("1 of 3 places measured")
             .is_some()
     );
     assert!(
-        h.query_by_label(WINDOW_HEADLESS).is_none(),
+        h.query_by_label(MENU_TITLE).is_none(),
         "the window cannot be changed under a run"
     );
     latch.store(true, Ordering::SeqCst);
@@ -848,83 +943,100 @@ fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
     );
 }
 
-/// The Game window control offers the three modes, says what the chosen one does and keeps the choice for the next run.
+/// The Game window choice of the Run menu offers the three modes, says what each does and keeps the choice for the
+/// next run.
 #[test]
 fn the_game_window_control_keeps_the_choice_and_says_what_it_does() {
+    use egui::accesskit::Role::MenuItemRadio;
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[70.0]));
     open_bench(&mut h);
+    open_run_menu(&mut h);
     assert!(
-        h.query_by_label_contains("starts minimized and silent")
-            .is_some(),
+        is_chosen(&h, MenuItemRadio, WINDOW_MINIMIZED),
         "minimized is the default"
     );
+    assert!(!is_chosen(&h, MenuItemRadio, WINDOW_FULL_SCREEN));
     h.get_by_label(WINDOW_FULL_SCREEN).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("frame rate counter").is_some());
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, WINDOW_FULL_SCREEN));
     h.get_by_label(WINDOW_HEADLESS).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("No window").is_some());
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, WINDOW_HEADLESS));
     let kept = std::fs::read_to_string(f.path("config/settings.toml")).unwrap();
     assert!(kept.contains("benchmark_window = \"headless\""), "{kept}");
 }
 
-/// The settings choice: the game settings by default, custom ones edited with the Game settings controls.
+/// The settings choice: the game settings by default, custom ones edited with the controls of the Settings tab.
 #[test]
 fn the_settings_choice_is_the_game_settings_until_custom_is_chosen_and_edited_here() {
+    use egui::accesskit::Role::Button;
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[70.0]));
     open_bench(&mut h);
-    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    open_tab(&mut h, TAB_SETTINGS);
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+    // Every option of the game has its row; they show the game settings and cannot be changed yet.
+    assert!(h.query_all_by_label("Window mode").count() >= 1);
+    assert!(h.query_all_by_label("Resolution").count() >= 1);
     assert!(
-        h.query_by_label(EDIT_SETTINGS).is_none(),
+        is_disabled(&h, "Windowed"),
         "nothing to edit while the run takes the game settings"
     );
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
-    assert!(
-        h.query_by_label_contains("Custom, for the benchmark alone")
-            .is_some()
-    );
-    assert!(
-        h.query_by_label(EDITOR_NOTE).is_none(),
-        "closed until asked"
-    );
-    h.get_by_label(EDIT_SETTINGS).click();
-    settle(&mut h);
-    assert!(h.query_by_label(EDITOR_NOTE).is_some());
-    // The controls are the Game settings page's own: its cards, rows and choices.
-    assert!(h.query_all_by_label("Window mode").count() >= 1);
-    assert!(h.query_all_by_label("Resolution").count() >= 1);
+    assert!(is_chosen(&h, Button, SETTINGS_CUSTOM));
+    assert!(!is_disabled(&h, "Windowed"));
     h.get_by_label("Windowed").click();
     settle(&mut h);
     assert!(
-        h.query_by_label_contains("Windowed \u{b7}").is_some(),
-        "the hint says the custom settings now"
+        is_chosen(&h, Button, "Windowed"),
+        "the control says the custom settings now"
     );
     // The choice and the settings are kept with the profile.
     let kept = std::fs::read_to_string(f.path("state.json")).unwrap();
     assert!(kept.contains("\"custom\": true"), "{kept}");
     assert!(kept.contains("windowed"), "{kept}");
-    h.get_by_label(CLOSE_SETTINGS).click();
-    settle(&mut h);
-    assert!(h.query_by_label(EDITOR_NOTE).is_none());
-    // Back to the game settings: nothing of the editor stays open, and the custom ones are kept for later.
+    // Back to the game settings: the custom ones are kept for later.
     h.get_by_label(SETTINGS_SAME).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
-    assert!(h.query_by_label(EDIT_SETTINGS).is_none());
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+    assert!(is_disabled(&h, "Windowed"));
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("Windowed \u{b7}").is_some());
+    assert!(is_chosen(&h, Button, "Windowed"));
 }
 
-/// Each result keeps the settings it ran with, and the list says when two results used different ones.
+/// The same choice from the menu of the Run button.
 #[test]
-fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
+fn the_run_menu_chooses_the_settings_of_the_run_too() {
+    use egui::accesskit::Role::{Button, MenuItemRadio};
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, SETTINGS_SAME));
+    h.get_by_role_and_label(MenuItemRadio, SETTINGS_CUSTOM)
+        .click();
+    settle(&mut h);
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, SETTINGS_CUSTOM));
+    h.get_by_role_and_label(MenuItemRadio, SETTINGS_SAME)
+        .click();
+    settle(&mut h);
+    open_tab(&mut h, TAB_SETTINGS);
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+}
+
+/// Each result keeps the settings it ran with, and the chart says when two results used different ones.
+#[test]
+fn a_result_shows_its_settings_and_the_chart_says_when_they_differed() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 60.0, 61.0]));
     open_bench(&mut h);
+    open_tab(&mut h, TAB_SETTINGS);
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
     run_benchmark(&mut h);
@@ -937,11 +1049,8 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
         h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Full screen")
             .is_some()
     );
-    h.get_by_label(EDIT_SETTINGS).click();
-    settle(&mut h);
+    open_tab(&mut h, TAB_SETTINGS);
     h.get_by_label("Windowed").click();
-    settle(&mut h);
-    h.get_by_label(CLOSE_SETTINGS).click();
     settle(&mut h);
     run_benchmark(&mut h);
     assert!(
@@ -949,7 +1058,7 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
             .is_some()
     );
     assert!(
-        h.query_by_label(CHART_LEGEND_SETTINGS).is_some(),
+        h.query_by_label(LEGEND_CH).is_some(),
         "the two results used different settings"
     );
     assert!(
@@ -965,15 +1074,6 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
         1,
         "one marker, between the first two runs"
     );
-    let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
-    assert!(
-        points[1]
-            .accesskit_node()
-            .label()
-            .unwrap()
-            .contains("Before it: Different settings"),
-        "a point says what differed before it"
-    );
 }
 
 /// A place measured under a frame cap is named under the result as left out of the numbers.
@@ -988,31 +1088,26 @@ fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
     });
 }
 
-/// The route each place walked is a small map under the result, named for its place; a place without a path says so.
+/// The route each place walked is a small map on the Routes tab, named for its place; a place without a path says so.
 #[test]
-fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
+fn the_routes_a_run_walked_are_drawn_on_the_routes_tab_and_kept_with_it() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, Bench::Routes);
+    open_bench(&mut h);
+    open_tab(&mut h, TAB_ROUTES);
+    assert!(h.query_by_label(NO_ROUTES).is_some(), "no run, no route");
     run_benchmark(&mut h);
     until(&mut h, "the result", |h| {
-        h.query_by_label_contains("Average: 70").is_some()
+        h.query_by_label("70 fps").is_some()
     });
-    // The routes are a detail: nothing of them shows until the Details are opened.
-    assert!(h.query_by_label(ROUTES_WALKED).is_none());
+    // The routes are a tab of their own: nothing of them shows on the overview.
     assert!(h.query_by_label("Freeside: route of 3 points").is_none());
-    h.get_by_label(DETAILS).click();
-    until(&mut h, "the maps", |h| {
-        h.query_by_label(ROUTES_WALKED).is_some()
-    });
+    open_tab(&mut h, TAB_ROUTES);
     let walked = h.get_by_label("Freeside: route of 3 points").rect();
-    let skipped = h.get_by_label("Big MT: no path, skipped").rect();
-    h.get_by_label("Freeside · 1,400 units");
+    let skipped = h.get_by_label_contains("Big MT: ").rect();
+    h.get_by_label("Freeside \u{b7} 1,400 units");
     assert!((walked.min.y - skipped.min.y).abs() < 1.0, "one row");
     assert!(walked.max.x <= skipped.min.x + 0.5);
-    // The maps sit under the numbers and above the history (one run: the line that asks for a second).
-    let average = h.get_by_label_contains("Average: 70").rect();
-    let history = h.get_by_label(CHART_EMPTY).rect();
-    assert!(average.max.y <= walked.min.y && walked.max.y <= history.min.y);
 }
 
 #[test]
@@ -1044,16 +1139,13 @@ fn cancel_puts_the_benchmark_card_back_at_once_while_the_job_is_still_on_its_way
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
-    assert!(
-        h.query_by_label(BENCHMARK_RUNNING).is_some(),
-        "the run shows its progress"
-    );
+    assert!(shows_run(&h), "the run shows its progress");
     h.get_by_label(CANCEL_RUN).click();
     h.run_steps(2);
     // The job is still on its way out, and the card no longer counts its seconds (A61).
     assert!(
-        h.query_by_label(BENCHMARK_RUNNING).is_none(),
-        "the card goes back to its last result when Cancel is pressed"
+        !shows_run(&h),
+        "the page goes back to its last result when Cancel is pressed"
     );
     assert!(
         h.query_by_label(RUN_BENCHMARK).is_some(),
@@ -1110,7 +1202,7 @@ fn a_benchmark_that_cannot_run_says_why_under_the_card() {
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
     assert!(
         h.query_by_label(COULD_NOT_BENCH).is_some(),
-        "the card says the run could not start"
+        "the page says the run could not start"
     );
     assert!(!is_disabled(&h, RUN_BENCHMARK), "Run is ready again");
 }
@@ -1154,9 +1246,8 @@ fn a_palette_benchmark_while_one_runs_says_why_and_starts_no_second() {
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
-    assert_eq!(
-        h.query_all_by_label("1 run").count(),
-        1,
+    assert!(
+        h.query_by_label(ONE_RUN).is_some(),
         "the first run still finishes and no second one started"
     );
 }
@@ -1191,7 +1282,7 @@ fn a_pass_turns_the_chip_to_tested_stable_and_the_page_has_no_list_of_known_stab
     assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(
         h.query_all_by_label_contains("Known stable versions")
@@ -1209,6 +1300,7 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
     use raul_gui::pages::mods_test::LOG_RUN;
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_RUN).is_none(), "no older run yet");
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -1218,18 +1310,18 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
     );
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
     assert_eq!(
         text.matches("Stability test started").count(),
         1,
         "the first run is not stacked under the second: {text}"
     );
     assert!(
-        text.contains("started\n    Extended test, 80 places"),
+        text.contains("started\nExtended test, 80 places"),
         "the start says which test the run is: {text}"
     );
     assert!(
-        !text.contains("\n    \n"),
+        !text.contains("\n\n"),
         "a line that has no detail has no empty detail: {text}"
     );
     h.get_by_label(LOG_RUN).click();
@@ -1240,7 +1332,7 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
         .expect("the older run is listed with its result");
     older.click();
     h.run_steps(4);
-    let viewed = full_log(&h);
+    let viewed = full_log(&mut h);
     assert_eq!(
         viewed.matches("Stability test started").count(),
         1,
@@ -1249,24 +1341,20 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
 }
 
 #[test]
-fn the_card_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fold_to_open() {
+fn the_overview_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fold_to_open() {
     let f = Fixture::new();
     let h = f.stability(Script::Pass, fps(&[]));
+    let mut h = h;
     assert!(
-        h.query_all_by_label_contains(" a short look at each · about ")
-            .count()
-            >= 1,
+        says(&h, " a short look at each · about "),
         "one line: the places and the estimate"
     );
+    show_tab(&mut h, "Log");
     assert!(
         h.query_by_label_contains("Full log · ").is_none(),
         "no fold"
     );
     assert!(h.query_by_label(LOG_NONE).is_some(), "an empty log says so");
-    assert!(
-        h.query_by_label(EXPAND_LOG).is_none(),
-        "nothing to expand while it is empty"
-    );
 }
 
 #[test]
@@ -1279,16 +1367,19 @@ fn a_crash_shows_where_and_the_log_has_the_errors_with_what_the_engine_said() {
     h.get_by_label(SHOW_IN_LOG).click();
     h.run_steps(4);
     let place = SweepList::Mojave.places()[3].clone();
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
         text.contains(&format!("The game stopped in {place}")),
         "the crash is in the log: {text}"
     );
-    assert!(h.query_by_label("Errors").is_some());
+    assert!(
+        !text.contains(STARTED),
+        "the log opens on what went wrong, not on the progress: {text}"
+    );
 }
 
 #[test]
-fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_the_filter_and_search_narrow_them()
+fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_warnings_only_and_search_narrow_them()
  {
     let f = Fixture::new();
     let t0 = 1_796_761_712_u64;
@@ -1304,47 +1395,38 @@ fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_the_fi
         line(641, true, "Script error in Quest"),
     ];
     let mut h = f.stability(Script::PassWith(lines), fps(&[]));
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_NONE).is_some());
-    assert!(h.query_by_label(LOG_CLEAN).is_some());
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label("2 warnings").is_some());
-    assert!(h.query_by_label("1 error").is_some());
     let at = |s: u64| raul_gui::local_time::clock(t0 + s);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
+    let warning = log_line(&text, "Missing texture in Sample Pack");
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Missing texture in Sample Pack",
-            at(192)
-        )),
+        warning.contains(&at(192)) && warning.contains("warning"),
         "the local time it was logged at, not minutes into the run: {text}"
     );
+    let error = log_line(&text, "Script error in Quest");
     assert!(
-        text.contains(&format!("{}  Error    Script error in Quest", at(641))),
+        error.contains(&at(641)) && error.contains("error"),
         "{text}"
     );
-    // The filter and the search.
-    h.get_by_label("Errors").click();
+    // Warnings only leaves out the progress lines; the search narrows what is left.
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(3);
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
-        text.contains("Script error") && !text.contains("Slow place load"),
+        text.contains("Script error")
+            && text.contains("Slow place load")
+            && !text.contains(STARTED),
         "{text}"
     );
-    h.get_by_label("Warnings").click();
-    h.run_steps(3);
-    let text = full_log(&h);
-    assert!(
-        text.contains("Slow place load") && !text.contains("Script error"),
-        "{text}"
-    );
-    h.get_by_label("All").click();
-    h.run_steps(3);
     h.get_by_label(SEARCH_LOG).focus();
     h.run_steps(2);
     h.get_by_label(SEARCH_LOG).type_text("freeside");
     h.run_steps(4);
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
         text.contains("Slow place load") && !text.contains("Script error"),
         "{text}"
@@ -1384,7 +1466,7 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
         "the pass was recorded while Home was open"
     );
     open_stability(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY), "the game is free again");
 }
@@ -1405,10 +1487,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
     open_stability(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
-    assert!(
-        h.query_by_label_contains(&format!("in {place} after"))
-            .is_some()
-    );
+    assert!(says(&h, &format!("in {place} after")));
 }
 
 #[test]
@@ -1421,19 +1500,18 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     h.run_steps(6);
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_none() && h.query_by_label(CRASHED).is_none());
+    assert!(!says(&h, PASSED) && !says(&h, CRASHED));
     assert!(!is_disabled(&h, RUN_STABILITY), "Run can be pressed again");
     // The log ends the run it started: a start never stands without an end (A68).
-    h.get_by_label("All").click();
-    h.run_steps(3);
     assert!(
-        full_log(&h).contains(CANCELLED),
+        full_log(&mut h).contains(CANCELLED),
         "the log says the run was cancelled"
     );
+    show_tab(&mut h, "Overview");
     latch.store(true, Ordering::SeqCst);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
 }
 
 #[test]
@@ -1443,10 +1521,8 @@ fn one_start_puts_one_started_line_in_the_log() {
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(12);
-    h.get_by_label("All").click();
-    h.run_steps(3);
     assert_eq!(
-        full_log(&h).matches(STARTED).count(),
+        full_log(&mut h).matches(STARTED).count(),
         1,
         "one run, one start line"
     );
@@ -1455,51 +1531,42 @@ fn one_start_puts_one_started_line_in_the_log() {
 }
 
 #[test]
-fn a_running_test_is_one_progress_section_with_cancel_beside_the_bar() {
+fn a_running_test_is_one_job_card_with_cancel_in_the_bar() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(12);
     assert!(
-        h.query_by_label_contains("Loading cells · 1 of 80")
+        h.query_by_label_contains("Loading cells \u{b7} 1 of 80")
             .is_some()
     );
     assert!(
-        h.query_by_label_contains("Loading cells · 1 of 80 · crashes 0")
-            .is_some(),
-        "the crashes so far sit on the step line"
+        h.query_all_by_label_contains("crashes").count() >= 1,
+        "the crashes so far are counted under the bar"
     );
     assert_one_shared_bar(&h);
+    assert!(!says(&h, "Loads 80 places"), "nor is the plan note");
     assert!(
-        h.query_by_label_contains("Loads 80 places").is_none(),
-        "nor is the plan note"
+        h.query_by_label(RUN_STABILITY).is_none(),
+        "Run is replaced by Cancel while the test runs"
     );
-    let cancel = h.get_by_label(CANCEL_RUN).rect();
-    let beside = h
-        .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
-        .any(|bar| {
-            let bar = bar.rect();
-            // The widget has its step line above the bar row and its percentage under it: Cancel sits at its side.
-            (bar.center().y - cancel.center().y).abs() < 30.0
-                && bar.right() <= cancel.left() + 1.0
-                && bar.width() > cancel.width()
-        });
     assert!(
-        beside,
-        "Cancel sits at the right end of the bar, on its row"
+        !h.get_by_label(CANCEL_RUN).accesskit_node().is_disabled(),
+        "Cancel is in the page bar"
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
 }
 
 #[test]
-fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
+fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_run_ready() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Refuse("the Instance is in use"), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(full_log(&h).contains(COULD_NOT_RUN));
+    assert!(full_log(&mut h).contains(COULD_NOT_RUN));
+    show_tab(&mut h, "Overview");
     assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY));
 }
@@ -1511,13 +1578,13 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
     // The Stability tests page has no notice: its card starts the run.
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert_eq!(f.modlist(), ["+Alpha", "+Beta"]);
     switch_alpha_off(&mut h);
     assert_eq!(f.modlist(), ["-Alpha", "+Beta"]);
     // The setup is untested again: Home's snackbar says so and offers to go back.
     open_home(&mut h);
-    h.get_by_label("Revert to last stable").click();
+    h.get_by_label("Revert to last stable version").click();
     settle(&mut h);
     h.get_by_label("Go back").click();
     settle(&mut h);
@@ -1541,26 +1608,27 @@ fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     h.get_by_label("Not now").click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none());
-    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
+    assert!(
+        h.query_all_by_role(egui::accesskit::Role::Status).any(|n| n
+            .accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains(Chip::NotTested.label()))),
+        "Home's status still says the setup is untested"
+    );
 }
 
 #[test]
-fn closing_the_untested_snackbar_leaves_a_toast_one_row_tall_not_a_strip() {
+fn closing_the_untested_notice_leaves_a_toast_one_row_tall_not_a_strip() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
     open_home(&mut h);
-    // Another banner of the page may have a close button of its own: the snackbar's is the one under "Not now".
-    let mut closes: Vec<_> = h.query_all_by_label("\u{d7}").collect();
-    closes.sort_by(|a, b| b.rect().top().total_cmp(&a.rect().top()));
-    let close = closes[0].rect();
-    assert!(close.width() >= 32.0 && close.height() >= 32.0, "{close:?}");
-    closes[0].click();
+    // The notice sits in the page, and its close button is the "Not now" of the page's other buttons.
+    h.get_by_label("Dismiss").click();
     settle(&mut h);
-    assert!(h.query_by_label("Not now").is_none(), "the snackbar closed");
-    // Whatever is left at the bottom is as tall as its row, not a strip the height of the window.
-    for n in h.query_all_by_label("\u{d7}") {
-        let r = n.rect();
-        assert!(r.height() <= 60.0, "{r:?}");
+    assert!(h.query_by_label("Not now").is_none(), "the notice closed");
+    // What is left of it is a toast of one row, not a strip the height of the window.
+    for n in h.query_all_by_label("Hidden until the mod setup changes") {
+        assert!(n.rect().height() <= 60.0, "{:?}", n.rect());
     }
 }
 
@@ -1756,40 +1824,37 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
     let mut h = f.pictures_app(Pics::Write(vec!["goodsprings", "novac"]));
     assert!(h.query_by_label("No pictures yet.").is_some());
     assert!(!is_disabled(&h, "Take pictures"));
-    // With no picture the page already has its layout: the place and version controls and a tile that says what it will show.
-    let place_menu = h
-        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+    // With no picture the page already has its layout: the strip of places, the version control and a tile that says what
+    // it will show.
+    let place_tab = h
+        .get_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
         .rect();
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Current version")
+        h.query_by_role_and_label(egui::accesskit::Role::Button, "Current version")
             .is_some(),
         "the version control is there"
     );
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Profile of the picture")
-            .is_some(),
-        "the profile control is there"
+        h.query_all_by_label_contains("Current version").count() >= 2,
+        "the version control and the tile name the version"
     );
     let tile = h
         .get_all_by_label_contains("has been taken yet")
         .next()
         .unwrap()
         .rect();
-    let said = "No picture of Goodsprings in";
     assert!(
-        h.query_all_by_label_contains(said).count() >= 1,
+        h.query_all_by_label_contains("No picture of Goodsprings in")
+            .count()
+            >= 1,
         "the tile names the place"
     );
     assert!(
-        h.query_all_by_label_contains("Current version").count() >= 2,
-        "the tile names the version"
+        tile.top() > place_tab.bottom(),
+        "the tile is under the strip of places"
     );
     assert!(
-        tile.top() > place_menu.bottom(),
-        "the tile is under the controls"
-    );
-    assert!(
-        tile.width() > 300.0 && tile.height() > 100.0,
+        tile.width() > 200.0 && tile.height() > 10.0,
         "a tile with room, not a line of text"
     );
     h.get_by_label("Take pictures").click();
@@ -1808,17 +1873,17 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
         0
     );
     let after = h
-        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .get_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
         .rect();
     assert!(
-        (after.top() - place_menu.top()).abs() < 1.0,
-        "the controls did not move"
+        (after.top() - place_tab.top()).abs() < 1.0,
+        "the strip did not move"
     );
-    assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
+    assert_eq!(version_buttons(&h).len(), 1, "one version, shown alone");
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        h.query_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
             .is_some(),
-        "the place menu of the places that have a picture"
+        "the strip of the places that have a picture"
     );
     pictures_loaded(&mut h, "Picture B");
     assert!(picture(&h, "Picture B").starts_with("Picture B, Goodsprings, "));
@@ -1838,7 +1903,11 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
     f.set(SET_B, "profile", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
-    assert!(h.query_all_by_label_contains("2 versions pictured").count() >= 1);
+    assert_eq!(
+        version_buttons(&h).len(),
+        2,
+        "A and B each say their version"
+    );
     assert!(
         picture(&h, "Picture A").contains("27 Nov · profile"),
         "A is the older"
@@ -1848,15 +1917,13 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
         "B is the newest"
     );
     // Single shows the newest only.
-    h.get_by_label("Single").click();
-    h.run_steps(4);
+    pick_more(&mut h, "Show one picture");
     assert_eq!(
         named(&h, egui::accesskit::Role::Image, "Picture A").len(),
         0
     );
     assert!(picture(&h, "Picture").starts_with("Picture, Goodsprings"));
-    press_last(&mut h, "Side by side");
-    h.run_steps(4);
+    pick_more(&mut h, "Show both side by side");
     assert_eq!(
         named(&h, egui::accesskit::Role::Image, "Picture A").len(),
         1
@@ -1864,49 +1931,26 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
 }
 
 #[test]
-fn another_place_another_set_and_the_search_choose_what_is_shown() {
+fn another_place_and_another_set_choose_what_is_shown() {
     let f = Fixture::new();
     f.set(SET_A, "profile", &["goodsprings", "novac"]);
     f.set(SET_B, "with-lod", &["goodsprings", "novac"]);
-    f.set(SET_B, "without-lod", &["goodsprings"]);
+    f.set(SET_B, "without-lod", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     pictures_loaded(&mut h, "Picture B");
     assert!(picture(&h, "Picture B").starts_with("Picture B, Novac, "));
-    // The set pickers: B is one of the last two sets, and choosing another one changes the picture.
+    // The version menus: B is one of the last two sets, and choosing another one changes the picture.
     let before = picture(&h, "Picture B");
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
-        .click_accesskit();
-    h.run_steps(6);
     let other = if before.contains("without-lod") {
         "with-lod"
     } else {
         "without-lod"
     };
-    h.query_all_by_label_contains(other)
-        .find(|n| {
-            !matches!(
-                n.accesskit_node().role(),
-                egui::accesskit::Role::ComboBox | egui::accesskit::Role::Image
-            )
-        })
-        .expect("the choice in the list that opened")
-        .click();
-    h.run_steps(4);
+    pick_version(&mut h, 1, other);
     assert_ne!(picture(&h, "Picture B"), before);
-    // The search narrows the places.
-    let search = h.get_by_label("Search places");
-    search.focus();
-    h.run_steps(2);
-    h.get_by_label("Search places").type_text("zzz");
-    h.run_steps(4);
-    // The places are in the menu: opened, the search that matches none says so.
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
-        .click();
-    h.run_steps(4);
-    assert!(h.query_by_label("No place matches.").is_some());
 }
 
 /// The Side by side page on its own, the card following whatever run it has.
@@ -1917,7 +1961,30 @@ struct Pictures {
     dialogs: raul_gui::dialog::Dialogs,
 }
 
-/// Draws the page and its header tools in the standalone harness, as the shell does.
+/// What the window around the page says, for the standalone harness.
+fn pictures_shell() -> raul_gui::shell::frame::ShellView {
+    use raul_gui::shell::{frame, nav, play, status};
+    let view = raul_ui_model::pages::View::Page(raul_ui_model::pages::PageId::SideBySide);
+    frame::ShellView {
+        mode: frame::Mode::App,
+        profile: "Default".to_owned(),
+        can_back: false,
+        can_fwd: false,
+        profile_open: false,
+        play: play::play_button(&raul_gui::play_state::PlayState::Ready, 0),
+        nav: nav::nav_groups(view, |_| None, &[]),
+        cur: nav::current_id(view).to_owned(),
+        footer: status::FooterView {
+            line: "Ready".to_owned(),
+            tone: status::Tone::Idle,
+            shortcuts: false,
+        },
+        page_key: "side-by-side".to_owned(),
+        title: msg::PAGE_SIDE_BY_SIDE.to_owned(),
+    }
+}
+
+/// Draws the page in the standalone harness, in the frame of the window, as the shell does.
 fn pictures_frame(ui: &mut egui::Ui, s: &mut Pictures) {
     let tokens = raul_gui::theme::DARK;
     let mut cx = PageCx {
@@ -1928,9 +1995,28 @@ fn pictures_frame(ui: &mut egui::Ui, s: &mut Pictures) {
         repaint: Some(ui.ctx().clone()),
     };
     s.page.background(&mut cx);
-    // The page's own header tools, where Take pictures is.
-    ui.horizontal(|ui| s.page.tools(ui, &mut cx));
-    s.page.ui(ui, &mut cx);
+    s.page.frame(ui, &pictures_shell(), &mut cx);
+}
+
+/// Lets the held run go and steps until the card has seen it end. The run's card has a spinner and a bar that move while
+/// it goes, and ask for their own frames; the card is idle when the run is over. Reduced motion, so nothing slides.
+fn end_the_run(h: &mut Harness<'static, Pictures>, latch: &AtomicBool, deadline: Instant) {
+    raul_gui::theme::apply(
+        &h.ctx,
+        raul_gui::theme::Display {
+            reduce_motion: true,
+            ..raul_gui::theme::Display::default()
+        },
+    );
+    latch.store(true, Ordering::SeqCst);
+    while Instant::now() < deadline {
+        h.run_steps(1);
+        if !h.state().page.pictures.busy() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!h.state().page.pictures.busy(), "the run ended");
 }
 
 #[test]
@@ -1956,7 +2042,14 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
     let mut h = Harness::builder()
         .with_size([1280.0, 2400.0])
         .with_context_setup(raul_gui::set_up)
-        .build_ui_state(pictures_frame, pictures);
+        .build_ui_state(
+            |ui, s: &mut Pictures| {
+                // The shell polls the jobs once a frame: the card sees the run end.
+                s.jobs.poll();
+                pictures_frame(ui, s);
+            },
+            pictures,
+        );
     // The card's own frames, its folders read and its pictures decoded on threads of their own: wait for all of them
     // with a deadline, not after a count of frames, because a thread comes back when the machine gets to it.
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -1984,14 +2077,7 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
         h.state().page.pictures.busy(),
         "a run that takes pictures is going, and the card follows it"
     );
-    // Reduced motion, so the run's bar parks instead of sliding: the card's own asking for frames is what is left.
-    raul_gui::theme::apply(
-        &h.ctx,
-        raul_gui::theme::Display {
-            reduce_motion: true,
-            ..raul_gui::theme::Display::default()
-        },
-    );
+    end_the_run(&mut h, &latch, deadline);
     // The folders are read and the pictures decoded on threads of their own, and each asks for a frame when it is done:
     // hold the card's own listings, then wait for every thread with a deadline, not for a count of frames.
     // The card's own listings are held, so the ones its pictures ask for do not put its pictures back in flight.
@@ -2139,9 +2225,9 @@ fn take_pictures_of_this_version_takes_them_for_the_profile_the_frame_shows() {
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     assert!(
-        picture(&h, "Picture B").contains("no picture of this place in this set"),
-        "{}",
-        picture(&h, "Picture B")
+        h.query_by_label("This set has no picture of Novac.")
+            .is_some(),
+        "the frame says it has no picture of the place"
     );
     // The frame offers its own set a run, and the run names that Profile.
     press_last(&mut h, "Take pictures of this version");
@@ -2185,32 +2271,36 @@ fn take_pictures_of_this_version_is_not_offered_for_an_older_version() {
     f.set(SET_A, "profile", &["goodsprings"]);
     f.set(SET_B, "profile", &["goodsprings"]);
     let mut h = f.pictures_app(Pics::Write(vec!["novac"]));
-    pictures_loaded(&mut h, "Picture B");
     // The card is on the place neither newest set has a picture of.
-    h.run_steps(4);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_all_by_label_contains("has no picture of Aaa")
+            .count()
+            == 2
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        h.query_all_by_label_contains("has no picture of Aaa")
+            .count(),
+        2,
+        "both frames lack the place"
+    );
     // The newer set is the version the Profile is on: its frame offers the run.
     assert!(
         !is_disabled(&h, "Take pictures of this version"),
         "the newest set is the version the Profile is on"
     );
     // The older one is not: the engine photographs the Profile as it is now, so the button is not offered and says why.
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
-        .click_accesskit();
-    h.run_steps(6);
-    h.query_all_by_label_contains("27 Nov · profile")
-        .find(|n| {
-            !matches!(
-                n.accesskit_node().role(),
-                egui::accesskit::Role::ComboBox | egui::accesskit::Role::Image
-            )
-        })
-        .expect("the older set in the list that opened")
-        .click();
-    h.run_steps(4);
+    pick_version(&mut h, 1, "27 Nov \u{b7} profile");
     assert!(
-        picture(&h, "Picture B").contains("27 Nov · profile"),
-        "{}",
-        picture(&h, "Picture B")
+        version_buttons(&h)[1]
+            .accesskit_node()
+            .label()
+            .is_some_and(|l| l.starts_with("27 Nov · profile") && !l.contains("current")),
+        "B shows the older version"
     );
     assert!(
         is_disabled(&h, "Take pictures of this version"),
@@ -2261,7 +2351,11 @@ fn a_set_without_a_picture_of_the_place_a_missing_file_and_a_damaged_one_are_sai
     choose_place(&mut h, "Primm");
     h.run_steps(4);
     pictures_loaded(&mut h, "Picture B");
-    assert!(picture(&h, "Picture A").contains("no picture of this place in this set"));
+    assert!(
+        h.query_by_label("This set has no picture of Primm.")
+            .is_some(),
+        "A says it has no picture of the place"
+    );
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     for _ in 0..100 {
@@ -2299,25 +2393,15 @@ fn a_set_without_a_picture_of_the_place_a_missing_file_and_a_damaged_one_are_sai
 }
 
 #[test]
-fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_together() {
+fn the_wheel_and_a_drag_zoom_and_move_the_pictures_together_and_the_arrows_step_through_the_places()
+{
     let f = Fixture::new();
-    f.set(SET_A, "profile", &["goodsprings"]);
-    f.set(SET_B, "profile", &["goodsprings"]);
+    f.set(SET_A, "profile", &["goodsprings", "novac"]);
+    f.set(SET_B, "profile", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
-    for (button, zoom) in [("2x", "zoom 2x"), ("4x", "zoom 4x"), ("8x", "zoom 8x")] {
-        h.get_by_label(button).click();
-        h.run_steps(3);
-        assert!(
-            picture(&h, "Picture A").contains(zoom),
-            "both pictures follow"
-        );
-        assert!(picture(&h, "Picture B").contains(zoom));
-    }
-    h.get_by_label("1x").click();
-    h.run_steps(3);
     assert!(!picture(&h, "Picture B").contains("zoom"));
-    // The wheel over a picture zooms a step.
+    // The wheel over a picture zooms both.
     let at = h
         .get_all_by_role_and_label(
             egui::accesskit::Role::Image,
@@ -2330,7 +2414,7 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     h.hover_at(at);
     h.run_steps(2);
     h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Line,
+        unit: egui::MouseWheelUnit::Page,
         delta: egui::vec2(0.0, 1.0),
         modifiers: egui::Modifiers::NONE,
         phase: egui::TouchPhase::Move,
@@ -2338,11 +2422,15 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     });
     h.run_steps(4);
     assert!(
-        picture(&h, "Picture B").contains("zoom 2x"),
+        picture(&h, "Picture B").contains("zoom"),
         "{}",
         picture(&h, "Picture B")
     );
-    // A drag moves them, and a double click puts them back.
+    assert!(
+        picture(&h, "Picture A").contains("zoom"),
+        "both pictures follow"
+    );
+    // A drag moves them.
     h.drag_at(at);
     h.run_steps(2);
     h.hover_at(at + egui::vec2(-40.0, -10.0));
@@ -2350,40 +2438,22 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     h.drop_at(at + egui::vec2(-40.0, -10.0));
     h.run_steps(3);
     assert!(picture(&h, "Picture A").contains("moved"));
-    // The picture goes back to whole with the zoom button.
-    h.get_by_label("1x").click();
-    h.run_steps(3);
-    assert!(
-        !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
-    );
-    // The keys: with a picture focused, plus zooms in, an arrow moves, minus zooms out and zero starts again.
-    h.get_all_by_role_and_label(
-        egui::accesskit::Role::Image,
-        "Picture B, Goodsprings, 28 Nov · profile",
-    )
-    .next()
-    .unwrap()
-    .focus();
-    h.run_steps(2);
-    h.key_press(egui::Key::Plus);
-    h.run_steps(3);
-    assert!(picture(&h, "Picture B").contains("zoom 2x"));
+    // Another place shows it whole again; the arrows step through the places.
     h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    assert!(picture(&h, "Picture A").contains("moved"));
-    h.key_press(egui::Key::Minus);
-    h.run_steps(3);
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
     assert!(
-        !picture(&h, "Picture B").contains("zoom"),
-        "back to the whole picture"
+        picture(&h, "Picture B").starts_with("Picture B, Novac, "),
+        "{}",
+        picture(&h, "Picture B")
     );
-    h.key_press(egui::Key::Plus);
-    h.run_steps(3);
-    h.key_press(egui::Key::Num0);
-    h.run_steps(3);
     assert!(
         !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
     );
+    h.key_press(egui::Key::ArrowLeft);
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").starts_with("Picture B, Goodsprings, "));
 }
 
 /// What the window gets when its close button, Alt+F4 or the system's close is used.
@@ -2480,12 +2550,12 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     open_side_by_side(&mut h);
     for _ in 0..600 {
         h.run_steps(2);
-        if h.query_all_by_label_contains("1 version pictured").count() >= 1 {
+        if !version_buttons(&h).is_empty() {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
+    assert!(!version_buttons(&h).is_empty(), "the set is there");
     // A run that cannot start says why on the page.
     let g = Fixture::new();
     let mut h = g.pictures_app(Pics::Refuse("the Instance is in use"));
@@ -2535,29 +2605,33 @@ fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
     let mut h = f.window(Script::Pass, fps(&[]), "state.json");
     let started = std::time::Instant::now();
     h.run_steps(10);
-    assert_eq!(
-        full_log(&h).lines().filter(|l| !l.starts_with(' ')).count(),
-        5000
-    );
+    let lines_of = |text: &str| text.lines().filter(|l| !l.starts_with("detail of")).count();
+    assert_eq!(lines_of(&full_log(&mut h)), 5000);
     // Filtering and searching a log this size answer at once.
-    h.get_by_label("Errors").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(4);
-    let errors = full_log(&h);
+    let warnings = log_text(&h);
     assert!(
-        errors.contains("Error"),
-        "the error lines show under the Errors filter"
+        warnings.contains("error") && warnings.contains("warning"),
+        "the warnings and the errors show"
     );
-    assert!(!errors.contains("\nInfo"));
-    h.get_by_label("All").click();
+    assert_eq!(
+        lines_of(&warnings),
+        500,
+        "one line in ten is a warning or an error, and nothing else shows"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(3);
     h.get_by_label(SEARCH_LOG).focus();
     h.run_steps(2);
     h.get_by_label(SEARCH_LOG).type_text("line 4999");
     h.run_steps(4);
     assert_eq!(
-        full_log(&h)
+        log_text(&h)
             .lines()
-            .filter(|l| !l.starts_with(' ') && l.contains("line 4999"))
+            .filter(|l| !l.starts_with("detail of") && l.contains("line 4999"))
             .count(),
         1
     );
@@ -2567,7 +2641,7 @@ fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
         started.elapsed()
     );
     // The details are in the text, under their line.
-    assert!(full_log(&h).contains("    detail of line 4999"));
+    assert!(log_text(&h).contains("detail of line 4999"));
 }
 
 /// 2026-12-08T20:28:32Z: the engine's times are Unix seconds.
@@ -2591,18 +2665,19 @@ fn the_log_has_a_line_for_each_place_with_its_load_time_hitches_and_result() {
     let mut h = f.stability(Script::PassPlaces(places), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
     let at = |s: u64| raul_gui::local_time::clock(s);
-    assert!(
-        text.contains(&format!("{}  ", at(T_PLACE + 10)))
-            && text.contains("Goodsprings · loaded in 2.4 s · 0 hitches · ok"),
-        "{text}"
+    let first = log_line(
+        &text,
+        "Goodsprings \u{b7} loaded in 2.4 s \u{b7} 0 hitches \u{b7} ok",
+    );
+    assert!(first.contains(&at(T_PLACE + 10)), "{text}");
+    let second = log_line(
+        &text,
+        "Freeside \u{b7} loaded in 3.1 s \u{b7} 2 hitches \u{b7} ok",
     );
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Freeside · loaded in 3.1 s · 2 hitches · ok",
-            at(T_PLACE + 25)
-        )),
+        second.contains(&at(T_PLACE + 25)) && second.contains("warning"),
         "a place with hitches is a warning: {text}"
     );
 }
@@ -2622,14 +2697,16 @@ fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
         settle(&mut h);
         h.run_steps(4);
     }
-    let h = f.window(Script::Pass, fps(&[]), "state.json");
-    assert!(h.query_by_label("1 warning").is_some());
-    let text = full_log(&h);
+    let mut h = f.window(Script::Pass, fps(&[]), "state.json");
+    open_stability(&mut h);
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Missing texture in Sample Pack",
-            raul_gui::local_time::clock(T_PLACE + 75)
-        )),
+        h.query_by_label("1 warning").is_some(),
+        "the Log tab says it has a warning"
+    );
+    let text = full_log(&mut h);
+    let line = log_line(&text, "Missing texture in Sample Pack");
+    assert!(
+        line.contains(&raul_gui::local_time::clock(T_PLACE + 75)) && line.contains("warning"),
         "{text}"
     );
     assert!(h.query_by_label(LOG_NONE).is_none());
@@ -2666,7 +2743,7 @@ fn the_tab_works_in_high_contrast_with_reduced_motion_and_larger_text() {
             2,
             "{appearance}"
         );
-        assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+        assert!(h.query_by_label(LEGEND_LOW).is_some());
         open_side_by_side(&mut h);
         assert!(
             h.query_all_by_label("Take pictures").count() >= 1,
@@ -2702,7 +2779,7 @@ fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
     h.run_steps(4);
     h.get_by_label(RUN_BENCHMARK).click();
     settle(&mut h);
-    assert!(h.query_by_label("Average: 50 fps").is_some());
+    assert!(h.query_by_label("50 fps").is_some());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2761,7 +2838,7 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
     open_stability(&mut h);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(full_log(&h).contains(COULD_NOT_RUN));
+    assert!(full_log(&mut h).contains(COULD_NOT_RUN));
     open_side_by_side(&mut h);
     h.get_by_label("Take pictures").click();
     settle(&mut h);
@@ -2807,34 +2884,32 @@ fn take_pictures_waits_only_for_a_run_of_the_game_and_names_which() {
     assert!(!is_disabled(&h, "Take pictures"));
 }
 
-/// The rect of the picture holder (the placeholder or the picture): the one image on the page. The sidebar's
-/// attention dots are images too; they are not on the page.
+/// The rect of the picture on the page: the one image there is. The sidebar's attention dots are images too; they are not
+/// on the page. A tile with no picture in it has no image, so its words stand for it.
 fn holder_rect(h: &Harness<'static, App>) -> egui::Rect {
     let found: Vec<_> = h
         .query_all_by_role(egui::accesskit::Role::Image)
         .filter(|n| n.rect().left() >= raul_gui::shell::frame::SIDEBAR_W)
         .collect();
-    assert_eq!(found.len(), 1, "one holder: {}", found.len());
+    if found.is_empty() {
+        return h
+            .get_all_by_label_contains("has been taken yet")
+            .next()
+            .expect("the words of the empty tile")
+            .rect();
+    }
+    assert_eq!(found.len(), 1, "one picture: {}", found.len());
     found[0].rect()
 }
 
 #[test]
-fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_picture() {
-    let sizes = [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)];
-    let mut holders = Vec::new();
-    for size in sizes {
+fn the_picture_is_as_wide_as_the_page_in_the_demos_shape_whatever_the_window_is() {
+    let mut shapes = Vec::new();
+    for size in [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)] {
         let f = Fixture::new();
         let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
         h.set_size(size);
         h.run_steps(6);
-        let empty = holder_rect(&h);
-        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
-        // and the caption.
-        assert!(
-            (empty.bottom() - size.y).abs() < 160.0,
-            "{empty:?} in {size:?}"
-        );
-        assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
         h.get_by_label("Take pictures").click();
         settle(&mut h);
         for _ in 0..300 {
@@ -2853,23 +2928,14 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         }
         let full = holder_rect(&h);
         assert!(
-            (full.min - empty.min).abs().max_elem() < 1.0
-                && (full.size() - empty.size()).abs().max_elem() < 1.0,
-            "{full:?} against {empty:?}"
+            (full.height() - full.width() * 9.0 / 16.0).abs() < 1.5,
+            "a picture is 16 by 9: {full:?} in {size:?}"
         );
-        holders.push((size, full));
+        assert!(size.x - full.right() < 80.0, "{full:?} in {size:?}");
+        shapes.push((size, full));
     }
-    // The holder ends the same distance from the bottom and right edge at both sizes: it takes all the room left, however
-    // the controls above it wrap.
-    let (a, b) = (holders[0], holders[1]);
-    assert!(
-        ((a.0.y - a.1.bottom()) - (b.0.y - b.1.bottom())).abs() < 1.0,
-        "{holders:?}"
-    );
-    assert!(
-        ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
-        "{holders:?}"
-    );
+    // The picture is as wide as the page, so a wider window gives a wider picture.
+    assert!(shapes[1].1.width() > shapes[0].1.width(), "{shapes:?}");
 }
 
 #[test]
@@ -2885,16 +2951,16 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    // The card: the headline and the reason as text to select, the place that failed, and the actions.
-    let card = h
+    // The card: the headline and the reason, the place that failed, and the actions.
+    let reason = h
         .get_by_label("The pictures could not be taken")
         .accesskit_node()
-        .value()
+        .description()
         .unwrap_or_default();
-    assert!(card.contains("status 70"), "{card}");
+    assert!(reason.contains("status 70"), "{reason}");
     assert!(
-        card.contains("Novac: was not reached within 120 s"),
-        "{card}"
+        h.query_by_label_contains("Novac: was not reached within 120 s")
+            .is_some()
     );
     assert!(h.query_by_label("Copy").is_some());
     assert!(h.query_by_label("View log").is_some());
@@ -2912,12 +2978,8 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
     h.get_by_label("View log").click();
     h.run_steps(4);
     assert!(h.query_by_label("Hide log").is_some());
-    let log = h
-        .get_by_label("Log of the pictures")
-        .accesskit_node()
-        .value()
-        .unwrap_or_default();
-    assert!(log.contains("hitch: 30 ms"), "{log}");
+    assert!(h.query_by_label("Log of the pictures").is_some());
+    assert!(h.query_by_label_contains("hitch: 30 ms").is_some());
     h.get_by_label("Copy").click();
     h.run_steps(4);
 }

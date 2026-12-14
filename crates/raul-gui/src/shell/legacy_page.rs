@@ -56,6 +56,10 @@ impl App {
             repaint: Some(ui.ctx().clone()),
         };
         Self::take_task(&mut self.task_wait, ui, page, view, &mut cx);
+        // A page built from the components puts itself in the frame's slots.
+        if let Some(events) = page.frame(ui, shell, &mut cx) {
+            return events;
+        }
         let mut slots = Legacy {
             page,
             cx,
@@ -144,8 +148,6 @@ impl PageSlots for Legacy<'_, '_> {
                     page: header_icon(view),
                     icon: match view {
                         View::Flow(Flow::Ttw) => Some(Icon::Ttw),
-                        // The fine-tune page wears the sliders, the demo's `farset` header.
-                        View::Flow(Flow::LodSettings) => Some(Icon::Sliders),
                         _ => None,
                     },
                     parts: &parts,
@@ -209,6 +211,10 @@ impl PageSlots for Legacy<'_, '_> {
         crate::changes::bar(ui, full, &t, action, cx.shell.unsaved.as_mut(), self.view);
     }
 
+    fn keeps_end_room(&self) -> bool {
+        true
+    }
+
     fn column(&self) -> Option<f32> {
         (self.view == View::Flow(Flow::Setup)).then_some(crate::layout::WIZARD_WIDTH)
     }
@@ -237,7 +243,6 @@ pub(super) fn header_icon(view: View) -> PageId {
         View::Page(page) => page,
         View::Flow(Flow::Setup) => PageId::Home,
         View::Flow(Flow::Ttw) => PageId::Mods,
-        View::Flow(Flow::LodSettings) => PageId::Lod,
     }
 }
 

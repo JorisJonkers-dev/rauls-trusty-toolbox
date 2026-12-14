@@ -338,13 +338,14 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
     );
     for _ in 0..200 {
         h.run_steps(2);
-        if h.query_by_label(&shown).is_some() {
+        if h.query_all_by_label_contains(&shown).next().is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label(&shown).is_some(),
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some()
+            && h.query_all_by_label_contains(&shown).next().is_some(),
         "the Toolbox's own version is plain text, as a development build says it"
     );
     for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
@@ -751,8 +752,8 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         .with_size([1280.0, 1800.0])
         .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
     first.run_steps(8);
-    // Appearance starts folded, as the demo does: open it to reach the switch.
-    first.get_all_by_label("Appearance").next().unwrap().click();
+    // Appearance is a group of the More tab, open as the demo has it.
+    first.get_by_role_and_label(egui::Role::Tab, "More").click();
     first.run_steps(8);
     first
         .get_by_role_and_label(

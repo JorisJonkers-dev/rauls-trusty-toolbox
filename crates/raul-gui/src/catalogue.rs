@@ -157,6 +157,10 @@ pub fn all_texts() -> Vec<(&'static str, &'static str, &'static str)> {
         let owner = page.view().slug();
         all.extend(page.texts().iter().map(|(n, t)| (owner, *n, *t)));
     }
+    // What pages share is not a page's own: it is registered under its own name.
+    for (owner, texts) in crate::pages::shared_texts() {
+        all.extend(texts.iter().map(|(n, t)| (owner, *n, *t)));
+    }
     all
 }
 
@@ -166,6 +170,9 @@ pub fn all_errors() -> Vec<(&'static str, ErrorText)> {
     for page in crate::pages::registry() {
         let owner = page.view().slug();
         all.extend(page.errors().iter().map(|e| (owner, *e)));
+    }
+    for (owner, errors) in crate::pages::shared_errors() {
+        all.extend(errors.iter().map(|e| (owner, *e)));
     }
     all
 }

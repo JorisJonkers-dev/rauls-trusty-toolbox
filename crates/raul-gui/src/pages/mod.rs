@@ -10,6 +10,7 @@ pub mod benchmarks;
 pub mod bug_report;
 pub mod collection_choices;
 pub mod doctor;
+pub mod folders;
 pub mod game_settings;
 pub mod home;
 pub mod load_order;
@@ -19,10 +20,13 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
+pub mod setup_nexus;
 mod setup_view;
+pub mod shared;
 pub mod side_by_side;
 pub mod stability;
 pub mod ttw;
@@ -263,8 +267,11 @@ pub trait Page {
     /// Its title, from the catalogue.
     fn title(&self) -> &'static str;
 
-    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
-    fn state_line(&self) -> String;
+    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1). A ported page has its status in
+    /// its bar.
+    fn state_line(&self) -> String {
+        String::new()
+    }
 
     /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
     /// page gives none, the header shows [`Page::state_line`] plain.
@@ -297,8 +304,24 @@ pub trait Page {
         let _ = (ui, cx);
     }
 
-    /// Draws the page's content.
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+    /// Draws the page's content inside the old page adapter (`shell::legacy_page`). A page built from `crate::ui`
+    /// draws through [`Page::frame`] instead and leaves this alone.
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+        let _ = (ui, cx);
+    }
+
+    /// Draws the frame of the window with this page in its slots (`shell::frame::PageSlots`) and hands back what the
+    /// person did in the frame. A page built from `crate::ui` gives it; `None`, the default, is a page that still
+    /// runs inside the old adapter.
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        let _ = (ui, shell, cx);
+        None
+    }
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.
     fn restore(&mut self, state: &crate::store::AppState) {
@@ -424,13 +447,27 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(settings::Settings::default()),
         Box::new(setup::Setup::default()),
         Box::new(ttw::Ttw::default()),
-        Box::new(lod_settings::LodSettings::default()),
     ]
 }
 
 /// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
 pub fn dialog_fixtures() -> Vec<Fixture> {
     mods::dialog_fixtures()
+}
+
+/// The strings the pages share, by owner: they belong to no page, but the catalogue's checks cover them.
+pub fn shared_texts() -> [(&'static str, &'static [(&'static str, &'static str)]); 4] {
+    [
+        ("shared", shared::TEXTS),
+        ("folders", folders::TEXTS),
+        ("nexus-row", parts::nexus_row::TEXTS),
+        ("setup-nexus", setup_nexus::TEXTS),
+    ]
+}
+
+/// The errors the pages share, by owner.
+pub fn shared_errors() -> [(&'static str, &'static [ErrorText]); 2] {
+    [("shared", shared::ERRORS), ("folders", folders::ERRORS)]
 }
 
 /// Every page's fixtures.

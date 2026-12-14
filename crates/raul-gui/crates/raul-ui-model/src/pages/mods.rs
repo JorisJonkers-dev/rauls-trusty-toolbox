@@ -835,15 +835,14 @@ pub fn date_text(ms: u64) -> String {
     format!("{day} {name} {year}")
 }
 
-/// What the delete dialog says of a profile that loses the Mod: `Beautiful · 2 versions`, `Mine · 1 version`,
-/// `Hardcore · No version uses it`.
-pub fn removal_line(profile: &str, versions: usize) -> String {
-    let counted = match versions {
+/// What the delete dialog says of how many saved versions of a profile hold the Mod: `2 versions`, `1 version`,
+/// `No version uses it`.
+pub fn removal_note(versions: usize) -> String {
+    match versions {
         0 => "No version uses it".to_owned(),
         1 => "1 version".to_owned(),
         n => format!("{n} versions"),
-    };
-    format!("{profile} · {counted}")
+    }
 }
 
 /// The clock time of a moment (UTC, `17:02`), as the generated LOD row shows when it was made.
@@ -876,9 +875,9 @@ mod tests {
 
     #[test]
     fn the_delete_dialog_says_how_many_versions_of_a_profile_hold_the_mod() {
-        assert_eq!(removal_line("Hardcore", 0), "Hardcore · No version uses it");
-        assert_eq!(removal_line("Mine", 1), "Mine · 1 version");
-        assert_eq!(removal_line("Beautiful", 12), "Beautiful · 12 versions");
+        assert_eq!(removal_note(0), "No version uses it");
+        assert_eq!(removal_note(1), "1 version");
+        assert_eq!(removal_note(12), "12 versions");
     }
 
     #[test]

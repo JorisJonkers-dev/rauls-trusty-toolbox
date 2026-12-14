@@ -94,6 +94,7 @@ pub struct Status {
     title: Option<String>,
     size: f32,
     inline: bool,
+    wrap: bool,
 }
 
 impl Default for Status {
@@ -111,6 +112,7 @@ impl Status {
             title: None,
             size: SIZE,
             inline: false,
+            wrap: false,
         }
     }
 
@@ -144,6 +146,13 @@ impl Status {
         self
     }
 
+    /// A long label wraps in the room it has, under its icon's first line, instead of running past the edge (a
+    /// message in a row of a list; the demo's text there is short, the app's comes from the masterlist).
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
     /// `fixed`: in a header line it keeps its size. egui never shrinks a control, so this changes nothing.
     pub fn fixed(self, _fixed: bool) -> Self {
         self
@@ -171,14 +180,24 @@ impl Status {
         let (icon, tone) = self.kind.look();
         let colour = tone.color(&c);
         let in_card = context::place(ui) == Some(Place::Catcard);
+        let before = if self.inline { INLINE_GAP } else { 0.0 };
         let galley = (!self.label.is_empty()).then(|| {
             let font = tokens::semibold(ui, tokens::FS);
-            ui.painter()
-                .layout_no_wrap(self.label.clone(), font, colour)
+            if self.wrap {
+                let room = ui.available_width() - before - self.size - tokens::BTN_IG;
+                let mut job = egui::text::LayoutJob::single_section(
+                    self.label.clone(),
+                    egui::TextFormat::simple(font, colour),
+                );
+                job.wrap = egui::text::TextWrapping::wrap_at_width(room.max(0.0));
+                ui.painter().layout_job(job)
+            } else {
+                ui.painter()
+                    .layout_no_wrap(self.label.clone(), font, colour)
+            }
         });
         let words = galley.as_ref().map_or(0.0, |g| tokens::BTN_IG + g.size().x);
         let content = self.size + words;
-        let before = if self.inline { INLINE_GAP } else { 0.0 };
         let size = if in_card {
             egui::vec2(ui.available_width(), tokens::H)
         } else {
@@ -207,8 +226,14 @@ impl Status {
             } else {
                 rect.left() + before
             };
+            // A wrapped label keeps its icon beside the first line.
+            let line = galley
+                .as_ref()
+                .filter(|_| self.wrap)
+                .and_then(|g| g.rows.first().map(|r| r.height()));
+            let middle = line.map_or(rect.center().y, |h| rect.top() + h.max(self.size) / 2.0);
             let square = egui::Rect::from_min_size(
-                egui::pos2(left, rect.center().y - self.size / 2.0),
+                egui::pos2(left, middle - self.size / 2.0),
                 egui::Vec2::splat(self.size),
             );
             let mut drawn = Icon::new(icon).color(colour).spin(self.kind == Kind::Run);
@@ -220,7 +245,11 @@ impl Status {
             if let Some(galley) = galley {
                 let at = egui::pos2(
                     square.right() + tokens::BTN_IG,
-                    rect.center().y - galley.size().y / 2.0,
+                    if line.is_some() {
+                        rect.top()
+                    } else {
+                        rect.center().y - galley.size().y / 2.0
+                    },
                 );
                 ui.painter().galley(at, galley, colour);
             }
@@ -372,6 +401,25 @@ mod tests {
         );
         let big = testing::node(&h, egui::Role::Image, "ok").rect();
         testing::assert_close(big.width(), 24.0);
+    }
+
+    #[test]
+    fn a_long_label_that_wraps_stays_in_its_room_and_a_plain_one_runs_on() {
+        let long = "A message from the masterlist that is a whole sentence long and goes on and on";
+        let h = testing::harness(|ui| {
+            ui.allocate_ui(egui::vec2(200.0, 400.0), |ui| {
+                Status::new().kind(Kind::Warn).label(long).wrap(true).show(ui);
+                Status::new().kind(Kind::Info).label(long).show(ui);
+            });
+        });
+        let labels: Vec<egui::Rect> = h
+            .query_all_by_role_and_label(egui::Role::Label, long)
+            .map(|n| n.rect())
+            .collect();
+        assert_eq!(labels.len(), 2);
+        assert!(labels[0].width() <= 200.0 + 0.5, "{:?}", labels[0]);
+        assert!(labels[0].height() > labels[1].height() * 1.5, "it wraps onto more lines");
+        assert!(labels[1].width() > 300.0, "a plain status does not wrap");
     }
 
     #[test]
