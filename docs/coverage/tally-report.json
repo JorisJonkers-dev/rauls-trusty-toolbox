@@ -1013,7 +1013,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/settings.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
+                "crates/raul-gui/src/pages/settings/tests.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
               ],
               "platforms": {
                 "linux": true,
