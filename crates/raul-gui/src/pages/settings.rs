@@ -8,8 +8,7 @@
 //! are the System page's Folders too: both pages hold one [`Folders`] (`pages/folders.rs`). More shows appearance,
 //! the update check and the engine channel, and the bug report and the setup restart.
 //!
-//! Where the app differs from the demo: the Nexus key is saved with Enter or Save (the demo saves as the person
-//! types), the engine channel is shown but cannot be changed, because no `raul` command sets it (ADR-0003: the
+//! Where the app differs from the demo: the Nexus key also saves with Enter or Save, which the demo lacks, the engine channel is shown but cannot be changed, because no `raul` command sets it (ADR-0003: the
 //! window does nothing the command line cannot), and Tale of Two Wastelands shows whether it is a Mod, which the demo
 //! has no state for. The demo has no About row: the About dialog is in the command palette.
 //!

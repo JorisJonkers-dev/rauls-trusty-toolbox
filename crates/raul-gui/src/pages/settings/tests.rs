@@ -1408,6 +1408,19 @@ fn without_a_keyring_save_keeps_the_key_in_a_file_and_the_page_says_so() {
 }
 
 #[test]
+fn the_key_saves_by_itself_once_it_is_typed_and_left_alone() {
+    let keyring = Arc::new(Memory::default());
+    let (mut h, dir) = check_window(keyring.clone(), "as-typed", Arc::new(Premium));
+    until(&mut h, key_field_shown);
+    type_key(&mut h);
+    // No Save, no Enter: the key is stored once the typing stopped.
+    until(&mut h, |_| keyring.value.lock().unwrap().is_some());
+    assert_eq!(keyring.value.lock().unwrap().as_deref(), Some(TYPED));
+    until(&mut h, |h| h.first_label("Courier6").is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn enter_saves_the_key_too() {
     let keyring = Arc::new(Memory::default());
     let (mut h, dir) = check_window(keyring.clone(), "enter", Arc::new(Premium));
