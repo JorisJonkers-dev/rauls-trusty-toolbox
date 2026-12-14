@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797208200040,
+  "lastUpdate": 1797208903336,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23029,6 +23029,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.855075,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f6de43d629b5a6918db2d91519fbedfaed0311f",
+          "message": "test(gui): wait on state, not frame counts, in two flaky dialog tests (#1120)\n\nThe failed-mod queue test now waits on the recorded install with a deadline instead of ending its wait silently. The smallest-window test waits for the archive picture and the dialog to take its size before measuring Next. Fixes #1111, fixes #1114.",
+          "timestamp": "2026-12-14T01:39:48+01:00",
+          "tree_id": "f8a2c142eb6be4026e3a33055ae8a280f3ba3846",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/0f6de43d629b5a6918db2d91519fbedfaed0311f"
+        },
+        "date": 1797208901941,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.164446,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.425979,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 39.430472,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.011374,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.133401,
             "unit": "ms"
           }
         ]
