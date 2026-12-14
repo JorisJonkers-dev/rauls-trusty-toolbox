@@ -26,7 +26,6 @@ pub mod watch;
 
 pub use helpers::*;
 pub use quit::QUIT_ACTION;
-pub use toasts::{snack_indicator, toast_frame};
 pub use watch::instance_of;
 
 use crate::catalogue as msg;
@@ -94,8 +93,8 @@ pub struct App {
     changes: Vec<PendingChange>,
     /// The views behind and ahead of the one on show, for Back and Forward.
     history: history::History,
-    /// The popup of the profile menu, once the top bar's chip has been drawn.
-    profile_popup: Option<egui::Id>,
+    /// Where the profile chip is while the profile menu is open under it; `None` while the menu is closed.
+    profile_anchor: Option<egui::Rect>,
 }
 
 impl std::fmt::Debug for App {
@@ -138,7 +137,7 @@ impl App {
             task_wait: None,
             changes: Vec::new(),
             history: history::History::default(),
-            profile_popup: None,
+            profile_anchor: None,
         }
     }
 
@@ -352,19 +351,18 @@ impl App {
         self.history.follow(self.view);
         let shell = self.shell_view(&ctx);
         let events = self.draw_frame(ui, &shell);
-        self.frame_events(&ctx, &events);
-        let t = self.tokens;
-        self.dialogs.show(&ctx, &t);
+        self.frame_events(ui, &events);
+        self.dialogs.show(ui);
         // Before the dialog is drawn, so one that a failed change brings back shows in this frame.
         self.track_changes();
-        crate::changes::dialog(&ctx, &t, self.shell.unsaved.as_mut());
+        crate::changes::dialog(ui, self.shell.unsaved.as_mut());
         self.run_changes_requests();
-        self.overlays.shortcuts(&ctx, &t);
-        if let Some(pick) = self.overlays.palette(&ctx, &t) {
+        self.overlays.shortcuts(ui);
+        if let Some(pick) = self.overlays.palette(ui) {
             self.run_pick(pick);
         }
         self.answers();
-        self.toast_layer(&ctx);
+        self.toast_layer(ui);
         self.route_stability(&ctx);
         // After the frame's UI, so a dialog or a text field it opened already holds the keys.
         self.keys(&ctx);
@@ -566,9 +564,7 @@ impl App {
             profile: self.profiles.active().name.clone(),
             can_back: self.history.can_back(),
             can_fwd: self.history.can_fwd(),
-            profile_open: self
-                .profile_popup
-                .is_some_and(|id| egui::Popup::is_id_open(ctx, id)),
+            profile_open: self.profile_anchor.is_some(),
             play: play::play_button(&state, played),
             nav: nav::nav_groups(view, dot_of, &busy),
             cur: nav::current_id(view).to_owned(),
@@ -579,10 +575,15 @@ impl App {
     }
 
     /// Acts on what the person did in the frame.
-    fn frame_events(&mut self, ctx: &egui::Context, events: &FrameEvents) {
+    fn frame_events(&mut self, ui: &mut egui::Ui, events: &FrameEvents) {
         if let Some(chip) = &events.profile_chip {
-            self.profile_popup = Some(egui::Popup::default_response_id(chip));
-            self.profile_menu(chip);
+            let open = self.profile_anchor.is_some() != chip.clicked();
+            self.profile_anchor = open.then_some(chip.rect);
+        } else {
+            self.profile_anchor = None;
+        }
+        if self.profile_anchor.is_some() {
+            self.profile_menu(ui);
         }
         match events.press {
             Some(Press::Nav(page) | Press::Play(PlayPress::Show(page))) => {
@@ -601,7 +602,8 @@ impl App {
             Some(Press::Shortcuts) => self.overlays.open_shortcuts(),
             // A status line that reports a failure is an error surface too: its details can be copied.
             Some(Press::CopyDetails(why)) => {
-                ctx.copy_text(copy_text(why.what, why.what, why.detail));
+                ui.ctx()
+                    .copy_text(copy_text(why.what, why.what, why.detail));
             }
             None => {}
         }
@@ -898,13 +900,9 @@ mod tests {
             .with_accessibility_check(false)
             .with_context_setup(crate::set_up)
             .build_ui(move |ui| {
-                crate::changes::dialog(
-                    ui.ctx(),
-                    &crate::theme::DARK,
-                    Some(&mut drawn.borrow_mut()),
-                );
+                crate::changes::dialog(ui, Some(&mut drawn.borrow_mut()));
             });
-        h.run();
+        h.run_steps(8);
         h.get_by_label(crate::changes::CREATE).click();
         h.run_steps(2);
         let asked = kept.borrow().clone();
@@ -1115,9 +1113,9 @@ mod tests {
             .with_accessibility_check(false)
             .with_context_setup(crate::set_up)
             .build_ui(move |ui| {
-                crate::changes::dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
+                crate::changes::dialog(ui, Some(&mut unsaved));
             });
-        h.run();
+        h.run_steps(8);
         h.query_by_role_and_label(Role::TextInput, crate::changes::NAME_LABEL)
             .and_then(|field| field.accesskit_node().value())
     }

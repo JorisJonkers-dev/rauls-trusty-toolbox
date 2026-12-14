@@ -99,17 +99,17 @@ fn the_bar_is_centred_on_a_page_with_no_action_bar() {
     f.shell.unsaved = Some(changes::sample());
     let mut h = harness(1280.0, f);
     h.run_steps(8);
-    // The content is the window less the sidebar (`App.vue`: 184 points): the bar is centred in it.
-    let bar = h.get_by_label("View changes").rect();
-    let frame = h
-        .query_by_label("You have unsaved changes")
-        .expect("the note")
+    // The bar floats at the bottom right of the page (`UiActionBar`): it ends `RIGHT` and the gap of its card off the
+    // right edge of the window.
+    let bar = h
+        .get_by_role_and_label(egui::accesskit::Role::Toolbar, raul_gui::changes::BAR_LABEL)
         .rect();
-    let centre = f32::midpoint(frame.min.x, bar.max.x + 6.0);
-    let content_centre = f32::midpoint(raul_gui::shell::frame::SIDEBAR_W, 1280.0);
+    assert!(h.query_by_label("You have unsaved changes").is_some());
+    let edge = 1280.0 - raul_gui::ui::action_bar::RIGHT - raul_gui::ui::tokens::GAP_L;
     assert!(
-        (centre - content_centre).abs() < 40.0,
-        "centred in the content, at {centre}"
+        (bar.right() - edge).abs() < 1.5,
+        "at the bottom right, ending at {}",
+        bar.right()
     );
 }
 
@@ -152,7 +152,10 @@ fn the_bar_sits_below_the_list_in_a_narrow_window() {
 fn the_list_names_each_section_with_its_count_and_its_lines() {
     let mut h = installed();
     open_list(&mut h);
-    assert!(h.query_by_label("Changes to Mine").is_some());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_some()
+    );
     assert!(h.query_by_label("Enabled or disabled (1)").is_some());
     assert!(h.query_by_label("Tale of Two Wastelands (1)").is_some());
     assert!(h.query_by_label("Wasteland Flora Overhaul").is_some());
@@ -236,7 +239,10 @@ fn undoing_every_change_leaves_nothing_to_list() {
     assert!(h.query_by_label("No changes left.").is_some());
     h.get_by_label("Close").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Changes to Mine").is_none());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_none()
+    );
 }
 
 #[test]
@@ -245,7 +251,10 @@ fn discard_all_drops_every_change_and_closes_the_list() {
     open_list(&mut h);
     h.get_by_label("Discard all").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Changes to Mine").is_none());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_none()
+    );
     assert!(
         h.query_by_label("View changes").is_none(),
         "the bar is gone"
@@ -258,7 +267,10 @@ fn save_to_the_current_version_closes_the_bar() {
     open_list(&mut h);
     h.get_by_label("Save to First version").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Changes to Mine").is_none());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_none()
+    );
     assert!(
         h.query_by_label("View changes").is_none(),
         "the bar is gone"
@@ -271,7 +283,10 @@ fn escape_closes_the_list_and_the_bar_stays() {
     open_list(&mut h);
     h.key_press(Key::Escape);
     h.run_steps(6);
-    assert!(h.query_by_label("Changes to Mine").is_none());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_none()
+    );
     assert!(h.query_by_label("View changes").is_some());
 }
 
@@ -281,7 +296,10 @@ fn a_new_version_needs_a_free_name_and_is_made_with_create() {
     open_list(&mut h);
     h.get_by_label("Create new version…").click();
     h.run_steps(6);
-    assert!(h.query_by_label("Create new version").is_some());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Create new version")
+            .is_some()
+    );
     assert!(
         h.get_by_label("Create").accesskit_node().is_disabled(),
         "Create waits for a name"
@@ -292,8 +310,7 @@ fn a_new_version_needs_a_free_name_and_is_made_with_create() {
         .type_text("First version");
     h.run_steps(4);
     assert!(
-        h.query_by_label("A version with that name exists.")
-            .is_some(),
+        h.query_by_role(egui::accesskit::Role::Alert).is_some(),
         "a taken name says so"
     );
     assert!(h.get_by_label("Create").accesskit_node().is_disabled());
@@ -341,7 +358,10 @@ fn back_returns_to_the_list_of_changes() {
 fn the_name_step_says_what_stays_and_escape_closes_the_dialog() {
     let mut h = harness(1280.0, fixture("mods", "changes-create"));
     h.run_steps(8);
-    assert!(h.query_by_label("Create new version").is_some());
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Create new version")
+            .is_some()
+    );
     assert!(
         h.query_by_label_contains("First version stays as it was.")
             .is_some()
@@ -406,7 +426,8 @@ fn discard_all_after_one_change_of_each_kind_leaves_no_changes_and_no_bar() {
     h.get_by_label("Discard all").click();
     h.run_steps(6);
     assert!(
-        h.query_by_label("Changes to Mine").is_none(),
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, "Changes to Mine")
+            .is_none(),
         "the list is closed"
     );
     assert!(h.query_by_label("View changes").is_none(), "no changes bar");

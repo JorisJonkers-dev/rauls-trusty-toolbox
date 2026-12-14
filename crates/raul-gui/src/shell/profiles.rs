@@ -5,10 +5,9 @@
 use super::App;
 use crate::catalogue as msg;
 use crate::dialog::{Answer, Dialog, NameField};
-use crate::icons::{self, Icon};
-use crate::theme::{self, Tokens};
-use crate::widgets;
-use eframe::egui::{self, Color32, RichText, Stroke};
+use crate::ui::menu::{Align, Menu};
+use crate::ui::types::{IconName, MenuItem as UiItem};
+use eframe::egui;
 use raul_ui_model::dialog::Named;
 use raul_ui_model::job::JobState;
 use raul_ui_model::profiles::{DUPLICATE_PROFILE_BODY, MenuItem, Profile, ProfileAction, Profiles};
@@ -20,71 +19,26 @@ pub(super) const PROFILE_RENAME: &str = "profile-rename";
 pub(super) const PROFILE_DELETE: &str = "profile-delete";
 
 impl App {
-    /// The profile menu under `anchor` (a profile chip): the profiles with the active one checked, then New,
-    /// Duplicate, Rename and Delete.
+    /// The profile menu under the top bar's chip (`UiMenu`, the demo's profile menu): the profiles with the active one
+    /// checked, then New, Duplicate, Rename and Delete.
     /// Switching calls [`Profiles::switch`] with no toast; the other four open their dialog.
-    pub(super) fn profile_menu(&mut self, anchor: &egui::Response) {
-        let t = self.tokens;
+    pub(super) fn profile_menu(&mut self, ui: &mut egui::Ui) {
         let busy = self
             .jobs
             .table()
             .jobs()
             .iter()
             .any(|j| matches!(j.state, JobState::Running));
-        let items = self.menu_items(busy);
-        let mut chosen = None;
-        egui::Popup::menu(anchor)
-            .align(egui::RectAlign::BOTTOM_START)
-            .width(250.0)
-            .gap(6.0)
-            .frame(
-                // `.menu`: `raise2` with a deep shadow and a faint edge.
-                egui::Frame::new()
-                    .fill(t.raise2.color())
-                    .stroke(Stroke::new(
-                        1.0,
-                        if theme::display(&anchor.ctx).high_contrast {
-                            t.line.color()
-                        } else {
-                            // The menu is `raise2`, like the rows of a card behind it: a faint edge keeps it apart.
-                            Color32::from_white_alpha(18)
-                        },
-                    ))
-                    .corner_radius(14)
-                    .inner_margin(egui::Margin::same(6))
-                    .shadow(egui::Shadow {
-                        offset: [0, 14],
-                        blur: 40,
-                        spread: 0,
-                        color: Color32::from_black_alpha(153),
-                    }),
-            )
-            .show(|ui| {
-                ui.set_width(238.0);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                menu_head(ui, &t, msg::PROFILES);
-                let mut after_profiles = false;
-                for item in &items {
-                    if !after_profiles && !matches!(item.action, ProfileAction::Switch(_)) {
-                        after_profiles = true;
-                        // `.sepm`: a hairline with 6 above and below and 8 in from each side.
-                        ui.add_space(6.0);
-                        let (rect, _) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), 1.0),
-                            egui::Sense::hover(),
-                        );
-                        ui.painter().rect_filled(
-                            rect.shrink2(egui::vec2(8.0, 0.0)),
-                            0.0,
-                            t.line.color(),
-                        );
-                        ui.add_space(6.0);
-                    }
-                    if menu_row(ui, &t, item).clicked() {
-                        chosen = Some(item.action.clone());
-                    }
-                }
-            });
+        let rows = self.menu_items(busy);
+        let (items, actions) = menu_rows(&rows);
+        let out = Menu::new(msg::PROFILES, &items)
+            .anchor(self.profile_anchor)
+            .align(Align::Left)
+            .show(ui);
+        let chosen = out.pick.and_then(|i| actions.get(i).cloned().flatten());
+        if out.pick.is_some() || out.close.is_some() {
+            self.profile_anchor = None;
+        }
         match chosen {
             // A switch shows no toast: the demo has none for it.
             Some(ProfileAction::Switch(id)) => {
@@ -313,85 +267,92 @@ pub(super) fn default_profiles() -> Profiles {
     )
 }
 
-/// One row of the profile menu: a check at the left for the active profile, the label, and the muted note at the
-/// right. A row that is not offered (disabled) is dimmed and explains itself.
-pub(super) fn menu_row(ui: &mut egui::Ui, t: &Tokens, item: &MenuItem) -> egui::Response {
-    let base = theme::base(ui.ctx());
-    let offered = !item.disabled;
-    let colour = if item.danger {
-        t.err
-    } else if offered || item.checked {
-        t.text
-    } else {
-        t.muted
-    };
-    let label = ui.painter().layout_no_wrap(
-        item.label.clone(),
-        egui::FontId::proportional(base),
-        colour.color(),
-    );
-    let note = item.note.map(|n| {
-        ui.painter().layout_no_wrap(
-            n.to_owned(),
-            egui::FontId::proportional(base * 16.0 / 14.0 * 0.8),
-            t.muted.color(),
-        )
-    });
-    let width = ui.available_width();
-    let sense = if offered {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 38.0), sense);
-    let response = widgets::hand(response);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Button, offered, item.checked, &item.label)
-    });
-    if offered && (response.hovered() || response.has_focus()) {
-        ui.painter().rect_filled(rect, 10.0, t.sel.color());
+/// The profile menu as `UiMenu` takes it: a heading, the profiles (the active one checked, the radio of the demo's
+/// menu), a separator, then the four actions; and what each line does, in the same order (`None` for the heading and the
+/// separator). A line that is not offered is dimmed and explains itself by its note.
+pub(super) fn menu_rows(rows: &[MenuItem]) -> (Vec<UiItem>, Vec<Option<ProfileAction>>) {
+    let mut items = vec![UiItem::head(msg::PROFILES)];
+    let mut actions = vec![None];
+    let mut after_profiles = false;
+    for row in rows {
+        let profile = matches!(row.action, ProfileAction::Switch(_));
+        if !after_profiles && !profile {
+            after_profiles = true;
+            items.push(UiItem::sep());
+            actions.push(None);
+        }
+        let mut item = UiItem::item(row.label.clone())
+            .dis(row.disabled)
+            .danger(row.danger);
+        item = if row.checked {
+            item.icon(IconName::Check).cur(true)
+        } else {
+            item.icon(crate::widgets::action_icon_of(&row.action))
+        };
+        if profile {
+            item = item.cur(row.checked);
+        }
+        if let Some(note) = row.note {
+            item = item.note(note);
+        }
+        items.push(item);
+        actions.push(Some(row.action.clone()));
     }
-    let p = ui.painter();
-    let at = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + 20.0, rect.center().y),
-        egui::vec2(16.0, 16.0),
-    );
-    if item.checked {
-        // The demo's `check` at 16 in the accent: the active profile.
-        icons::paint(p, at, Icon::Check, t.accent.color());
-    } else {
-        widgets::action_icon(p, at, &item.action, colour.color());
-    }
-    p.galley(
-        egui::pos2(rect.left() + 38.0, rect.center().y - label.size().y / 2.0),
-        label,
-        colour.color(),
-    );
-    if let Some(note) = note {
-        p.galley(
-            egui::pos2(
-                rect.right() - 12.0 - note.size().x,
-                rect.center().y - note.size().y / 2.0,
-            ),
-            note,
-            t.muted.color(),
-        );
-    }
-    response
+    (items, actions)
 }
 
-/// A heading in a menu (`.mh`): small uppercase bold muted text, 8 above, 4 below and 12 in from the left.
-pub(super) fn menu_head(ui: &mut egui::Ui, t: &Tokens, text: &str) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.add_space(12.0);
-        ui.label(
-            RichText::new(text.to_uppercase())
-                .size(theme::base(ui.ctx()) * 16.0 / 14.0 * 0.74)
-                .family(egui::FontFamily::Name(theme::SEMIBOLD.into()))
-                .color(t.muted.color())
-                .extra_letter_spacing(0.9),
-        );
-    });
-    ui.add_space(4.0);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn two() -> Profiles {
+        let mut profiles = default_profiles();
+        profiles
+            .create("Hardcore", "hardcore".to_owned())
+            .expect("a new name");
+        profiles.switch("default");
+        profiles
+    }
+
+    #[test]
+    fn the_menu_is_a_heading_the_profiles_a_separator_then_the_four_actions() {
+        let rows = two().menu(false, |id| id == "hardcore");
+        let (items, actions) = menu_rows(&rows);
+        assert_eq!(items.len(), actions.len());
+        assert_eq!(items[0].head.as_deref(), Some(msg::PROFILES));
+        assert_eq!(actions[0], None);
+        assert!(items[3].sep, "a separator after the two profiles");
+        assert_eq!(actions[3], None);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i.label.as_deref()).collect();
+        assert_eq!(labels.len(), 6);
+        assert_eq!(&labels[..2], ["Default", "Hardcore"]);
+        assert!(labels[2].starts_with("New profile"));
+        assert!(matches!(actions[1], Some(ProfileAction::Switch(ref id)) if id == "default"));
+        assert!(matches!(actions[4], Some(ProfileAction::New)));
+        assert!(matches!(actions.last(), Some(Some(ProfileAction::Delete))));
+    }
+
+    #[test]
+    fn the_active_profile_is_the_chosen_radio_and_a_note_says_what_is_not_tested() {
+        let rows = two().menu(false, |id| id == "hardcore");
+        let (items, _) = menu_rows(&rows);
+        assert_eq!(items[1].cur, Some(true));
+        assert_eq!(items[1].icon, Some(IconName::Check));
+        assert_eq!(items[2].cur, Some(false));
+        assert_eq!(items[2].icon, Some(IconName::User));
+        assert_eq!(items[2].note.as_deref(), Some("not tested"));
+        assert_eq!(items[1].note, None);
+        // The four actions are plain items with the icon of what they do, and Delete is red.
+        assert_eq!(items[4].cur, None);
+        assert_eq!(items[4].icon, Some(IconName::Plus));
+        assert!(items.last().is_some_and(|delete| delete.danger));
+    }
+
+    #[test]
+    fn another_profile_cannot_be_switched_to_while_a_job_runs() {
+        let rows = two().menu(true, |_| false);
+        let (items, _) = menu_rows(&rows);
+        assert!(!items[1].dis, "the active profile stays");
+        assert!(items[2].dis, "the other one waits for the job");
+    }
 }

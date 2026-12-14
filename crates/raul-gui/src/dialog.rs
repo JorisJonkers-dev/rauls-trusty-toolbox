@@ -269,133 +269,41 @@ impl Dialogs {
         }
     }
 
-    /// Draws the open dialog, if any, over everything else (the demo's `.scrim` and `.dlg`).
-    #[allow(clippy::too_many_lines)]
-    pub fn show(&mut self, ctx: &egui::Context, tokens: &crate::theme::Tokens) {
-        use crate::widgets::{ButtonKind, button};
-        let Some(mut dialog) = self.open.clone() else {
+    /// Draws the open dialog, if any, over everything else (`UiDialog`: the scrim and the box), built from the
+    /// components of `crate::ui` like the demo's `ConfirmDialog`, `NameDialog` and `FolderPicker`.
+    pub fn show(&mut self, ui: &mut egui::Ui) {
+        use crate::ui::dialog::Dialog as UiDialog;
+        let Some(dialog) = self.open.clone() else {
             return;
         };
         let focus = std::mem::take(&mut self.focus_pending);
-        let frame = egui::Frame::new()
-            .fill(tokens.raise.color())
-            .corner_radius(20)
-            .inner_margin(egui::Margin::symmetric(22, 20))
-            .shadow(egui::Shadow {
-                offset: [0, 12],
-                blur: 40,
-                spread: 0,
-                color: egui::Color32::from_black_alpha(150),
+        let chosen = std::cell::Cell::new(None);
+        let other = std::cell::Cell::new(false);
+        let valid = std::cell::Cell::new(true);
+        let shown = std::cell::RefCell::new(dialog);
+        let (title, wide, detail) = {
+            let d = shown.borrow();
+            (d.title.clone(), d.picks.is_some(), d.body.join("\n"))
+        };
+        let ok = UiDialog::id_of(&title).with("ok");
+        let out = UiDialog::new(title)
+            .size(if wide {
+                crate::ui::dialog::Size::Wide
+            } else {
+                crate::ui::dialog::Size::Small
+            })
+            .actions(|ui| Self::actions(ui, &shown.borrow(), ok, &chosen, &detail))
+            .show(ui, |ui| {
+                let (mut c, mut o, mut v) = (None, false, true);
+                Self::content(ui, &mut shown.borrow_mut(), focus, &mut c, &mut o, &mut v);
+                if c.is_some() {
+                    chosen.set(c);
+                }
+                other.set(other.get() | o);
+                valid.set(valid.get() & v);
             });
-        let mut chosen = None;
-        let mut other = false;
-        let response = egui::Modal::new(egui::Id::unique(("dialog", dialog.id)))
-            .frame(frame)
-            .backdrop_color(egui::Color32::from_black_alpha(140))
-            .show(ctx, |ui| {
-                ui.set_width(476.0_f32.min(ui.ctx().content_rect().width() - 70.0));
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(&dialog.title)
-                            .text_style(crate::theme::title_style())
-                            .size(crate::theme::base(ctx) * 1.25),
-                    )
-                    .wrap()
-                    .selectable(true),
-                );
-                ui.add_space(6.0);
-                let mut valid = true;
-                if let Some(field) = &mut dialog.name {
-                    let check = field.check();
-                    valid = check.is_ok();
-                    let enter = Self::name_field(ui, tokens, field, &check, focus);
-                    if enter && valid {
-                        chosen = Some(Answer::Confirmed);
-                    }
-                    ui.add_space(12.0);
-                }
-                if let Some(error) = &dialog.error {
-                    // The dialog's own paragraphs are the detail; the shared widget adds the copy button.
-                    let detail = dialog.body.join("\n");
-                    crate::shell::error_widget(ui, tokens, error.detail, error.what, &detail);
-                } else {
-                    for paragraph in &dialog.body {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(paragraph).color(tokens.muted.color()),
-                            )
-                            .wrap()
-                            .selectable(true),
-                        );
-                    }
-                }
-                if let Some(list) = &mut dialog.picks {
-                    for (i, row) in list.rows.iter().enumerate() {
-                        let sub = row.path.display().to_string();
-                        let picked = crate::widgets::Row {
-                            title: &row.name,
-                            sub: Some(&sub),
-                            selected: list.selected == Some(i),
-                        }
-                        .show(ui, |ui| {
-                            if let Some(free) = &row.free {
-                                ui.label(egui::RichText::new(free).color(tokens.muted.color()));
-                            }
-                        });
-                        if picked.clicked() {
-                            list.selected = Some(i);
-                        }
-                    }
-                    if let Some(label) = &list.other {
-                        let asked = crate::widgets::Row {
-                            title: label,
-                            sub: None,
-                            selected: false,
-                        }
-                        .show(ui, |_| {});
-                        if asked.clicked() {
-                            other = true;
-                            chosen = Some(Answer::Confirmed);
-                        }
-                    }
-                    valid = list.selected.is_some();
-                }
-                ui.add_space(12.0);
-                crate::widgets::dialog_footer(ui, |ui| {
-                    if let Some(action) = &dialog.action {
-                        let kind = if dialog.danger {
-                            ButtonKind::Danger
-                        } else {
-                            ButtonKind::Primary
-                        };
-                        let primary = ui.add_enabled_ui(valid, |ui| button(ui, kind, action));
-                        if primary.inner.clicked() {
-                            chosen = Some(Answer::Confirmed);
-                        }
-                        // Cancel is the demo's ghost button: muted text, no fill, the kit's 18 px of padding.
-                        let cancel = egui::Button::new(
-                            egui::RichText::new(crate::catalogue::CANCEL)
-                                .color(tokens.muted.color())
-                                .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
-                        )
-                        .frame(false)
-                        .min_size(egui::vec2(0.0, 40.0));
-                        if !dialog.busy
-                            && ui
-                                .scope(|ui| {
-                                    ui.spacing_mut().button_padding.x = 18.0;
-                                    ui.add(cancel)
-                                })
-                                .inner
-                                .clicked()
-                        {
-                            chosen = Some(Answer::Closed);
-                        }
-                    } else if button(ui, ButtonKind::Primary, crate::catalogue::CLOSE).clicked() {
-                        chosen = Some(Answer::Closed);
-                    }
-                });
-            });
+        let mut dialog = shown.into_inner();
+        let (mut chosen, other) = (chosen.get(), other.get());
         if let (Some(open), Some(field)) = (&mut self.open, dialog.name.take()) {
             open.name = Some(field);
         }
@@ -413,7 +321,7 @@ impl Dialogs {
             }
             open.picks = Some(list);
         }
-        if chosen.is_none() && response.should_close() {
+        if chosen.is_none() && out.close {
             chosen = Some(Answer::Closed);
         }
         if let Some(answer) = chosen {
@@ -421,35 +329,182 @@ impl Dialogs {
         }
     }
 
-    /// The name field: its caption, the input, and the live error under it. Returns whether Enter was pressed in it.
-    fn name_field(
+    /// The buttons of the open dialog: Close for an info dialog, else Cancel and the action, which waits until the
+    /// content is acceptable.
+    fn actions(
         ui: &mut egui::Ui,
-        t: &crate::theme::Tokens,
-        field: &mut NameField,
-        check: &Result<String, raul_ui_model::dialog::NameError>,
-        focus: bool,
-    ) -> bool {
-        ui.add(egui::Label::new(
-            egui::RichText::new(&field.label)
-                .family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
-        ));
-        ui.add_space(4.0);
-        let input = crate::widgets::TextField::new(&mut field.value, "")
-            .id(name_field_id())
-            .char_limit(NAME_MAX)
-            .show(ui);
-        if focus {
-            input.request_focus();
-        }
-        if let Err(e) = check
-            && let Some(text) = e.text(field.named)
+        dialog: &Dialog,
+        ok: egui::Id,
+        chosen: &std::cell::Cell<Option<Answer>>,
+        detail: &str,
+    ) {
+        use crate::ui::button::{Button, Kind};
+        let Some(action) = &dialog.action else {
+            if Button::new()
+                .kind(Kind::Primary)
+                .label(crate::catalogue::CLOSE)
+                .k(ok)
+                .show(ui)
+                .clicked()
+            {
+                chosen.set(Some(Answer::Closed));
+            }
+            return;
+        };
+        if let Some(error) = &dialog.error
+            && Button::new()
+                .kind(Kind::Ghost)
+                .label(crate::catalogue::COPY_DETAILS)
+                .show(ui)
+                .clicked()
         {
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(
-                egui::RichText::new(text).color(t.err.color()),
+            ui.ctx().copy_text(crate::shell::helpers::copy_text(
+                error.detail,
+                error.what,
+                detail,
             ));
         }
-        input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+        if !dialog.busy
+            && Button::new()
+                .kind(Kind::Ghost)
+                .label(crate::catalogue::CANCEL)
+                .show(ui)
+                .clicked()
+        {
+            chosen.set(Some(Answer::Closed));
+        }
+        // The primary button is as enabled as the dialog's content: a name that is not accepted, a list with
+        // nothing picked.
+        let ready = dialog.name.as_ref().is_none_or(|f| f.check().is_ok())
+            && dialog
+                .picks
+                .as_ref()
+                .is_none_or(|list| list.selected.is_some());
+        if Button::new()
+            .kind(Kind::Primary)
+            .danger(dialog.danger)
+            .dis(!ready)
+            .label(action.clone())
+            .k(ok)
+            .show(ui)
+            .clicked()
+        {
+            chosen.set(Some(Answer::Confirmed));
+        }
+    }
+
+    /// The body of the open dialog: its name field, its words or its error, its list of places.
+    fn content(
+        ui: &mut egui::Ui,
+        dialog: &mut Dialog,
+        focus: bool,
+        chosen: &mut Option<Answer>,
+        other: &mut bool,
+        valid: &mut bool,
+    ) {
+        use crate::ui::notice::{Kind, Notice};
+        use crate::ui::text::{Spacing, Text};
+        if let Some(field) = &mut dialog.name {
+            let check = field.check();
+            *valid = check.is_ok();
+            let mut input = crate::ui::field::Field::new(
+                name_field_id(),
+                &mut field.value,
+                field.label.clone(),
+            )
+            .max(NAME_MAX);
+            if let Err(e) = &check
+                && let Some(text) = e.text(field.named)
+            {
+                input = input.error(text);
+            }
+            let out = input.show(ui);
+            if focus {
+                out.response.request_focus();
+            }
+            if out.enter && *valid {
+                *chosen = Some(Answer::Confirmed);
+            }
+        }
+        if let Some(error) = &dialog.error {
+            Notice::new(Kind::Err, error.what)
+                .inline(true)
+                .details(error.detail)
+                .show(ui);
+        } else {
+            let last = dialog.body.len().saturating_sub(1);
+            for (i, paragraph) in dialog.body.iter().enumerate() {
+                Text::new()
+                    .text(paragraph.clone())
+                    .spacing(if i == last {
+                        Spacing::Block
+                    } else {
+                        Spacing::Tight
+                    })
+                    .show(ui);
+            }
+        }
+        if let Some(list) = &mut dialog.picks {
+            Self::picks(ui, list, chosen, other, valid);
+        }
+    }
+
+    /// The rows of a picker dialog (`UiPickList`): one is picked before the action is enabled; the row that asks for
+    /// another folder answers at once.
+    fn picks(
+        ui: &mut egui::Ui,
+        list: &mut PickList,
+        chosen: &mut Option<Answer>,
+        other: &mut bool,
+        valid: &mut bool,
+    ) {
+        use crate::ui::pick_list::{PickItem, PickList as Places};
+        const OTHER: &str = "other";
+        let mut items: Vec<PickItem> = list
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let mut item = PickItem::new(
+                    i.to_string(),
+                    crate::ui::types::IconName::Folder,
+                    row.name.clone(),
+                )
+                .sub(row.path.display().to_string())
+                .path(true);
+                if let Some(free) = &row.free {
+                    item = item.meta(free.clone());
+                }
+                item
+            })
+            .collect();
+        if let Some(label) = &list.other {
+            items.push(PickItem::new(
+                OTHER,
+                crate::ui::types::IconName::Folderplus,
+                label.clone(),
+            ));
+        }
+        let mut sel = list.selected.map(|i| i.to_string());
+        let out = Places::new(&mut sel, &items, crate::catalogue::PICK_LABEL)
+            .scroll(true)
+            .show(ui);
+        if out.response.changed() || out.choose.is_some() {
+            match sel.as_deref() {
+                Some(OTHER) => {
+                    *other = true;
+                    *chosen = Some(Answer::Confirmed);
+                }
+                Some(id) => list.selected = id.parse().ok(),
+                None => {}
+            }
+        }
+        if let Some(id) = out.choose
+            && id != OTHER
+        {
+            *chosen = Some(Answer::Confirmed);
+        }
+        *valid = list.selected.is_some();
     }
 }
 
@@ -471,10 +526,13 @@ pub(crate) fn modal_rect(ctx: &egui::Context) -> egui::Rect {
 mod tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    /// The band the shared dialog leaves between the last line of its body and its buttons.
+    const FOOTER_BAND: f32 = 40.0;
 
     /// Draws `dialog` in a tall window and checks the footer: it ends at the frame's bottom inset (20), its buttons
-    /// reach the right inset (22), the primary one is the rightmost, and no band is left above it.
+    /// reach the right inset (22), the primary one is the rightmost, and the band above it is the shared one.
     fn assert_fits(dialog: Dialog, buttons: &[&str], last_text: &str) {
         let mut dialogs = Dialogs::default();
         dialogs.open(dialog);
@@ -482,8 +540,8 @@ mod tests {
             .with_size([900.0, 900.0])
             .with_accessibility_check(false)
             .with_context_setup(crate::set_up)
-            .build_ui(move |ui| dialogs.show(ui.ctx(), &crate::theme::DARK));
-        h.run();
+            .build_ui(move |ui| dialogs.show(ui));
+        h.run_steps(8);
         let frame = modal_rect(&h.ctx);
         let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
         let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
@@ -500,7 +558,11 @@ mod tests {
         );
         let text = h.get_by_label_contains(last_text).rect();
         let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
-        assert!(top - text.bottom() < 30.0, "empty band above the footer");
+        let band = top - text.bottom();
+        assert!(
+            (band - FOOTER_BAND).abs() <= 0.5,
+            "the footer follows the last line at the components' gap: {band}"
+        );
     }
 
     #[test]
@@ -604,5 +666,185 @@ mod tests {
             .danger();
         assert_eq!(d.command.as_deref(), Some("raul rollback"));
         assert!(d.danger);
+    }
+
+    /// A harness that draws the dialogs layer over `dialogs`, which the test reads back with `h.state()`.
+    fn layer(dialogs: Dialogs) -> Harness<'static, Dialogs> {
+        let mut h = Harness::builder()
+            .with_size([900.0, 900.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui_state(|ui, dialogs: &mut Dialogs| dialogs.show(ui), dialogs);
+        h.run_steps(8);
+        h
+    }
+
+    fn name_field(existing: &[&str]) -> NameField {
+        NameField {
+            label: "Name".into(),
+            value: String::new(),
+            existing: existing.iter().map(|n| (*n).to_owned()).collect(),
+            current: None,
+            named: Named::Profile,
+        }
+    }
+
+    #[test]
+    fn the_name_field_takes_the_typing_refuses_a_used_name_and_enter_takes_the_action() {
+        use egui::accesskit::Role;
+        let mut dialogs = Dialogs::default();
+        dialogs.open(Dialog::name(
+            "name",
+            "New profile",
+            Some("Pick a name."),
+            "Create",
+            name_field(&["Hardcore"]),
+        ));
+        let mut h = layer(dialogs);
+        h.get_by_role(Role::TextInput).type_text("hardcore");
+        h.run_steps(3);
+        let alert = h.get_by_role(egui::accesskit::Role::Alert);
+        assert_eq!(
+            alert.accesskit_node().value().as_deref(),
+            Some("A profile with that name exists.")
+        );
+        assert!(
+            h.get_by_label("Create").accesskit_node().is_disabled(),
+            "the action waits for an acceptable name"
+        );
+        h.get_by_role(Role::TextInput).type_text("2");
+        h.run_steps(3);
+        assert!(
+            h.query_by_role(egui::accesskit::Role::Alert).is_none(),
+            "a free name has no error"
+        );
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert!(!h.state().is_open());
+        assert_eq!(
+            h.state_mut().take_name("name").as_deref(),
+            Some("hardcore2")
+        );
+        assert_eq!(h.state_mut().take_answer("name"), Some(Answer::Confirmed));
+    }
+
+    #[test]
+    fn the_name_field_has_the_height_of_the_demos_field() {
+        let mut dialogs = Dialogs::default();
+        dialogs.open(Dialog::name(
+            "name",
+            "New profile",
+            None,
+            "Create",
+            name_field(&[]),
+        ));
+        let h = layer(dialogs);
+        let fill = crate::ui::tokens::Colors::of(crate::theme::Display::default()).raise2;
+        let field = crate::ui::testing::rects(&h)
+            .into_iter()
+            .find(|r| r.fill == fill)
+            .expect("the field is painted")
+            .rect;
+        crate::ui::testing::assert_close(field.height(), crate::ui::field::HEIGHT);
+    }
+
+    fn picker() -> Dialog {
+        let mut d = Dialog::confirm("pick", "Pick the game folder", "", "Use this folder");
+        d.body.clear();
+        d.picks = Some(PickList {
+            rows: vec![
+                PickRow {
+                    name: "Steam".into(),
+                    path: "/games/steam/New Vegas".into(),
+                    free: Some("142 GB free".into()),
+                },
+                PickRow {
+                    name: "GOG".into(),
+                    path: "/games/gog/New Vegas".into(),
+                    free: None,
+                },
+            ],
+            selected: None,
+            other: Some("Other folder\u{2026}".into()),
+        });
+        d
+    }
+
+    #[test]
+    fn a_picker_waits_for_a_row_and_hands_the_chosen_folder_back() {
+        let mut dialogs = Dialogs::default();
+        dialogs.open(picker());
+        let mut h = layer(dialogs);
+        assert!(
+            h.get_by_label("Use this folder")
+                .accesskit_node()
+                .is_disabled(),
+            "nothing is picked yet"
+        );
+        h.get_by_label_contains("GOG").click();
+        h.run_steps(3);
+        h.get_by_label("Use this folder").click();
+        h.run_steps(3);
+        assert_eq!(h.state_mut().take_answer("pick"), Some(Answer::Confirmed));
+        assert_eq!(
+            h.state_mut().take_pick("pick"),
+            Some(PickOutcome::Chosen("/games/gog/New Vegas".into()))
+        );
+    }
+
+    #[test]
+    fn the_row_that_asks_for_another_folder_answers_at_once() {
+        let mut dialogs = Dialogs::default();
+        dialogs.open(picker());
+        let mut h = layer(dialogs);
+        h.get_by_label_contains("Other folder").click();
+        h.run_steps(3);
+        assert_eq!(h.state_mut().take_pick("pick"), Some(PickOutcome::Other));
+        assert!(!h.state().is_open());
+    }
+
+    #[test]
+    fn an_error_dialog_says_what_went_wrong_and_copies_its_details() {
+        let e = crate::catalogue::PLAY_NO_GAME;
+        let mut dialogs = Dialogs::default();
+        dialogs.open(Dialog::confirm("play", "Blocked", "gone", "Fix").with_error(e));
+        let mut h = layer(dialogs);
+        assert!(h.query_by_label_contains(e.what).is_some());
+        h.get_by_label(crate::catalogue::COPY_DETAILS).click();
+        let mut copied = false;
+        for _ in 0..4 {
+            h.step();
+            copied |= h
+                .output()
+                .platform_output
+                .commands
+                .iter()
+                .any(|c| matches!(c, egui::OutputCommand::CopyText(text) if text.starts_with("What: ") && text.contains(e.detail)));
+        }
+        assert!(copied, "the detail is on the clipboard");
+    }
+
+    #[test]
+    fn cancel_and_escape_close_a_dialog_and_a_busy_one_has_no_cancel() {
+        let mut dialogs = Dialogs::default();
+        dialogs.open(Dialog::confirm("a", "Remove?", "It costs.", "Remove"));
+        let mut h = layer(dialogs);
+        h.get_by_label("Cancel").click();
+        h.run_steps(3);
+        assert_eq!(h.state_mut().take_answer("a"), Some(Answer::Closed));
+        h.state_mut()
+            .open(Dialog::confirm("b", "Remove?", "It costs.", "Remove"));
+        h.run_steps(4);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        assert_eq!(h.state_mut().take_answer("b"), Some(Answer::Closed));
+        let mut busy = Dialog::confirm("c", "Copying", "Files are being copied.", "Hide");
+        busy.busy = true;
+        h.state_mut().open(busy);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label("Cancel").is_none(),
+            "a busy dialog cannot be cancelled"
+        );
     }
 }

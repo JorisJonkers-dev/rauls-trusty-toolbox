@@ -281,7 +281,11 @@ fn the_page_offers_a_new_version_from_its_own_button() {
         .click();
     h.run_steps(6);
     let title = raul_gui::changes::NAME_TITLE;
-    assert!(h.query_by_label(title).is_some(), "the name step shows");
+    assert!(
+        h.query_by_role_and_label(egui::accesskit::Role::Dialog, title)
+            .is_some(),
+        "the name step shows"
+    );
     let shell = h.state_mut().shell_mut();
     let unsaved = shell.unsaved.clone().expect("the name step opens");
     assert!(unsaved.dialog_open(), "the name step is the open dialog");

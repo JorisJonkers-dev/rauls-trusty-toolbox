@@ -1623,7 +1623,11 @@ fn closing_the_untested_notice_leaves_a_toast_one_row_tall_not_a_strip() {
     let mut h = f.stability(Script::Pass, fps(&[]));
     open_home(&mut h);
     // The notice sits in the page, and its close button is the "Not now" of the page's other buttons.
-    h.get_by_label("Dismiss").click();
+    // The changes bar has a Dismiss of its own, at the bottom of the page: the notice's is the one above it.
+    h.get_all_by_label("Dismiss")
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("the notice's close button")
+        .click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none(), "the notice closed");
     // What is left of it is a toast of one row, not a strip the height of the window.

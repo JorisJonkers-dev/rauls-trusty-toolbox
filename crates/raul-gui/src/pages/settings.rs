@@ -587,7 +587,7 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
         slots::over(ui, &snap, &acts);
         self.page.frame = Some(snap);
         self.page.apply(&ui.ctx().clone(), self.cx, acts.take());
-        self.page.bug.show(&ui.ctx().clone(), self.cx);
+        self.page.bug.show(ui, self.cx);
     }
 }
 

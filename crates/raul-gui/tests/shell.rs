@@ -400,7 +400,7 @@ fn play_with_a_game_asks_home_to_start_it() {
 fn open_about(h: &mut Harness<'_, App>) {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(3);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text(msg::ABOUT);
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
@@ -502,7 +502,7 @@ fn a_blocked_play_dialog_can_copy_its_details() {
     let mut h = harness(1280.0, app());
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(3);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text(msg::PLAY);
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
@@ -835,7 +835,8 @@ fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_n
     h.get_by_label(top_bar::SEARCH).click();
     h.run_steps(3);
     assert!(
-        h.query_by_role(egui::accesskit::Role::TextInput).is_some(),
+        h.query_by_role(egui::accesskit::Role::SearchInput)
+            .is_some(),
         "the palette opened"
     );
 }

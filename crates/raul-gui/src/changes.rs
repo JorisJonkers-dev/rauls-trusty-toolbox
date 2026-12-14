@@ -8,9 +8,15 @@
 //! the two snapshots and what the dialog shows; the model of what differs is `raul_ui_model::changes`.
 
 use crate::icons::Icon;
-use crate::theme::{self, Tokens};
-use crate::widgets::{self, ButtonKind, sizes};
-use eframe::egui::{self, Color32, RichText};
+use crate::ui::action_bar::ActionBar;
+use crate::ui::button::{Button, Kind as ButtonKind};
+use crate::ui::dialog::{Dialog, Size};
+use crate::ui::field::Field;
+use crate::ui::grid::Track;
+use crate::ui::group::Group as Section;
+use crate::ui::row::Row;
+use crate::ui::text::{Spacing, Text};
+use eframe::egui;
 use raul_ui_model::changes::{Changes, Group, Kind, Line, Snapshot, Undo, between};
 use raul_ui_model::dialog::{NAME_MAX, NameError, validate_name};
 use raul_ui_model::mods::ModRow;
@@ -33,20 +39,19 @@ crate::texts!(TEXTS {
     CREATE = "Create";
     DUPLICATE = "A version with that name exists.";
     UNDO_LINE = "Undo this change";
+    BAR_LABEL = "Changes";
+    DISCARD = "Discard";
+    DISMISS = "Dismiss";
 });
 
-/// The width of the bar before it has been drawn once: the room it needs is checked against it.
-const BAR_WIDTH_GUESS: f32 = 360.0;
-/// The gap between the bar and the action bar beside it (the demo's 10 px).
-const GAP: f32 = 10.0;
 /// The height of one line of the dialog's sections, and of a section header, for the open-by-default rule.
 const LINE_HEIGHT: f32 = 48.0;
 const HEADER_HEIGHT: f32 = 54.0;
 /// The most a section list grows before it scrolls.
 const LIST_MAX_HEIGHT: f32 = 340.0;
-/// The dialog's width in its two steps (the demo's `wide` dialog and its plain one), counting its padding.
-const LIST_WIDTH: f32 = 760.0;
-const NAME_WIDTH: f32 = 520.0;
+/// The width of the column of a line's change, and of its undo button (`mw: 260px`, `aw: 32px`).
+const CHANGE_WIDTH: f32 = 260.0;
+const UNDO_WIDTH: f32 = 32.0;
 
 /// The step of the dialog that is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,7 +245,9 @@ impl Unsaved {
 enum Act {
     Close,
     Back,
+    ToList,
     ToName,
+    Dismiss,
     Fold(Kind),
     Undo(Undo),
     Discard,
@@ -285,16 +292,9 @@ pub fn sample() -> Unsaved {
     )
 }
 
-/// Draws the changes bar over the page's content: at the bottom, beside the action bar `action` when there is room,
-/// above it when there is not, and centred when the page has none. Nothing is drawn when nothing differs.
-pub fn bar(
-    ui: &mut egui::Ui,
-    area: egui::Rect,
-    t: &Tokens,
-    action: Option<egui::Rect>,
-    unsaved: Option<&mut Unsaved>,
-    view: View,
-) {
+/// Draws the changes bar over the page's content (`UiActionBar` with a note, the demo's profile changes bar): at the
+/// bottom right, with Discard, View changes and the dismiss button. Nothing is drawn when nothing differs.
+pub fn bar(ui: &mut egui::Ui, unsaved: Option<&mut Unsaved>, view: View) {
     // Not on System (the Versions page here) or Doctor, nor during setup (versions.feature, US-VERS-16).
     if matches!(
         view,
@@ -308,148 +308,67 @@ pub fn bar(
     if u.changes().is_empty() || u.is_dismissed() {
         return;
     }
-    let id = egui::Id::unique("changes-bar-width");
-    // The bar's width is the one it had last frame: a frame is drawn from its top left corner, so the place it goes
-    // is worked out from that width, and corrected on the next frame when the width changes.
-    let width = ui
-        .ctx()
-        .data(|d| d.get_temp::<f32>(id))
-        .unwrap_or(BAR_WIDTH_GUESS);
-    let height = sizes::ACTION_BAR_HEIGHT;
-    let room = |a: egui::Rect| a.left() - GAP - width >= area.left() + crate::layout::ABAR_RIGHT;
-    let left_top = match action {
-        // Beside the action bar, on its line.
-        Some(a) if room(a) => egui::pos2(a.left() - GAP - width, a.top()),
-        // Too narrow beside it: right-aligned above it.
-        Some(a) => egui::pos2(a.right() - width, a.top() - GAP - height),
-        // No action bar: centred in the content, at the bottom.
-        None => egui::pos2(
-            area.center().x - width / 2.0,
-            area.bottom() - crate::layout::ABAR_BOTTOM - height,
-        ),
-    };
-    let frame = egui::Frame::new()
-        .fill(t.raise2.color())
-        .corner_radius(height / 2.0)
-        .inner_margin(egui::Margin {
-            left: 18,
-            right: 6,
-            top: 6,
-            bottom: 6,
-        })
-        .shadow(egui::epaint::Shadow {
-            offset: [0, 10],
-            blur: 30,
-            spread: 0,
-            color: Color32::from_black_alpha(128),
-        });
-    let rect = egui::Rect::from_min_size(left_top, egui::vec2(width, height));
-    let response = ui
-        .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-            frame
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        // The row is as tall as the button from the start, so the note is centred on the button and
-                        // not on the shorter row it would otherwise begin with.
-                        ui.set_min_height(sizes::ACTION_BAR_BUTTON);
-                        ui.spacing_mut().item_spacing.x = sizes::ACTION_BAR_GAP;
-                        ui.label(RichText::new(NOTE).color(t.text.color()));
-                        if widgets::bar_button(ui, true, ButtonKind::Primary, None, VIEW).clicked()
-                        {
-                            u.open_list();
-                        }
-                        if widgets::snack_close_button(ui).clicked() {
-                            u.dismiss();
-                        }
-                    });
-                })
-                .response
-        })
-        .inner;
-    let drawn = response.rect.width();
-    ui.ctx().data_mut(|d| d.insert_temp(id, drawn));
-    if (drawn - width).abs() > 0.5 {
-        // The bar was placed with the width of the frame before: draw that frame again, so it sits where it belongs
-        // the moment it first shows or the window is resized, not once the person moves the mouse.
-        ui.ctx().request_repaint();
+    let mut act = None;
+    ActionBar::new(BAR_LABEL).note(NOTE).show(ui, |ui| {
+        if Button::new()
+            .kind(ButtonKind::Ghost)
+            .label(DISCARD)
+            .show(ui)
+            .clicked()
+        {
+            act = Some(Act::Discard);
+        }
+        if Button::new()
+            .kind(ButtonKind::Primary)
+            .label(VIEW)
+            .show(ui)
+            .clicked()
+        {
+            act = Some(Act::ToList);
+        }
+        if Button::new()
+            .kind(ButtonKind::Ghost)
+            .icon(Icon::X)
+            .title(DISMISS)
+            .show(ui)
+            .clicked()
+        {
+            act = Some(Act::Dismiss);
+        }
+    });
+    if let Some(act) = act {
+        apply(u, act);
     }
 }
 
-/// Draws the dialog while it is open, over everything else: the list of changes or the name of a new version.
-pub fn dialog(ctx: &egui::Context, t: &Tokens, unsaved: Option<&mut Unsaved>) {
-    let Some(u) = unsaved else {
-        return;
-    };
-    let Some(step) = u.step else {
-        return;
-    };
-    let changes = u.changes();
-    let width = match step {
-        Step::List => LIST_WIDTH,
-        Step::Name => NAME_WIDTH,
-    };
-    let frame = egui::Frame::new()
-        .fill(t.raise.color())
-        .corner_radius(20)
-        .inner_margin(egui::Margin::symmetric(22, 20))
-        .shadow(egui::Shadow {
-            offset: [0, 12],
-            blur: 40,
-            spread: 0,
-            color: Color32::from_black_alpha(150),
-        });
-    let mut act = None;
-    let response = egui::Modal::new(egui::Id::unique("changes-dialog"))
-        .frame(frame)
-        .backdrop_color(Color32::from_black_alpha(140))
-        .show(ctx, |ui| {
-            ui.set_width((width - 44.0).min(ctx.content_rect().width() - 70.0));
-            let title = match step {
-                Step::List => DIALOG_TITLE.replace("{profile}", &u.profile),
-                Step::Name => NAME_TITLE.to_owned(),
-            };
-            ui.add(
-                egui::Label::new(
-                    RichText::new(title)
-                        .text_style(theme::title_style())
-                        .size(theme::base(ctx) * 1.25),
-                )
-                .wrap(),
-            );
-            ui.add_space(6.0);
-            match step {
-                Step::List => list_body(ui, t, u, &changes, &mut act),
-                Step::Name => name_body(ui, t, u, &mut act),
-            }
-        });
-    if act.is_none() && response.should_close() {
-        act = Some(Act::Close);
-    }
+/// Does what the person asked for in the bar or the dialog.
+fn apply(u: &mut Unsaved, act: Act) {
     match act {
-        None => {}
-        Some(Act::Close) => u.step = None,
-        Some(Act::Back) => u.step = Some(Step::List),
-        Some(Act::ToName) => {
+        Act::Close => u.step = None,
+        Act::Back => u.step = Some(Step::List),
+        Act::ToList => u.open_list(),
+        Act::ToName => {
             u.open_name("");
         }
-        Some(Act::Fold(kind)) => {
+        Act::Dismiss => u.dismiss(),
+        Act::Fold(kind) => {
             if let Some(at) = u.folded.iter().position(|k| *k == kind) {
                 u.folded.remove(at);
             } else {
                 u.folded.push(kind);
             }
         }
-        Some(Act::Undo(undo)) => u.undo(&undo),
-        Some(Act::Discard) if u.real => u.ask(Request::Discard),
-        Some(Act::SaveCurrent) if u.real => u.ask(Request::SaveCurrent),
-        Some(Act::Create) if u.real => {
+        Act::Undo(undo) => u.undo(&undo),
+        Act::Discard if u.real => u.ask(Request::Discard),
+        Act::SaveCurrent if u.real => u.ask(Request::SaveCurrent),
+        Act::Create if u.real => {
             // The command gets the name as it is meant, without the spaces a field leaves at either end.
             let name = u.version_name.trim().to_owned();
             u.ask(Request::Create(name));
         }
-        Some(Act::Discard) => u.discard(),
-        Some(Act::SaveCurrent) => u.save_current(),
-        Some(Act::Create) => {
+        Act::Discard => u.discard(),
+        Act::SaveCurrent => u.save_current(),
+        Act::Create => {
             let name = u.version_name.clone();
             // The button is only enabled for a name that is accepted, so a refusal here cannot happen.
             let _ = u.create_version(&name);
@@ -457,123 +376,186 @@ pub fn dialog(ctx: &egui::Context, t: &Tokens, unsaved: Option<&mut Unsaved>) {
     }
 }
 
-fn list_body(ui: &mut egui::Ui, t: &Tokens, u: &Unsaved, changes: &Changes, act: &mut Option<Act>) {
-    if changes.is_empty() {
-        ui.label(RichText::new(NO_CHANGES).color(t.muted.color()));
-    } else {
-        egui::ScrollArea::vertical()
-            .max_height(LIST_MAX_HEIGHT)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                for section in changes.sections() {
-                    let open = !u.folded.contains(&section.kind);
-                    let title = format!("{} ({})", section.kind.title(), section.lines.len());
-                    if widgets::section_header_open(ui, &title, Some(open)).clicked() {
-                        *act = Some(Act::Fold(section.kind));
-                    }
-                    if open {
-                        for line in &section.lines {
-                            line_row(ui, t, line, act);
-                        }
-                    }
-                    ui.add_space(6.0);
-                }
-            });
+/// Draws the dialog while it is open, over everything else (`ChangesDialog`): the list of changes or the name of a
+/// new version.
+pub fn dialog(ui: &mut egui::Ui, unsaved: Option<&mut Unsaved>) {
+    let Some(u) = unsaved else {
+        return;
+    };
+    let Some(step) = u.step else {
+        return;
+    };
+    let mut act = None;
+    let closed = match step {
+        Step::List => list_dialog(ui, u, &mut act),
+        Step::Name => name_dialog(ui, u, &mut act),
+    };
+    if act.is_none() && closed {
+        act = Some(Act::Close);
     }
-    ui.add_space(12.0);
-    widgets::dialog_footer(ui, |ui| {
-        if changes.is_empty() {
-            if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
-                *act = Some(Act::Close);
-            }
-            return;
-        }
-        // A Profile with no version yet has nothing to save into or discard back to: only a new version.
-        if u.version.is_empty() {
-            if widgets::button(ui, ButtonKind::Primary, CREATE_NEW).clicked() {
-                *act = Some(Act::ToName);
-            }
-            return;
-        }
-        let save = SAVE_TO.replace("{version}", &u.version);
-        if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Check), &save).clicked() {
-            *act = Some(Act::SaveCurrent);
-        }
-        if widgets::button(ui, ButtonKind::Ghost, CREATE_NEW).clicked() {
-            *act = Some(Act::ToName);
-        }
-        if widgets::button(ui, ButtonKind::Quiet, DISCARD_ALL).clicked() {
-            *act = Some(Act::Discard);
-        }
-    });
+    if let Some(act) = act {
+        apply(u, act);
+    }
 }
 
-/// One change: its name, the value before and after at the right, and the undo icon at the far end.
-fn line_row(ui: &mut egui::Ui, t: &Tokens, line: &Line, act: &mut Option<Act>) {
-    widgets::row_frame(ui, false, |ui| {
-        ui.horizontal(|ui| {
-            crate::widgets::copyable(ui, RichText::new(&line.name).color(t.text.color()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                match &line.undo {
-                    Some(undo) => {
-                        if widgets::icon_button_drawn(ui, Icon::Undo, UNDO_LINE).clicked() {
-                            *act = Some(Act::Undo(undo.clone()));
+/// The list of changes with its choices. Returns whether the scrim or Escape closed it.
+fn list_dialog(ui: &mut egui::Ui, u: &Unsaved, act: &mut Option<Act>) -> bool {
+    let changes = u.changes();
+    let title = DIALOG_TITLE.replace("{profile}", &u.profile);
+    let ok = Dialog::id_of(&title).with("ok");
+    let pressed = std::cell::Cell::new(None);
+    let out = Dialog::new(title)
+        .size(Size::Wide)
+        .actions(|ui| {
+            let button = |ui: &mut egui::Ui, kind, label: String, icon: Option<Icon>| {
+                let mut b = Button::new().kind(kind).label(label);
+                if let Some(icon) = icon {
+                    b = b.icon(icon);
+                }
+                b.show(ui).clicked()
+            };
+            if changes.is_empty() {
+                if Button::new()
+                    .kind(ButtonKind::Primary)
+                    .label(CLOSE)
+                    .k(ok)
+                    .show(ui)
+                    .clicked()
+                {
+                    pressed.set(Some(Act::Close));
+                }
+                return;
+            }
+            // A Profile with no version yet has nothing to save into or discard back to: only a new version.
+            if u.version.is_empty() {
+                if button(ui, ButtonKind::Primary, CREATE_NEW.to_owned(), None) {
+                    pressed.set(Some(Act::ToName));
+                }
+                return;
+            }
+            if button(ui, ButtonKind::Ghost, DISCARD_ALL.to_owned(), None) {
+                pressed.set(Some(Act::Discard));
+            }
+            if button(ui, ButtonKind::Sec, CREATE_NEW.to_owned(), None) {
+                pressed.set(Some(Act::ToName));
+            }
+            let save = SAVE_TO.replace("{version}", &u.version);
+            if button(ui, ButtonKind::Primary, save, Some(Icon::Check)) {
+                pressed.set(Some(Act::SaveCurrent));
+            }
+        })
+        .show(ui, |ui| {
+            if changes.is_empty() {
+                Text::new()
+                    .text(NO_CHANGES)
+                    .spacing(Spacing::Block)
+                    .show(ui);
+                return;
+            }
+            for section in changes.sections() {
+                let mut open = !u.folded.contains(&section.kind);
+                let title = format!("{} ({})", section.kind.title(), section.lines.len());
+                let group = Section::new(title).open(&mut open).show(ui, |ui| {
+                    for line in &section.lines {
+                        if let Some(undo) = line_row(ui, line) {
+                            pressed.set(Some(Act::Undo(undo)));
                         }
                     }
-                    None => ui.add_space(sizes::ICON_BUTTON),
+                });
+                if group.response.changed() {
+                    pressed.set(Some(Act::Fold(section.kind)));
                 }
-                ui.label(
-                    RichText::new(&line.to)
-                        .color(t.text.color())
-                        .family(egui::FontFamily::Name(theme::SEMIBOLD.into())),
-                );
-                if let Some(from) = &line.from {
-                    ui.label(RichText::new("→").color(t.muted.color()));
-                    crate::widgets::copyable(ui, RichText::new(from).color(t.muted.color()));
-                }
-            });
+            }
         });
-    });
+    if let Some(p) = pressed.take() {
+        *act = Some(p);
+    }
+    out.close
 }
 
-fn name_body(ui: &mut egui::Ui, t: &Tokens, u: &mut Unsaved, act: &mut Option<Act>) {
+/// One change: its name, the value before and after at the right, and the undo button at the far end. Returns the
+/// undo when that button was pressed.
+fn line_row(ui: &mut egui::Ui, line: &Line) -> Option<Undo> {
+    let said = match &line.from {
+        Some(from) => format!("{from} \u{2192} {}", line.to),
+        None => line.to.clone(),
+    };
+    let mut undone = None;
+    Row::new()
+        .name(line.name.clone())
+        .meta([said])
+        .mw([Track::Px(CHANGE_WIDTH)])
+        .acts(true)
+        .aw(Track::Px(UNDO_WIDTH))
+        .acts_slot(|ui| {
+            if let Some(undo) = &line.undo
+                && Button::new()
+                    .kind(ButtonKind::Ghost)
+                    .icon(Icon::Undo)
+                    .title(UNDO_LINE)
+                    .show(ui)
+                    .clicked()
+            {
+                undone = Some(undo.clone());
+            }
+        })
+        .show(ui);
+    undone
+}
+
+/// The name of a new version. Returns whether the scrim or Escape closed it.
+fn name_dialog(ui: &mut egui::Ui, u: &mut Unsaved, act: &mut Option<Act>) -> bool {
     let text = if u.version.is_empty() {
         NAME_TEXT_FIRST.to_owned()
     } else {
         NAME_TEXT.replace("{version}", &u.version)
     };
-    ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
-    ui.add_space(12.0);
-    ui.label(RichText::new(NAME_LABEL).family(egui::FontFamily::Name(theme::SEMIBOLD.into())));
-    ui.add_space(4.0);
-    let existing: Vec<&str> = u.versions.iter().map(String::as_str).collect();
+    let existing: Vec<String> = u.versions.clone();
+    let existing: Vec<&str> = existing.iter().map(String::as_str).collect();
     let check = validate_name(&u.version_name, &existing, None);
-    let input = crate::widgets::TextField::new(&mut u.version_name, "")
-        .char_limit(NAME_MAX)
-        .show(ui);
-    input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_LABEL));
-    if u.focus_name {
-        u.focus_name = false;
-        input.request_focus();
-    }
-    if let Err(NameError::Duplicate) = check {
-        ui.add_space(4.0);
-        ui.label(RichText::new(DUPLICATE).color(t.err.color()));
-    }
-    let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    ui.add_space(12.0);
-    widgets::dialog_footer(ui, |ui| {
-        let accepted = check.is_ok();
-        let create = ui.add_enabled_ui(accepted, |ui| {
-            widgets::button(ui, ButtonKind::Primary, CREATE)
+    let accepted = check.is_ok();
+    let id = Dialog::id_of(NAME_TITLE).with("name");
+    let pressed = std::cell::Cell::new(None);
+    let focus = std::mem::take(&mut u.focus_name);
+    let out = Dialog::new(NAME_TITLE)
+        .actions(|ui| {
+            if Button::new()
+                .kind(ButtonKind::Ghost)
+                .label(BACK)
+                .show(ui)
+                .clicked()
+            {
+                pressed.set(Some(Act::Back));
+            }
+            if Button::new()
+                .kind(ButtonKind::Primary)
+                .label(CREATE)
+                .dis(!accepted)
+                .k(id.with("ok"))
+                .show(ui)
+                .clicked()
+            {
+                pressed.set(Some(Act::Create));
+            }
+        })
+        .show(ui, |ui| {
+            Text::new().text(text).spacing(Spacing::Block).show(ui);
+            let mut field = Field::new(id, &mut u.version_name, NAME_LABEL).max(NAME_MAX);
+            if let Err(NameError::Duplicate) = check {
+                field = field.error(DUPLICATE);
+            }
+            let input = field.show(ui);
+            if focus {
+                input.response.request_focus();
+            }
+            if input.enter && accepted {
+                pressed.set(Some(Act::Create));
+            }
         });
-        if create.inner.clicked() || (enter && accepted) {
-            *act = Some(Act::Create);
-        }
-        if widgets::button(ui, ButtonKind::Quiet, BACK).clicked() {
-            *act = Some(Act::Back);
-        }
-    });
+    if let Some(p) = pressed.take() {
+        *act = Some(p);
+    }
+    out.close
 }
 
 #[cfg(test)]
@@ -581,6 +563,15 @@ mod tests {
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    /// A harness that draws `add` in a window `size` big.
+    fn window<'a>(size: [f32; 2], add: impl FnMut(&mut egui::Ui) + 'a) -> Harness<'a> {
+        Harness::builder()
+            .with_size(size)
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(add)
+    }
 
     fn row(name: &str, enabled: bool) -> ModRow {
         ModRow {
@@ -679,14 +670,10 @@ mod tests {
     /// Draws the dialog in a tall window and checks that its footer ends at the frame's bottom inset, packs to the
     /// right inset, and leaves no empty band above it.
     fn assert_footer_fits(mut unsaved: Unsaved, buttons: &[&str], last_text: &str, gap: f32) {
-        let mut h = Harness::builder()
-            .with_size([900.0, 900.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
-            });
-        h.run();
+        let mut h = window([900.0, 900.0], move |ui| {
+            dialog(ui, Some(&mut unsaved));
+        });
+        h.run_steps(8);
         let frame = crate::dialog::modal_rect(&h.ctx);
         let rects: Vec<egui::Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
         let bottom = rects.iter().map(egui::Rect::bottom).fold(0.0, f32::max);
@@ -702,7 +689,11 @@ mod tests {
             .map(|n| n.rect().bottom())
             .fold(0.0, f32::max);
         let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
-        assert!(top - text_bottom < gap, "empty band above the footer");
+        assert!(
+            top - text_bottom < gap,
+            "empty band above the footer: {}",
+            top - text_bottom
+        );
     }
 
     #[test]
@@ -710,7 +701,8 @@ mod tests {
         let mut u = state();
         u.discard();
         u.open_list();
-        assert_footer_fits(u, &[CLOSE], NO_CHANGES, 30.0);
+        // The shared dialog keeps 40 points between the last line and its buttons (the demo's gap), not more.
+        assert_footer_fits(u, &[CLOSE], NO_CHANGES, 40.5);
     }
 
     #[test]
@@ -725,14 +717,10 @@ mod tests {
     fn a_profile_without_a_version_offers_only_a_new_one() {
         let mut unsaved = first_version();
         unsaved.open_list();
-        let mut h = Harness::builder()
-            .with_size([900.0, 700.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
-            });
-        h.run();
+        let mut h = window([900.0, 700.0], move |ui| {
+            dialog(ui, Some(&mut unsaved));
+        });
+        h.run_steps(8);
         assert!(h.query_by_label(CREATE_NEW).is_some());
         assert!(h.query_all_by_label(DISCARD_ALL).next().is_none());
         assert!(h.query_all_by_label_contains("Save to").next().is_none());
@@ -742,34 +730,31 @@ mod tests {
     fn the_name_step_of_a_profile_without_a_version_keeps_none_as_it_was() {
         let mut unsaved = first_version();
         unsaved.open_name("");
-        let mut h = Harness::builder()
-            .with_size([700.0, 500.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
-            });
-        h.run();
+        let mut h = window([700.0, 500.0], move |ui| {
+            dialog(ui, Some(&mut unsaved));
+        });
+        h.run_steps(8);
         assert!(h.query_by_label(NAME_TEXT_FIRST).is_some());
         let stays = "stays as it was";
         assert!(h.query_all_by_label_contains(stays).next().is_none());
     }
 
     #[test]
-    fn the_name_field_is_the_shared_field_height_and_its_text_is_centred() {
+    fn the_name_field_is_the_shared_field_height() {
         let mut unsaved = state();
         unsaved.open_name("Without flora");
-        let mut h = Harness::builder()
-            .with_size([700.0, 500.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut unsaved));
-            });
-        h.run();
-        let field = h.get_by_role(egui::accesskit::Role::TextInput).rect();
+        let mut h = window([700.0, 500.0], move |ui| {
+            dialog(ui, Some(&mut unsaved));
+        });
+        h.run_steps(8);
+        let fill = crate::ui::tokens::Colors::of(crate::theme::Display::default()).raise2;
+        let field = crate::ui::testing::rects(&h)
+            .into_iter()
+            .find(|r| r.fill == fill)
+            .expect("the field is painted")
+            .rect;
         assert!(
-            (field.height() - widgets::FIELD_HEIGHT).abs() < 1.0,
+            (field.height() - crate::ui::field::HEIGHT).abs() < 1.0,
             "the field is {} high",
             field.height()
         );
@@ -785,14 +770,10 @@ mod tests {
         unsaved.open_name("  Without flora  ");
         let kept = Rc::new(RefCell::new(unsaved));
         let drawn = Rc::clone(&kept);
-        let mut h = Harness::builder()
-            .with_size([700.0, 500.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                dialog(ui.ctx(), &crate::theme::DARK, Some(&mut drawn.borrow_mut()));
-            });
-        h.run();
+        let mut h = window([700.0, 500.0], move |ui| {
+            dialog(ui, Some(&mut drawn.borrow_mut()));
+        });
+        h.run_steps(8);
         h.get_by_label(CREATE).click();
         h.run_steps(2);
         assert_eq!(
@@ -803,54 +784,38 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_placed_with_its_own_width_after_the_frame_it_first_shows() {
+    fn the_bar_sits_at_the_bottom_right_once_its_width_is_known() {
         use std::cell::Cell;
         use std::rc::Rc;
         let mut unsaved = state();
-        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 700.0));
         // Building the harness runs frames until nothing asks for another, so the bar is held back until after that:
-        // the first step below is then the frame it first shows.
+        // the next frames are the ones it first shows in.
         let shown = Rc::new(Cell::new(false));
         let gate = Rc::clone(&shown);
-        let mut h = Harness::builder()
-            .with_size([900.0, 700.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                bar(
-                    ui,
-                    area,
-                    &crate::theme::DARK,
-                    None,
-                    gate.get().then_some(&mut unsaved),
-                    View::Page(PageId::Lod),
-                );
-            });
+        let mut h = window([900.0, 700.0], move |ui| {
+            bar(
+                ui,
+                gate.get().then_some(&mut unsaved),
+                View::Page(PageId::Lod),
+            );
+        });
         assert!(
             h.query_by_label(NOTE).is_none(),
             "the bar has not shown yet"
         );
         shown.set(true);
-        h.run_steps(1);
-        let first = h.get_by_label(NOTE).rect().left();
-        h.run_steps(1);
-        let second = h.get_by_label(NOTE).rect().left();
+        h.run_steps(4);
+        let settled = h.get_by_label(NOTE).rect().left();
+        h.run_steps(2);
         assert!(
-            (first - second).abs() > 0.5,
-            "the first frame places the bar with the width it guesses ({first} then {second})"
+            (settled - h.get_by_label(NOTE).rect().left()).abs() <= 0.5,
+            "the bar stays where it belongs once its width is known"
         );
-        // The bar's edges are its margins around the note and the button (18 left, 6 right).
-        let left = second - 18.0;
-        let right = h.get_by_label("\u{d7}").rect().right() + 6.0;
+        let dismiss = h.get_by_label(DISMISS).rect();
+        let room = 900.0 - dismiss.right();
         assert!(
-            (f32::midpoint(left, right) - area.center().x).abs() <= 1.0,
-            "with no action bar the bar is centred by its own width ({left} to {right})"
-        );
-        h.run_steps(1);
-        let third = h.get_by_label(NOTE).rect().left();
-        assert!(
-            (second - third).abs() <= 0.5,
-            "the bar stays where it belongs once its width is known ({second} then {third})"
+            (crate::ui::action_bar::RIGHT..crate::ui::action_bar::RIGHT + 24.0).contains(&room),
+            "the bar ends at the page's right edge less its margin: {room}"
         );
         let note = h.get_by_label(NOTE).rect().center().y;
         let button = h.get_by_label(VIEW).rect().center().y;
@@ -858,25 +823,31 @@ mod tests {
             (note - button).abs() <= 1.0,
             "the note is centred on the button's height ({note} and {button})"
         );
+        assert!(h.query_by_label(DISCARD).is_some(), "Discard is on the bar");
+    }
+
+    #[test]
+    fn discard_on_the_bar_takes_the_changes_back_and_view_changes_opens_the_list() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let kept = Rc::new(RefCell::new(state()));
+        let mut h = bar_harness(Rc::clone(&kept));
+        h.run_steps(4);
+        h.get_by_label(VIEW).click();
+        h.run_steps(2);
+        assert!(kept.borrow().dialog_open());
+        kept.borrow_mut().step = None;
+        h.run_steps(2);
+        h.get_by_label(DISCARD).click();
+        h.run_steps(2);
+        assert!(kept.borrow().changes().is_empty());
     }
 
     /// Draws the bar for `unsaved` in a window and returns the harness.
     fn bar_harness(unsaved: std::rc::Rc<std::cell::RefCell<Unsaved>>) -> Harness<'static> {
-        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 700.0));
-        Harness::builder()
-            .with_size([900.0, 700.0])
-            .with_accessibility_check(false)
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                bar(
-                    ui,
-                    area,
-                    &crate::theme::DARK,
-                    None,
-                    Some(&mut unsaved.borrow_mut()),
-                    View::Page(PageId::Lod),
-                );
-            })
+        window([900.0, 700.0], move |ui| {
+            bar(ui, Some(&mut unsaved.borrow_mut()), View::Page(PageId::Lod));
+        })
     }
 
     #[test]
@@ -887,7 +858,7 @@ mod tests {
         let mut h = bar_harness(Rc::clone(&kept));
         h.run_steps(3);
         assert!(h.query_by_label(NOTE).is_some());
-        h.get_by_label("\u{d7}").click();
+        h.get_by_label(DISMISS).click();
         h.run_steps(3);
         assert!(h.query_by_label(NOTE).is_none(), "the bar is put away");
         // Reading the Profile again with the same changes keeps it away.

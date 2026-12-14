@@ -6,8 +6,6 @@
 use super::PageCx;
 use crate::catalogue::{self as msg, ErrorText};
 use crate::jobs::Jobs;
-use crate::shell;
-use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Key};
@@ -293,15 +291,6 @@ pub(crate) const NO_ANSWER: &str = "The command did not answer within 30 seconds
 /// Whether a read that started at `started` has outlived [`READ_TIMEOUT`], judged against `now`.
 pub(crate) fn read_timed_out(started: std::time::Instant, now: std::time::Instant) -> bool {
     now.duration_since(started) >= READ_TIMEOUT
-}
-
-/// An error where it occurred (UI-RULES W3, G4): what went wrong, the plain detail, and what the command said.
-/// The shared error widget draws it, so its text is selectable and it has a "Copy details" button.
-pub(crate) fn error_block(ui: &mut egui::Ui, t: &Tokens, e: &ErrorText, said: Option<&str>) {
-    // `e.detail` is drawn once, above the headline; the lines below it are only what the command said, without the
-    // hints it gives for a command line.
-    let said = without_command_hints(said.unwrap_or_default());
-    shell::error_widget(ui, t, e.detail, e.what, &said);
 }
 
 /// The hints that end a refusal for the command line, and what a person does in the window instead.

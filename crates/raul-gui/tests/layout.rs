@@ -11,6 +11,7 @@ use raul_testkit as _;
 
 use eframe::egui::{self, Shape};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use raul_gui::jobs::Jobs;
 use raul_gui::layout;
 use raul_gui::pages;
@@ -99,6 +100,27 @@ fn measure(
             !dialogs
                 .iter()
                 .any(|d| d.contains_rect(r.rect) && *d != r.rect)
+        })
+        .collect();
+    // The floating bar (`UiActionBar`, the changes bar) is laid over the page: it is not one of the page's blocks. Its
+    // card is its toolbar node, spread by the gaps the bar paints around it.
+    let floating: Vec<egui::Rect> = h
+        .query_all_by_role(egui::accesskit::Role::Toolbar)
+        .map(|n| {
+            n.rect().expand2(egui::vec2(
+                raul_gui::ui::tokens::GAP_L,
+                raul_gui::ui::tokens::GAP_M,
+            ))
+        })
+        .collect();
+    let rects: Vec<_> = rects
+        .into_iter()
+        .filter(|r| {
+            !(r.fill == t.raise2.color()
+                && floating.iter().any(|f| {
+                    (f.min - r.rect.min).abs().max_elem() < 1.0
+                        && (f.max - r.rect.max).abs().max_elem() < 1.0
+                }))
         })
         .collect();
     let mut blocks = Vec::new();

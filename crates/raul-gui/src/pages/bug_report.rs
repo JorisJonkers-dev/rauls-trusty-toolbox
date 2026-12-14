@@ -4,11 +4,18 @@
 //! sent: the player attaches the file to an issue. The dialog is drawn over the page, like the shell's dialogs.
 
 use super::PageCx;
-use super::shared::{NOT_SAVED, Pending, error_block, start};
+use super::shared::{Pending, start};
 use crate::icons::Icon;
 use crate::picker::{Ask, Reply};
-use crate::theme::{self, Tokens};
-use crate::widgets::{self, ButtonKind, Row, Tone};
+use crate::ui::bar::{Bar, Tone as BarTone};
+use crate::ui::button::{Button, Kind};
+use crate::ui::dialog::{Dialog, Size};
+use crate::ui::notice::{Kind as NoticeKind, Notice};
+use crate::ui::row::Row;
+use crate::ui::rows::Rows;
+use crate::ui::status::{Kind as StatusKind, Status};
+use crate::ui::switch::Switch;
+use crate::ui::tag::Tag;
 use eframe::egui;
 use raul_ui_model::pages::settings::Command;
 use std::fmt::Write as _;
@@ -83,58 +90,112 @@ impl BugReport {
         self.phase = Phase::Form;
     }
 
-    /// Draws the dialog while it is open, and runs what it asks for.
-    pub fn show(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>) {
+    /// Draws the dialog while it is open (`BundleDialog`), and runs what it asks for.
+    pub fn show(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
         self.take_answers(cx);
         if !self.open {
             return;
         }
-        let t = theme::display(ctx).tokens();
-        let frame = egui::Frame::new()
-            .fill(t.raise.color())
-            .corner_radius(20)
-            .inner_margin(egui::Margin::symmetric(22, 20));
+        let ctx = ui.ctx().clone();
         let mut save = false;
         let mut close = false;
         let mut show_folder = None;
-        let modal = egui::Modal::new(egui::Id::unique(("settings", "bug-report")))
-            .frame(frame)
-            .backdrop_color(egui::Color32::from_black_alpha(140))
-            .show(ctx, |ui| {
-                ui.set_width(760.0_f32.min(ui.ctx().content_rect().width() - 70.0));
-                let asking = self.phase == Phase::Asking;
-                if !matches!(self.phase, Phase::Form | Phase::Asking) {
-                    ui.set_min_height(self.form_height);
+        let asking = self.phase == Phase::Asking;
+        let (title, actions) = match &self.phase {
+            Phase::Form | Phase::Asking => (TITLE, Actions::Form),
+            Phase::Making(_) => (BUSY_TITLE, Actions::Cancel),
+            Phase::Saved(_) => (SAVED_TITLE, Actions::Saved),
+            Phase::Failed(_) => (FAILED_TITLE, Actions::Close),
+        };
+        let phase = self.phase.clone();
+        let mut hide = self.hide;
+        let form_height = self.form_height;
+        let mut seen_height = form_height;
+        let out = Dialog::new(title)
+            .size(Size::Wide)
+            .actions(|ui| match actions {
+                Actions::Form => {
+                    if Button::new()
+                        .kind(Kind::Ghost)
+                        .label(CANCEL)
+                        .dis(asking)
+                        .show(ui)
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                    if Button::new()
+                        .kind(Kind::Primary)
+                        .icon(Icon::Archive)
+                        .label(SAVE_ZIP)
+                        .dis(asking)
+                        .show(ui)
+                        .clicked()
+                    {
+                        save = true;
+                    }
                 }
-                match self.phase.clone() {
+                // A save that takes a while can be left: Cancel closes the dialog, the save goes on unseen (B31).
+                Actions::Cancel => {
+                    close |= Button::new()
+                        .kind(Kind::Ghost)
+                        .label(CANCEL)
+                        .show(ui)
+                        .clicked();
+                }
+                Actions::Saved => {
+                    if Button::new()
+                        .kind(Kind::Ghost)
+                        .icon(Icon::Folder)
+                        .label(SHOW_FOLDER)
+                        .show(ui)
+                        .clicked()
+                        && let Phase::Saved(path) = &phase
+                    {
+                        show_folder = path.parent().map(std::path::Path::to_path_buf);
+                    }
+                    close |= Button::new()
+                        .kind(Kind::Primary)
+                        .label(DONE)
+                        .show(ui)
+                        .clicked();
+                }
+                Actions::Close => {
+                    close |= Button::new()
+                        .kind(Kind::Primary)
+                        .label(CLOSE)
+                        .show(ui)
+                        .clicked();
+                }
+            })
+            .show(ui, |ui| {
+                // The later views keep at least the height of the choices, so the centred dialog does not move when
+                // the view changes and a press on Cancel lands where the button was seen.
+                if !matches!(phase, Phase::Form | Phase::Asking) {
+                    ui.set_min_height(form_height);
+                }
+                match &phase {
                     Phase::Form | Phase::Asking => {
-                        self.form(ui, &mut save, &mut close, asking);
-                        self.form_height = ui.min_rect().height();
+                        form(ui, &mut hide, asking);
+                        seen_height = ui.min_rect().height();
                     }
-                    Phase::Making(_) => {
-                        busy(ui, &t, &mut close);
-                    }
-                    Phase::Saved(path) => {
-                        saved(ui, &t, &path, &mut show_folder, &mut close);
-                    }
-                    Phase::Failed(why) => {
-                        failed(ui, &t, &why, &mut close);
-                    }
+                    Phase::Making(_) => busy(ui),
+                    Phase::Saved(path) => saved(ui, path),
+                    Phase::Failed(why) => failed(ui, why),
                 }
             });
-        if modal.should_close() {
-            close = true;
-        }
+        self.hide = hide;
+        self.form_height = seen_height;
         // Closing works at every point of the dialog: a Making that is closed leaves its job to finish in the
         // background, and an Asking that is closed drops the answer with it (B31).
-        if close {
+        if close || out.close {
             self.open = false;
         }
         if save {
-            self.ask(cx, ctx);
+            self.ask(cx, &ctx);
         }
         if let Some(folder) = show_folder {
-            open_folder(ctx, &folder);
+            open_folder(&ctx, &folder);
         }
     }
 
@@ -187,137 +248,79 @@ impl BugReport {
             Err(e) => self.phase = Phase::Failed(e.what.to_owned()),
         }
     }
-
-    /// The choices. While the save dialog is open, the form is read-only, so a second ask cannot start (B49).
-    fn form(&mut self, ui: &mut egui::Ui, save: &mut bool, close: &mut bool, asking: bool) {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(TITLE)
-                    .text_style(crate::theme::title_style())
-                    .size(crate::theme::base(ui.ctx()) * 1.25),
-            )
-            .selectable(true),
-        );
-        ui.add_space(12.0);
-        let mut hide = self.hide;
-        Row {
-            title: WHAT_IN,
-            sub: None,
-            selected: false,
-        }
-        .show(ui, |ui| {
-            for label in [IN_LOGS, IN_DOCTOR, IN_MODS, IN_SYSTEM, IN_VERSIONS] {
-                widgets::tag(ui, Tone::Neutral, label);
-            }
-        });
-        Row {
-            title: WHAT_OUT,
-            sub: None,
-            selected: false,
-        }
-        .show(ui, |ui| {
-            widgets::tag_icon(ui, Tone::Ok, Some(Icon::Lock), OUT_KEY);
-            widgets::tag_icon(ui, Tone::Ok, Some(Icon::Lock), OUT_GAME);
-        });
-        Row {
-            title: HIDE,
-            sub: Some(HIDE_NOTE),
-            selected: false,
-        }
-        .show(ui, |ui| {
-            // Read-only while the save dialog is open, so the form cannot change under the answer (B49).
-            ui.add_enabled_ui(!asking, |ui| {
-                widgets::switch(ui, &mut hide, HIDE);
-            });
-        });
-        self.hide = hide;
-        ui.add_space(14.0);
-        widgets::dialog_footer(ui, |ui| {
-            ui.add_enabled_ui(!asking, |ui| {
-                if widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Archive), SAVE_ZIP)
-                    .clicked()
-                {
-                    *save = true;
-                }
-                if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
-                    *close = true;
-                }
-            });
-        });
-    }
 }
 
-fn busy(ui: &mut egui::Ui, t: &Tokens, close: &mut bool) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(BUSY_TITLE)
-                .text_style(crate::theme::title_style())
-                .size(crate::theme::base(ui.ctx()) * 1.25),
-        )
-        .selectable(true),
-    );
-    ui.add_space(12.0);
-    // The working card's turning mark shows the save is on its way, not frozen (B31).
-    crate::blocks::working_card(ui, t, BUSY_NOTE, None);
-    // A save that takes a while can be left: Cancel closes the dialog, the save goes on unseen (B31).
-    ui.add_space(14.0);
-    widgets::dialog_footer(ui, |ui| {
-        if widgets::button(ui, ButtonKind::Quiet, CANCEL).clicked() {
-            *close = true;
+/// The buttons a view of the dialog ends in.
+#[derive(Clone, Copy)]
+enum Actions {
+    Form,
+    Cancel,
+    Saved,
+    Close,
+}
+
+/// The choices: what goes in the zip, what stays out and whether names are hidden. While the save dialog is open, the
+/// form is read-only, so a second ask cannot start (B49).
+fn form(ui: &mut egui::Ui, hide: &mut bool, asking: bool) {
+    Rows::new().spaced(true).show(ui, |ui| {
+        Row::new()
+            .name(WHAT_IN)
+            .tags(true)
+            .tags_slot(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for label in [IN_VERSIONS, IN_SYSTEM, IN_MODS, IN_DOCTOR, IN_LOGS] {
+                        Tag::new(label).show(ui);
+                    }
+                });
+            })
+            .show(ui);
+        Row::new()
+            .name(WHAT_OUT)
+            .tags(true)
+            .tags_slot(|ui| {
+                for label in [OUT_GAME, OUT_KEY] {
+                    Status::new().kind(StatusKind::Ok).label(label).show(ui);
+                }
+            })
+            .show(ui);
+        let toggled = Row::new()
+            .name(HIDE)
+            .sub(HIDE_NOTE)
+            .click(!asking)
+            .sw(true)
+            .sw_slot(|ui| {
+                Switch::new(hide, HIDE).dis(asking).show(ui);
+            })
+            .show(ui)
+            .open;
+        if toggled && !asking {
+            *hide = !*hide;
         }
     });
 }
 
-fn saved(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    path: &std::path::Path,
-    show_folder: &mut Option<PathBuf>,
-    close: &mut bool,
-) {
+fn busy(ui: &mut egui::Ui) {
+    Status::new()
+        .kind(StatusKind::Run)
+        .label(BUSY_NOTE)
+        .show(ui);
+    Bar::new().tone(BarTone::Ind).show(ui);
+}
+
+fn saved(ui: &mut egui::Ui, path: &std::path::Path) {
     let name = path.file_name().map_or_else(
         || FILE_NAME.to_owned(),
         |n| n.to_string_lossy().into_owned(),
     );
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(SAVED_TITLE)
-                .text_style(crate::theme::title_style())
-                .size(crate::theme::base(ui.ctx()) * 1.25),
-        )
-        .selectable(true),
-    );
-    ui.add_space(12.0);
-    ui.label(egui::RichText::new(name).strong().color(t.text.color()));
-    ui.label(egui::RichText::new(SAVED_NOTE).color(t.muted.color()));
-    ui.add_space(14.0);
-    widgets::dialog_footer(ui, |ui| {
-        if widgets::button(ui, ButtonKind::Primary, DONE).clicked() {
-            *close = true;
-        }
-        if widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Folder), SHOW_FOLDER).clicked() {
-            *show_folder = path.parent().map(std::path::Path::to_path_buf);
-        }
-    });
+    Notice::new(NoticeKind::Ok, name)
+        .inline(true)
+        .details(SAVED_NOTE)
+        .show(ui);
 }
 
-fn failed(ui: &mut egui::Ui, t: &Tokens, why: &str, close: &mut bool) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(FAILED_TITLE)
-                .text_style(crate::theme::title_style())
-                .size(crate::theme::base(ui.ctx()) * 1.25),
-        )
-        .selectable(true),
-    );
-    ui.add_space(12.0);
-    error_block(ui, t, &NOT_SAVED, Some(why));
-    ui.add_space(14.0);
-    widgets::dialog_footer(ui, |ui| {
-        if widgets::button(ui, ButtonKind::Primary, CLOSE).clicked() {
-            *close = true;
-        }
-    });
+fn failed(ui: &mut egui::Ui, why: &str) {
+    let said = super::shared::without_command_hints(why);
+    Notice::new(NoticeKind::Err, said).inline(true).show(ui);
 }
 
 /// Opens `folder` in the file manager, through the system's opener for addresses. Every "open this folder" button

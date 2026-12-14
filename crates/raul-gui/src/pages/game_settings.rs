@@ -537,13 +537,8 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
         slots::over(ui, &snap, &acts);
         self.page.frame = Some(snap);
         self.page.apply(self.cx, acts.take());
-        let full = ui.max_rect();
-        let t = *self.cx.tokens;
         crate::changes::bar(
             ui,
-            full,
-            &t,
-            None,
             self.cx.shell.unsaved.as_mut(),
             View::Page(PageId::GameSettings),
         );
