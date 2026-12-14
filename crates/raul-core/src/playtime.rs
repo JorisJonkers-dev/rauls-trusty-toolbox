@@ -62,6 +62,12 @@ impl Playtime {
         &self.sessions[index]
     }
 
+    /// Every recorded session, oldest first.
+    #[must_use]
+    pub fn sessions(&self) -> &[Session] {
+        &self.sessions
+    }
+
     /// Total playtime in seconds for the given profile.
     #[must_use]
     pub fn total(&self, profile: &str) -> u64 {
@@ -171,6 +177,20 @@ mod tests {
         assert_eq!(playtime.last_played("Vanilla+"), Some(500));
         assert_eq!(playtime.last_played("Hardcore"), Some(300));
         assert_eq!(playtime.last_played("Missing"), None);
+    }
+
+    #[test]
+    fn sessions_are_listed_oldest_first() {
+        let mut playtime = Playtime::default();
+        assert_eq!(playtime.sessions().len(), 0);
+        playtime.stop(playtime.start("Vanilla+", 0), 100);
+        playtime.stop(playtime.start("Hardcore", 200), 300);
+        let list: Vec<(&str, u64)> = playtime
+            .sessions()
+            .iter()
+            .map(|s| (s.profile.as_str(), s.seconds()))
+            .collect();
+        assert_eq!(list, [("Vanilla+", 100), ("Hardcore", 100)]);
     }
 
     #[test]

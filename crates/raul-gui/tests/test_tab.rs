@@ -1584,7 +1584,7 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
     assert_eq!(f.modlist(), ["-Alpha", "+Beta"]);
     // The setup is untested again: Home's snackbar says so and offers to go back.
     open_home(&mut h);
-    h.get_by_label("Revert to last stable").click();
+    h.get_by_label("Revert to last stable version").click();
     settle(&mut h);
     h.get_by_label("Go back").click();
     settle(&mut h);
@@ -1608,26 +1608,27 @@ fn not_now_hides_the_banner_and_the_card_still_says_the_setup_is_untested() {
     h.get_by_label("Not now").click();
     settle(&mut h);
     assert!(h.query_by_label("Not now").is_none());
-    assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
+    assert!(
+        h.query_all_by_role(egui::accesskit::Role::Status).any(|n| n
+            .accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains(Chip::NotTested.label()))),
+        "Home's status still says the setup is untested"
+    );
 }
 
 #[test]
-fn closing_the_untested_snackbar_leaves_a_toast_one_row_tall_not_a_strip() {
+fn closing_the_untested_notice_leaves_a_toast_one_row_tall_not_a_strip() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
     open_home(&mut h);
-    // Another banner of the page may have a close button of its own: the snackbar's is the one under "Not now".
-    let mut closes: Vec<_> = h.query_all_by_label("\u{d7}").collect();
-    closes.sort_by(|a, b| b.rect().top().total_cmp(&a.rect().top()));
-    let close = closes[0].rect();
-    assert!(close.width() >= 32.0 && close.height() >= 32.0, "{close:?}");
-    closes[0].click();
+    // The notice sits in the page, and its close button is the "Not now" of the page's other buttons.
+    h.get_by_label("Dismiss").click();
     settle(&mut h);
-    assert!(h.query_by_label("Not now").is_none(), "the snackbar closed");
-    // Whatever is left at the bottom is as tall as its row, not a strip the height of the window.
-    for n in h.query_all_by_label("\u{d7}") {
-        let r = n.rect();
-        assert!(r.height() <= 60.0, "{r:?}");
+    assert!(h.query_by_label("Not now").is_none(), "the notice closed");
+    // What is left of it is a toast of one row, not a strip the height of the window.
+    for n in h.query_all_by_label("Hidden until the mod setup changes") {
+        assert!(n.rect().height() <= 60.0, "{:?}", n.rect());
     }
 }
 

@@ -1022,6 +1022,7 @@ mod tests {
         // a bar, a countdown) may keep asking.
         const ANIMATED: &[&str] = &[
             "checking",
+            "play-checking",
             "running",
             "install-installing",
             "loading",
