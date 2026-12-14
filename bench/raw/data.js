@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797257845528,
+  "lastUpdate": 1797263065457,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23960,6 +23960,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.019288,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e10a0f1d636466a51b8b6285e68da8b17bfa2e64",
+          "message": "feat(gui): Nexus key saves as typed, Technical info, Home update row, LOD docs\n\nThe Nexus key saves after typing stops, System has Technical info, Home shows the Toolbox update and the version name, and the docs describe the LOD page's four tabs. Fixes #1117.",
+          "timestamp": "2026-12-14T16:41:54+01:00",
+          "tree_id": "bca042cbfdb28d67fa9471fd20d71708c35fa311",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e10a0f1d636466a51b8b6285e68da8b17bfa2e64"
+        },
+        "date": 1797263064073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.3248069999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.211046,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 27.523828,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.5431100000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.313536,
             "unit": "ms"
           }
         ]
