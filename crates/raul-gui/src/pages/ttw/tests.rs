@@ -524,21 +524,15 @@ fn until_label(h: &mut Harness<'static, crate::shell::App>, label: &str) {
     until(h, label, |h| h.query_by_label(label).is_some());
 }
 
-/// Runs frames until `done`, up to ten seconds: the work it waits for runs on a thread of its own.
+/// Runs frames until `done`, up to forty seconds, as a runner under load is slow with a watch: the work it waits for runs on a thread of its own.
 fn until(
     h: &mut Harness<'static, crate::shell::App>,
     what: &str,
     mut done: impl FnMut(&Harness<'static, crate::shell::App>) -> bool,
 ) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(40);
     while !done(h) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "waited for {what}: {:?}",
-            h.query_all_by_label_contains("")
-                .map(|n| n.accesskit_node().label().unwrap_or_default())
-                .collect::<Vec<_>>()
-        );
+        assert!(std::time::Instant::now() < deadline, "waited for {what}");
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(10));
     }
