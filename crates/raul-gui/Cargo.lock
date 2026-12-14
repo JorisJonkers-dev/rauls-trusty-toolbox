@@ -1273,6 +1273,9 @@ dependencies = [
 [[package]]
 name = "d3dx-tex"
 version = "0.1.0"
+dependencies = [
+ "fork-assets",
+]
 
 [[package]]
 name = "dasp_sample"
@@ -1945,6 +1948,7 @@ dependencies = [
  "d3dx-tex",
  "ds-mix",
  "engine-core",
+ "fork-assets",
  "fork-hitch",
  "fork-log",
  "fork-window",
@@ -2308,6 +2312,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fork-assets"
+version = "0.1.0"
+
+[[package]]
 name = "fork-gfx"
 version = "0.1.0"
 
@@ -2364,13 +2372,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fork-scene"
-version = "0.1.0"
-dependencies = [
- "flate2",
-]
-
-[[package]]
 name = "fork-scene-run"
 version = "0.1.0"
 dependencies = [
@@ -2378,9 +2379,14 @@ dependencies = [
  "engine",
  "engine-core",
  "fork-log",
- "fork-scene",
  "host",
+ "nv-scene",
+ "nvse",
 ]
+
+[[package]]
+name = "fork-tables"
+version = "0.1.0"
 
 [[package]]
 name = "fork-window"
@@ -2529,6 +2535,9 @@ version = "0.1.0"
 [[package]]
 name = "game-profile"
 version = "0.1.0"
+dependencies = [
+ "fork-tables",
+]
 
 [[package]]
 name = "gethostname"
@@ -2884,14 +2893,15 @@ dependencies = [
  "d3d9-wgpu",
  "engine",
  "engine-core",
+ "engine-fallout-forms",
  "engine-platform",
  "esm",
  "fork-gfx",
  "fork-hitch",
  "fork-log",
+ "fork-tables",
  "game-folders",
  "game-profile",
- "jg",
  "jip",
  "johnnyguitar",
  "knvse",
@@ -3213,14 +3223,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "jg"
-version = "0.1.0"
-dependencies = [
- "engine-core",
- "nvse",
-]
-
-[[package]]
 name = "jip"
 version = "0.1.0"
 dependencies = [
@@ -3425,6 +3427,7 @@ version = "0.1.0"
 dependencies = [
  "engine-core",
  "nvse",
+ "serde_json",
 ]
 
 [[package]]
@@ -4090,6 +4093,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cabcc654086861f9e1bc5115258de62ef92c79b20f4615a1b0cc57c4e82027d4"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "nv-scene"
+version = "0.1.1"
+dependencies = [
+ "flate2",
 ]
 
 [[package]]
@@ -5302,8 +5312,8 @@ name = "raul-cli"
 version = "0.0.0"
 dependencies = [
  "ctrlc",
- "fork-scene",
  "loot-rs",
+ "nv-scene",
  "nvmod-api",
  "nvmod-cli",
  "nvmod-core",

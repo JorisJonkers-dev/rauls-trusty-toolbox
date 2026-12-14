@@ -888,13 +888,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
-name = "fork-scene"
-version = "0.1.0"
-dependencies = [
- "flate2",
-]
-
-[[package]]
 name = "fs4"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1641,6 +1634,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nv-scene"
+version = "0.1.1"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "nvmod-api"
 version = "0.22.1"
 dependencies = [
@@ -2245,11 +2245,11 @@ name = "raul-cli"
 version = "0.0.0"
 dependencies = [
  "ctrlc",
- "fork-scene",
  "jsonschema",
  "lodwright-api",
  "lodwright-testkit",
  "loot-rs",
+ "nv-scene",
  "nvmod-api",
  "nvmod-cli",
  "nvmod-core",

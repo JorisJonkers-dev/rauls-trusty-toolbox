@@ -22,3 +22,5 @@ machine and do not enter the CI history.
   `raul-runner`, with the run label and the memory cap. The first version ran the engine's tool as a program behind a
   seam; that exception to ADR-0016 is gone.
 - The tool is Linux only for now (`flock`, systemd scopes).
+
+> Note: the crate `fork-scene` was renamed `nv-scene` in nv-rs (its folder is `crates/nv-scene`); the name above is the one in use when this was decided. The `nv-rs-scene-*/1` schema strings did not change.

@@ -3,14 +3,14 @@
 //!
 //! raul resolves what the bare tool wants by hand: the game folder (`raul config`), the Profile's Mods laid over it in
 //! priority order, its active Plugins in Load order, the output folder under raul's data folder, the label and the
-//! memory cap of the game start. The work itself is the engine's scene library (`fork_scene::tool`), linked into raul
+//! memory cap of the game start. The work itself is the engine's scene library (`nv_scene::tool`), linked into raul
 //! and called in this process; only the game is a child process, and that is raul's own binary in the play mode (see
 //! [`SceneLauncher`]).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use fork_scene::tool;
+use nv_scene::tool;
 use nvmod_instance::NvmodInstance;
 use raul_core::config::{Config, Key};
 use raul_core::context::Context;

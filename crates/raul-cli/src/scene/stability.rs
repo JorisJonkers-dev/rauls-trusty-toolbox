@@ -2,12 +2,12 @@
 //! The stability sweeps as a call the window makes: `raul stability` (also `raul scene sweep`) over the place lists nv-rs keeps, with the
 //! place it is at reported while it runs, and a stop that reaches the game start.
 //!
-//! The engine's sweep library tells an observer which place it is loading (`fork_scene::tool::sweep_observed`), so the
+//! The engine's sweep library tells an observer which place it is loading (`nv_scene::tool::sweep_observed`), so the
 //! place is exact, and asks it between places whether to stop. The stop also ends the running game start at once.
 
 use super::stream::{StreamLevel, StreamLine, Tailer};
 use super::{Flags, Halt, SWEEP_PLACES, SceneLauncher, profile_start, setup, sweep_soak};
-use fork_scene::tool;
+use nv_scene::tool;
 use raul_core::context::Context;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -52,7 +52,7 @@ impl SweepList {
     /// The names of its places, in the order the sweep loads them.
     #[must_use]
     pub fn places(self) -> Vec<String> {
-        fork_scene::PlaceFile::parse(self.text()).map_or_else(
+        nv_scene::PlaceFile::parse(self.text()).map_or_else(
             |_| Vec::new(),
             |f| f.places.into_iter().map(|p| p.name).collect(),
         )

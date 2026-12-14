@@ -33,7 +33,7 @@ raul-testkit = { path = "crates/raul-testkit" }
 # The same source and tag nvmod v0.8.1 links, so Cargo builds one copy (the lock file fixes the version).
 loot-rs = { git = "https://github.com/JorisJonkers-dev/loot-rs", tag = "v0.11.2" }
 # The engine's picture, soak, sweep and bench tool as a library (ADR-0022): pure, no engine code and no game data.
-fork-scene = { path = "components/nv-rs/crates/fork-scene" }
+nv-scene = { path = "components/nv-rs/crates/nv-scene" }
 nvmod-api = { path = "components/nvmod-rs/crates/nvmod-api" }
 nvmod-backup = { path = "components/nvmod-rs/crates/nvmod-backup" }
 nvmod-cli = { path = "components/nvmod-rs/crates/nvmod-cli" }
