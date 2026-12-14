@@ -2984,3 +2984,31 @@ fn the_distant_land_build_shows_the_shared_bar_and_no_other() {
     // The demo's step bar says the percent; it has no clock.
     assert!(shows(&h, "40 %"), "the percent of the bar");
 }
+
+#[test]
+fn find_is_off_with_its_reason_while_it_cannot_run() {
+    use crate::ui::folder::State as FolderState;
+    let mut page = Setup::default();
+    let view = |page: &Setup, key: Key, find: bool| {
+        page.folder("x", key, "Game", (FolderState::Off, None), "none", find)
+    };
+    let engine = available(&detect_command());
+    let idle = view(&page, Key::NewVegas, true);
+    assert_eq!(
+        idle.find_off.as_deref(),
+        (!engine).then_some(FIND_WAITING),
+        "only a Find that cannot start has a reason"
+    );
+    assert_eq!(view(&page, Key::NewVegas, false).find_off, None);
+    page.state.finding = Some(Key::Fallout3);
+    let other = view(&page, Key::NewVegas, true);
+    let reason = if engine { FIND_BUSY } else { FIND_WAITING };
+    assert_eq!(other.find_off.as_deref(), Some(reason));
+    let own = view(&page, Key::Fallout3, true);
+    assert_eq!(own.find_off.as_deref(), (!engine).then_some(FIND_WAITING));
+    assert_eq!(
+        view(&page, Key::TtwPackage, true).find_off,
+        None,
+        "the package has its own search"
+    );
+}

@@ -163,6 +163,7 @@ pub struct Folder<'a> {
     none: Option<String>,
     why: Option<String>,
     find: bool,
+    find_off: Option<String>,
     space: Option<Space>,
     extra: Option<Slot<'a>>,
 }
@@ -224,6 +225,7 @@ impl<'a> Folder<'a> {
             none: None,
             why: None,
             find: false,
+            find_off: None,
             space: None,
             extra: None,
         }
@@ -256,6 +258,13 @@ impl<'a> Folder<'a> {
     /// `find`: the field has the Find button.
     pub fn find(mut self, find: bool) -> Self {
         self.find = find;
+        self
+    }
+
+    /// Find cannot run now: the button is off, and `why` is its title, so the person reads what is in the way. Only
+    /// with [`Folder::find`].
+    pub fn find_off(mut self, why: impl Into<String>) -> Self {
+        self.find_off = Some(why.into()).filter(|why| !why.is_empty());
         self
     }
 
@@ -378,11 +387,13 @@ impl<'a> Folder<'a> {
             })
             .trail(|ui| {
                 if self.find {
+                    let off = self.find_off.is_some();
                     find = Button::new()
                         .kind(ButtonKind::Ghost)
                         .sm(true)
                         .icon(IconName::Search)
-                        .title(FIND)
+                        .title(self.find_off.as_deref().unwrap_or(FIND))
+                        .dis(off)
                         .busy(self.state == State::Run)
                         .show(ui)
                         .clicked();
@@ -729,6 +740,33 @@ mod tests {
         assert!(find.right() <= extra.left() && extra.right() <= browse.left());
         assert!(browse.right() <= open.left());
         assert!(h.state().commits.is_empty());
+    }
+
+    #[test]
+    fn find_that_cannot_run_is_off_and_says_why() {
+        let why = "Find is not in this build yet.";
+        let mut h = testing::harness_state(0_u32, |ui, found| {
+            let out = Folder::new(id(), "Game folder", "", State::Err)
+                .find(true)
+                .find_off(why)
+                .show(ui);
+            *found += u32::from(out.find);
+        });
+        h.run_steps(2);
+        assert!(h.query_by_role_and_label(egui::Role::Button, FIND).is_none());
+        let button = testing::node(&h, egui::Role::Button, why);
+        assert!(button.accesskit_node().is_disabled());
+        button.click();
+        h.run_steps(2);
+        assert_eq!(*h.state(), 0, "an off Find does not report a press");
+        // An empty reason is no reason.
+        let h = testing::harness(|ui| {
+            Folder::new(id(), "Game folder", "", State::Err)
+                .find(true)
+                .find_off("")
+                .show(ui);
+        });
+        assert!(!testing::node(&h, egui::Role::Button, FIND).accesskit_node().is_disabled());
     }
 
     #[test]

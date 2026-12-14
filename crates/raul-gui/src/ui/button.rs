@@ -744,7 +744,10 @@ impl Button {
             response.on_hover_cursor(egui::CursorIcon::NotAllowed)
         };
         match &self.title {
-            Some(title) => response.on_hover_text(title.clone()),
+            // A disabled button keeps its title: it is where the reason stands.
+            Some(title) => response
+                .on_hover_text(title.clone())
+                .on_disabled_hover_text(title.clone()),
             None => response,
         }
     }

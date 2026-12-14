@@ -1775,3 +1775,16 @@ fn the_gallery_fixtures_are_the_states_of_the_demo() {
         assert!(names.contains(&name), "{name}");
     }
 }
+
+#[test]
+fn the_game_rows_say_why_find_is_off_when_the_detection_is_not_here() {
+    let rows = Settings::default().game_rows();
+    let engine = crate::pages::shared::available(&raul_ui_model::pages::setup::detect_command());
+    for row in rows.iter().filter(|row| row.folder.find) {
+        assert_eq!(
+            row.folder.find_off.as_deref(),
+            (!engine).then_some(folders::FIND_NOT_HERE)
+        );
+    }
+    assert!(rows.iter().any(|row| row.folder.find));
+}
