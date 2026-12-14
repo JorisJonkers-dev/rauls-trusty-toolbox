@@ -1054,6 +1054,10 @@ mod tests {
             "settings-run-in-progress",
             // The top bar's Play is a busy button while `raul run` is on its way (the demo's turning `ui-busy`).
             "starting",
+            // The wizard's working steps draw the demo's step bar and its spinner while a job runs.
+            "ttw-installing",
+            "lod-building",
+            "mods-installing",
         ];
         let busy: Vec<String> = repainting_fixtures()
             .into_iter()

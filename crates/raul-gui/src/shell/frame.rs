@@ -18,6 +18,7 @@ use crate::ui::dot::Dot;
 use crate::ui::footer::Footer;
 use crate::ui::kbd::Kbd;
 use crate::ui::page::Page;
+use crate::ui::setup_layout::SetupLayout;
 use crate::ui::sidebar::Sidebar;
 use crate::ui::status::{Kind as StatusKind, Status};
 use crate::ui::tokens;
@@ -123,6 +124,17 @@ pub trait PageSlots {
     /// room after the body of every other page.
     fn keeps_end_room(&self) -> bool {
         false
+    }
+    /// Whether the page area is Setup's screen (`UiSetupLayout`) instead of an app page: `Some((welcome, key))` puts
+    /// the stepper (the bar slot, left out on the welcome screen), the step (the body slot) and Back and Next (the
+    /// nav slot) in the layout that centres them and scrolls only what is taller than the window; a new `key` starts
+    /// the screen at its top. Setup is the only page that does; `None`, the default, is an app page.
+    fn setup_screen(&self) -> Option<(bool, String)> {
+        None
+    }
+    /// Back and Next under the step, for Setup's screen.
+    fn nav(&mut self, ui: &mut egui::Ui) {
+        let _ = ui;
     }
 }
 
@@ -333,6 +345,19 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
     let scope = ui.scope_builder(builder, |ui| {
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
         ui.set_min_size(area.size());
+        if let Some((welcome, key)) = page.setup_screen() {
+            let slots = std::cell::RefCell::new(&mut *page);
+            let mut layout = SetupLayout::new()
+                .welcome(welcome)
+                .page_key(key)
+                .nav(|ui| slots.borrow_mut().nav(ui));
+            if !welcome {
+                layout = layout.stepper(|ui| slots.borrow_mut().bar(ui));
+            }
+            layout.show(ui, |ui| slots.borrow_mut().body(ui));
+            page.over(ui);
+            return;
+        }
         let gut = page.column().map_or_else(
             || gutter(area.width()),
             |column| ((area.width() - column) / 2.0).max(tokens::PAD),
