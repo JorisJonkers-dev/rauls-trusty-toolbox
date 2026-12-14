@@ -9,43 +9,43 @@ importers:
   .:
     devDependencies:
       '@antfu/eslint-config':
-        specifier: ^10.0.0
+        specifier: 10.0.0
         version: 10.0.0(@typescript-eslint/typescript-estree@8.74.0(typescript@6.0.3))(@typescript-eslint/utils@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3)
       '@types/node':
-        specifier: ^26.6.11
+        specifier: 26.6.11
         version: 26.6.11
       '@vitejs/plugin-vue':
-        specifier: ^6.1.1
+        specifier: 6.1.1
         version: 6.1.1(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       eslint:
-        specifier: ^10.16.0
+        specifier: 10.16.0
         version: 10.16.0(jiti@2.7.0)
       jiti:
-        specifier: ^2.7.0
+        specifier: 2.7.0
         version: 2.7.0
       postcss-html:
-        specifier: ^2.0.1
+        specifier: 2.0.1
         version: 2.0.1(postcss@8.5.34)
       stylelint:
-        specifier: ^18.2.0
+        specifier: 18.2.0
         version: 18.2.0
       stylelint-config-recommended-vue:
-        specifier: ^2.0.0
+        specifier: 2.0.0
         version: 2.0.0(postcss-html@2.0.1(postcss@8.5.34))(stylelint-config-html@2.0.0(postcss-html@2.0.1(postcss@8.5.34))(stylelint@18.2.0))(stylelint-config-recommended@19.1.0(stylelint@18.2.0))(stylelint@18.2.0)
       stylelint-config-standard:
-        specifier: ^41.1.0
+        specifier: 41.1.0
         version: 41.1.0(stylelint@18.2.0)
       typescript:
-        specifier: ^6.0.3
+        specifier: 6.0.3
         version: 6.0.3
       vite:
-        specifier: ^8.4.1
+        specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
       vue:
-        specifier: ^3.5.47
+        specifier: 3.5.47
         version: 3.5.47(typescript@6.0.3)
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 3.4.1
         version: 3.4.1(typescript@6.0.3)
 
 packages:
