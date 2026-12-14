@@ -3316,7 +3316,7 @@ dependencies = [
 
 [[package]]
 name = "ttwright-contract"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "schemars",
  "serde",
@@ -3325,7 +3325,7 @@ dependencies = [
 
 [[package]]
 name = "ttwright-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "ba2",
@@ -3359,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "ttwright-testkit"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ba2",
  "oxidelta",
