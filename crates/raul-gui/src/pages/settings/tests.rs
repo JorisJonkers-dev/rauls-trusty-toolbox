@@ -420,10 +420,14 @@ fn browse_opens_the_dialog_and_saves_the_folder_it_gives_and_cancel_changes_noth
 
 #[test]
 fn a_browse_without_a_dialog_says_so() {
+    use crate::picker::{Picker, Reply, fake::Answers};
     let exec = Arc::new(Recording::default());
-    let mut h = window_on("full", &exec, crate::picker::Picker::default(), &[]);
+    let none = Picker::with(Arc::new(Answers::new(Reply::Unavailable)));
+    let mut h = window_on("full", &exec, none, &["config-set"]);
     h.get_all_by_label(BROWSE).next().unwrap().click();
-    h.run_steps(8);
+    until(&mut h, |h| {
+        h.first_label_contains(folders::NO_DIALOG).is_some()
+    });
     assert!(
         h.first_label_contains(folders::NO_DIALOG).is_some(),
         "the page says that no dialog can open"
