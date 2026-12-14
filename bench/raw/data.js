@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797207183122,
+  "lastUpdate": 1797208200040,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -22980,6 +22980,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.676152999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6c145ed39aa945916499ede7969aeac6eea4252",
+          "message": "chore(deps): lock file maintenance (#1119)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-14T00:27:42Z",
+          "tree_id": "8b033b03caf717ac28e3ad4088c86bbf85055a84",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f6c145ed39aa945916499ede7969aeac6eea4252"
+        },
+        "date": 1797208198832,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.333497,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.994181,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.654503,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.484167,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.855075,
             "unit": "ms"
           }
         ]
