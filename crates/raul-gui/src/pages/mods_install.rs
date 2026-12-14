@@ -1723,7 +1723,11 @@ mod tests {
             image.resolution()
         );
         let small = decode(&png(40, 30), 2048).unwrap();
-        assert_eq!(small.resolution(), [40, 30], "a small picture is left as it is");
+        assert_eq!(
+            small.resolution(),
+            [40, 30],
+            "a small picture is left as it is"
+        );
         // The card's own texture limit counts when it is the smaller one.
         let tight = decode(&png(400, 200), 100).unwrap();
         assert_eq!(tight.resolution(), [100, 50]);
