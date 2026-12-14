@@ -140,6 +140,9 @@ pub struct ShellState {
     /// How many plugins the LOD leaves out because a master they need is not installed, as the LOD page last read;
     /// Home says so on its LOD row.
     pub lod_left_out: usize,
+    /// The version of the Toolbox release the update check found and nothing installed yet; `None` until a check found
+    /// one. The System page sets it, as the check runs only there and only when the person asks; Home shows it.
+    pub toolbox_update: Option<String>,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,

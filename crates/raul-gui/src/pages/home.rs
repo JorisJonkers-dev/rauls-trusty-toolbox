@@ -105,6 +105,10 @@ crate::texts!(TEXTS {
     MARK_NOT_CHECKED = "Not checked";
     MARK_CHECKING = "Checking";
     FIX = "Fix";
+    ROW_TOOLBOX = "Raul's Toolbox";
+    UPDATE = "Update";
+    TOOLBOX_AVAILABLE = "{version} available";
+    NEXT_TOOLBOX = "Raul's Toolbox {version}: Update available";
     STOP_ASKED_STATUS = "Asked the game to stop";
     STOP_FAILED_TOAST = "The game could not be asked to stop. Home says why.";
     PLAYED_TOAST = "Played {time}. Added to your playtime";
@@ -188,6 +192,10 @@ pub struct Home {
     pub stability: Stability,
     /// Finished play sessions; saved in the state file.
     pub playtime: Playtime,
+    /// The Toolbox release the update check found, as the System page last said; `None` while none is known.
+    toolbox_update: Option<String>,
+    /// The name of the version the active profile is on, once `raul versions list` was read.
+    version_name: Option<String>,
     /// The Instance's mods in order with their enabled state, once read.
     mod_list: Option<Vec<(String, bool)>>,
     /// Why the mod list could not be read, once a read was asked for and failed: the Mods row says it instead of
@@ -254,6 +262,7 @@ enum Job {
     OrderErrors,
     Mods,
     Generated,
+    Version,
     Run,
     Stop,
     Revert,
@@ -344,6 +353,14 @@ impl Home {
             // A read that could not even be asked for is a read that failed, and the Mods row says so.
             Err(e) => self.mods_error = Some(e.what.to_owned()),
         }
+        // The version's name is only a word on the hero line: its read is not one the checks wait for, and a failed
+        // read leaves the line as it was.
+        if let Ok(id) = start(
+            cx,
+            &raul_ui_model::pages::profile_versions::list_command(instance),
+        ) {
+            self.pending.add(Job::Version, id);
+        }
         match start(cx, &generated_command(instance)) {
             Ok(id) => self.pending.add(Job::Generated, id),
             // As with the mod list: the LOD row says the read failed rather than leaving "Not checked" to mean both.
@@ -410,6 +427,15 @@ impl Home {
                 }
                 Job::Mods => self.take_mods(&result),
                 Job::Generated => self.take_generated(&result),
+                Job::Version => {
+                    self.version_name = result
+                        .ok()
+                        .filter(|out| out.code == Some(0))
+                        .and_then(|out| {
+                            raul_ui_model::pages::profile_versions::parse_list(&out.stdout).ok()
+                        })
+                        .and_then(|listed| listed.current.map(|v| v.name));
+                }
                 Job::Revert => self.reverted(cx, &result),
                 Job::Stop => {
                     self.stop_sent = false;
@@ -746,6 +772,7 @@ impl Page for Home {
         // The LOD page checks how up to date the LOD is whenever the mods change; the row follows its last answer.
         self.state.lod_freshness = cx.shell.lod_freshness;
         self.state.lod_masters = cx.shell.lod_left_out;
+        self.toolbox_update.clone_from(&cx.shell.toolbox_update);
         self.look_for_stable_point(cx);
         self.follow_game(cx);
         cx.shell.playing_since = self.watching.map(|w| w.started);

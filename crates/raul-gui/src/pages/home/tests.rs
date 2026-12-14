@@ -1663,6 +1663,42 @@ fn the_hero_names_the_profile_and_how_its_setup_was_tested() {
 }
 
 #[test]
+fn the_hero_names_the_version_the_profile_is_on() {
+    let mut home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
+    home.version_name = Some("Before the patch".to_owned());
+    assert_eq!(
+        snapshot_of(&home, 0).hero.sub,
+        format!("Hardcore · Before the patch · {TAG_UNTESTED}")
+    );
+    let nothing_on = ready_home(&[("A", false)]).with_profiles(profiles("Hardcore"));
+    let mut named = nothing_on;
+    named.version_name = Some("Base".to_owned());
+    assert_eq!(snapshot_of(&named, 0).hero.sub, "Hardcore · Base");
+}
+
+#[test]
+fn a_toolbox_update_is_a_row_after_the_checks_and_the_next_thing_to_do() {
+    let mut home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
+    let plain = snapshot_of(&home, 0);
+    assert!(plain.checks.iter().all(|c| c.name != ROW_TOOLBOX));
+    home.toolbox_update = Some("9.9.9".to_owned());
+    let snap = snapshot_of(&home, 0);
+    let row = snap.checks.last().expect("the update row is last");
+    assert_eq!(row.name, ROW_TOOLBOX);
+    assert_eq!(row.words, "9.9.9 available");
+    assert_eq!(row.kind, StatusKind::Warn);
+    let fix = row.fix.as_ref().expect("the row offers the update");
+    assert_eq!(
+        (fix.label.as_str(), fix.go),
+        (UPDATE, View::Page(PageId::Versions))
+    );
+    let next = snap.hero.next.expect("an update is the next thing to do");
+    assert_eq!(next.aside, "Raul's Toolbox 9.9.9: Update available");
+    assert_eq!(next.label, UPDATE);
+    assert_eq!(next.go, View::Page(PageId::Versions));
+}
+
+#[test]
 fn a_running_test_is_said_in_the_hero_and_hides_the_untested_notice() {
     let home = ready_home(&[("A", true)]).with_profiles(profiles("Hardcore"));
     assert_eq!(snapshot_of(&home, 0).snack, Some(false));

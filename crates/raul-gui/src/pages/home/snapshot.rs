@@ -14,6 +14,7 @@ use super::{
 use crate::pages::PageCx;
 use crate::pages::mods_test::TESTING_NOW;
 use crate::pages::shared::without_command_hints;
+use crate::ui::status::Kind as StatusKind;
 use raul_core::playtime::duration_text;
 use raul_ui_model::pages::home::{Launch, Level, Readiness, Row, RowId, Why};
 use raul_ui_model::pages::{PageId, View};
@@ -118,9 +119,13 @@ impl Home {
             (Some(false), false) => Some(TAG_UNTESTED),
             (None, false) => None,
         };
-        match tag {
-            Some(tag) => format!("{} · {tag}", self.profile_name()),
+        let name = match &self.version_name {
+            Some(version) => format!("{} · {version}", self.profile_name()),
             None => self.profile_name().to_owned(),
+        };
+        match tag {
+            Some(tag) => format!("{name} · {tag}"),
+            None => name,
         }
     }
 
@@ -166,6 +171,13 @@ impl Home {
                 aside: format!("{name}: {why}"),
                 label: label.to_owned(),
                 go,
+            });
+        }
+        if let Some(version) = &self.toolbox_update {
+            return Some(Next {
+                aside: super::NEXT_TOOLBOX.replace("{version}", version),
+                label: super::UPDATE.to_owned(),
+                go: View::Page(PageId::Versions),
             });
         }
         (self.state.lod_generated == Some(false)).then(|| Next {
@@ -335,6 +347,21 @@ impl Home {
             }
         }
         checks.sort_by_key(|c| view::order(c.kind));
+        // The Toolbox's own update comes last, as in the demo: not a check of the setup, a thing to do.
+        if let Some(version) = &self.toolbox_update {
+            let words = super::TOOLBOX_AVAILABLE.replace("{version}", version);
+            checks.push(Check {
+                name: super::ROW_TOOLBOX.to_owned(),
+                kind: StatusKind::Warn,
+                hover: words.clone(),
+                words,
+                fix: Some(Fix {
+                    label: super::UPDATE.to_owned(),
+                    icon: None,
+                    go: View::Page(PageId::Versions),
+                }),
+            });
+        }
         checks
     }
 
