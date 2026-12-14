@@ -10,24 +10,23 @@
 //! saved with the profile. The page follows its run whichever page is open ([`Page::background`]), so a run that ends
 //! elsewhere is recorded then.
 
-use super::home::Mark;
+mod page;
+mod slots;
+mod view;
+
 use super::mods_test::{
-    BUSY_REASON, CANCELLED, CANNOT_START, COULD_NOT_RUN, CRASHED, Click, FINISHED, FINISHED_PASSED,
-    INTERRUPTED, INTERRUPTED_WHY, NO_INSTANCE_HOVER, PASSED, REASON_UNKNOWN, RUN_STABILITY,
-    SHOW_IN_LOG, STABILITY_HOVER, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS, count, now_secs,
-    refused_reason, running_section,
+    BUSY_REASON, CANCELLED, COULD_NOT_RUN, FINISHED, FINISHED_PASSED, INTERRUPTED,
+    INTERRUPTED_WHY, NO_INSTANCE_HOVER, REASON_UNKNOWN, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS,
+    now_secs, refused_reason,
 };
 use super::mods_test::{EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG_TITLE};
 use super::{Page, PageCx, StabilityPass, Task};
-use crate::icons::Icon;
 use crate::local_time::clock;
-use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Tone};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, Suite, place_count};
+use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, place_count};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::stability::{
     PlaceEntry, StabilityRequest, StabilityResult, parse_result, parse_stream,
@@ -35,7 +34,7 @@ use raul_ui_service::stability::{
 use std::time::{Duration, Instant};
 
 /// The Stability tests page: the run, the known stable setups and the log.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct StabilityPage {
     /// Its toolkit-free state: the run that goes on and the log.
@@ -58,8 +57,16 @@ pub struct StabilityPage {
     quitting: bool,
     /// The palette or the Home banner asked for a run: it starts when the page is drawn with an Instance.
     pub autostart: bool,
-    /// The lines of the full log that show.
-    shown: super::mods_test::log::Shown,
+    /// The tab of the page.
+    tab: view::Tab,
+    /// "Warnings only" in the Log tab.
+    only: bool,
+    /// The sort of the History tab, the page it shows and how many rows a page holds.
+    list: crate::ui::types::ListState,
+    history_page: usize,
+    history_size: usize,
+    /// What this frame draws, built once a frame.
+    frame: Option<view::Snapshot>,
     /// The number of the last line of the engine's live log the page has taken, so each line is taken once.
     streamed: u64,
     /// The run's own estimate of its time, read from the job: the page shows what the service reckoned.
@@ -118,6 +125,33 @@ fn place_line(p: &PlaceEntry) -> LogLine {
     LogLine::new(level, &clock(p.at_secs), &parts.join(" · "), "")
 }
 
+impl Default for StabilityPage {
+    fn default() -> Self {
+        StabilityPage {
+            state: State::default(),
+            stability: Stability::default(),
+            job: None,
+            started: None,
+            eta: Eta::default(),
+            run_setup: None,
+            run_profile: None,
+            stopping: false,
+            quitting: false,
+            autostart: false,
+            tab: view::Tab::default(),
+            only: false,
+            list: view::fresh_list(),
+            history_page: 0,
+            history_size: view::DEFAULT_SIZE,
+            frame: None,
+            streamed: 0,
+            estimate: None,
+            shown_stable: None,
+            refused: None,
+        }
+    }
+}
+
 impl StabilityPage {
     /// A page in `state`, as a fixture shows it.
     pub fn with(state: State) -> StabilityPage {
@@ -154,9 +188,9 @@ impl StabilityPage {
     }
 
     /// Says why a run cannot start, so a start that did nothing is never silent.
-    fn refuse(&mut self, ui: &egui::Ui, why: &'static str) {
+    fn refuse(&mut self, ctx: &egui::Context, why: &'static str) {
         self.refused = Some(why);
-        ui.ctx().request_repaint();
+        ctx.request_repaint();
     }
 
     /// Why a run that needs the game cannot start: another run of the game is going. Other jobs do not matter.
@@ -184,18 +218,18 @@ impl StabilityPage {
     /// Starts the stability test of `setup` as a job.
     fn start_run(
         &mut self,
-        ui: &egui::Ui,
+        ctx: &egui::Context,
         cx: &mut PageCx<'_>,
         setup: &Setup,
         request: StabilityRequest,
     ) {
         if let Some(why) = Self::busy(cx) {
-            self.refuse(ui, why);
+            self.refuse(ctx, why);
             return;
         }
         self.state.suite = request.suite;
         if !self.state.start(request.suite.places(request.ttw)) {
-            self.refuse(ui, BUSY_REASON);
+            self.refuse(ctx, BUSY_REASON);
             return;
         }
         self.state.begin_run(now_secs());
@@ -220,10 +254,10 @@ impl StabilityPage {
                     STARTED,
                     &format!("{} test, {places} places", suite.label()),
                 ));
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
             }
             Err(e) => {
-                self.refuse(ui, COULD_NOT_RUN);
+                self.refuse(ctx, COULD_NOT_RUN);
                 self.state.cancel();
                 self.state.end_run(now_secs(), RunResult::CouldNotRun);
                 self.state.push_log(LogLine::new(
@@ -458,102 +492,6 @@ impl StabilityPage {
             &detail,
         ));
     }
-
-    /// The stability test card: Run (or Cancel), the progress while it runs, the last result, the known stable setups.
-    fn stability_card(
-        &mut self,
-        ui: &mut egui::Ui,
-        t: &Tokens,
-        setup: &Setup,
-        refuse: Option<&'static str>,
-    ) -> Click {
-        let chip = self.chip(setup);
-        let mut show_in_log = false;
-        let mut click = Click::None;
-        widgets::card(ui, |ui| {
-            // The page header above carries the title and the "Not tested yet" chip: the card repeats neither.
-            if let Some(p) = self.state.running {
-                // The run is one progress section with Cancel at the bar; the plan note and Run come back with the result.
-                if running_section(ui, &p.step_line(), p.fraction(), self.estimate) {
-                    click = Click::Cancel;
-                }
-                return;
-            }
-            let labels: Vec<String> = Suite::ALL
-                .iter()
-                .map(|s| s.choice_label(setup.ttw))
-                .collect();
-            let picked = Suite::ALL.iter().position(|s| *s == self.state.suite);
-            ui.vertical_centered(|ui| {
-                if let Some(i) = widgets::segmented(ui, &labels, picked.unwrap_or(0)) {
-                    self.state.suite = Suite::ALL[i];
-                }
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(self.state.note(setup.ttw)).color(t.muted.color()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let kind = if chip == Some(Chip::TestedStable) {
-                        ButtonKind::Ghost
-                    } else {
-                        ButtonKind::Primary
-                    };
-                    let hover = match refuse {
-                        Some(why) => why,
-                        None => STABILITY_HOVER,
-                    };
-                    let button = ui.add_enabled_ui(refuse.is_none(), |ui| {
-                        widgets::button_icon(ui, kind, Some(Icon::Play), RUN_STABILITY)
-                    });
-                    let clicked = button.inner.clicked();
-                    button.response.on_disabled_hover_text(hover);
-                    if refuse.is_none() && clicked {
-                        click = Click::Run;
-                    }
-                });
-            });
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
-            if let Some(last) = &self.state.last {
-                let passed = last.passed();
-                let line = last.line();
-                widgets::row_frame(ui, false, |ui| {
-                    ui.horizontal(|ui| {
-                        let (tone, word) = if passed {
-                            (Tone::Ok, PASSED)
-                        } else {
-                            (Tone::Err, CRASHED)
-                        };
-                        widgets::status_text(ui, tone, word);
-                        // The button takes its place at the end first; the line has the room between the two and
-                        // wraps in it, so a narrow window widens neither the row nor the page.
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if !passed
-                                && widgets::small_button(ui, ButtonKind::Ghost, SHOW_IN_LOG)
-                                    .clicked()
-                            {
-                                show_in_log = true;
-                            }
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&line).color(t.muted.color()),
-                                        )
-                                        .wrap(),
-                                    );
-                                },
-                            );
-                        });
-                    });
-                });
-            }
-        });
-        if show_in_log {
-            self.state.show_crash_in_log();
-        }
-        click
-    }
 }
 
 impl Page for StabilityPage {
@@ -572,80 +510,13 @@ impl Page for StabilityPage {
         }
     }
 
-    fn state_line(&self) -> String {
-        // Every way a run ends counts, so a crash or a start that was refused is not "0 runs" beside its own log line.
-        let stopped = STOPPED_IN.strip_suffix("{place}").unwrap_or(STOPPED_IN);
-        let runs = self
-            .state
-            .log
-            .iter()
-            .filter(|l| {
-                l.text == FINISHED || l.text == COULD_NOT_RUN || l.text.starts_with(stopped)
-            })
-            .count();
-        count(runs, "run")
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        if let Some(known) = &cx.shell.stability {
-            self.stability.clone_from(known);
-        }
-        if let Some(why) = self.refused {
-            crate::blocks::notice_card(ui, &t, Mark::Warning, CANNOT_START, why, |_| {});
-            ui.add_space(crate::layout::SECTION_HEADER_GAP);
-        }
-        // Until the Mods page has read its list there is no setup to test, and the refusal says which (A59).
-        let setup = cx.shell.mod_setup.clone();
-        let shown = setup.clone().unwrap_or(Setup {
-            mods: Vec::new(),
-            plugins: Vec::new(),
-            ttw: false,
-        });
-        if self.autostart {
-            // The Home banner and the palette ask for the test that counts.
-            self.state.suite = Suite::Extended;
-        }
-        let suite = self.state.suite;
-        let request = cx.shell.instance.as_deref().map(|i| StabilityRequest {
-            instance: Some(i.into()),
-            profile: Some(cx.shell.active_profile.clone()).filter(|p| !p.is_empty()),
-            ttw: shown.ttw,
-            ms_per_cell: pace_ms(&self.state),
-            suite,
-        });
-        self.shown_stable = match self.chip(&shown) {
-            Some(Chip::TestedStable) => Some(true),
-            Some(Chip::NotTested) => Some(false),
-            None => None,
-        };
-        let busy = Self::busy(cx);
-        let refuse = Self::cannot_start(setup.as_ref(), cx.shell.mod_read, request.is_some(), busy);
-        let mut run = self.stability_card(ui, &t, &shown, refuse);
-        if std::mem::take(&mut self.autostart) {
-            run = Click::Run;
-        }
-        match run {
-            Click::Run => match refuse {
-                Some(why) => self.refuse(ui, why),
-                None => {
-                    if let (Some(request), Some(setup)) = (request, setup) {
-                        self.start_run(ui, cx, &setup, request);
-                    }
-                }
-            },
-            Click::Cancel => self.stop_run(cx),
-            Click::None => {}
-        }
-        let asked = super::mods_test::log::card(ui, &t, &mut self.state, &mut self.shown);
-        if asked.export {
-            let start = Some(raul_ui_model::pages::ttw::default_downloads(
-                cx.shell.home.as_deref(),
-            ));
-            let ask = crate::picker::Ask::save(EXPORT_LOG_TITLE, EXPORT_FILE, &["txt"], start);
-            cx.shell.picker.ask(EXPORT_TAG, ask, Some(ui.ctx().clone()));
-        }
-        self.take_export(cx);
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> Option<crate::shell::frame::FrameEvents> {
+        Some(self.draw(ui, shell, cx))
     }
 
     fn restore(&mut self, saved: &crate::store::AppState) {
@@ -655,7 +526,6 @@ impl Page for StabilityPage {
         (self.state.runs, self.state.run) = saved.test_runs();
         self.state.viewing = None;
         self.state.close_unfinished_run();
-        self.shown.height = saved.shared.stability_log_height;
         self.state.revision += 1;
         self.state.opened = None;
     }
@@ -663,7 +533,6 @@ impl Page for StabilityPage {
     fn capture(&self, saved: &mut crate::store::AppState) {
         saved.set_test_log(self.state.log.clone());
         saved.set_test_runs(self.state.runs.clone(), self.state.run.clone());
-        saved.shared.stability_log_height = self.shown.height;
     }
 
     fn holds_profile(&self) -> bool {
@@ -842,24 +711,6 @@ pub fn fixtures() -> Vec<super::Fixture> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The height the log box was dragged to is kept with the other saved state, and the next page takes it.
-    #[test]
-    fn the_dragged_log_height_survives_closing_and_reopening() {
-        let mut page = StabilityPage::default();
-        page.shown.height = Some(412.0);
-        let mut saved = crate::store::AppState::default();
-        page.capture(&mut saved);
-        let json = serde_json::to_string(&saved).unwrap();
-        let back: crate::store::AppState = serde_json::from_str(&json).unwrap();
-        let mut reopened = StabilityPage::default();
-        assert_eq!(
-            reopened.shown.height, None,
-            "the default until a height is saved"
-        );
-        reopened.restore(&back);
-        assert_eq!(reopened.shown.height, Some(412.0));
-    }
 
     fn line(text: &str) -> LogLine {
         LogLine::new(Level::Info, "00:00", text, "")

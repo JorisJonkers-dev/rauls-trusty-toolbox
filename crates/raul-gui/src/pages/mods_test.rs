@@ -3,7 +3,6 @@
 //! and the log of the Stability tests. The benchmark is on its own page ([`super::benchmarks`]), the location pictures on
 //! the Side by side page ([`super::side_by_side`]).
 
-pub(super) mod log;
 pub(super) mod search;
 
 use crate::icons::Icon;
@@ -63,6 +62,29 @@ crate::texts!(TEXTS {
     CANCELLED = "Cancelled";
     INTERRUPTED = "Stability test interrupted";
     INTERRUPTED_WHY = "The Toolbox closed before the test ended.";
+    MORE_ACTIONS = "More actions";
+    TAB_OVERVIEW = "Overview";
+    TAB_LOG = "Log";
+    TAB_HISTORY = "History";
+    TILE_LOADED = "Locations loaded";
+    TILE_HITCHES = "Hitches";
+    TILE_CRASHES = "Crashes";
+    TILE_AVERAGE = "Average load";
+    NO_VALUE = "\u{2013}";
+    HERO_NOTHING = "Nothing to test yet";
+    RUNNING_TITLE = "{suite} stability test";
+    RUN_TITLE = "Run the {suite} test";
+    MENU_TITLE = "Choose Rapid or Extended";
+    NOTE_RAPID = "A quick pass over key locations";
+    NOTE_EXTENDED = "Every place of the sweep";
+    COL_TEST = "Test";
+    COL_DATE = "Date";
+    COL_TIME = "Time";
+    COL_RESULT = "Result";
+    NO_RUNS = "No runs yet.";
+    THIS_RUN = "this run";
+    TEST_WORD = "test";
+    RUNNING_WORD = "Running";
 });
 
 /// Why the setup the Mods page shares cannot be tested or measured, if it cannot: a list not read yet, one that could not
@@ -160,28 +182,6 @@ pub(super) fn run_panel_of(
                 None => widgets::job_progress_timed(ui, "run", fraction, "", None),
             };
         });
-}
-
-/// The running stability test: the shared job bar (the step with the crashes on it, the time spent and left, the
-/// percentage) with Cancel beside it. Returns whether Cancel was pressed.
-pub(super) fn running_section(
-    ui: &mut egui::Ui,
-    step: &str,
-    fraction: f32,
-    estimate: Option<raul_ui_service::stability::Estimate>,
-) -> bool {
-    let mut cancel = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        let cancel_width = 96.0;
-        let bar = (ui.available_width() - cancel_width - 12.0).max(120.0);
-        ui.allocate_ui(egui::vec2(bar, 0.0), |ui| {
-            ui.set_width(bar);
-            widgets::job_progress_at(ui, Some(fraction), step, estimate);
-        });
-        cancel = widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
-    });
-    cancel
 }
 
 /// Why a run that starts the game cannot start now: another picture run, benchmark or stability test is going, or the
