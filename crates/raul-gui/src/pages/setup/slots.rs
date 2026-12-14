@@ -190,6 +190,9 @@ fn path(ui: &mut egui::Ui, view: &PathView, extra: Option<Extra<'_>>, acts: &Act
         .find(folder.find)
         .fixed(folder.fixed)
         .divided(view.divided);
+    if let Some(off) = &folder.find_off {
+        shown = shown.find_off(off.clone());
+    }
     if let Some(why) = &folder.why {
         shown = shown.why(why.clone());
     }

@@ -14,13 +14,15 @@ use super::{
     SECTION_STORAGE, STATE_READING, STATE_SAVES, STATE_SAVING, STATE_UNREADABLE, Settings,
     TTW_INSTALLED, TTW_NOT_INSTALLED, TTW_READING, TTW_UNKNOWN, channel_hint, is_open,
 };
-use crate::pages::folders::{FOLDER_FNV, FOLDER_FO3, FolderView, Free, folder_view};
+use crate::pages::folders::{FIND_NOT_HERE, FOLDER_FNV, FOLDER_FO3, FolderView, Free, folder_view};
 use crate::pages::parts::confirm::Confirm;
 use crate::pages::parts::nexus_row::view_of;
+use crate::pages::shared::available;
 use crate::ui::folder::State as FolderState;
 use crate::ui::status::Kind as StatusKind;
 use eframe::egui;
 use raul_ui_model::pages::settings::{Fetch, Key};
+use raul_ui_model::pages::setup::detect_command;
 use raul_ui_service::parts::Channel;
 
 /// The words of a folder's name with what it is for: "Fallout: New Vegas · Required".
@@ -93,6 +95,9 @@ impl Settings {
             Free::Idle,
         );
         folder.find = true;
+        if !available(&detect_command()) {
+            folder.find_off = Some(FIND_NOT_HERE.to_owned());
+        }
         LocView {
             folder,
             extra: Extra::None,
@@ -100,7 +105,7 @@ impl Settings {
     }
 
     /// The game installations: New Vegas, Fallout 3 and Tale of Two Wastelands.
-    fn game_rows(&self) -> Vec<LocView> {
+    pub(super) fn game_rows(&self) -> Vec<LocView> {
         vec![
             self.game_row(Key::NewVegas, FOLDER_FNV, NOTE_REQUIRED),
             self.game_row(Key::Fallout3, FOLDER_FO3, NOTE_FALLOUT3),
@@ -132,6 +137,7 @@ impl Settings {
                 none: why.to_owned(),
                 space: None,
                 find: false,
+                find_off: None,
                 fixed: true,
             },
             extra,
@@ -179,6 +185,7 @@ impl Settings {
                 none: CACHE_NONE.to_owned(),
                 space: None,
                 find: false,
+                find_off: None,
                 fixed: true,
             },
             extra: Extra::None,

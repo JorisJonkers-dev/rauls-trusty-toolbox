@@ -578,9 +578,19 @@ impl<'a> Menu<'a> {
             }
             (false, None) => egui::WidgetInfo::labeled(egui::Role::MenuItem, enabled, &label),
         });
-        if listbox {
+        // The second line, the chip and the note are read after the label, as the demo's markup is.
+        let hints: Vec<&str> = [&item.sub, &item.chip, &item.note]
+            .into_iter()
+            .filter_map(|text| text.as_deref().filter(|t| !t.is_empty()))
+            .collect();
+        if listbox || !hints.is_empty() {
             ui.ctx().accesskit_node_builder(response.id, |node| {
-                node.set_selected(cur == Some(true));
+                if listbox {
+                    node.set_selected(cur == Some(true));
+                }
+                if !hints.is_empty() {
+                    node.set_description(hints.join(", "));
+                }
             });
         }
         if ui.is_rect_visible(rect) {
@@ -999,6 +1009,27 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label(NO_MATCH).is_some());
         assert!(h.query_by_label("By name").is_none());
+    }
+
+    #[test]
+    fn the_hints_of_an_item_are_its_description_for_a_screen_reader() {
+        use egui_kittest::kittest::NodeT;
+        let items = [
+            MenuItem::item("Open").sub("In a window").note("Ctrl O"),
+            MenuItem::item("Delete").chip("New"),
+            MenuItem::item("Plain"),
+        ];
+        let h = testing::harness(|ui| {
+            Menu::new("Actions", &items).show(ui);
+        });
+        let description = |label: &str| {
+            testing::node(&h, egui::Role::MenuItem, label)
+                .accesskit_node()
+                .description()
+        };
+        assert_eq!(description("Open").as_deref(), Some("In a window, Ctrl O"));
+        assert_eq!(description("Delete").as_deref(), Some("New"));
+        assert_eq!(description("Plain"), None);
     }
 
     #[test]

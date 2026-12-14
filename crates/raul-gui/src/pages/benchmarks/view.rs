@@ -460,7 +460,7 @@ pub fn tiles_of(record: &BenchmarkRecord) -> Vec<StatTile> {
             TILE_FIRST.to_owned(),
             "\u{2013}".to_owned(),
             Tone::Muted,
-            IconName::Star,
+            IconName::Flag,
         ),
     };
     vec![

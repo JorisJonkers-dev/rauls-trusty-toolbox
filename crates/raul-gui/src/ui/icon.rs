@@ -41,6 +41,7 @@ pub const NAMES: &[(&str, IconName)] = &[
     ("err", IconName::Err),
     ("ext", IconName::Ext),
     ("eye", IconName::Eye),
+    ("flag", IconName::Flag),
     ("flask", IconName::Flask),
     ("folder", IconName::Folder),
     ("folderplus", IconName::Folderplus),
@@ -236,7 +237,7 @@ mod tests {
 
     #[test]
     fn every_key_of_the_demo_names_one_icon() {
-        assert_eq!(NAMES.len(), 65);
+        assert_eq!(NAMES.len(), 66);
         let mut keys: Vec<&str> = NAMES.iter().map(|(n, _)| *n).collect();
         keys.dedup();
         assert_eq!(keys.len(), NAMES.len(), "no key twice");

@@ -96,6 +96,7 @@ crate::texts!(TEXTS {
     FIND_FAIL_FALLOUT3_REQUIRED = "Required for TTW. Browse for the Fallout 3 folder.";
     FIND_FAIL_FILE = "Not found. Download it from the TTW site.";
     FIND_FAIL_FILE_REQUIRED = "Required for TTW. Download it from the TTW site.";
+    FIND_BUSY = "Another search is running. Wait for it to end.";
     FIND_WAITING = "Find is not in this build yet. Browse for the folder instead.";
     GET_THE_FILE = "Get the file";
     TTW_SITE_HOVER = "Open the TTW site, where the installer file is";

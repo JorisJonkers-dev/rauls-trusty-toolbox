@@ -204,6 +204,8 @@ pub enum Act {
     Zoom(Wheel),
     /// A zoomed picture was dragged, by these fractions of the frame.
     Pan(egui::Vec2),
+    /// A zoomed picture was double-clicked: show the pictures whole again.
+    ResetZoom,
     /// Copy the words of the failure.
     Copy,
     /// Show or hide the log of the failed round.

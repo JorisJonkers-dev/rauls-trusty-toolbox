@@ -9,7 +9,7 @@ use super::view::{
 use super::{
     BAN_FALLOUT3_FOUND, BAN_GAME_FOUND, BAN_TTW_ADDED_VERSION, BAN_TTW_SPACE_BODY,
     BAN_TTW_SPACE_TITLE, BUILD_WAITING, DONE_NOT_BUILT, ENGINE_SUB, ENGINE_SUB_FAILED,
-    ESTIMATE_NONE, FIND_FAIL_FALLOUT3, FIND_FAIL_FALLOUT3_REQUIRED, FIND_FAIL_FILE,
+    ESTIMATE_NONE, FIND_BUSY, FIND_FAIL_FALLOUT3, FIND_FAIL_FALLOUT3_REQUIRED, FIND_FAIL_FILE,
     FIND_FAIL_FILE_REQUIRED, FIND_FAIL_GAME, FIND_FAIL_WRONG, FIND_FILE_FOUND, FIND_PLACES_FILE,
     FIND_PLACES_FO3, FIND_PLACES_GAME, FIND_WAITING, INFO_FAILED, INITIALISING,
     LABEL_FALLOUT3_FIND, LABEL_GAME_FIND, LABEL_PACKAGE_FIND, LABEL_STORAGE_FIND, LIST_FAILED,
@@ -133,7 +133,7 @@ impl Setup {
 
     /// A folder of a step: the field of its key, as the step words it.
     #[allow(clippy::too_many_arguments)]
-    fn folder(
+    pub(super) fn folder(
         &self,
         id: &'static str,
         key: Key,
@@ -146,6 +146,18 @@ impl Setup {
             .state
             .field(key)
             .map_or_else(String::new, |f| f.draft.clone());
+        // The games are found by the detection; the package has its own search.
+        let find_off = (find && key != Key::TtwPackage)
+            .then(|| {
+                if !available(&detect_command()) {
+                    Some(FIND_WAITING.to_owned())
+                } else if self.state.finding.is_some_and(|looking| looking != key) {
+                    Some(FIND_BUSY.to_owned())
+                } else {
+                    None
+                }
+            })
+            .flatten();
         FolderView {
             id,
             key: Some(key),
@@ -156,6 +168,7 @@ impl Setup {
             none: none.to_owned(),
             space: None,
             find,
+            find_off,
             fixed: false,
         }
     }

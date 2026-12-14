@@ -363,7 +363,10 @@ impl PicturesTab {
 
     /// Left and Right step through the locations, while no field wants the keys.
     fn step_with_keys(&mut self, ctx: &egui::Context, places: &[String]) {
-        if ctx.egui_wants_keyboard_input() {
+        // A zoomed picture that has the focus takes the arrows to move itself.
+        if ctx.egui_wants_keyboard_input()
+            || (self.zoom.zoom > 1.0 && ctx.memory(egui::Memory::focused).is_some())
+        {
             return;
         }
         let (left, right) = ctx.input(|i| {
@@ -436,6 +439,7 @@ impl PicturesTab {
             },
             Act::Zoom(wheel) => self.zoom.zoom_by(wheel.by, wheel.x, wheel.y),
             Act::Pan(delta) => self.zoom.pan_by(delta.x, delta.y),
+            Act::ResetZoom => self.zoom = Zoom::default(),
             Act::Copy => {
                 if let Some(error) = self.error_view() {
                     ctx.copy_text(error.copy);
@@ -614,6 +618,21 @@ mod tests {
                     Act::OpenProfiles(Which::A),
                     Act::Pick(Which::A, "Default/x".into()),
                     Act::Pick(Which::B, "Default/y".into()),
+                    Act::Zoom(crate::ui::picture::Wheel {
+                        by: 2.0,
+                        x: 0.5,
+                        y: 0.5,
+                    }),
+                    Act::Pan(egui::vec2(-0.1, 0.0)),
+                ],
+            );
+            assert_eq!(tab.zoom.zoom, 2.0);
+            tab.apply(ctx, cx, vec![Act::ResetZoom]);
+            assert_eq!(tab.zoom, Zoom::default());
+            tab.apply(
+                ctx,
+                cx,
+                vec![
                     Act::Zoom(crate::ui::picture::Wheel {
                         by: 2.0,
                         x: 0.5,

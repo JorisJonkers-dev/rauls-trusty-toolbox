@@ -191,6 +191,7 @@ impl<'a> SetRow<'a> {
             label_colour,
             (left_w - need_size.map_or(0.0, |s| s.x)).max(0.0),
         );
+        let described = help.clone();
         let help = help.map(|h| {
             ui.painter().layout(
                 h,
@@ -234,6 +235,11 @@ impl<'a> SetRow<'a> {
         let label_response = ui.interact(label_rect, id.with("label"), sense);
         label_response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &self.label));
+        // Screen readers read the help line with the label: it is the row's description.
+        if let Some(help) = described {
+            ui.ctx()
+                .accesskit_node_builder(label_response.id, |node| node.set_description(help));
+        }
         if let Some(field) = self.for_id {
             // A click takes focus from every widget it did not hit, also from one focused in the same frame: the
             // field is focused a frame after the click on its label.
@@ -476,6 +482,24 @@ mod tests {
         assert!(err.top() > label.bottom());
         assert_eq!(testing::text_colour(&h, "How much you see."), Some(c.muted));
         assert_eq!(testing::text_colour(&h, "Between 60 and 110."), Some(c.err));
+    }
+
+    #[test]
+    fn the_help_line_is_the_description_of_the_row_for_a_screen_reader() {
+        use egui_kittest::kittest::NodeT;
+        let h = testing::harness(|ui| {
+            SetRow::new("Field of view")
+                .help("How much you see.")
+                .show(ui);
+            SetRow::new("V-sync").show(ui);
+        });
+        let with = testing::node(&h, egui::Role::Label, "Field of view");
+        assert_eq!(
+            with.accesskit_node().description().as_deref(),
+            Some("How much you see.")
+        );
+        let without = testing::node(&h, egui::Role::Label, "V-sync");
+        assert_eq!(without.accesskit_node().description(), None);
     }
 
     #[test]

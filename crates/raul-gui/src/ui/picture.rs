@@ -37,6 +37,10 @@ pub const WHEEL_STEP: f32 = 0.0012;
 pub const WHEEL_MAX: f32 = 200.0;
 /// The pixels a line and a page of wheel count as.
 pub const WHEEL_UNITS: (f32, f32) = (16.0, 400.0);
+/// The factor a press of the plus or minus key zooms by.
+pub const KEY_ZOOM: f32 = 1.25;
+/// How far an arrow key moves a zoomed picture, in fractions of the frame.
+pub const KEY_PAN: f32 = 0.1;
 /// How long a zoom step takes to glide to its place, in seconds.
 pub const GLIDE: f32 = 0.18;
 /// How many segments draw a curve of a scene.
@@ -984,6 +988,9 @@ impl View {
         if let Some(delta) = out.pan {
             self.pan_by(delta.x, delta.y);
         }
+        if out.reset {
+            *self = Self::default();
+        }
     }
 }
 
@@ -1007,6 +1014,43 @@ pub struct PictureOutput {
     pub zoom: Option<Wheel>,
     /// `@pan`: the zoomed picture was dragged, by these fractions of the frame.
     pub pan: Option<egui::Vec2>,
+    /// The zoomed picture was double-clicked, or the zero key pressed on it: show it whole again.
+    pub reset: bool,
+}
+
+/// What the keys did to a picture that has the focus: the zoom (at the middle of the frame), the pan and the reset.
+fn keys(input: &mut egui::InputState) -> (Option<Wheel>, Option<egui::Vec2>, bool) {
+    use egui::{Key, Modifiers};
+    let mut press = |key: Key| {
+        input.consume_key(Modifiers::NONE, key) || input.consume_key(Modifiers::SHIFT, key)
+    };
+    let mut by = 1.0;
+    if press(Key::Plus) | press(Key::Equals) {
+        by *= KEY_ZOOM;
+    }
+    if press(Key::Minus) {
+        by /= KEY_ZOOM;
+    }
+    let mut pan = egui::Vec2::ZERO;
+    // The arrows move the view over the picture: the picture goes the other way.
+    if press(Key::ArrowLeft) {
+        pan.x += KEY_PAN;
+    }
+    if press(Key::ArrowRight) {
+        pan.x -= KEY_PAN;
+    }
+    if press(Key::ArrowUp) {
+        pan.y += KEY_PAN;
+    }
+    if press(Key::ArrowDown) {
+        pan.y -= KEY_PAN;
+    }
+    let reset = press(Key::Num0);
+    (
+        ((by - 1.0).abs() > f32::EPSILON).then_some(Wheel { by, x: 0.5, y: 0.5 }),
+        (pan != egui::Vec2::ZERO).then_some(pan),
+        reset,
+    )
 }
 
 /// The factor one turn of the wheel zooms by: `delta` is how far the content would scroll down, in `unit`. A notch
@@ -1243,17 +1287,25 @@ impl<'a> Picture<'a> {
                 });
             }
             let zoomed = !self.blank && self.view.zoom > 1.0;
+            // A picture takes the focus; a zoomed one the double-click and the drag as well.
             let sense = if zoomed {
-                egui::Sense::drag()
-            } else {
+                egui::Sense::click_and_drag()
+            } else if self.blank {
                 egui::Sense::hover()
+            } else {
+                // The focus for the keys, but no click: a picture in a card or a button leaves that to its parent.
+                egui::Sense::focusable_noninteractive()
             };
             let (frame, response) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0), sense);
             let mut out = PictureOutput {
                 response,
                 zoom: None,
                 pan: None,
+                reset: false,
             };
+            let label = self.scene.label.clone();
+            out.response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
             if self.blank {
                 ui.painter().rect_filled(frame, tokens::R_ROW, c.sunk);
                 if let Some(slot) = slot {
@@ -1270,17 +1322,25 @@ impl<'a> Picture<'a> {
                     });
                 }
             } else {
-                let label = self.scene.label.clone();
-                out.response
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
                 let held = out.response.dragged();
                 if zoomed {
                     out.response = out.response.on_hover_cursor(egui::CursorIcon::Grab);
+                    out.reset = out.response.double_clicked();
                     if held {
                         let delta = out.response.drag_delta();
                         if delta != egui::Vec2::ZERO {
                             out.pan = Some(delta / frame.size());
                         }
+                    }
+                }
+                if out.response.has_focus() {
+                    let (by, pan, reset) = ui.input_mut(keys);
+                    if let Some(by) = by {
+                        out.zoom = Some(by);
+                    }
+                    if zoomed {
+                        out.pan = out.pan.or(pan);
+                        out.reset |= reset;
                     }
                 }
                 if let Some(pointer) = out.response.hover_pos() {
@@ -1917,6 +1977,84 @@ mod tests {
     }
 
     #[test]
+    fn a_double_click_shows_a_zoomed_picture_whole_again() {
+        let mut h = testing::harness_state(
+            View {
+                zoom: 4.0,
+                pan: vec2(-1.0, -2.0),
+            },
+            |ui, view| {
+                ui.set_width(320.0);
+                let out = Picture::new(SceneKind::Dam, "Dam").view(*view).show(ui);
+                view.apply(&out);
+            },
+        );
+        let at = testing::node(&h, egui::Role::Image, "Dam").rect().center();
+        let events = &mut h.input_mut().events;
+        events.push(egui::Event::PointerMoved(at));
+        let click = |events: &mut Vec<egui::Event>| {
+            for pressed in [true, false] {
+                events.push(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        };
+        click(events);
+        h.run_steps(2);
+        assert_eq!(h.state().zoom, 4.0, "one click leaves it");
+        let events = &mut h.input_mut().events;
+        click(events);
+        click(events);
+        h.run_steps(2);
+        assert_eq!(*h.state(), View::default());
+    }
+
+    #[test]
+    fn the_keys_zoom_and_move_the_picture_that_has_the_focus() {
+        let mut h = testing::harness_state(View::default(), |ui, view| {
+            ui.set_width(320.0);
+            let out = Picture::new(SceneKind::Dam, "Dam").view(*view).show(ui);
+            view.apply(&out);
+        });
+        h.run_steps(2);
+        // Without the focus the keys are not the picture's.
+        h.key_press(egui::Key::Plus);
+        h.run_steps(2);
+        assert_eq!(h.state().zoom, 1.0);
+        h.get_by_role_and_label(egui::Role::Image, "Dam").focus();
+        h.run_steps(2);
+        h.key_press(egui::Key::Plus);
+        h.run_steps(2);
+        testing::assert_close(h.state().zoom, KEY_ZOOM);
+        h.key_press(egui::Key::Minus);
+        h.run_steps(2);
+        testing::assert_close(h.state().zoom, 1.0);
+        h.key_press(egui::Key::Equals);
+        h.key_press(egui::Key::Equals);
+        h.run_steps(2);
+        assert!(h.state().zoom > KEY_ZOOM);
+        let zoom = h.state().zoom;
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        let moved = h.state().pan;
+        assert!(moved.x < 0.0 && moved.y <= 0.0, "{moved:?}");
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(2);
+        assert!(h.state().pan.y < moved.y);
+        h.key_press(egui::Key::ArrowLeft);
+        h.key_press(egui::Key::ArrowUp);
+        h.run_steps(2);
+        testing::assert_close(h.state().zoom, zoom);
+        assert!(h.state().pan.x > moved.x);
+        h.key_press(egui::Key::Num0);
+        h.run_steps(2);
+        assert_eq!(*h.state(), View::default());
+    }
+
+    #[test]
     fn a_blank_picture_holds_its_slot_in_an_empty_frame() {
         let c = tokens::Colors::of(theme::Display::default());
         let mut h = testing::harness_state(Vec::<Option<Place>>::new(), |ui, places| {
@@ -1938,7 +2076,8 @@ mod tests {
         assert!(h.state().iter().all(|p| *p == Some(Place::Empty)));
         assert!(
             h.query_by_role_and_label(egui::Role::Image, "Not taken")
-                .is_none()
+                .is_some(),
+            "the empty frame is an image too"
         );
         let frame = testing::rects(&h)
             .into_iter()

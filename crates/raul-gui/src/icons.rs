@@ -84,6 +84,8 @@ pub enum Icon {
     Undo,
     /// The demo's `bolt` icon.
     Bolt,
+    /// The demo's `flag` icon.
+    Flag,
     /// The demo's `flask` icon.
     Flask,
     /// The demo's `camera` icon.
@@ -219,6 +221,7 @@ impl Icon {
             Icon::X => r#"<path d="M6 6l12 12M18 6L6 18"/>"#,
             Icon::Undo => r#"<path d="M9 7L4.5 11.5 9 16M5 11.500h9.500a5 5 0 010 10H12"/>"#,
             Icon::Bolt => r#"<path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/>"#,
+            Icon::Flag => r#"<path d="M5 21V4M5 4h11l-1.5 3.5L16 11H5"/>"#,
             Icon::Flask => {
                 r#"<path d="M9 3.5h6M10 3.5v5.2L4.6 18.2c-.6 1.1.2 2.3 1.4 2.3h12c1.2 0 2-1.2 1.4-2.3L14 8.7V3.5M7.4 14h9.2"/>"#
             }
@@ -807,6 +810,7 @@ mod tests {
         Icon::X,
         Icon::Undo,
         Icon::Bolt,
+        Icon::Flag,
         Icon::Flask,
         Icon::Camera,
         Icon::Clock,
@@ -874,6 +878,7 @@ mod tests {
             Icon::X,
             Icon::Undo,
             Icon::Bolt,
+            Icon::Flag,
             Icon::Flask,
             Icon::Camera,
             Icon::Trash,

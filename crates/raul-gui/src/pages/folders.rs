@@ -31,6 +31,7 @@ crate::texts!(TEXTS {
     FOLDER_OPTIONAL = "Optional";
     FOLDER_SAVING = "Saving";
     FOLDER_LOOKING = "Looking…";
+    FIND_NOT_HERE = "Find is not in this build yet. Browse for the folder instead.";
     SPACE_READING = "Checking the free space…";
     SPACE_UNKNOWN = "Free space unknown";
     READ_AGAIN = "Read again";
@@ -491,6 +492,8 @@ pub struct FolderView {
     pub space: Option<(f32, f32)>,
     /// The field has Find.
     pub find: bool,
+    /// Why Find cannot run now; Find is off while this is set.
+    pub find_off: Option<String>,
     /// The Toolbox decides this folder: it shows and opens, it is not typed in.
     pub fixed: bool,
 }
@@ -541,6 +544,7 @@ pub fn folder_view(
         none: FOLDER_NONE.to_owned(),
         space,
         find: false,
+        find_off: None,
         fixed: false,
     }
 }
@@ -597,6 +601,9 @@ pub fn show(ui: &mut egui::Ui, view: &FolderView, extra: ExtraSlot<'_>) -> Press
         .none(view.none.clone())
         .find(view.find)
         .fixed(view.fixed);
+    if let Some(off) = &view.find_off {
+        folder = folder.find_off(off.clone());
+    }
     if let Some(why) = &view.why {
         folder = folder.why(why.clone());
     }
