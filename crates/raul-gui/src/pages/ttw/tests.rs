@@ -583,11 +583,12 @@ struct Recording {
 impl raul_ui_service::Exec for Recording {
     fn run(&self, args: &[String]) -> Result<Output, String> {
         self.calls.lock().unwrap().push(args.to_vec());
-        let value = args.get(3).cloned().unwrap_or_default();
+        // The value is a path: on Windows it holds backslashes, which JSON needs escaped.
+        let value = serde_json::Value::String(args.get(3).cloned().unwrap_or_default());
         Ok(Output {
             code: Some(0),
             stdout: format!(
-                r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{{"key":"ttw.package","value":"{value}","read_only":false}}],"error":null}}"#
+                r#"{{"schema_version":1,"contract":"raul-config","file":"/c","entries":[{{"key":"ttw.package","value":{value},"read_only":false}}],"error":null}}"#
             ),
             stderr: String::new(),
         })
