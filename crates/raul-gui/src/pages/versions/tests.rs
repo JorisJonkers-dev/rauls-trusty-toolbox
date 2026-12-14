@@ -3,9 +3,6 @@
 
 use super::*;
 use crate::jobs::Jobs;
-use crate::pages::folders::{
-    FOLDER_FNV, FOLDER_FO3, FOLDER_STORE, FOLDERS_READING, FOLDERS_UNREAD, NO_DIALOG,
-};
 use crate::shell::App;
 use crate::ui::status::Kind as StatusKind;
 use egui_kittest::Harness;
@@ -278,13 +275,13 @@ fn settle(h: &mut Harness<'static, App>) {
 
 /// Opens the first notice's Details link: what a notice says behind it is in a dialog until it is opened.
 fn open_details(h: &mut Harness<'static, App>) {
-    // The link is measured on the notice's first frame and drawn on the next: wait for the link itself, not for
-    // a label that only holds the word.
+    // The link is measured on the notice's first frame and drawn on the next.
+    // Exactly "Details": a section's "Details for ..." button holds the word too, and shows before the notice's link.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     while h.query_all_by_label("Details").next().is_none() {
         assert!(
             std::time::Instant::now() < deadline,
-            "the Details link never showed"
+            "the notice's Details link never showed"
         );
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(10));
