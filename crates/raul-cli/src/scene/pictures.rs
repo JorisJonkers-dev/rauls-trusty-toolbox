@@ -6,7 +6,7 @@
 //! The PNGs are the engine's own: 8-bit RGB, one picture per place name.
 
 use super::{Flags, Halt, SceneLauncher, Source, Variant, lib_start, resolve, setup};
-use fork_scene::tool;
+use nv_scene::tool;
 use raul_core::context::Context;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -161,7 +161,7 @@ pub fn read_picture(file: &Path) -> Result<Rgb, String> {
         }
     }
     let (width, height, rgb) =
-        fork_scene::diff::decode_png(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        nv_scene::diff::decode_png(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(Rgb {
         width,
         height,
@@ -174,7 +174,7 @@ pub fn read_picture(file: &Path) -> Result<Rgb, String> {
 /// # Errors
 /// The bytes are not `width` by `height` pixels of three bytes.
 pub fn write_picture(width: u32, height: u32, rgb: &[u8]) -> Result<Vec<u8>, String> {
-    fork_scene::png::encode_rgb(width, height, rgb)
+    nv_scene::png::encode_rgb(width, height, rgb)
 }
 
 #[cfg(test)]

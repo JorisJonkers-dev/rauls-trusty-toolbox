@@ -2,7 +2,7 @@
 
 `raul scene` and `raul bench game` start the game straight at a place, with no main menu, in a frozen world (fixed
 hour and weather, no moving creatures), and take pictures, hold places for a number of frames, sweep many places or
-measure frame times. The work is the engine's own scene library (`fork-scene`, described in nv-rs `docs/fork/SCENE.md`), linked into
+measure frame times. The work is the engine's own scene library (`nv-scene`, described in nv-rs `docs/fork/SCENE.md`), linked into
 `raul` and run in its process; `raul` resolves what the bare tool wants by hand. Terms: [Place, Place file, Variant](../GLOSSARY.md). The decision
 is [ADR-0022](adr/0022-scene-runs-and-the-in-game-bench-are-raul-commands.md).
 
