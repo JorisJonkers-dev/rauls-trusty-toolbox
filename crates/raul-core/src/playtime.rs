@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn sessions_are_listed_oldest_first() {
         let mut playtime = Playtime::default();
-        assert!(playtime.sessions().is_empty());
+        assert_eq!(playtime.sessions().len(), 0);
         playtime.stop(playtime.start("Vanilla+", 0), 100);
         playtime.stop(playtime.start("Hardcore", 200), 300);
         let list: Vec<(&str, u64)> = playtime
