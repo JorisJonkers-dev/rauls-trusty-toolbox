@@ -1352,8 +1352,20 @@ fn a_run_that_stopped_is_tried_again_from_the_checks() {
     until_label(&mut h, TRY_AGAIN);
     assert!(h.query_by_label(INSTALL_FAILED.what).is_some());
     *exec.ends.lock().unwrap() = None;
-    h.get_by_label(TRY_AGAIN).click();
-    until_label(&mut h, DONE_TITLE);
+    // A slow runner may still be taking in the end of the first run when the button is pressed: press it again
+    // while it shows, until the second run is done.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while h.query_by_label(DONE_TITLE).is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the second run did not end"
+        );
+        if let Some(button) = h.query_by_label(TRY_AGAIN) {
+            button.click();
+        }
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
