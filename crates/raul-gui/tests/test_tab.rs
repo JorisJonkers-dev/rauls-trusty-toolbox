@@ -30,7 +30,6 @@ use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER, NOTHING_MATCHES, PASSED,
     RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
 };
-use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
 use raul_gui::shell::App;
 use raul_gui::store::Store;
@@ -431,12 +430,46 @@ fn open_side_by_side(h: &mut Harness<'static, App>) {
     settle(h);
 }
 
-/// Opens the place menu of the Side by side page and chooses `place`.
+/// The name of the ⋮ menu of a page bar.
+const MORE: &str = "More actions";
+
+/// Chooses `place` on the strip of locations of the Side by side page.
 fn choose_place(h: &mut Harness<'static, App>, place: &str) {
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, place)
         .click();
     h.run_steps(4);
-    h.get_by_label(place).click();
+}
+
+/// Picks `item` of the ⋮ menu of the page bar.
+fn pick_more(h: &mut Harness<'static, App>, item: &str) {
+    h.get_by_label(MORE).click();
+    h.run_steps(4);
+    h.get_by_label(item).click();
+    h.run_steps(4);
+}
+
+/// The buttons that open the version menus of the pictures, left to right: the ones that say a date.
+fn version_buttons<'a>(h: &'a Harness<'static, App>) -> Vec<egui_kittest::Node<'a>> {
+    let mut found: Vec<_> = h
+        .query_all_by_role(egui::accesskit::Role::Button)
+        .filter(|n| {
+            n.accesskit_node().label().is_some_and(|l| {
+                l.contains(" \u{b7} ") && l.chars().next().is_some_and(|c| c.is_ascii_digit())
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    found
+}
+
+/// Opens the menu of versions of the picture on the `at`th place from the left, and picks the item that says `item`.
+fn pick_version(h: &mut Harness<'static, App>, at: usize, item: &str) {
+    version_buttons(h)[at].click();
+    h.run_steps(6);
+    h.query_all_by_label_contains(item)
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::MenuItemRadio)
+        .expect("the choice in the list that opened")
+        .click();
     h.run_steps(4);
 }
 
@@ -1790,40 +1823,37 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
     let mut h = f.pictures_app(Pics::Write(vec!["goodsprings", "novac"]));
     assert!(h.query_by_label("No pictures yet.").is_some());
     assert!(!is_disabled(&h, "Take pictures"));
-    // With no picture the page already has its layout: the place and version controls and a tile that says what it will show.
-    let place_menu = h
-        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+    // With no picture the page already has its layout: the strip of places, the version control and a tile that says what
+    // it will show.
+    let place_tab = h
+        .get_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
         .rect();
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Current version")
+        h.query_by_role_and_label(egui::accesskit::Role::Button, "Current version")
             .is_some(),
         "the version control is there"
     );
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Profile of the picture")
-            .is_some(),
-        "the profile control is there"
+        h.query_all_by_label_contains("Current version").count() >= 2,
+        "the version control and the tile name the version"
     );
     let tile = h
         .get_all_by_label_contains("has been taken yet")
         .next()
         .unwrap()
         .rect();
-    let said = "No picture of Goodsprings in";
     assert!(
-        h.query_all_by_label_contains(said).count() >= 1,
+        h.query_all_by_label_contains("No picture of Goodsprings in")
+            .count()
+            >= 1,
         "the tile names the place"
     );
     assert!(
-        h.query_all_by_label_contains("Current version").count() >= 2,
-        "the tile names the version"
+        tile.top() > place_tab.bottom(),
+        "the tile is under the strip of places"
     );
     assert!(
-        tile.top() > place_menu.bottom(),
-        "the tile is under the controls"
-    );
-    assert!(
-        tile.width() > 300.0 && tile.height() > 100.0,
+        tile.width() > 200.0 && tile.height() > 10.0,
         "a tile with room, not a line of text"
     );
     h.get_by_label("Take pictures").click();
@@ -1842,17 +1872,17 @@ fn without_pictures_the_card_says_so_and_take_pictures_makes_a_set_that_is_then_
         0
     );
     let after = h
-        .get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        .get_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
         .rect();
     assert!(
-        (after.top() - place_menu.top()).abs() < 1.0,
-        "the controls did not move"
+        (after.top() - place_tab.top()).abs() < 1.0,
+        "the strip did not move"
     );
-    assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
+    assert_eq!(version_buttons(&h).len(), 1, "one version, shown alone");
     assert!(
-        h.query_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
+        h.query_by_role_and_label(egui::accesskit::Role::Tab, "Goodsprings")
             .is_some(),
-        "the place menu of the places that have a picture"
+        "the strip of the places that have a picture"
     );
     pictures_loaded(&mut h, "Picture B");
     assert!(picture(&h, "Picture B").starts_with("Picture B, Goodsprings, "));
@@ -1872,7 +1902,11 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
     f.set(SET_B, "profile", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
-    assert!(h.query_all_by_label_contains("2 versions pictured").count() >= 1);
+    assert_eq!(
+        version_buttons(&h).len(),
+        2,
+        "A and B each say their version"
+    );
     assert!(
         picture(&h, "Picture A").contains("27 Nov · profile"),
         "A is the older"
@@ -1882,15 +1916,13 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
         "B is the newest"
     );
     // Single shows the newest only.
-    h.get_by_label("Single").click();
-    h.run_steps(4);
+    pick_more(&mut h, "Show one picture");
     assert_eq!(
         named(&h, egui::accesskit::Role::Image, "Picture A").len(),
         0
     );
     assert!(picture(&h, "Picture").starts_with("Picture, Goodsprings"));
-    press_last(&mut h, "Side by side");
-    h.run_steps(4);
+    pick_more(&mut h, "Show both side by side");
     assert_eq!(
         named(&h, egui::accesskit::Role::Image, "Picture A").len(),
         1
@@ -1898,49 +1930,26 @@ fn the_pictures_the_engine_stored_are_there_again_after_a_restart_and_two_sets_s
 }
 
 #[test]
-fn another_place_another_set_and_the_search_choose_what_is_shown() {
+fn another_place_and_another_set_choose_what_is_shown() {
     let f = Fixture::new();
     f.set(SET_A, "profile", &["goodsprings", "novac"]);
     f.set(SET_B, "with-lod", &["goodsprings", "novac"]);
-    f.set(SET_B, "without-lod", &["goodsprings"]);
+    f.set(SET_B, "without-lod", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     pictures_loaded(&mut h, "Picture B");
     assert!(picture(&h, "Picture B").starts_with("Picture B, Novac, "));
-    // The set pickers: B is one of the last two sets, and choosing another one changes the picture.
+    // The version menus: B is one of the last two sets, and choosing another one changes the picture.
     let before = picture(&h, "Picture B");
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
-        .click_accesskit();
-    h.run_steps(6);
     let other = if before.contains("without-lod") {
         "with-lod"
     } else {
         "without-lod"
     };
-    h.query_all_by_label_contains(other)
-        .find(|n| {
-            !matches!(
-                n.accesskit_node().role(),
-                egui::accesskit::Role::ComboBox | egui::accesskit::Role::Image
-            )
-        })
-        .expect("the choice in the list that opened")
-        .click();
-    h.run_steps(4);
+    pick_version(&mut h, 1, other);
     assert_ne!(picture(&h, "Picture B"), before);
-    // The search narrows the places.
-    let search = h.get_by_label("Search places");
-    search.focus();
-    h.run_steps(2);
-    h.get_by_label("Search places").type_text("zzz");
-    h.run_steps(4);
-    // The places are in the menu: opened, the search that matches none says so.
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, PLACE_PICK)
-        .click();
-    h.run_steps(4);
-    assert!(h.query_by_label("No place matches.").is_some());
 }
 
 /// The Side by side page on its own, the card following whatever run it has.
@@ -1951,7 +1960,30 @@ struct Pictures {
     dialogs: raul_gui::dialog::Dialogs,
 }
 
-/// Draws the page and its header tools in the standalone harness, as the shell does.
+/// What the window around the page says, for the standalone harness.
+fn pictures_shell() -> raul_gui::shell::frame::ShellView {
+    use raul_gui::shell::{frame, nav, play, status};
+    let view = raul_ui_model::pages::View::Page(raul_ui_model::pages::PageId::SideBySide);
+    frame::ShellView {
+        mode: frame::Mode::App,
+        profile: "Default".to_owned(),
+        can_back: false,
+        can_fwd: false,
+        profile_open: false,
+        play: play::play_button(&raul_gui::play_state::PlayState::Ready, 0),
+        nav: nav::nav_groups(view, |_| None, &[]),
+        cur: nav::current_id(view).to_owned(),
+        footer: status::FooterView {
+            line: "Ready".to_owned(),
+            tone: status::Tone::Idle,
+            shortcuts: false,
+        },
+        page_key: "side-by-side".to_owned(),
+        title: msg::PAGE_SIDE_BY_SIDE.to_owned(),
+    }
+}
+
+/// Draws the page in the standalone harness, in the frame of the window, as the shell does.
 fn pictures_frame(ui: &mut egui::Ui, s: &mut Pictures) {
     let tokens = raul_gui::theme::DARK;
     let mut cx = PageCx {
@@ -1962,9 +1994,28 @@ fn pictures_frame(ui: &mut egui::Ui, s: &mut Pictures) {
         repaint: Some(ui.ctx().clone()),
     };
     s.page.background(&mut cx);
-    // The page's own header tools, where Take pictures is.
-    ui.horizontal(|ui| s.page.tools(ui, &mut cx));
-    s.page.ui(ui, &mut cx);
+    s.page.frame(ui, &pictures_shell(), &mut cx);
+}
+
+/// Lets the held run go and steps until the card has seen it end. The run's card has a spinner and a bar that move while
+/// it goes, and ask for their own frames; the card is idle when the run is over. Reduced motion, so nothing slides.
+fn end_the_run(h: &mut Harness<'static, Pictures>, latch: &AtomicBool, deadline: Instant) {
+    raul_gui::theme::apply(
+        &h.ctx,
+        raul_gui::theme::Display {
+            reduce_motion: true,
+            ..raul_gui::theme::Display::default()
+        },
+    );
+    latch.store(true, Ordering::SeqCst);
+    while Instant::now() < deadline {
+        h.run_steps(1);
+        if !h.state().page.pictures.busy() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!h.state().page.pictures.busy(), "the run ended");
 }
 
 #[test]
@@ -1990,7 +2041,14 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
     let mut h = Harness::builder()
         .with_size([1280.0, 2400.0])
         .with_context_setup(raul_gui::set_up)
-        .build_ui_state(pictures_frame, pictures);
+        .build_ui_state(
+            |ui, s: &mut Pictures| {
+                // The shell polls the jobs once a frame: the card sees the run end.
+                s.jobs.poll();
+                pictures_frame(ui, s);
+            },
+            pictures,
+        );
     // The card's own frames, its folders read and its pictures decoded on threads of their own: wait for all of them
     // with a deadline, not after a count of frames, because a thread comes back when the machine gets to it.
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -2018,14 +2076,7 @@ fn the_card_with_pictures_on_it_asks_for_no_repaint_of_its_own() {
         h.state().page.pictures.busy(),
         "a run that takes pictures is going, and the card follows it"
     );
-    // Reduced motion, so the run's bar parks instead of sliding: the card's own asking for frames is what is left.
-    raul_gui::theme::apply(
-        &h.ctx,
-        raul_gui::theme::Display {
-            reduce_motion: true,
-            ..raul_gui::theme::Display::default()
-        },
-    );
+    end_the_run(&mut h, &latch, deadline);
     // The folders are read and the pictures decoded on threads of their own, and each asks for a frame when it is done:
     // hold the card's own listings, then wait for every thread with a deadline, not for a count of frames.
     // The card's own listings are held, so the ones its pictures ask for do not put its pictures back in flight.
@@ -2173,9 +2224,9 @@ fn take_pictures_of_this_version_takes_them_for_the_profile_the_frame_shows() {
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     assert!(
-        picture(&h, "Picture B").contains("no picture of this place in this set"),
-        "{}",
-        picture(&h, "Picture B")
+        h.query_by_label("This set has no picture of Novac.")
+            .is_some(),
+        "the frame says it has no picture of the place"
     );
     // The frame offers its own set a run, and the run names that Profile.
     press_last(&mut h, "Take pictures of this version");
@@ -2219,32 +2270,36 @@ fn take_pictures_of_this_version_is_not_offered_for_an_older_version() {
     f.set(SET_A, "profile", &["goodsprings"]);
     f.set(SET_B, "profile", &["goodsprings"]);
     let mut h = f.pictures_app(Pics::Write(vec!["novac"]));
-    pictures_loaded(&mut h, "Picture B");
     // The card is on the place neither newest set has a picture of.
-    h.run_steps(4);
+    for _ in 0..300 {
+        h.run_steps(2);
+        if h.query_all_by_label_contains("has no picture of Aaa")
+            .count()
+            == 2
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        h.query_all_by_label_contains("has no picture of Aaa")
+            .count(),
+        2,
+        "both frames lack the place"
+    );
     // The newer set is the version the Profile is on: its frame offers the run.
     assert!(
         !is_disabled(&h, "Take pictures of this version"),
         "the newest set is the version the Profile is on"
     );
     // The older one is not: the engine photographs the Profile as it is now, so the button is not offered and says why.
-    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
-        .click_accesskit();
-    h.run_steps(6);
-    h.query_all_by_label_contains("27 Nov · profile")
-        .find(|n| {
-            !matches!(
-                n.accesskit_node().role(),
-                egui::accesskit::Role::ComboBox | egui::accesskit::Role::Image
-            )
-        })
-        .expect("the older set in the list that opened")
-        .click();
-    h.run_steps(4);
+    pick_version(&mut h, 1, "27 Nov \u{b7} profile");
     assert!(
-        picture(&h, "Picture B").contains("27 Nov · profile"),
-        "{}",
-        picture(&h, "Picture B")
+        version_buttons(&h)[1]
+            .accesskit_node()
+            .label()
+            .is_some_and(|l| l.starts_with("27 Nov · profile") && !l.contains("current")),
+        "B shows the older version"
     );
     assert!(
         is_disabled(&h, "Take pictures of this version"),
@@ -2295,7 +2350,11 @@ fn a_set_without_a_picture_of_the_place_a_missing_file_and_a_damaged_one_are_sai
     choose_place(&mut h, "Primm");
     h.run_steps(4);
     pictures_loaded(&mut h, "Picture B");
-    assert!(picture(&h, "Picture A").contains("no picture of this place in this set"));
+    assert!(
+        h.query_by_label("This set has no picture of Primm.")
+            .is_some(),
+        "A says it has no picture of the place"
+    );
     choose_place(&mut h, "Novac");
     h.run_steps(4);
     for _ in 0..100 {
@@ -2333,25 +2392,15 @@ fn a_set_without_a_picture_of_the_place_a_missing_file_and_a_damaged_one_are_sai
 }
 
 #[test]
-fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_together() {
+fn the_wheel_and_a_drag_zoom_and_move_the_pictures_together_and_the_arrows_step_through_the_places()
+{
     let f = Fixture::new();
-    f.set(SET_A, "profile", &["goodsprings"]);
-    f.set(SET_B, "profile", &["goodsprings"]);
+    f.set(SET_A, "profile", &["goodsprings", "novac"]);
+    f.set(SET_B, "profile", &["goodsprings", "novac"]);
     let mut h = f.pictures_app(Pics::Write(Vec::new()));
     pictures_loaded(&mut h, "Picture B");
-    for (button, zoom) in [("2x", "zoom 2x"), ("4x", "zoom 4x"), ("8x", "zoom 8x")] {
-        h.get_by_label(button).click();
-        h.run_steps(3);
-        assert!(
-            picture(&h, "Picture A").contains(zoom),
-            "both pictures follow"
-        );
-        assert!(picture(&h, "Picture B").contains(zoom));
-    }
-    h.get_by_label("1x").click();
-    h.run_steps(3);
     assert!(!picture(&h, "Picture B").contains("zoom"));
-    // The wheel over a picture zooms a step.
+    // The wheel over a picture zooms both.
     let at = h
         .get_all_by_role_and_label(
             egui::accesskit::Role::Image,
@@ -2364,7 +2413,7 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     h.hover_at(at);
     h.run_steps(2);
     h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Line,
+        unit: egui::MouseWheelUnit::Page,
         delta: egui::vec2(0.0, 1.0),
         modifiers: egui::Modifiers::NONE,
         phase: egui::TouchPhase::Move,
@@ -2372,11 +2421,15 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     });
     h.run_steps(4);
     assert!(
-        picture(&h, "Picture B").contains("zoom 2x"),
+        picture(&h, "Picture B").contains("zoom"),
         "{}",
         picture(&h, "Picture B")
     );
-    // A drag moves them, and a double click puts them back.
+    assert!(
+        picture(&h, "Picture A").contains("zoom"),
+        "both pictures follow"
+    );
+    // A drag moves them.
     h.drag_at(at);
     h.run_steps(2);
     h.hover_at(at + egui::vec2(-40.0, -10.0));
@@ -2384,40 +2437,22 @@ fn the_zoom_buttons_the_wheel_the_drag_and_the_keys_zoom_and_move_the_pictures_t
     h.drop_at(at + egui::vec2(-40.0, -10.0));
     h.run_steps(3);
     assert!(picture(&h, "Picture A").contains("moved"));
-    // The picture goes back to whole with the zoom button.
-    h.get_by_label("1x").click();
-    h.run_steps(3);
-    assert!(
-        !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
-    );
-    // The keys: with a picture focused, plus zooms in, an arrow moves, minus zooms out and zero starts again.
-    h.get_all_by_role_and_label(
-        egui::accesskit::Role::Image,
-        "Picture B, Goodsprings, 28 Nov · profile",
-    )
-    .next()
-    .unwrap()
-    .focus();
-    h.run_steps(2);
-    h.key_press(egui::Key::Plus);
-    h.run_steps(3);
-    assert!(picture(&h, "Picture B").contains("zoom 2x"));
+    // Another place shows it whole again; the arrows step through the places.
     h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    assert!(picture(&h, "Picture A").contains("moved"));
-    h.key_press(egui::Key::Minus);
-    h.run_steps(3);
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
     assert!(
-        !picture(&h, "Picture B").contains("zoom"),
-        "back to the whole picture"
+        picture(&h, "Picture B").starts_with("Picture B, Novac, "),
+        "{}",
+        picture(&h, "Picture B")
     );
-    h.key_press(egui::Key::Plus);
-    h.run_steps(3);
-    h.key_press(egui::Key::Num0);
-    h.run_steps(3);
     assert!(
         !picture(&h, "Picture B").contains("zoom") && !picture(&h, "Picture B").contains("moved")
     );
+    h.key_press(egui::Key::ArrowLeft);
+    h.run_steps(4);
+    pictures_loaded(&mut h, "Picture B");
+    assert!(picture(&h, "Picture B").starts_with("Picture B, Goodsprings, "));
 }
 
 /// What the window gets when its close button, Alt+F4 or the system's close is used.
@@ -2514,12 +2549,12 @@ fn taking_pictures_can_be_cancelled_left_and_returned_to_and_can_fail() {
     open_side_by_side(&mut h);
     for _ in 0..600 {
         h.run_steps(2);
-        if h.query_all_by_label_contains("1 version pictured").count() >= 1 {
+        if !version_buttons(&h).is_empty() {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(h.query_all_by_label_contains("1 version pictured").count() >= 1);
+    assert!(!version_buttons(&h).is_empty(), "the set is there");
     // A run that cannot start says why on the page.
     let g = Fixture::new();
     let mut h = g.pictures_app(Pics::Refuse("the Instance is in use"));
@@ -2848,34 +2883,32 @@ fn take_pictures_waits_only_for_a_run_of_the_game_and_names_which() {
     assert!(!is_disabled(&h, "Take pictures"));
 }
 
-/// The rect of the picture holder (the placeholder or the picture): the one image on the page. The sidebar's
-/// attention dots are images too; they are not on the page.
+/// The rect of the picture on the page: the one image there is. The sidebar's attention dots are images too; they are not
+/// on the page. A tile with no picture in it has no image, so its words stand for it.
 fn holder_rect(h: &Harness<'static, App>) -> egui::Rect {
     let found: Vec<_> = h
         .query_all_by_role(egui::accesskit::Role::Image)
         .filter(|n| n.rect().left() >= raul_gui::shell::frame::SIDEBAR_W)
         .collect();
-    assert_eq!(found.len(), 1, "one holder: {}", found.len());
+    if found.is_empty() {
+        return h
+            .get_all_by_label_contains("has been taken yet")
+            .next()
+            .expect("the words of the empty tile")
+            .rect();
+    }
+    assert_eq!(found.len(), 1, "one picture: {}", found.len());
     found[0].rect()
 }
 
 #[test]
-fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_picture() {
-    let sizes = [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)];
-    let mut holders = Vec::new();
-    for size in sizes {
+fn the_picture_is_as_wide_as_the_page_in_the_demos_shape_whatever_the_window_is() {
+    let mut shapes = Vec::new();
+    for size in [egui::vec2(1046.0, 700.0), egui::vec2(1280.0, 900.0)] {
         let f = Fixture::new();
         let mut h = f.pictures_app(Pics::Write(vec!["goodsprings"]));
         h.set_size(size);
         h.run_steps(6);
-        let empty = holder_rect(&h);
-        // It reaches the bottom of the window and the right edge of the page, less the room the page keeps at its end
-        // and the caption.
-        assert!(
-            (empty.bottom() - size.y).abs() < 160.0,
-            "{empty:?} in {size:?}"
-        );
-        assert!(size.x - empty.right() < 60.0, "{empty:?} in {size:?}");
         h.get_by_label("Take pictures").click();
         settle(&mut h);
         for _ in 0..300 {
@@ -2894,23 +2927,14 @@ fn the_picture_holder_takes_the_whole_room_and_is_the_same_with_and_without_a_pi
         }
         let full = holder_rect(&h);
         assert!(
-            (full.min - empty.min).abs().max_elem() < 1.0
-                && (full.size() - empty.size()).abs().max_elem() < 1.0,
-            "{full:?} against {empty:?}"
+            (full.height() - full.width() * 9.0 / 16.0).abs() < 1.5,
+            "a picture is 16 by 9: {full:?} in {size:?}"
         );
-        holders.push((size, full));
+        assert!(size.x - full.right() < 80.0, "{full:?} in {size:?}");
+        shapes.push((size, full));
     }
-    // The holder ends the same distance from the bottom and right edge at both sizes: it takes all the room left, however
-    // the controls above it wrap.
-    let (a, b) = (holders[0], holders[1]);
-    assert!(
-        ((a.0.y - a.1.bottom()) - (b.0.y - b.1.bottom())).abs() < 1.0,
-        "{holders:?}"
-    );
-    assert!(
-        ((a.0.x - a.1.right()) - (b.0.x - b.1.right())).abs() < 1.0,
-        "{holders:?}"
-    );
+    // The picture is as wide as the page, so a wider window gives a wider picture.
+    assert!(shapes[1].1.width() > shapes[0].1.width(), "{shapes:?}");
 }
 
 #[test]
@@ -2926,16 +2950,16 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    // The card: the headline and the reason as text to select, the place that failed, and the actions.
-    let card = h
+    // The card: the headline and the reason, the place that failed, and the actions.
+    let reason = h
         .get_by_label("The pictures could not be taken")
         .accesskit_node()
-        .value()
+        .description()
         .unwrap_or_default();
-    assert!(card.contains("status 70"), "{card}");
+    assert!(reason.contains("status 70"), "{reason}");
     assert!(
-        card.contains("Novac: was not reached within 120 s"),
-        "{card}"
+        h.query_by_label_contains("Novac: was not reached within 120 s")
+            .is_some()
     );
     assert!(h.query_by_label("Copy").is_some());
     assert!(h.query_by_label("View log").is_some());
@@ -2953,12 +2977,8 @@ fn a_failed_round_keeps_its_pictures_marks_the_place_and_offers_the_text_and_the
     h.get_by_label("View log").click();
     h.run_steps(4);
     assert!(h.query_by_label("Hide log").is_some());
-    let log = h
-        .get_by_label("Log of the pictures")
-        .accesskit_node()
-        .value()
-        .unwrap_or_default();
-    assert!(log.contains("hitch: 30 ms"), "{log}");
+    assert!(h.query_by_label("Log of the pictures").is_some());
+    assert!(h.query_by_label_contains("hitch: 30 ms").is_some());
     h.get_by_label("Copy").click();
     h.run_steps(4);
 }

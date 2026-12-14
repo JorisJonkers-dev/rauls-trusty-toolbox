@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The helpers the Mods page's tabs and the Stability tests page share: the tab strip, the cards' headers and running panels,
-//! and the log of the Stability tests. The benchmark is on its own page ([`super::benchmarks`]), the location pictures on
-//! the Side by side page ([`super::side_by_side`]).
-
-pub(super) mod search;
-
-use crate::theme::Tokens;
-use crate::widgets;
-use eframe::egui::{self, RichText};
+//! The words and helpers the Stability tests page ([`super::stability`]) shares with the pages that start the game: why a
+//! run cannot start, and which job holds the game. The benchmark is on its own page ([`super::benchmarks`]), the location
+//! pictures on the Side by side page ([`super::side_by_side`]).
 
 crate::texts!(TEXTS {
     STABILITY = "Stability test";
@@ -114,34 +108,6 @@ pub(super) fn refused_reason(e: &raul_ui_model::job::JobError) -> &'static str {
         raul_ui_model::job::JobError::Unknown(_) => JOB_UNKNOWN,
         raul_ui_model::job::JobError::NotCancellable(_) => JOB_ENDED,
     }
-}
-
-/// The running panel: the stage, the facts and the progress bar, for a run with an identity of its own (`run`): its
-/// clock counts from the run's start.
-pub(super) fn run_panel_of(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    stage: &str,
-    facts: &str,
-    fraction: Option<f32>,
-    run: Option<u64>,
-) {
-    egui::Frame::new()
-        .fill(t.sunk.color())
-        .corner_radius(widgets::sizes::ROW_RADIUS)
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(stage).family(egui::FontFamily::Name(crate::theme::SEMIBOLD.into())),
-            );
-            crate::widgets::copyable(ui, RichText::new(facts).color(t.muted.color()));
-            ui.add_space(6.0);
-            match run {
-                Some(run) => widgets::job_progress_of_run(ui, run, fraction, "", None),
-                None => widgets::job_progress_timed(ui, "run", fraction, "", None),
-            };
-        });
 }
 
 /// Why a run that starts the game cannot start now: another picture run, benchmark or stability test is going, or the
