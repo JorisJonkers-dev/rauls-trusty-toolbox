@@ -75,7 +75,7 @@ impl Fixture {
     fn viewer(&self) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let png = self.path("one.png");
-        std::fs::write(&png, fork_scene::png::encode_rgb(2, 2, &[7; 12]).unwrap()).unwrap();
+        std::fs::write(&png, nv_scene::png::encode_rgb(2, 2, &[7; 12]).unwrap()).unwrap();
         let file = self.path("fake-viewer");
         let log = self.path("viewer.log");
         let text = format!(

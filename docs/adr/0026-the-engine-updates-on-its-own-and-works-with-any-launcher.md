@@ -202,3 +202,5 @@ the Tale of Two Wastelands package as they are today.
      for a release behind the developer's back.
    Going back to an engine kept in the store, and removing one, still work. A release is never a development build:
    the choice is a constant of the program, not a setting.
+
+> Note: the crate `fork-scene` was renamed `nv-scene` in nv-rs (its folder is `crates/nv-scene`); the name above is the one in use when this was decided. The `nv-rs-scene-*/1` schema strings did not change.

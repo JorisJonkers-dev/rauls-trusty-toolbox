@@ -6,7 +6,7 @@
 //! `summary.json`; [`parse_summary`] reads them, and `raul bench game summary <file>` prints them as one JSON document.
 
 use super::{Flags, Halt, SceneLauncher, lib_start, profile_start, setup, soak_request};
-use fork_scene::tool;
+use nv_scene::tool;
 use raul_core::context::Context;
 use raul_core::update::BenchWindow;
 use serde::{Deserialize, Serialize};
