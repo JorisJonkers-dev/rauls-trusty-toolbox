@@ -84,6 +84,8 @@ pub enum Icon {
     Undo,
     /// The demo's `bolt` icon.
     Bolt,
+    /// The demo's `flag` icon.
+    Flag,
     /// The demo's `flask` icon.
     Flask,
     /// The demo's `camera` icon.
@@ -134,6 +136,20 @@ pub enum Icon {
     Grip,
     /// The demo's `pad` icon.
     Pad,
+    /// The demo's `audio` icon.
+    Audio,
+    /// The demo's `back` icon.
+    Back,
+    /// The demo's `chevu` icon.
+    Chevu,
+    /// The demo's `chip` icon.
+    Chip,
+    /// The demo's `display` icon.
+    Display,
+    /// The demo's `game` icon.
+    Game,
+    /// The demo's `hand` icon.
+    Hand,
 }
 
 impl Icon {
@@ -205,6 +221,7 @@ impl Icon {
             Icon::X => r#"<path d="M6 6l12 12M18 6L6 18"/>"#,
             Icon::Undo => r#"<path d="M9 7L4.5 11.5 9 16M5 11.500h9.500a5 5 0 010 10H12"/>"#,
             Icon::Bolt => r#"<path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/>"#,
+            Icon::Flag => r#"<path d="M5 21V4M5 4h11l-1.5 3.5L16 11H5"/>"#,
             Icon::Flask => {
                 r#"<path d="M9 3.5h6M10 3.5v5.2L4.6 18.2c-.6 1.1.2 2.3 1.4 2.3h12c1.2 0 2-1.2 1.4-2.3L14 8.7V3.5M7.4 14h9.2"/>"#
             }
@@ -264,6 +281,23 @@ impl Icon {
             }
             Icon::Pad => {
                 r#"<path d="M7.5 7h9c2.6 0 4.5 2.8 4.5 6.6 0 3-1.2 4.4-2.6 4.4-1.2 0-2-1-3-2.4h-7.8c-1 1.4-1.8 2.4-3 2.4C3.2 18 2 16.6 2 13.6 2 9.8 4.9 7 7.5 7z"/><path d="M7 10.5v3M5.5 12h3M16 11h.01M18 13h.01"/>"#
+            }
+            Icon::Audio => {
+                r#"<path d="M4 10v4h3.500l4.500 3.500v-11L7.500 10zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/>"#
+            }
+            Icon::Back => r#"<path d="M15 5l-7 7 7 7"/>"#,
+            Icon::Chevu => r#"<path d="M5 15l7-7 7 7"/>"#,
+            Icon::Chip => {
+                r#"<rect x="7" y="7" width="10" height="10" rx="1.800"/><path d="M9.500 3.500v3.500M14.500 3.500v3.500M9.500 17v3.500M14.500 17v3.500M3.500 9.500H7M3.500 14.500H7M17 9.500h3.500M17 14.500h3.500"/>"#
+            }
+            Icon::Display => {
+                r#"<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.500V20"/>"#
+            }
+            Icon::Game => {
+                r#"<path d="M6 8h12l2 8a2 2 0 01-3.500 1.500L15 16H9l-1.500 1.500A2 2 0 014 16z"/>"#
+            }
+            Icon::Hand => {
+                r#"<path d="M8 12.5V6a1.500 1.500 0 013 0v5M11 11V4.500a1.500 1.500 0 013 0V11M14 11V6a1.500 1.500 0 013 0v7.500a6.500 6.500 0 01-6.500 6.500H11a6 6 0 01-4.800-2.400L3.500 14a1.500 1.500 0 012.400-1.700L8 14.500"/>"#
             }
             Icon::Archive => {
                 r#"<rect x="3.5" y="4" width="17" height="5" rx="1.4"/><path d="M5 9v9.2c0 .8.6 1.3 1.3 1.3h11.4c.7 0 1.3-.5 1.3-1.3V9M10 13h4"/>"#
@@ -776,6 +810,7 @@ mod tests {
         Icon::X,
         Icon::Undo,
         Icon::Bolt,
+        Icon::Flag,
         Icon::Flask,
         Icon::Camera,
         Icon::Clock,
@@ -801,6 +836,13 @@ mod tests {
         Icon::Archive,
         Icon::Grip,
         Icon::Pad,
+        Icon::Audio,
+        Icon::Back,
+        Icon::Chevu,
+        Icon::Chip,
+        Icon::Display,
+        Icon::Game,
+        Icon::Hand,
     ];
 
     #[test]
@@ -836,6 +878,7 @@ mod tests {
             Icon::X,
             Icon::Undo,
             Icon::Bolt,
+            Icon::Flag,
             Icon::Flask,
             Icon::Camera,
             Icon::Trash,

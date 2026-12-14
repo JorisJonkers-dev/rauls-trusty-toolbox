@@ -8,7 +8,9 @@
 
 pub mod benchmarks;
 pub mod bug_report;
+pub mod collection_choices;
 pub mod doctor;
+pub mod folders;
 pub mod game_settings;
 pub mod home;
 pub mod load_order;
@@ -18,16 +20,26 @@ pub mod mod_lists;
 pub mod mods;
 pub mod mods_install;
 pub mod mods_test;
+pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
-mod setup_view;
+pub mod shared;
 pub mod side_by_side;
 pub mod stability;
 pub mod ttw;
 pub mod versions;
 
 use crate::catalogue::ErrorText;
+
+/// A long job a page runs, as the shell lists it: what the sidebar and the snackbar show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunningJob {
+    /// The job in the job table.
+    pub id: raul_ui_model::job::JobId,
+    /// What it does, in the words of the snackbar.
+    pub label: &'static str,
+}
 use crate::dialog::Dialogs;
 use crate::jobs::Jobs;
 use crate::theme::Tokens;
@@ -104,6 +116,9 @@ pub struct ShellState {
     /// [`Page::background`], whichever page is open; every page only reads it. It decides whether the untested-setup
     /// banner offers "Revert to last stable".
     pub can_revert_stable: bool,
+    /// The game settings as saved, once the Game settings page has them; `None` before. The Game settings page sets it, so
+    /// the Benchmarks page can say what a "Same as the game settings" run used.
+    pub game_settings: Option<raul_core::game_settings::Values>,
     /// The New Vegas folder the top bar shows, `None` when it is not set (its home is Settings).
     pub new_vegas: Option<String>,
     /// When the game that Home started began, while it runs: the top bar turns Play into Stop with the minutes,
@@ -116,6 +131,18 @@ pub struct ShellState {
     pub stop_requested: bool,
     /// The LOD build that runs, so the status bar can say how far it is. The LOD page sets and clears it.
     pub lod_job: Option<raul_ui_model::job::JobId>,
+    /// How up to date the generated LOD is, as the LOD page last checked it; `None` until it did. The LOD page checks in
+    /// the background whenever the mods or the load order change, and replaces this only when the new answer is in, so
+    /// every page that shows the LOD's status (Home's row, the sidebar) reads it and never sees a gap.
+    pub lod_freshness: Option<raul_ui_model::pages::lod::Freshness>,
+    /// Whether that check runs now; the LOD page shows a small hint for it, and the last answer stays shown meanwhile.
+    pub lod_checking: bool,
+    /// How many plugins the LOD leaves out because a master they need is not installed, as the LOD page last read;
+    /// Home says so on its LOD row.
+    pub lod_left_out: usize,
+    /// The version of the Toolbox release the update check found and nothing installed yet; `None` until a check found
+    /// one. The System page sets it, as the check runs only there and only when the person asks; Home shows it.
+    pub toolbox_update: Option<String>,
     /// The Instance folder, as `raul config get instance` derives it from the storage folder; `None` while it is
     /// not known or not set. The shell reads it once at start and again after each `raul config set` or `unset`.
     pub instance: Option<String>,
@@ -215,6 +242,8 @@ pub struct NavFacts {
     pub enabled_mods: Option<usize>,
     /// Whether the setup now in the Profile passed a stability test; `None` until the mod list was read.
     pub known_stable: Option<bool>,
+    /// How many changes the Profile holds that are not saved as a version; the shell fills it in.
+    pub unsaved_changes: usize,
 }
 
 /// What a page gets while it draws.
@@ -239,23 +268,10 @@ pub trait Page {
     /// Its title, from the catalogue.
     fn title(&self) -> &'static str;
 
-    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1).
-    fn state_line(&self) -> String;
-
-    /// The step line the top bar shows during setup: empty when there is none (Welcome). Otherwise the state line.
-    fn top_line(&self) -> String {
-        self.state_line()
-    }
-
-    /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
-    /// page gives none, the header shows [`Page::state_line`] plain.
-    fn state_parts(&self) -> Vec<crate::widgets::SubPart<'_>> {
-        Vec::new()
-    }
-
-    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
-    fn state_tone(&self) -> Option<crate::widgets::Tone> {
-        None
+    /// The one-line state of its header ("3 of 6 blocks out of date"; UI-RULES A1). A ported page has its status in
+    /// its bar.
+    fn state_line(&self) -> String {
+        String::new()
     }
 
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
@@ -268,18 +284,14 @@ pub trait Page {
         NavFacts::default()
     }
 
-    /// The page tools at the right of its header; at most one primary button (UI-RULES A1).
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let _ = (ui, cx);
-    }
-
-    /// What stays in view above the scrolling content, such as the steps of a flow; nothing by default.
-    fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let _ = (ui, cx);
-    }
-
-    /// Draws the page's content.
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>);
+    /// Draws the frame of the window with this page in its slots (`shell::frame::PageSlots`) and hands back what the
+    /// person did in the frame.
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> crate::shell::frame::FrameEvents;
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.
     fn restore(&mut self, state: &crate::store::AppState) {
@@ -331,6 +343,21 @@ pub trait Page {
     fn background(&mut self, cx: &mut PageCx<'_>) {
         let _ = cx;
     }
+
+    /// The long jobs this page runs now, for the sidebar's spinner and the floating snackbar (every page shows the
+    /// same). A job whose Cancel was pressed is no longer listed. Nothing by default.
+    fn running_jobs(&self) -> Vec<RunningJob> {
+        Vec::new()
+    }
+
+    /// Cancel was pressed on the snackbar of the job `id`: stops it as the page's own Cancel would.
+    fn cancel_running(&mut self, id: raul_ui_model::job::JobId, cx: &mut PageCx<'_>) {
+        let _ = (id, cx);
+    }
+
+    /// The window is quitting and stops the page's jobs: what the page then records about them says they were interrupted
+    /// by the quit, not cancelled by the person. Nothing by default.
+    fn quitting(&mut self) {}
 
     /// Runs what the palette asked, as the page's own button would; returns whether it did. A page that cannot
     /// right now (nothing to sort, no Instance) does nothing.
@@ -390,13 +417,26 @@ pub fn registry() -> Vec<Box<dyn Page>> {
         Box::new(settings::Settings::default()),
         Box::new(setup::Setup::default()),
         Box::new(ttw::Ttw::default()),
-        Box::new(lod_settings::LodSettings::default()),
     ]
 }
 
 /// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
 pub fn dialog_fixtures() -> Vec<Fixture> {
     mods::dialog_fixtures()
+}
+
+/// The strings the pages share, by owner: they belong to no page, but the catalogue's checks cover them.
+pub fn shared_texts() -> [(&'static str, &'static [(&'static str, &'static str)]); 3] {
+    [
+        ("shared", shared::TEXTS),
+        ("folders", folders::TEXTS),
+        ("nexus-row", parts::nexus_row::TEXTS),
+    ]
+}
+
+/// The errors the pages share, by owner.
+pub fn shared_errors() -> [(&'static str, &'static [ErrorText]); 2] {
+    [("shared", shared::ERRORS), ("folders", folders::ERRORS)]
 }
 
 /// Every page's fixtures.

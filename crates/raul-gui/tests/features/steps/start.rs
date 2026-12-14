@@ -7,6 +7,7 @@
 
 use super::super::world::{Fixture, World};
 use cucumber::{given, then, when};
+use egui_kittest::kittest::{NodeT, Queryable};
 
 impl World {
     /// Whether the wizard's Welcome page is on screen.
@@ -14,13 +15,25 @@ impl World {
         self.shows_now("Let's get New Vegas ready.")
     }
 
-    /// Whether the top bar shows the wizard's step `n` (1 is the Game step).
+    /// Whether the step bar marks the wizard's step `n` (1 is the Game step): the stepper's current step is the one that
+    /// is `aria-current`.
     fn at_step(&mut self, n: u8) -> bool {
-        self.shows_now(&format!("Setup · step {n} of 8"))
+        const STEPS: [&str; 8] = [
+            "Game", "Storage", "Engine", "TTW", "Profile", "Mods", "LOD", "Done",
+        ];
+        self.settle_frames();
+        let name = STEPS[usize::from(n) - 1];
+        let h = &self.win().harness;
+        h.query_all_by_role_and_label(eframe::egui::accesskit::Role::Label, name)
+            .any(|node| {
+                node.accesskit_node().aria_current()
+                    == Some(eframe::egui::accesskit::AriaCurrent::Step)
+            })
     }
 
     /// Walks the wizard forward until its step `n` (1 is Game, 2 is Storage, and so on), pressing Start and then
-    /// Next. Each Next waits until the step's own check lets it go on.
+    /// Next. Next is never disabled: the step's check (the game lookup, for Game) finishes in a job that is not always
+    /// done at once, so Next is pressed again until the step moves on.
     pub fn wizard_to(&mut self, n: u8) {
         self.settle_frames();
         if self.on_welcome() {
@@ -29,17 +42,15 @@ impl World {
         }
         let mut step = 1;
         while step < n {
-            // The step's check (the game lookup, for Game) finishes in a job that is not always done at once: poll.
             let mut tries = 0;
-            while self.disabled("Next") && tries < 30 {
+            loop {
+                self.press("Next");
+                self.settle_frames();
+                if self.at_step(step + 1) || tries >= 30 {
+                    break;
+                }
                 tries += 1;
             }
-            assert!(
-                !self.disabled("Next"),
-                "Next is disabled on step {step}, so the wizard cannot reach step {n}"
-            );
-            self.press("Next");
-            self.settle_frames();
             step += 1;
         }
         assert!(self.at_step(n), "the wizard is not on step {n}");
@@ -66,6 +77,13 @@ fn on_storage(w: &mut World) {
     w.wizard_to(2);
 }
 
+/// Next is never disabled: a step that is not ready answers a press with its reason ("Required") and stays.
+#[then(regex = r#"^pressing "Next" stays on the step and shows "([^"]*)"$"#)]
+fn next_is_refused(w: &mut World, reason: String) {
+    w.press("Next");
+    w.shows(&reason);
+}
+
 #[then(regex = r#"^the Game row shows "(.*)" while searching$"#)]
 fn game_row_while_searching(w: &mut World, text: String) {
     assert!(
@@ -74,7 +92,7 @@ fn game_row_while_searching(w: &mut World, text: String) {
     );
 }
 
-#[when(regex = r#"^I press "Browse…" and pick "([^"]*)"$"#)]
+#[when(regex = r#"^I press "Browse for the folder" and pick "([^"]*)"$"#)]
 fn browse_and_pick(w: &mut World, what: String) {
     // The folder the person means: "Other folder…" opens the system dialog, which answers with it; the dialog then
     // shows it selected, and "Use this folder" is the step that uses it.
@@ -102,7 +120,7 @@ fn browse_and_pick(w: &mut World, what: String) {
         other => panic!("no folder named {other:?} in this world"),
     };
     w.pick_next(path);
-    w.press("Browse…");
+    w.press("Browse for the folder");
     w.press_other();
 }
 

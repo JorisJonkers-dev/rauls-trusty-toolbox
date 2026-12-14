@@ -111,6 +111,19 @@ fn settle(h: &mut Harness<'static, App>) {
 }
 
 #[test]
+fn the_tab_offers_all_four_bundled_collections_by_name() {
+    let f = Fixture::new();
+    let mut h = f.app();
+    settle(&mut h);
+    for name in ["Beautiful", "Essentials", "Beautiful Lite", "Vanilla+"] {
+        assert!(
+            h.query_by_label(name).is_some(),
+            "{name} is on the choose view"
+        );
+    }
+}
+
+#[test]
 fn the_tab_lists_the_bundled_list_and_opens_its_plan_with_every_mod_still_to_download() {
     let f = Fixture::new();
     let mut h = f.app();
@@ -128,13 +141,13 @@ fn the_tab_lists_the_bundled_list_and_opens_its_plan_with_every_mod_still_to_dow
     assert!(h.query_by_label(ML_SEARCH).is_some() || h.query_by_label_contains("Search").is_some());
     // The chips of the filter show how many are in each state.
     assert!(
-        h.query_all_by_label_contains("To download ")
+        h.query_all_by_label_contains(" To download")
             .next()
             .is_some(),
-        "the filter chip with its count"
+        "the overview's count of the mods to download"
     );
-    assert!(h.query_by_label_contains("Present 0").is_some());
-    assert!(h.query_by_label_contains("Ready 0").is_some());
+    assert!(h.query_by_label_contains("0 Installed").is_some());
+    assert!(h.query_by_label_contains("0 Not installed").is_some());
 }
 
 #[test]
@@ -157,9 +170,13 @@ fn a_downloaded_archive_is_ready_and_the_install_puts_it_in() {
     h.get_by_label("Beautiful").click();
     settle(&mut h);
     assert!(
-        h.query_by_label_contains("Ready 1").is_some(),
+        h.query_by_label_contains("1 Not installed").is_some(),
         "the archive in the downloads folder is ready"
     );
+    // The install is on the Not installed tab.
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::Tab, "Not installed")
+        .click();
+    h.run_steps(4);
     h.get_by_label(ML_INSTALL_ONE).click();
     h.run_steps(4);
     assert!(h.state().dialogs().is_open(), "Install asks first");
@@ -169,8 +186,11 @@ fn a_downloaded_archive_is_ready_and_the_install_puts_it_in() {
         h.query_by_label_contains("1 mod installed").is_some(),
         "the run card says what went in"
     );
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::Tab, "Overview")
+        .click();
+    h.run_steps(4);
     assert!(
-        h.query_by_label_contains("Ready 0").is_some(),
+        h.query_by_label_contains("0 Not installed").is_some(),
         "nothing is left to install"
     );
 }

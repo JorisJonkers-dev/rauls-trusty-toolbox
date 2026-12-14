@@ -19,7 +19,7 @@ Feature: Start: setup wizard, Home and Play
   @US-START-02
   Scenario: Game folder is found automatically
     Given I press "Start"
-    Then the Game row shows "Looking…" while searching
+    Then the Game row shows "Saving…" while searching
     And then the Game row shows "Found"
     And the page shows "Version 1.4.0.525 · all DLC found"
     And the "Next" button is enabled
@@ -28,24 +28,23 @@ Feature: Start: setup wizard, Home and Play
   Scenario: Game folder is not found and a wrong folder is rejected
     Given the test situation "Game folder missing" is on
     When I press "Start"
-    Then the banner reads "Fallout: New Vegas was not found"
-    And the banner text reads "Pick the folder that holds FalloutNV.exe, usually in your Steam or GOG library."
-    And the "Next" button is disabled
-    When I press "Browse…" and pick "Downloads"
+    Then the page shows "Not found in Steam, GOG, Epic or on your drives. Browse for the folder."
+    And pressing "Next" stays on the step and shows "Required"
+    When I press "Browse for the folder" and pick "Downloads"
     And I press "Use this folder"
-    Then the banner reads "That folder has no FalloutNV.exe"
-    And the "Next" button is disabled
-    When I press "Browse…" and pick "Steam library"
+    Then the page shows "No FalloutNV.exe in that folder. Pick the folder that holds it."
+    And pressing "Next" stays on the step and shows "is not a Fallout: New Vegas folder"
+    When I press "Browse for the folder" and pick "Steam library"
     And I press "Use this folder"
     Then the Game row shows "Found"
 
   @US-START-02
   Scenario: Cancel and Escape close the folder picker without a change
     Given I am on the Game step with the game not found
-    When I press "Browse…"
+    When I press "Browse for the folder"
     And I press "Cancel"
     Then the dialog "Pick the game folder" is closed
-    When I press "Browse…"
+    When I press "Browse for the folder"
     And I press Escape
     Then the dialog "Pick the game folder" is closed
 
@@ -53,16 +52,15 @@ Feature: Start: setup wizard, Home and Play
   Scenario: Default storage folder has enough space
     Given I am on the Storage step
     Then the Storage row shows the storage folder and the free space
-    And the page shows "Mods live here, never in the game folder."
+    And the page shows "Mods, LOD and backups, never the game folder"
     And no "Low on space" banner is shown
 
   @US-START-03
   Scenario: Low storage warns but does not block
     Given I am on the Storage step
-    When I press "Browse…" and pick "USB stick"
+    When I press "Browse for the folder" and pick "USB stick"
     And I press "Use this folder"
-    Then the banner reads "Low on space"
-    And the banner text reads "You can go on; TTW and a High LOD may not fit."
+    Then the page shows "Low on space. TTW and a High LOD may not fit."
     And the "Next" button is enabled
 
   # @wip gap (spec conflict, owner decision): this scenario and the next say the engine is downloaded (182 MB, a
@@ -124,7 +122,7 @@ Feature: Start: setup wizard, Home and Play
     Given the test situation "Fallout 3 not found" is on
     And I am on the TTW step
     Then the Fallout 3 row reads "Not found"
-    And the "Install TTW" button is disabled
+    And the "Install" button is disabled
 
   # @wip: not an app gap. Needs the Engine and TTW steps (steps/start_jobs.rs, which reach this step through a
   # scripted engine install) and the Find button's "Watching Downloads" state, which the TTW page owns. The picker's
@@ -148,8 +146,8 @@ Feature: Start: setup wizard, Home and Play
     And I am on the TTW step with Fallout 3 found
     Then the banner reads "Not enough space for TTW"
     And the banner text says it "requires 25 GB" and names the free space
-    And "Install TTW" is disabled
-    And "Skip for now" is shown
+    And "Install" is disabled
+    And "Skip" is shown
 
   # @wip gap: the app's starting profiles are Beautiful and Empty (`Starting::ALL` in raul-ui-model). Vanilla+, Hardcore and
   # the "Import a collection" card are not offered. The profile cards step is also not written yet.
@@ -185,15 +183,14 @@ Feature: Start: setup wizard, Home and Play
   @US-START-07
   Scenario: Leave the LOD for later and undo
     Given I am on the LOD step
-    When I press "Later"
-    Then the status reads "Later · shows as Not built"
-    And the "Build now instead" button is shown
-    And "Next" is enabled
+    When I press "Skip"
+    Then the page shows "Not built"
+    And the "Go to Home" button is shown
 
   @US-START-08
   Scenario: Finish setup into Home
     Given I am on the Done step
-    Then the page shows "You're set."
+    Then the page shows "Go to Home"
     And the summary rows include "Profile" and "LOD"
     When I press "Go to Home"
     Then the Home page is shown
@@ -219,7 +216,7 @@ Feature: Start: setup wizard, Home and Play
   # @wip gap (test world): the untested banner shows only once the Instance has a mod on, and the synthetic Instance has none, so it never shows. Needs a mod in the world's Instance.
   @US-START-10 @wip
   Scenario: Not now hides the stability banner until the version changes
-    Given Home shows "This version hasn't been tested yet."
+    Given Home shows "Not tested yet"
     When I press "Not now"
     Then the banner is hidden
     When I reload the page
@@ -232,7 +229,7 @@ Feature: Start: setup wizard, Home and Play
     When I press "Run stability test"
     Then the Stability tests page is shown
     When I go to Home
-    Then the banner reads "Stability test running · NN %" with "Show test"
+    Then the banner reads "Being tested · NN %" with "Show test"
     When the test passes
     Then the toast reads "Stability test passed. This setup is now Tested stable"
     And the banner is hidden
@@ -345,7 +342,7 @@ Feature: Start: setup wizard, Home and Play
   @US-START-16
   Scenario: Search field opens and closes
     Given Home is shown
-    When I press "Search or go to…"
+    When I press "Search (Ctrl K)"
     Then the search dialog is shown
     When I press Escape
     Then the search dialog is closed

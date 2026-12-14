@@ -46,12 +46,13 @@ nothing until you press Apply. Sorting is [loot-rs](https://github.com/JorisJonk
 ## LOD
 
 Generate the distant land, objects and trees for exactly your load order. The result is one mod on the Installed page,
-`Generated LOD (<profile>)`; a new run replaces it. The settings page changes what is built. The generator is
+`Generated LOD (<profile>)`; a new run replaces it. The LOD page has four tabs: Build, Settings, Plugins and History. The Settings tab changes
+what is built. The generator is
 [lodwright-rs](https://github.com/JorisJonkers-dev/lodwright-rs).
 
 <p align="center">
   <img src="images/tour/lod-generated.png" alt="The LOD page after a run: what was read and written, and every block generated" width="49%">
-  <img src="images/tour/lod-settings-defaults.png" alt="The LOD settings page: worlds, terrain, land textures, water, objects and trees" width="49%">
+  <img src="images/tour/lod-settings-defaults.png" alt="The Settings tab of the LOD page: worlds, terrain, land textures, water, objects and trees" width="49%">
 </p>
 
 Why it matters: with mods, the game's own distant view no longer matches the world you walk through. On a 312-mod Tale

@@ -382,6 +382,7 @@ impl Runner {
                 .env("NVMOD_LOG_FORMAT", "json");
         }
         command.envs(self.env.iter().map(|(k, v)| (k, v)));
+        crate::owner::tie(&mut command);
         if let Some(cwd) = call.cwd {
             command.current_dir(cwd);
         }

@@ -54,9 +54,6 @@ macro_rules! errors {
 
 texts!(SHELL {
     BRAND = "Raul's Toolbox";
-    NEW_VEGAS = "New Vegas";
-    NOT_SET = "Not set";
-    ENGINE = "Engine";
     PROFILE = "Profile";
     PROFILES = "Profiles";
     DEFAULT_PROFILE = "Default";
@@ -65,7 +62,6 @@ texts!(SHELL {
     NOT_TESTED_NOTE = "not tested";
     UPDATE_AVAILABLE = "Update available";
     NEW_PROFILE = "New profile…";
-    SEARCH = "Search or go to…";
     SEARCH_HINT = "Ctrl K";
     PLAY = "Play";
     GO_TO = "Go to";
@@ -113,9 +109,10 @@ texts!(SHELL {
     RAUL_HOME = "Everything checks out. Go on, the Mojave is waiting.";
     RAUL_WIZARD = "Let's get you set up. It only takes a minute.";
     RAUL_ALL_CLEAR = "Nothing needs fixing.";
-    JOB_RUNNING = "running";
     JOB_DONE = "finished";
     COPY_DETAILS = "Copy details";
+    PICK_LABEL = "Places";
+    OPEN_LOG = "Open log";
     ENGINE_CHECK_ACCEPTED = "The game folder is ready for the engine";
 });
 
@@ -161,6 +158,10 @@ pub fn all_texts() -> Vec<(&'static str, &'static str, &'static str)> {
         let owner = page.view().slug();
         all.extend(page.texts().iter().map(|(n, t)| (owner, *n, *t)));
     }
+    // What pages share is not a page's own: it is registered under its own name.
+    for (owner, texts) in crate::pages::shared_texts() {
+        all.extend(texts.iter().map(|(n, t)| (owner, *n, *t)));
+    }
     all
 }
 
@@ -170,6 +171,9 @@ pub fn all_errors() -> Vec<(&'static str, ErrorText)> {
     for page in crate::pages::registry() {
         let owner = page.view().slug();
         all.extend(page.errors().iter().map(|e| (owner, *e)));
+    }
+    for (owner, errors) in crate::pages::shared_errors() {
+        all.extend(errors.iter().map(|e| (owner, *e)));
     }
     all
 }

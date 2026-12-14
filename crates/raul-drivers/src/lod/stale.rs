@@ -280,6 +280,60 @@ pub fn classify(then: &Fingerprint, now: &Fingerprint) -> Staleness {
     answer(State::Current, "")
 }
 
+/// What a change that only lodwright's own request digest can see is reported as.
+pub const REASON_REQUEST: &str = "The settings or the plugins changed since the last run.";
+
+/// lodwright's digest of the request `plan` would send: the figure the last run's manifest holds, and the one lodwright
+/// compares first when it decides a run is up to date.
+fn request_digest_of(plan: &Plan) -> Option<String> {
+    serde_json::from_value::<lodwright_contract::Request>(plan.request.clone())
+        .ok()
+        .map(|r| r.digest())
+}
+
+/// The one answer to "is the LOD built from `then` current for the build `plan` describes", with the reason when it
+/// is not. The Home row, the Before you play check, the LOD page and the builder all take it from here (through
+/// [`check`]).
+///
+/// lodwright's digest of the request decides what the settings, the worlds, the plugin list and its order are: the
+/// builder skips a run exactly when that digest and the plugins' contents match, so the answer follows it. When the
+/// digest matches, only a plugin whose content changed can make the LOD out of date; when it does not, the LOD is out
+/// of date whatever the finer comparison of settings says.
+#[must_use]
+pub fn judge(then: &Fingerprint, plan: &Plan) -> Staleness {
+    let now = match Fingerprint::capture(plan, &then.request_digest) {
+        Ok(now) => now,
+        Err(why) => {
+            return answer(
+                State::Unknown,
+                format!("The current state could not be read: {why}"),
+            );
+        }
+    };
+    let same_request = request_digest_of(plan).is_some_and(|d| d == then.request_digest);
+    if !same_request {
+        let finer = classify(then, &now);
+        return if finer.state == State::Current {
+            answer(State::Must, REASON_REQUEST)
+        } else {
+            finer
+        };
+    }
+    // The settings, the worlds and the plugin list and order are as built: a fingerprint of an older build may list the
+    // plugins differently (it was taken before the generated LOD's own plugin was left out), which says nothing now.
+    let shared = |f: &Fingerprint, other: &Fingerprint| Fingerprint {
+        plugins: f
+            .plugins
+            .iter()
+            .filter(|p| other.plugins.iter().any(|o| o.name == p.name))
+            .cloned()
+            .collect(),
+        settings_digest: now.settings_digest.clone(),
+        ..f.clone()
+    };
+    classify(&shared(then, &now), &shared(&now, then))
+}
+
 /// How out of date the LOD of `profile` is. Reads the Load order and the settings and a little of each active
 /// plugin; writes nothing.
 #[must_use]
@@ -288,10 +342,8 @@ pub fn check(instance: &NvmodInstance, profile: &str) -> Staleness {
         return answer(State::Unknown, "No run of this build is recorded.");
     };
     // The output folder's place does not matter to what is read here.
-    let now = plan(instance, profile, &[], true)
-        .and_then(|p| Fingerprint::capture(&p, &then.request_digest));
-    match now {
-        Ok(now) => classify(&then, &now),
+    match plan(instance, profile, &[], true) {
+        Ok(p) => judge(&then, &p),
         Err(why) => answer(
             State::Unknown,
             format!("The current state could not be read: {why}"),
@@ -465,5 +517,87 @@ mod tests {
         record(dir.path(), "Default", &f).unwrap();
         assert_eq!(load(dir.path(), "Default"), Some(f));
         assert_eq!(load(dir.path(), "Other"), None);
+    }
+
+    fn plan_in(dir: &Path, plugins: &[&str]) -> Plan {
+        Plan {
+            plugins: plugins.iter().map(|p| (*p).to_owned()).collect(),
+            data_folder: dir.to_path_buf(),
+            output_dir: dir.join("out"),
+            request: serde_json::to_value(lodwright_contract::Request::new(
+                dir.to_str().unwrap(),
+                plugins,
+                "/o",
+            ))
+            .unwrap(),
+            allow_in_repo: false,
+            left_out: Vec::new(),
+        }
+    }
+
+    /// The fingerprint of a run of `plan`, as the builder records it.
+    fn built_from(plan: &Plan) -> Fingerprint {
+        Fingerprint::capture(plan, &request_digest_of(plan).unwrap()).unwrap()
+    }
+
+    fn two_plugins(name: &str) -> (TempDir, Plan) {
+        let dir = TempDir::new(name);
+        write_file(dir.path(), "a.esm", &record_bytes(*b"TES4", 4));
+        write_file(dir.path(), "b.esp", &record_bytes(*b"TES4", 6));
+        let plan = plan_in(dir.path(), &["A.esm", "B.esp"]);
+        (dir, plan)
+    }
+
+    #[test]
+    fn the_same_inputs_are_current_and_the_builders_digest_agrees() {
+        let (_dir, plan) = two_plugins("raul-judge-same");
+        let then = built_from(&plan);
+        assert_eq!(judge(&then, &plan).state, State::Current);
+        assert_eq!(then.request_digest, request_digest_of(&plan).unwrap());
+    }
+
+    /// The regression of #1024: a fingerprint that lists a plugin the request no longer has (the generated LOD's own
+    /// plugin, taken before it was left out of the request) read as "plugins changed" while the builder, whose digest of
+    /// the request matches, found the LOD current and built nothing.
+    #[test]
+    fn a_fingerprint_with_an_extra_plugin_is_current_while_the_request_digest_matches() {
+        let (dir, plan) = two_plugins("raul-judge-stub");
+        let mut then = built_from(&plan);
+        write_file(dir.path(), "lodwright lod.esp", &record_bytes(*b"TES4", 2));
+        then.plugins
+            .push(print_of("lodwright lod.esp", &dir.path().join("lodwright lod.esp")).unwrap());
+        assert_eq!(
+            classify(&then, &built_from(&plan)).state,
+            State::May,
+            "the finer comparison alone calls it changed"
+        );
+        assert_eq!(judge(&then, &plan).state, State::Current);
+    }
+
+    #[test]
+    fn a_changed_plugin_is_out_of_date_with_the_same_request() {
+        let (dir, plan) = two_plugins("raul-judge-content");
+        let then = built_from(&plan);
+        write_file(dir.path(), "b.esp", &record_bytes(*b"TES4", 9));
+        let s = judge(&then, &plan);
+        assert_eq!(s.state, State::May);
+        assert!(s.reason.contains("b.esp"), "{}", s.reason);
+    }
+
+    #[test]
+    fn a_request_the_builder_would_not_reuse_is_out_of_date_whatever_the_finer_comparison_says() {
+        let (_dir, plan) = two_plugins("raul-judge-request");
+        let then = built_from(&plan);
+        // The data folder (`data_folder`) is part of lodwright's digest and of none of the settings the fingerprint compares.
+        let mut other = plan.clone();
+        other.request["data_folder"] = serde_json::json!("/somewhere/else");
+        assert_eq!(classify(&then, &built_from(&other)).state, State::Current);
+        let s = judge(&then, &other);
+        assert_eq!((s.state, s.reason.as_str()), (State::Must, REASON_REQUEST));
+        // The plugin order is part of it too, and keeps its own reason.
+        let mut order = plan.clone();
+        order.plugins.reverse();
+        order.request["plugins"] = serde_json::json!(["B.esp", "A.esm"]);
+        assert_ne!(judge(&then, &order).state, State::Current);
     }
 }

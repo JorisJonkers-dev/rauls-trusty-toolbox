@@ -44,6 +44,8 @@ allow = [
     # The linked nv-rs engine crates declare GPL-3.0-or-later and are not publish = false, so they are not private.
     # scripts/check-gpl-scope.sh (run in the ci and gui workflows) fails when that id appears outside components/nv-rs.
     "GPL-3.0-or-later",
+    # ttwright-rs and nv-scene publish their crates under GPL-3.0-only, the Toolbox's own licence.
+    "GPL-3.0-only",
     # A dependency of the engine's tree (also allowed by nv-rs's own deny.toml).
     "BSL-1.0",
 ]

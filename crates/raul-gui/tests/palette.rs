@@ -49,20 +49,20 @@ fn ctrl_k(h: &mut Harness<'_, App>) {
 fn ctrl_k_opens_the_palette_and_escape_closes_it() {
     covers(&[ids::gui::shell::OVERLAYS_BY_KEYBOARD]);
     let mut h = harness();
-    assert!(h.query_by_label("Install mod…").is_none());
+    assert!(h.query_by_label_contains("Install mod…").is_none());
     ctrl_k(&mut h);
-    assert!(h.query_by_label("Install mod…").is_some());
+    assert!(h.query_by_label_contains("Install mod…").is_some());
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(h.query_by_label("Install mod…").is_none());
+    assert!(h.query_by_label_contains("Install mod…").is_none());
 }
 
 #[test]
 fn clicking_the_top_bar_search_opens_the_palette() {
     let mut h = harness();
-    h.get_by_label("Search or go to…").click();
+    h.get_by_label(raul_gui::ui::top_bar::SEARCH).click();
     h.run_steps(3);
-    assert!(h.query_by_label("Install mod…").is_some());
+    assert!(h.query_by_label_contains("Install mod…").is_some());
 }
 
 #[test]
@@ -73,11 +73,11 @@ fn about_is_reachable_from_the_palette_now_that_the_status_bar_has_no_button_for
         "the status bar carries no About button"
     );
     ctrl_k(&mut h);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text("About");
     h.run_steps(3);
     assert!(
-        h.query_by_label("About").is_some(),
+        h.query_by_label_contains("About").is_some(),
         "the palette lists About"
     );
     h.key_press(egui::Key::Enter);
@@ -92,10 +92,10 @@ fn about_is_reachable_from_the_palette_now_that_the_status_bar_has_no_button_for
 fn typing_filters_and_enter_opens_the_page() {
     let mut h = harness();
     ctrl_k(&mut h);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text("settings");
     h.run_steps(3);
-    assert!(h.query_by_label("Install mod…").is_none());
+    assert!(h.query_by_label_contains("Install mod…").is_none());
     h.key_press(egui::Key::Enter);
     h.run_steps(4);
     assert_eq!(h.state().view(), View::Page(PageId::Settings));
@@ -106,7 +106,7 @@ fn typing_filters_and_enter_opens_the_page() {
 fn the_palette_opens_the_doctor_page() {
     let mut h = harness();
     ctrl_k(&mut h);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text("doctor");
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
@@ -129,7 +129,7 @@ fn the_arrow_keys_move_the_pick() {
 fn a_query_that_matches_nothing_says_so() {
     let mut h = harness();
     ctrl_k(&mut h);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text("zzzzqq");
     h.run_steps(3);
     assert!(h.query_by_label("Nothing found.").is_some());
@@ -145,7 +145,7 @@ fn a_profile_row_switches_the_profile() {
     h.state_mut().profiles_mut().switch("default");
     h.run_steps(2);
     ctrl_k(&mut h);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text("switch to hard");
     h.run_steps(3);
     h.key_press(egui::Key::Enter);

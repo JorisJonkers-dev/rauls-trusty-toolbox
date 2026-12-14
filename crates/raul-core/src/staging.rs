@@ -12,6 +12,9 @@ use nvmod_api::job::{CancelToken, NoProgress, Outcome};
 use nvmod_api::stage::StageRequest;
 use nvmod_instance::NvmodInstance;
 
+/// Held while this process builds a Staging tree, so that two jobs never build the same one together.
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Whether the profile `profile` of the Instance at `instance` has a Staging tree (`None` names the selected
 /// profile). False for a folder that is not an Instance and for a profile that does not resolve.
 #[must_use]
@@ -43,6 +46,16 @@ pub fn ensure_staged(
     let Ok(name) = opened.resolve_profile(profile) else {
         return Ok(());
     };
+    if opened.staging_dir(&name).join("data").is_dir() {
+        return Ok(());
+    }
+    // The read-only LOD jobs of the window run side by side and each calls this. Two builds of one profile share the
+    // folder `<profile>.partial`: the second hard link of a file fails because the first made it, the fallback copy
+    // then opens that same file for writing and empties the file of the base copy the link points to. So one build
+    // at a time in this process, and the others look again once it is done.
+    let _one_at_a_time = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if opened.staging_dir(&name).join("data").is_dir() {
         return Ok(());
     }
@@ -95,6 +108,31 @@ mod tests {
         assert!(is_staged(&root, Some("Made")));
         ensure_staged(&root, Some("Made"), &CancelToken::new()).unwrap();
         assert!(is_staged(&root, Some("Made")));
+    }
+
+    /// The LOD page asks for the tree with several jobs at once. Two builds in one folder used to copy a file onto
+    /// its own hard link, which empties the file of the game folder, so that the next sort read a master as no
+    /// master.
+    #[test]
+    fn jobs_that_ask_at_once_leave_the_base_copy_whole() {
+        let (base, _dir, root) = instance();
+        let master = base.path().join("Data/FalloutNV.esm");
+        let content = vec![7u8; 4096];
+        std::fs::write(&master, &content).unwrap();
+        for n in 0..300 {
+            write_file(base.path(), &format!("Data/Extra {n}.esp"), b"synthetic");
+        }
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    ensure_staged(&root, Some("Made"), &CancelToken::new()).unwrap();
+                });
+            }
+        });
+        assert!(is_staged(&root, Some("Made")));
+        assert_eq!(std::fs::read(&master).unwrap(), content);
     }
 
     #[test]

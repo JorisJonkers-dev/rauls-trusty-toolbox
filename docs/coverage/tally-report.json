@@ -4,12 +4,12 @@
   "repo": "raul",
   "results": true,
   "totals": {
-    "total": 180,
+    "total": 181,
     "missing": 2,
-    "implemented": 178,
-    "tagged": 172,
-    "passing": 172,
-    "covered": 147,
+    "implemented": 179,
+    "tagged": 173,
+    "passing": 173,
+    "covered": 148,
     "gated": 3,
     "not_applicable": 0,
     "deferred": 1
@@ -17,12 +17,12 @@
   "headline": {
     "title": "All areas",
     "counts": {
-      "total": 180,
+      "total": 181,
       "missing": 2,
-      "implemented": 178,
-      "tagged": 172,
-      "passing": 172,
-      "covered": 147,
+      "implemented": 179,
+      "tagged": 173,
+      "passing": 173,
+      "covered": 148,
       "gated": 3,
       "not_applicable": 0,
       "deferred": 1
@@ -999,7 +999,7 @@
               "origin": "ours",
               "state": "passing",
               "tests": [
-                "crates/raul-gui/tests/ttw.rs::the_flow_reviews_with_a_dry_run_then_installs_the_mod"
+                "crates/raul-gui/tests/ttw.rs::install_checks_with_a_dry_run_then_installs_the_mod"
               ],
               "platforms": {
                 "linux": true,
@@ -1013,7 +1013,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/settings.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
+                "crates/raul-gui/src/pages/settings/tests.rs::leaving_a_changed_field_saves_it_through_raul_config_set"
               ],
               "platforms": {
                 "linux": true,
@@ -1027,7 +1027,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/versions.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
+                "crates/raul-gui/src/pages/versions/tests.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
               ],
               "platforms": {
                 "linux": true,
@@ -1041,8 +1041,8 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/home.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page",
-                "crates/raul-gui/src/pages/home.rs::a_play_stopped_by_two_checks_lists_both_and_counts_them"
+                "crates/raul-gui/src/pages/home/tests.rs::a_blocked_play_explains_on_the_page_and_its_fix_opens_the_owning_page",
+                "crates/raul-gui/src/pages/home/tests.rs::a_play_stopped_by_two_checks_lists_both_and_counts_them"
               ],
               "platforms": {
                 "linux": true,
@@ -1618,12 +1618,12 @@
       "id": "mods",
       "title": "Load order, mods and add-ons",
       "counts": {
-        "total": 26,
+        "total": 27,
         "missing": 0,
-        "implemented": 26,
-        "tagged": 26,
-        "passing": 26,
-        "covered": 23,
+        "implemented": 27,
+        "tagged": 27,
+        "passing": 27,
+        "covered": 24,
         "gated": 0,
         "not_applicable": 0,
         "deferred": 0
@@ -1634,12 +1634,12 @@
           "title": "Add-ons for the mods you have",
           "origin": "ours",
           "counts": {
-            "total": 8,
+            "total": 9,
             "missing": 0,
-            "implemented": 8,
-            "tagged": 8,
-            "passing": 8,
-            "covered": 7,
+            "implemented": 9,
+            "tagged": 9,
+            "passing": 9,
+            "covered": 8,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -1680,6 +1680,20 @@
               "state": "covered",
               "tests": [
                 "crates/raul-cli/tests/addons.rs::the_add_on_goes_right_above_street_lights_with_its_plugin_after_the_trigger"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
+            },
+            {
+              "id": "mods.addons.plugin_after_masters",
+              "title": "An add-on plugin without the master flag never goes among the masters: after a master trigger it follows the last master",
+              "origin": "ours",
+              "state": "covered",
+              "tests": [
+                "crates/raul-cli/tests/addons.rs::after_a_master_trigger_the_add_on_plugin_follows_the_last_master_not_the_trigger"
               ],
               "platforms": {
                 "linux": true,

@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! About and Update (the Versions page): raul's own version, the update check and a block of details to copy
-//! (UI-RULES P3, P5, T4).
+//! System (the Versions page): raul's own version, the update check, the engine and the load order rules, and where
+//! the game and the storage are (`SystemPage.vue`).
 //!
-//! It shows the one version a person sees, the Toolbox's own, as plain text, with the one update action beside it as
-//! a real button: Check for updates, or Update once a newer release is known. It runs `raul update check`, which
-//! reads the release list and downloads nothing. Every packaged Component comes with raul and changes only when raul
-//! does, so no Component version and no per-Component action is shown. Nothing reaches the network before that
-//! click.
+//! Updates shows the notices and job cards of a check or an update, then the load order rules, the Toolbox and the
+//! engine as rows that open their release notes; Folders shows the game and the storage folders. It runs
+//! `raul update check`, which reads the release list and downloads nothing. Every packaged Component comes with raul
+//! and changes only when raul does, so no Component version and no per-Component action is shown. Nothing reaches
+//! the network before that click.
+//!
+//! Where the app differs from the demo: the bar keeps the one main action (Update all, Install, Restart or Try again;
+//! the check when nothing is due) and puts Check again and Technical info in the ⋮ menu beside it; Cancel is in the job card; the rules row always offers its update, because the Toolbox cannot
+//! tell that the masterlist moved on; the engine builds, which the demo lacks, are a folded group under the rows; the
+//! Update buttons carry the version in their words, since a screen reader reads a button without its row.
+//!
+//! The page is drawn from the `ui` components in the frame's slots: this file holds what the page knows and does,
+//! `view.rs` what it shows as plain data, `snapshot.rs` how the state becomes that data, `slots.rs` how the
+//! components draw it; the Folders tab is `pages/folders.rs`, which Settings shares.
 
-use super::home::Mark;
-use super::load_order::section_words;
-use super::settings::{
-    Pending, WAITING, error_block, failure_of, start, waiting, without_command_hints,
-};
+mod slots;
+mod snapshot;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use super::folders::Folders;
+use super::shared::{Pending, WAITING, failure_of, start, without_command_hints};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
-use crate::icons::{self, Icon};
-use crate::theme::Tokens;
-use crate::widgets::{self, ButtonKind, Row, SubPart, Tone};
+use crate::widgets::Tone;
 use eframe::egui::{self, RichText};
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::settings::Fetch;
+use raul_ui_model::pages::settings::{Config, Fetch, Key, Save};
 use raul_ui_model::pages::versions::{
     Apply, Release, Shipped, State, Step, Update, UpdateStatus, download_command,
     install_update_command, parse_applied, parse_status, parse_update, parse_version,
@@ -33,6 +43,7 @@ use raul_ui_service::{InProcessExec, Output};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
+use view::{Act, Snapshot, Tab};
 
 crate::texts!(TEXTS {
     STATE_CHECKING = "Checking for updates…";
@@ -48,7 +59,8 @@ crate::texts!(TEXTS {
     CHECKED_NOW = "Checked just now";
     CHECKED_MINUTES = "Checked {n} min ago";
     CHECKED_HOURS = "Checked {n} h ago";
-    SECTION_TOOLBOX = "Toolbox and engine";
+    TAB_UPDATES = "Updates";
+    TAB_FOLDERS = "Folders";
     ROLE_ENGINE = "Runs the game";
     ENGINE_LABEL = "Engine";
     ENGINE_UNAVAILABLE = "Not available in this build";
@@ -57,35 +69,46 @@ crate::texts!(TEXTS {
     WITH_UPDATE = "With the update";
     IN_ENGINE_UPDATE = "In the engine update";
     INSTALLED_TAG = "Installed";
-    TAG_FEATURE = "Feature";
-    TAG_FIX = "Fix";
     SECTION_BUILDS = "Engine builds";
     IN_USE = "In use";
     USE_BUILD = "Use this build…";
     REMOVE_BUILD = "Remove…";
     BUILDS_NOTE = "Older builds stay so you can go back if a new one misbehaves.";
-    SECTION_LOOT = "LOOT sorting rules";
-    LOOT_ROW = "LOOT's community rules for sorting plugins";
-    LOOT_USED = "Used by Sort on Load order";
-    LOOT_UPDATED_ONE = "Updated 1 day ago";
-    LOOT_UPDATED = "Updated {days} days ago";
-    LOOT_NEVER = "Never updated";
-    LOOT_UPDATING = "Updating…";
-    LOOT_MESSAGES = "{n} new messages";
-    UPDATE_LOOT = "Update LOOT rules";
+    RULES_ROW = "Load order rules";
+    RULES_SUB = "Keeps mods in the right order";
+    RULES_DETAIL = "What's new";
+    RULES_UPDATED_ONE = "updated 1 day ago";
+    RULES_UPDATED = "updated {days} days ago";
+    RULES_NEVER = "never updated";
+    RULES_UPDATING = "Updating…";
+    RULES_UP_TO_DATE = "Up to date · {updated}";
+    RULES_NEW = "Update available · {n} new messages";
+    RULES_MESSAGES = "Messages";
+    RULES_NO_MESSAGES = "None are new";
+    RULES_MESSAGES_COUNT = "{n} new messages";
+    RULES_USED_KEY = "Used by";
+    RULES_USED = "Sort on Load order";
+    UPDATE_RULES = "Update rules";
     ROLE_TOOLBOX = "This app";
     UPDATE_TO = "Update to {version}";
     UPDATE_ALL = "Update all";
     TRY_AGAIN = "Try again";
     CHECK_AGAIN = "Check again";
+    TECH_INFO = "Technical info";
+    TECH_SYSTEM = "System";
+    TECH_COPY = "Copy";
+    TECH_CLOSE = "Close";
+    TECH_UNKNOWN = "Not read";
     INSTALL = "Install update";
     RESTART = "Restart";
     TOOLBOX_LABEL = "Raul's Toolbox";
+    TOOLBOX_CURRENT = "Up to date · {version}";
+    TOOLBOX_UPDATE = "Update available · {from} → {to}";
+    VERSION_UNKNOWN = "Version unknown";
     TITLE_READY = "Ready to install";
     TITLE_UPDATED = "Updated to {version}";
     TITLE_WENT_BACK = "Went back";
     TITLE_NOT_HERE = "Updates come from elsewhere";
-    TITLE_AVAILABLE = "Update available";
     TITLE_CHECKING = "Checking for updates…";
     AVAILABLE_TOOLBOX = "Raul's Toolbox {version}";
     AVAILABLE_ENGINE = "engine {version}";
@@ -94,10 +117,11 @@ crate::texts!(TEXTS {
     AVAILABLE_MANY = "{what} are ready";
     GO_BACK = "Go back to {version}…";
     UPDATING_TO = "Updating to {version}";
-    UPDATING_TO_PERCENT = "Updating to {version} · {p}";
+    STEP_OF = "Step {n} of 4 · {stage}";
     ENGINE_UPDATING = "Updating the engine to {version}";
-    ENGINE_UPDATING_PERCENT = "Updating the engine to {version} · {p}";
-    ENGINE_KEEPS = "{stage}. The game keeps running on {current} until the next start.";
+    ENGINE_KEEPS = "The game keeps running on {current} until the next start.";
+    ENGINE_STAGE_INSTALLING = "Installing next to {current}";
+    ENGINE_STAGE_STARTS = "Checking that it starts";
     STAGE_DOWNLOADING = "Downloading";
     STAGE_CHECKING = "Checking the download";
     STAGE_INSTALLING = "Installing the parts";
@@ -113,6 +137,7 @@ crate::texts!(TEXTS {
     COPY_DETAILS = "Copy details";
     UPDATE_READING = "Reading the version";
     READING_PARTS = "Reading the engine and the LOOT rules";
+    PARTS_UNREAD = "The engine and the rules could not be read";
     READ_STOPPED = "The read stopped. Try again.";
     RESTART_STAYS = "The Toolbox started again in a new window. Close this one.";
     RESTART_UNKNOWN = "The Toolbox cannot say where it runs from.";
@@ -170,6 +195,14 @@ pub struct Versions {
     open: Option<Part>,
     /// Whether the engine builds are listed; they stay folded until they are opened.
     builds_open: bool,
+    /// The tab that shows.
+    tab: Tab,
+    /// Whether the Technical info dialog is open.
+    tech: bool,
+    /// The Folders tab: the configuration it reads and the room on the storage's drive.
+    folders: Folders,
+    /// What this frame draws, built once a frame.
+    frame: Option<Snapshot>,
     /// When the update check last answered; the header says how long ago.
     checked_at: Option<Instant>,
     /// The job of the Toolbox change under way: its progress and Cancel come from it.
@@ -180,9 +213,10 @@ pub struct Versions {
     under: Under,
     /// The kept build the build change under way is about: its row shows the change.
     changing_build: Option<String>,
-    /// The header's status and the time since the check, computed once a frame for [`Page::state_parts`].
-    header: Vec<(String, Option<Tone>)>,
 }
+
+/// The words the dialogs of the Folders tab are asked under.
+const FOLDER_TAG: &str = "system";
 
 /// How long a read of the parts is waited for: a `raul` that hangs must not hold the page's buttons for good.
 const READ_TIMEOUT: Duration = Duration::from_mins(1);
@@ -208,7 +242,11 @@ impl Default for Limits {
 /// A part of the page whose change list opens under its row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
+    /// The load order rules.
+    Rules,
+    /// The Toolbox itself.
     Toolbox,
+    /// The engine.
     Engine,
 }
 
@@ -664,30 +702,6 @@ impl Page for Versions {
         STATE_READY.to_owned()
     }
 
-    /// The header's words: the status with its colour, then how long ago the check was (`.phdr` sub line).
-    fn state_parts(&self) -> Vec<SubPart<'_>> {
-        self.header
-            .iter()
-            .map(|(text, tone)| SubPart { text, tone: *tone })
-            .collect()
-    }
-
-    fn background(&mut self, _cx: &mut PageCx<'_>) {
-        self.header = self.header_words();
-    }
-
-    fn state_tone(&self) -> Option<widgets::Tone> {
-        if self.toolbox_busy() || self.state.update == Update::Checking {
-            return Some(widgets::Tone::Accent);
-        }
-        match self.state.update {
-            Update::Checked { newer: Some(_), .. } if self.installed() => Some(widgets::Tone::Ok),
-            Update::Checked { newer: Some(_), .. } => Some(widgets::Tone::Info),
-            Update::Checked { newer: None, .. } => Some(widgets::Tone::Ok),
-            _ => None,
-        }
-    }
-
     fn attention(&self) -> Option<Attention> {
         None
     }
@@ -700,46 +714,28 @@ impl Page for Versions {
         }
     }
 
-    /// The footer: Cancel while the Toolbox change runs; otherwise Check again, and Update all when an update is out.
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        if self.toolbox_busy() {
-            let cancel = widgets::button_icon(ui, ButtonKind::Ghost, None, msg::CANCEL).clicked();
-            if cancel && let Some(id) = self.running {
-                let _ = cx.jobs.cancel(id);
-            }
-            return;
-        }
-        if self.state.update == Update::Checking {
-            return;
-        }
-        // Right to left: the primary action is rightmost, Check again sits left of it.
-        if let Some((label, _)) = self.primary() {
-            // While a part is read or changed the engine update cannot start: the button waits, rather than take a
-            // press and drop it.
-            let ready = self.reading.is_none() || !self.engine_due();
-            let clicked = ui
-                .add_enabled_ui(ready, |ui| {
-                    widgets::button_icon(ui, ButtonKind::Primary, Some(Icon::Dl), &label)
-                })
-                .inner
-                .clicked();
-            if clicked {
-                self.do_primary(cx);
-            }
-        }
-        let idle = self.state.can_check_updates();
-        let again = ui
-            .add_enabled_ui(idle, |ui| {
-                widgets::button_icon(ui, ButtonKind::Ghost, Some(Icon::Refresh), CHECK_AGAIN)
-            })
-            .inner
-            .clicked();
-        if again {
-            self.check_updates(cx);
-        }
+    fn frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> crate::shell::frame::FrameEvents {
+        self.draw(ui, shell, cx)
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
+    fn texts(&self) -> &'static [(&'static str, &'static str)] {
+        TEXTS
+    }
+
+    fn errors(&self) -> &'static [ErrorText] {
+        ERRORS
+    }
+}
+
+impl Versions {
+    /// What the page does before it draws: the first reads, the answers that landed and the jobs' progress. Then the
+    /// frame's snapshot is built from the result.
+    fn update(&mut self, ctx: &egui::Context, cx: &mut PageCx<'_>) {
         // The version never changes while the window is open: it is read when the page first opens.
         if !self.loaded {
             self.loaded = true;
@@ -751,6 +747,11 @@ impl Page for Versions {
             }
         }
         self.take_answers(cx);
+        cx.shell.toolbox_update = self
+            .state
+            .newer()
+            .filter(|_| !self.installed())
+            .map(|release| release.version.clone());
         if let Some(id) = self.running {
             self.toolbox = match cx.jobs.table().get(id) {
                 Some(view) => Pace::Running(
@@ -763,11 +764,9 @@ impl Page for Versions {
         }
         // The parts are read on a thread of its own, so the window keeps drawing while `raul` runs: at the first
         // look, and again when the page is shown anew after a read that failed, which is not for good.
-        self.first_look(ui.ctx().cumulative_frame_nr());
+        self.first_look(ctx.cumulative_frame_nr());
         self.take_read();
-        if self.reading.is_some()
-            && let Some(ctx) = &cx.repaint
-        {
+        if self.reading.is_some() {
             // A read that lands has to be seen: nothing else asks for the frame.
             ctx.request_repaint_after(Duration::from_millis(80));
         }
@@ -775,17 +774,91 @@ impl Page for Versions {
             // The check cannot run from this window yet; it is not tried again on every frame.
             self.state.update = Update::Idle;
         }
-        self.status_card(ui, cx);
-        self.toolbox_card(ui, cx);
-        self.parts_cards(ui, cx);
+        self.folders.step(cx, FOLDER_TAG, self.tab == Tab::Folders);
+        self.frame = Some(self.snapshot());
     }
 
-    fn texts(&self) -> &'static [(&'static str, &'static str)] {
-        TEXTS
+    /// Draws the page in the frame's slots: what happened since the last frame is taken in, the snapshot is built
+    /// once, and the slots draw it and act on what the person pressed.
+    fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        shell: &crate::shell::frame::ShellView,
+        cx: &mut PageCx<'_>,
+    ) -> crate::shell::frame::FrameEvents {
+        self.update(&ui.ctx().clone(), cx);
+        crate::shell::frame::show(ui, shell, &mut Slots { page: self, cx })
     }
 
-    fn errors(&self) -> &'static [ErrorText] {
-        ERRORS
+    /// Does what the person did.
+    fn apply(&mut self, cx: &mut PageCx<'_>, acts: Vec<Act>) {
+        for act in acts {
+            match act {
+                Act::Tab(tab) => {
+                    self.tab = tab;
+                    if tab == Tab::Folders {
+                        self.folders.read(cx);
+                    }
+                }
+                Act::Check => self.check_updates(cx),
+                Act::Primary => self.do_primary(cx),
+                Act::Cancel => {
+                    if let Some(id) = self.running {
+                        let _ = cx.jobs.cancel(id);
+                    }
+                }
+                Act::Open(part) => self.open = toggled(self.open, part),
+                Act::UpdateToolbox => self.run_toolbox(cx),
+                Act::GoBack => self.go_back(cx),
+                Act::UpdateEngine => self.update_engine_now(),
+                Act::UpdateRules => self.change(Change::Loot),
+                Act::ToggleBuilds => self.builds_open = !self.builds_open,
+                Act::UseBuild(version) => self.change(Change::UseBuild(version)),
+                Act::RemoveBuild(version) => self.change(Change::RemoveBuild(version)),
+                Act::RetryParts => self.reread(),
+                Act::Folder(act) => self.folders.apply(cx, FOLDER_TAG, act),
+                Act::Technical => self.tech = true,
+                Act::CloseTechnical => self.tech = false,
+            }
+        }
+    }
+}
+
+/// The page in the frame's slots.
+struct Slots<'a, 'b> {
+    page: &'a mut Versions,
+    cx: &'a mut PageCx<'b>,
+}
+
+impl crate::shell::frame::PageSlots for Slots<'_, '_> {
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        let Some(snap) = self.page.frame.take() else {
+            return;
+        };
+        let acts = slots::Acts::default();
+        slots::bar(ui, &snap.bar, &acts);
+        self.page.frame = Some(snap);
+        self.page.apply(self.cx, acts.take());
+    }
+
+    fn body(&mut self, ui: &mut egui::Ui) {
+        let Some(snap) = self.page.frame.take() else {
+            return;
+        };
+        let acts = slots::Acts::default();
+        slots::body(ui, &snap, &acts);
+        self.page.frame = Some(snap);
+        self.page.apply(self.cx, acts.take());
+    }
+
+    fn over(&mut self, ui: &mut egui::Ui) {
+        let Some(snap) = self.page.frame.take() else {
+            return;
+        };
+        let acts = slots::Acts::default();
+        slots::over(ui, &snap, &acts);
+        self.page.frame = Some(snap);
+        self.page.apply(self.cx, acts.take());
     }
 }
 
@@ -907,75 +980,6 @@ impl Versions {
         None
     }
 
-    /// The banners at the top, in the demo's order: what runs, what is out, and what has been installed.
-    fn status_card(&self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        if self.state.update == Update::Checking {
-            banner(
-                ui,
-                &t,
-                Mark::Working,
-                TITLE_CHECKING,
-                None,
-                Some(None),
-                |_| (),
-            );
-        }
-        self.apply_card(ui, &t);
-        if let Pace::Running(f) = self.under.engine {
-            self.engine_banner(ui, &t, f);
-        }
-        if let Some(reason) = self.state.not_updatable() {
-            banner(
-                ui,
-                &t,
-                Mark::Info,
-                TITLE_NOT_HERE,
-                Some(reason),
-                None,
-                |_| (),
-            );
-        }
-        match &self.state.update {
-            Update::Idle | Update::Checking | Update::Checked { .. } => {}
-            Update::Failed(why) if why == WAITING.what => {
-                widgets::card(ui, |ui| card_note(ui, &t, WAITING_NOTE));
-            }
-            Update::Failed(why) => {
-                widgets::card(ui, |ui| error_block(ui, &t, &UPDATE_FAILED, Some(why)));
-            }
-        }
-        if let Some(why) = &self.restart_error {
-            // The press was taken and the Toolbox did not start: the window stays, and says why (G4).
-            widgets::card(ui, |ui| error_block(ui, &t, &RESTART_FAILED, Some(why)));
-        }
-        if let Some(line) = self.available_line()
-            && !self.toolbox_busy()
-        {
-            banner(
-                ui,
-                &t,
-                Mark::Info,
-                TITLE_AVAILABLE,
-                Some(&line),
-                None,
-                |_| (),
-            );
-        }
-        if let Apply::Installed(v) = &self.state.apply {
-            let previous = match &self.state.status {
-                Fetch::Ready(s) => s.previous.clone(),
-                _ => None,
-            };
-            let sub = match previous {
-                Some(p) => INSTALLED.replace("{previous}", &p),
-                None => INSTALLED_NOW.to_owned(),
-            };
-            let title = TITLE_UPDATED.replace("{version}", v);
-            banner(ui, &t, Mark::Ok, &title, Some(&sub), None, |_| ());
-        }
-    }
-
     /// What is out and waits for a press: "Raul's Toolbox 0.6.0 and engine 0.25.0 are ready".
     fn available_line(&self) -> Option<String> {
         let mut parts = Vec::new();
@@ -1008,395 +1012,21 @@ impl Versions {
         Some(verb.replace("{what}", &what))
     }
 
-    /// The banner while the engine update runs: its fraction when known, and the game keeps running until the next start.
-    fn engine_banner(&self, ui: &mut egui::Ui, t: &Tokens, fraction: Option<f32>) {
-        let to = self
-            .engine_line()
-            .and_then(|e| e.update_to)
-            .unwrap_or_default();
-        let current = self.engine_line().map_or_else(String::new, |e| e.version);
-        let (title, progress) = match fraction {
-            Some(f) => (
-                ENGINE_UPDATING_PERCENT
-                    .replace("{version}", &to)
-                    .replace("{p}", &percent(f)),
-                Some(Some(f)),
-            ),
-            None => (ENGINE_UPDATING.replace("{version}", &to), Some(None)),
-        };
-        let sub = ENGINE_KEEPS
-            .replace("{stage}", stage_of(fraction))
-            .replace("{current}", &current);
-        banner(ui, t, Mark::Working, &title, Some(&sub), progress, |_| ());
-    }
-
-    /// The banner for a step that runs or ended: the download, the install, the way back.
-    fn apply_card(&self, ui: &mut egui::Ui, t: &Tokens) {
-        let newer = self
-            .state
-            .newer()
-            .map_or(String::new(), |r| r.version.clone());
-        let fraction = self.toolbox_fraction();
-        match self.state.apply.clone() {
-            Apply::Idle | Apply::Installed(_) => {}
-            Apply::Downloading | Apply::Installing => {
-                let (title, sub) = match fraction {
-                    Some(f) => (
-                        UPDATING_TO_PERCENT
-                            .replace("{version}", &newer)
-                            .replace("{p}", &percent(f)),
-                        stage_of(fraction).to_owned(),
-                    ),
-                    None if matches!(self.state.apply, Apply::Downloading) => (
-                        UPDATING_TO.replace("{version}", &newer),
-                        SUB_DOWNLOADING.to_owned(),
-                    ),
-                    None => (
-                        UPDATING_TO.replace("{version}", &newer),
-                        SUB_INSTALLING.to_owned(),
-                    ),
-                };
-                banner(
-                    ui,
-                    t,
-                    Mark::Working,
-                    &title,
-                    Some(&sub),
-                    Some(fraction),
-                    |_| (),
-                );
-            }
-            Apply::RollingBack => {
-                banner(ui, t, Mark::Working, ROLLING_BACK, None, Some(None), |_| ());
-            }
-            Apply::Ready(v) => {
-                let sub = DOWNLOADED.replace("{version}", &v);
-                banner(ui, t, Mark::Ok, TITLE_READY, Some(&sub), None, |_| ());
-            }
-            Apply::WentBack(v) => {
-                let sub = WENT_BACK.replace("{version}", &v);
-                banner(ui, t, Mark::Ok, TITLE_WENT_BACK, Some(&sub), None, |_| ());
-            }
-            Apply::Failed(why) => {
-                widgets::card(ui, |ui| error_block(ui, t, &APPLY_FAILED, Some(&why)));
-            }
-        }
-    }
-
-    /// The Toolbox's version and its update, the change list when it is open, the engine under the Toolbox, and the
-    /// way back. The parts that ship inside the Toolbox update with it, so none is listed.
-    fn toolbox_card(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let version = self.state.raul().map(str::to_owned);
-        let newer = self
-            .state
-            .newer()
-            .filter(|_| !self.installed())
-            .map(|r| r.version.clone());
-        let previous = self.state.go_back_to().map(str::to_owned);
-        let busy = self.toolbox_busy();
-        let engine = self.engine_line();
-        let notes = match &self.parts {
-            Fetch::Ready(r) => r.notes.clone(),
-            _ => Vec::new(),
-        };
-        let open = self.open == Some(Part::Toolbox);
-        let engine_open = self.open == Some(Part::Engine);
-        let parts_error = self.parts_error.clone();
-        let idle = self.reading.is_none();
-        let mut toggle = [false, false];
-        let mut update = false;
-        let mut back = false;
-        let mut engine_update: Option<String> = None;
-        widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_TOOLBOX);
-            let toolbox_open = open && !notes.is_empty();
-            let row = widgets::fold_row(
-                ui,
-                TOOLBOX_LABEL,
-                toolbox_open,
-                |ui| {
-                    part_header(ui, &t, Icon::App, TOOLBOX_LABEL, ROLE_TOOLBOX, |ui| {
-                        let pressed = toolbox_trailing(
-                            ui,
-                            &t,
-                            open,
-                            version.as_ref(),
-                            newer.as_ref(),
-                            previous.as_ref(),
-                            busy,
-                        );
-                        back = pressed.0;
-                        update = pressed.1;
-                    });
-                },
-                |ui| indented(ui, |ui| whats_new(ui, &t, &notes)),
-            );
-            if row.clicked() && !notes.is_empty() {
-                toggle[0] = true;
-            }
-            if let Some(e) = &engine {
-                let (press, clicked) = engine_row(ui, &t, e, busy, idle, engine_open);
-                engine_update = press;
-                toggle[1] = clicked;
-            }
-            if let Some(why) = &parts_error {
-                error_block(ui, &t, &PARTS_FAILED, Some(why));
-            }
-            if version.is_none() {
-                match &self.state.shipped {
-                    Fetch::Failed(why) if why == WAITING.what => card_note(ui, &t, WAITING_NOTE),
-                    Fetch::Failed(why) => error_block(ui, &t, &VERSION_UNREADABLE, Some(why)),
-                    Fetch::Idle | Fetch::Loading => {
-                        waiting(ui, &t, UPDATE_READING, &version_command());
-                    }
-                    Fetch::Ready(_) => {}
-                }
-            }
-        });
-        if toggle[0] {
-            self.open = toggled(self.open, Part::Toolbox);
-        }
-        if toggle[1] {
-            self.open = toggled(self.open, Part::Engine);
-        }
-        if update {
-            self.run_toolbox(cx);
-        }
-        if back {
-            self.go_back(cx);
-        }
-        if engine_update.is_some() {
-            self.update_engine_now();
-        }
-    }
-
-    /// The engine row's data, when it needs a line: an update is out, or the engine cannot be read in this build.
+    /// The engine's version and the update out for it, once the parts are read.
     fn engine_line(&self) -> Option<EngineLine> {
         match &self.parts {
             Fetch::Ready(r) => Some(EngineLine {
                 version: r.engine.version.clone(),
                 update_to: r.engine.update_to.clone(),
-                dev_build: r.engine.dev_build,
-                unavailable: false,
-                notes: r.engine.notes.clone(),
-            }),
-            Fetch::Failed(_) => Some(EngineLine {
-                version: String::new(),
-                update_to: None,
-                dev_build: false,
-                unavailable: true,
-                notes: Vec::new(),
             }),
             _ => None,
         }
     }
-
-    /// The engine builds and the LOOT sorting rules, each a card of its own. Either shows the reason it cannot be
-    /// read when the parts could not be read, and a press reads them again.
-    #[allow(clippy::too_many_lines)]
-    fn parts_cards(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let report = match self.parts.clone() {
-            Fetch::Ready(report) => Some(report),
-            _ => None,
-        };
-        let mut use_build: Option<String> = None;
-        let mut remove_build: Option<String> = None;
-        let failed = match &self.parts {
-            Fetch::Failed(why) => Some(without_command_hints(why)),
-            _ => None,
-        };
-        // A press while a part is read or changed could start nothing: the buttons wait for the answer.
-        let idle = self.reading.is_none();
-        let Some(report) = report else {
-            let mut retry = false;
-            if let Some(why) = failed {
-                // The read did not happen: the row says why in its own words, and a press tries it again.
-                widgets::card(ui, |ui| {
-                    widgets::section_header(ui, SECTION_LOOT);
-                    Row {
-                        title: LOOT_ROW,
-                        sub: None,
-                        selected: false,
-                    }
-                    .show(ui, |ui| {
-                        if !idle {
-                            ui.disable();
-                        }
-                        retry = widgets::small_button_icon(
-                            ui,
-                            ButtonKind::Secondary,
-                            Some(Icon::Refresh),
-                            TRY_AGAIN,
-                        )
-                        .clicked();
-                    });
-                    // A label rather than the row's painted sub line, so the reason wraps and is read out.
-                    note(ui, &t, &why);
-                });
-            } else {
-                // The read is on its way: the builds and the rules show when it lands.
-                waiting(ui, &t, READING_PARTS, &version_command());
-            }
-            if retry {
-                self.reread();
-            }
-            return;
-        };
-        let builds_open = self.builds_open;
-        let changing = self
-            .changing_build
-            .clone()
-            .filter(|_| self.under.build != Pace::Idle);
-        let mut toggle_builds = false;
-        widgets::card(ui, |ui| {
-            let count = report.builds.len().to_string();
-            if section_with(ui, SECTION_BUILDS, Some(builds_open), &count).clicked() {
-                toggle_builds = true;
-            }
-            if builds_open {
-                for build in &report.builds {
-                    Row {
-                        title: &format!("{ENGINE_LABEL} {build}"),
-                        sub: None,
-                        selected: false,
-                    }
-                    .show_part(ui, Icon::Bolt, |ui| {
-                        if *build == report.engine.version {
-                            widgets::status_text(ui, Tone::Ok, IN_USE);
-                            return;
-                        }
-                        if changing.as_ref() == Some(build) {
-                            widgets::progress_sized(ui, 80.0, None, Tone::Accent);
-                        }
-                        if !idle {
-                            ui.disable();
-                        }
-                        if widgets::small_button(ui, ButtonKind::Quiet, REMOVE_BUILD).clicked() {
-                            remove_build = Some(build.clone());
-                        }
-                        if widgets::small_button(ui, ButtonKind::Secondary, USE_BUILD).clicked() {
-                            use_build = Some(build.clone());
-                        }
-                    });
-                }
-                card_note(ui, &t, BUILDS_NOTE);
-            }
-        });
-        let mut update_loot = false;
-        let loot = self.under.loot;
-        widgets::card(ui, |ui| {
-            let updated = match report.loot.updated_days_ago {
-                _ if loot != Pace::Idle => LOOT_UPDATING.to_owned(),
-                None => LOOT_NEVER.to_owned(),
-                Some(1) => LOOT_UPDATED_ONE.to_owned(),
-                Some(days) => LOOT_UPDATED.replace("{days}", &days.to_string()),
-            };
-            section_with(ui, SECTION_LOOT, None, &updated);
-            let sub = if report.loot.new_messages > 0 {
-                LOOT_MESSAGES.replace("{n}", &report.loot.new_messages.to_string())
-            } else {
-                LOOT_USED.to_owned()
-            };
-            Row {
-                title: LOOT_ROW,
-                sub: Some(&sub),
-                selected: false,
-            }
-            .show(ui, |ui| match loot {
-                Pace::Running(f) => {
-                    widgets::progress_sized(ui, 140.0, f, Tone::Accent);
-                }
-                Pace::Idle => {
-                    if !idle {
-                        ui.disable();
-                    }
-                    update_loot = widgets::small_button_icon(
-                        ui,
-                        ButtonKind::Ghost,
-                        Some(Icon::Refresh),
-                        UPDATE_LOOT,
-                    )
-                    .clicked();
-                }
-            });
-        });
-        if toggle_builds {
-            self.builds_open = !self.builds_open;
-        }
-        if let Some(version) = remove_build {
-            self.change(Change::RemoveBuild(version));
-        }
-        if let Some(version) = use_build {
-            self.change(Change::UseBuild(version));
-        }
-        if update_loot {
-            self.change(Change::Loot);
-        }
-    }
-}
-
-/// The Toolbox row's trailing content, laid out right to left: the chevron, the version, the way back, then the
-/// update. Returns whether the way back and the update were pressed.
-fn toolbox_trailing(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    open: bool,
-    version: Option<&String>,
-    newer: Option<&String>,
-    previous: Option<&String>,
-    busy: bool,
-) -> (bool, bool) {
-    let (mut back, mut update) = (false, false);
-    // Right to left: the chevron, the version, the way back, then the update.
-    let chev = if open { Icon::Chevd } else { Icon::Chev };
-    icons::show(ui, chev, 16.0, t.muted.color());
-    match (&version, &newer) {
-        (Some(v), Some(n)) => {
-            let line = format!("{v} → {n}");
-            ui.label(RichText::new(line).monospace().color(t.muted.color()));
-        }
-        (Some(v), None) => {
-            ui.label(RichText::new(v.as_str()).monospace().color(t.muted.color()));
-        }
-        (None, Some(n)) => {
-            ui.label(RichText::new(n.as_str()).monospace().color(t.muted.color()));
-        }
-        (None, None) => {}
-    }
-    if let Some(p) = &previous
-        && !busy
-    {
-        let label = GO_BACK.replace("{version}", p);
-        back = widgets::small_button(ui, ButtonKind::Quiet, &label).clicked();
-    }
-    if let Some(n) = &newer
-        && !busy
-    {
-        let label = UPDATE_TO.replace("{version}", n);
-        update =
-            widgets::small_button_icon(ui, ButtonKind::Secondary, Some(Icon::Dl), &label).clicked();
-    }
-    (back, update)
 }
 
 /// The part whose list is open after a press on `part`'s row: it opens, or closes when it is open already.
 fn toggled(open: Option<Part>, part: Part) -> Option<Part> {
     if open == Some(part) { None } else { Some(part) }
-}
-
-/// Content indented under a part's row, by the width of its icon.
-fn indented(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.add_space(34.0);
-        ui.vertical(|ui| add(ui));
-    });
-}
-
-/// A fraction as the words show it: "41 %".
-fn percent(f: f32) -> String {
-    format!("{} %", whole_percent(f))
 }
 
 /// A fraction in 0..=1 as a whole percent; anything outside is clamped first.
@@ -1418,22 +1048,6 @@ fn percent_line(what: &str, f: f32) -> String {
         .replace("{p}", &whole_percent(f).to_string())
 }
 
-/// The stage of a change from its fraction, as the demo's four steps: downloading, checking, installing, restarting.
-fn stage_of(fraction: Option<f32>) -> &'static str {
-    let step = fraction.map_or(0, |f| match f {
-        f if f < 0.25 => 0,
-        f if f < 0.5 => 1,
-        f if f < 0.75 => 2,
-        _ => 3,
-    });
-    match step {
-        0 => STAGE_DOWNLOADING,
-        1 => STAGE_CHECKING,
-        2 => STAGE_INSTALLING,
-        _ => STAGE_RESTARTING,
-    }
-}
-
 /// How long ago the check was, in the words of the header.
 fn checked_words(since: Duration) -> String {
     let minutes = since.as_secs() / 60;
@@ -1444,204 +1058,88 @@ fn checked_words(since: Duration) -> String {
     }
 }
 
-/// A section header with words at its right end, before its fold button when it has one.
-fn section_with(
+/// Muted words at the right end of the section header `header` titled `title`, before its fold button when it has
+/// one (`fold`). They are laid out in the room the title and the button leave, and cut short in it rather than drawn
+/// over either. A label, not paint, so they are read out like any other words.
+pub fn section_words(
     ui: &mut egui::Ui,
+    header: egui::Rect,
     title: &str,
-    open: Option<bool>,
-    trailing: &str,
-) -> egui::Response {
-    let response = widgets::section_header_open(ui, title, open);
-    let font = egui::FontId::proportional(widgets::sizes::ROW_SUB_SIZE);
-    section_words(ui, response.rect, title, open.is_some(), trailing, font);
-    response
-}
-
-/// A part's header: its icon, title and role at the left, and what the part says at the right end, laid out right
-/// to left so the first thing added sits at the far right.
-fn part_header(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    icon: Icon,
-    title: &str,
-    role: &str,
-    trailing: impl FnOnce(&mut egui::Ui),
+    fold: bool,
+    words: &str,
+    font: egui::FontId,
 ) {
-    icons::show(ui, icon, 20.0, t.muted.color());
-    ui.add_space(14.0);
-    ui.label(RichText::new(title).color(t.text.color()));
-    ui.label(RichText::new(role).color(t.muted.color()));
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), trailing);
-}
-
-/// The engine row: its version and the update out for it, with the press that installs it, which waits unless the
-/// parts are `idle`. Returns the press and whether the row was clicked (its list opens).
-fn engine_row(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    e: &EngineLine,
-    busy: bool,
-    idle: bool,
-    open: bool,
-) -> (Option<String>, bool) {
-    let mut engine_update = None;
-    let clicked = widgets::fold_row(
-        ui,
-        ENGINE_LABEL,
-        open && !e.unavailable,
-        |ui| {
-            part_header(ui, t, Icon::Bolt, ENGINE_LABEL, ROLE_ENGINE, |ui| {
-                let chev = if open { Icon::Chevd } else { Icon::Chev };
-                icons::show(ui, chev, 16.0, t.muted.color());
-                if e.unavailable {
-                    ui.label(RichText::new(ENGINE_UNAVAILABLE).color(t.muted.color()));
-                    return;
-                }
-                let up = e.update_to.clone().unwrap_or_default();
-                let line = if up.is_empty() {
-                    e.version.clone()
-                } else {
-                    format!("{} → {up}", e.version)
-                };
-                ui.label(RichText::new(line).monospace().color(t.muted.color()));
-                if !busy && !up.is_empty() {
-                    let label = UPDATE_TO.replace("{version}", &up);
-                    let pressed = ui
-                        .add_enabled_ui(idle, |ui| {
-                            widgets::small_button_icon(
-                                ui,
-                                ButtonKind::Secondary,
-                                Some(Icon::Dl),
-                                &label,
-                            )
-                        })
-                        .inner
-                        .clicked();
-                    if pressed {
-                        engine_update = Some(up.clone());
-                    }
-                }
-                if e.dev_build {
-                    widgets::tag(ui, Tone::Warn, DEV_BUILD);
-                }
-            });
-        },
-        |ui| {
-            indented(ui, |ui| {
-                if let Some(up) = &e.update_to {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(up).monospace().strong().color(t.text.color()));
-                        widgets::tag(ui, Tone::Info, IN_ENGINE_UPDATE);
-                    });
-                }
-                note_lines(ui, t, &e.notes);
-            });
-        },
+    use crate::widgets::sizes;
+    let title_font = egui::FontId::new(
+        sizes::SECTION_TITLE_SIZE,
+        egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
+    );
+    let title_width = ui
+        .painter()
+        .layout_no_wrap(title.to_uppercase(), title_font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
+    let left = header.left()
+        + sizes::SECTION_PADDING_LEFT
+        + sizes::SECTION_BAR_WIDTH
+        + sizes::SECTION_BAR_GAP
+        + title_width
+        + sizes::SECTION_BAR_GAP;
+    let end = if fold {
+        sizes::SECTION_PADDING + sizes::FOLD_SIZE + 12.0
+    } else {
+        2.0 * sizes::SECTION_PADDING
+    };
+    let room = egui::Rect::from_min_max(
+        egui::pos2(left, header.top()),
+        egui::pos2((header.right() - end).max(left), header.bottom()),
+    );
+    let color = crate::theme::display(ui.ctx()).tokens().muted.color();
+    // A child that takes no room of its own: the header has allocated it already.
+    ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(room)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
     )
-    .clicked();
-    (engine_update, clicked && !e.unavailable)
+    .add(
+        egui::Label::new(RichText::new(words).font(font).color(color))
+            .truncate()
+            .selectable(false),
+    );
 }
 
-/// The engine row's data.
+/// How the engine's version shows: "0.24.0 (built from source)" in a development build, the version otherwise
+/// (ADR-0026, decision 6).
+fn engine_shown(version: &str, built_from_source: bool) -> String {
+    raul_core::build_info::engine_label_for(version, built_from_source)
+}
+
+/// How the Toolbox's own version shows: a development build says so, with its commit, instead of a bare `0.0.0`.
+fn toolbox_shown(version: &str) -> String {
+    raul_core::build_info::label_for(version, is_development(), raul_core::build_info::commit())
+}
+
+/// Whether this program is a development build. The tests of this page stand for a release build unless one says
+/// otherwise, because the test program itself is built from the source tree.
+#[cfg(not(test))]
+fn is_development() -> bool {
+    raul_core::build_info::development()
+}
+
+#[cfg(test)]
+thread_local! {
+    static DEVELOPMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn is_development() -> bool {
+    DEVELOPMENT.with(std::cell::Cell::get)
+}
+
+/// The engine's version and the update out for it.
 struct EngineLine {
     version: String,
     update_to: Option<String>,
-    dev_build: bool,
-    unavailable: bool,
-    notes: Vec<raul_ui_service::parts::NoteLine>,
-}
-
-/// The Toolbox's change list: each release with its version, date and chip, then its lines as features and fixes.
-fn whats_new(ui: &mut egui::Ui, t: &Tokens, notes: &[raul_ui_service::parts::ReleaseNote]) {
-    ui.add_space(4.0);
-    ui.label(RichText::new(WHATS_NEW).color(t.muted.color()));
-    for n in notes {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(&n.version)
-                    .monospace()
-                    .strong()
-                    .color(t.text.color()),
-            );
-            ui.label(RichText::new(&n.date).color(t.muted.color()));
-            if n.with_update {
-                widgets::tag(ui, Tone::Info, WITH_UPDATE);
-            } else if n.installed {
-                widgets::tag(ui, Tone::Ok, INSTALLED_TAG);
-            }
-        });
-        note_lines(ui, t, &n.lines);
-    }
-}
-
-/// The lines of a change list, each with its tag: a feature in accent, a fix in neutral.
-fn note_lines(ui: &mut egui::Ui, t: &Tokens, lines: &[raul_ui_service::parts::NoteLine]) {
-    for line in lines {
-        ui.horizontal(|ui| {
-            if line.feature {
-                widgets::tag(ui, Tone::Accent, TAG_FEATURE);
-            } else {
-                widgets::tag(ui, Tone::Neutral, TAG_FIX);
-            }
-            ui.add(egui::Label::new(RichText::new(&line.text).color(t.text.color())).wrap());
-        });
-    }
-}
-
-/// A status card (`.banner`): a round mark, a semibold title with a muted line under it, an optional progress bar
-/// and content at the right end. `progress` is None for no bar, `Some(None)` for a bar that moves, and a fraction
-/// for a bar that shows how far it has come. The words keep the left of the banner, up to what `trailing` took at
-/// the right end, so nothing is drawn over them.
-#[allow(clippy::option_option)]
-fn banner(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    mark: Mark,
-    title: &str,
-    sub: Option<&str>,
-    progress: Option<Option<f32>>,
-    trailing: impl FnOnce(&mut egui::Ui),
-) {
-    /// The gap between the parts of a banner.
-    const GAP: f32 = 14.0;
-    widgets::card(ui, |ui| {
-        let mut full = ui.available_rect_before_wrap();
-        full.max.y = full.min.y + 40.0;
-        // The right end is drawn first, so its width is known when the words are laid out. It is a child of its own
-        // that takes no room: a centred layout inside the row would make the banner far taller than its words and
-        // push the cards under it out of the window.
-        let mut right = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(full)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        trailing(&mut right);
-        let taken = match right.min_rect().width() {
-            w if w > 0.0 => w + GAP,
-            _ => 0.0,
-        };
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            crate::blocks::tile(ui, t, mark);
-            ui.vertical(|ui| {
-                let width = (ui.available_width() - taken).max(0.0);
-                ui.set_max_width(width);
-                if progress.is_some() {
-                    ui.set_width(width);
-                }
-                ui.add(
-                    egui::Label::new(RichText::new(title).strong().color(t.text.color())).wrap(),
-                );
-                if let Some(sub) = sub {
-                    note(ui, t, sub);
-                }
-                if let Some(fraction) = progress {
-                    ui.add_space(6.0);
-                    widgets::progress(ui, fraction);
-                }
-            });
-        });
-    });
 }
 
 /// The install's own path to start again, taken from the install layout the first time it is asked, which is when the page
@@ -1661,13 +1159,36 @@ fn install_program() -> Option<std::path::PathBuf> {
         .clone()
 }
 
-/// Start raul again and close this window: the new version runs in a fresh process. When it cannot be started the
-/// window stays, so nothing is lost; answers whether this window was closed with it.
+/// Start raul again and close this window: the new version runs in a fresh process (on a Mac, the app bundle is opened
+/// again as a new instance, ADR-0031). When it cannot be started the window stays, so nothing is lost; answers whether
+/// this window was closed with it.
 fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
+    restart_with(
+        repaint,
+        Box::new(|program, args, env, cwd| {
+            raul_runner::start_program(program, args, env, cwd, false, None).map(drop)
+        }),
+    )
+}
+
+/// What starts a program: its path, its arguments, its environment and the folder it runs in.
+type Starter<'a> = dyn FnOnce(
+        &str,
+        &[String],
+        &std::collections::BTreeMap<String, String>,
+        &std::path::Path,
+    ) -> Result<(), String>
+    + 'a;
+
+/// [`restart`] with `start` in place of the runner, so a test can see what would be started and start nothing.
+fn restart_with(repaint: Option<&egui::Context>, start: Box<Starter<'_>>) -> Result<bool, String> {
+    use raul_core::selfupdate::layout::{Os, relaunch};
     let program = install_program().ok_or_else(|| RESTART_UNKNOWN.to_owned())?;
+    let appimage = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from);
+    let again = relaunch(&program, appimage.as_deref(), Os::current());
     let cwd = std::env::current_dir().map_err(|_| RESTART_UNKNOWN.to_owned())?;
     let env: std::collections::BTreeMap<String, String> = std::env::vars().collect();
-    raul_runner::start_program(&program.to_string_lossy(), &[], &env, &cwd, false, None)?;
+    start(&again.program.to_string_lossy(), &again.args, &env, &cwd)?;
     Ok(match repaint {
         Some(ctx) => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1675,16 +1196,6 @@ fn restart(repaint: Option<&egui::Context>) -> Result<bool, String> {
         }
         None => false,
     })
-}
-
-/// A line of secondary text that wraps inside the page instead of reaching past its right edge (UI-RULES A5, A6).
-fn note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).color(t.muted.color())).wrap());
-}
-
-/// [`note`] as plain body text of a card, inset like the card's rows.
-fn card_note(ui: &mut egui::Ui, t: &Tokens, text: &str) {
-    widgets::card_text(ui, RichText::new(text).color(t.muted.color()));
 }
 
 /// What a finished `raul update check` answered, or why there is none: the command failed, or its answer is not the
@@ -1697,6 +1208,7 @@ fn update_answer(out: &Output) -> Result<(Shipped, Option<Release>), String> {
 }
 
 /// The states the tests run.
+#[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<Fixture> {
     let shipped = Shipped {
         raul: "0.5.0".into(),
@@ -1791,9 +1303,62 @@ pub fn fixtures() -> Vec<Fixture> {
             page.checked_at = Some(Instant::now());
             page
         }),
+        Fixture::new("update-rules-open", {
+            let mut page = checked(Some(newer.clone()));
+            page.open = Some(Part::Rules);
+            page.checked_at = Some(Instant::now());
+            page
+        }),
+        Fixture::new("parts-unread", {
+            let mut page = checked(Some(newer.clone()));
+            page.parts = Fetch::Failed("The engine could not be read.".to_owned());
+            page
+        }),
     ];
     vec.extend(step_fixtures(&shipped, &newer, &demo));
+    vec.extend(folder_fixtures(&shipped));
     vec
+}
+
+/// The Folders tab in its states: the folders found, a path the configuration refused, the read on its way and
+/// the read that failed.
+fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
+    let page = |folders: Folders| {
+        let mut page = Versions::with(State {
+            shipped: Fetch::Ready(shipped.clone()),
+            ..State::default()
+        });
+        page.tab = Tab::Folders;
+        page.folders = folders;
+        page
+    };
+    let config = Config::with(
+        "/users/player/.config/raul/config.toml",
+        &[
+            (Key::NewVegas, "/games/Fallout New Vegas"),
+            (Key::StorageRoot, "/users/player/raul-storage"),
+            (Key::Instance, "/users/player/raul-storage/instance"),
+        ],
+    );
+    let mut refused = Folders::with(config.clone(), Some(142_000_000_000));
+    if let Some(field) = refused.state.field_mut(Key::Fallout3) {
+        "/games/not-a-game".clone_into(&mut field.draft);
+        field.save = Save::Refused("That folder holds no Fallout 3.".to_owned());
+    }
+    vec![
+        Fixture::new(
+            "folders",
+            page(Folders::with(config, Some(142_000_000_000))),
+        ),
+        Fixture::new("folders-refused", page(refused)),
+        Fixture::new("folders-reading", page(Folders::reading())),
+        Fixture::new(
+            "folders-failed",
+            page(Folders::failed(
+                "raul config list: the configuration file cannot be read.",
+            )),
+        ),
+    ]
 }
 
 /// The states of the update steps the tests run and the pictures show.
@@ -1900,1269 +1465,4 @@ fn dev_report() -> PartsReport {
     report.engine.dev_build = true;
     report.channel = raul_ui_service::parts::Channel::Rolling;
     report
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::jobs::Jobs;
-    use crate::shell::App;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::{NodeT, Queryable};
-    use raul_testkit::{covers, ids};
-    use raul_ui_service::Exec;
-    use std::sync::{Arc, Mutex};
-
-    #[derive(Default)]
-    struct Recording {
-        calls: Mutex<Vec<Vec<String>>>,
-        /// `update check` fails as it does on a machine without the network.
-        fail_update: bool,
-    }
-
-    impl Recording {
-        /// A recorder whose `update check` fails.
-        fn failing() -> Recording {
-            Recording {
-                fail_update: true,
-                ..Recording::default()
-            }
-        }
-
-        /// How many times `command` ran.
-        fn count(&self, command: &str) -> usize {
-            self.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|c| c.join(" ").starts_with(command))
-                .count()
-        }
-    }
-
-    impl Exec for Recording {
-        fn run(&self, args: &[String]) -> Result<Output, String> {
-            self.calls.lock().unwrap().push(args.to_vec());
-            if self.fail_update && args.get(..2) == Some(&["update".to_owned(), "check".to_owned()])
-            {
-                return Ok(Output {
-                    code: Some(1),
-                    stdout: String::new(),
-                    stderr: "raul update check: the release list could not be read".to_owned(),
-                });
-            }
-            let stdout = match args.first().map(String::as_str) {
-                Some("version") => r#"{"raul":"0.5.0"}"#.to_owned(),
-                Some("update") if args.get(1).map(String::as_str) == Some("status") => {
-                    r#"{"current":"0.5.0","status":{"updatable":true,"reason":null,"staged":null,"previous":null}}"#
-                        .to_owned()
-                }
-                Some("update") if args.get(1).map(String::as_str) == Some("download") => {
-                    r#"{"ok":true,"staged":{"from":"0.5.0","to":"0.6.0","files":["raul"]}}"#.to_owned()
-                }
-                Some("update") if args.get(1).map(String::as_str) == Some("install") => {
-                    r#"{"ok":true,"installed":{"from":"0.5.0","to":"0.6.0","files":["raul"]}}"#.to_owned()
-                }
-                Some("update") if args.get(1).map(String::as_str) == Some("rollback") => {
-                    r#"{"ok":true,"back_to":"0.5.0"}"#.to_owned()
-                }
-                Some("update") => {
-                    r#"{"current":"0.5.0","newer":{"version":"0.6.0","url":"https://example.invalid/r"}}"#
-                        .to_owned()
-                }
-                _ => String::new(),
-            };
-            Ok(Output {
-                code: Some(0),
-                stdout,
-                stderr: String::new(),
-            })
-        }
-    }
-
-    /// The page in fixture `name`, with every command answered and recorded.
-    fn harness(name: &str, exec: Arc<Recording>) -> Harness<'static, App> {
-        let fixture = fixtures().into_iter().find(|f| f.name == name).unwrap();
-        let app = App::fixture(
-            fixture,
-            Jobs::new(exec).scripted(&[
-                "update-check",
-                "update-status",
-                "update-download",
-                "update-install",
-                "update-rollback",
-            ]),
-        );
-        Harness::builder()
-            .with_size([1280.0, 1100.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            })
-    }
-
-    /// Runs frames until `command` was started, and answers with what it was started with. The last call of it
-    /// counts, since a fixture may already have run it.
-    fn wait_for_call(
-        h: &mut Harness<'static, App>,
-        exec: &Recording,
-        command: &str,
-    ) -> Vec<String> {
-        for _ in 0..200 {
-            h.run_steps(2);
-            let found = exec
-                .calls
-                .lock()
-                .unwrap()
-                .iter()
-                .rfind(|c| c.join(" ").starts_with(command))
-                .cloned();
-            if let Some(call) = found {
-                return call;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("`raul {command}` never ran");
-    }
-
-    #[test]
-    fn the_toolbox_row_pairs_the_newer_and_the_installed_version() {
-        let mut h = harness("update-available", Arc::new(Recording::default()));
-        h.run_steps(3);
-        assert!(h.query_by_label("0.5.0 → 0.6.0").is_some());
-    }
-
-    #[test]
-    fn the_update_button_sits_beside_the_version_and_checks_for_updates() {
-        covers(&[ids::gui::pages::UPDATE_BUTTON]);
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("active", exec.clone());
-        h.run();
-        h.run_steps(2);
-        assert_eq!(
-            exec.count("update check"),
-            0,
-            "nothing checks before a click"
-        );
-        assert!(
-            h.query_all_by_label(super::TOOLBOX_LABEL).next().is_some(),
-            "the version is plain text beside its label"
-        );
-        assert!(
-            h.query_by_label("0.5.0").is_some(),
-            "the Toolbox's own version is shown"
-        );
-        let button = h.get_by_label(CHECK_AGAIN);
-        assert_eq!(
-            button.accesskit_node().role(),
-            eframe::egui::accesskit::Role::Button,
-            "the check is a real button in the footer"
-        );
-        button.click();
-        let call = wait_for_call(&mut h, &exec, "update check");
-        assert_eq!(call, ["update", "check", "--json"], "the button checks");
-        wait_for_label(&mut h, UPDATE_ALL);
-        assert!(
-            h.query_by_label(UPDATE_ALL).is_some(),
-            "a newer release turns the primary action into Update all"
-        );
-        assert!(
-            h.query_all_by_label_contains("0.6.0").next().is_some(),
-            "the release that is out is named"
-        );
-    }
-
-    #[test]
-    fn update_all_downloads_installs_and_then_asks_for_a_restart_on_one_press() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("update-available", exec.clone());
-        h.run_steps(4);
-        wait_for_label(&mut h, UPDATE_ALL);
-        assert_eq!(
-            exec.count("update download"),
-            0,
-            "nothing downloads before a press"
-        );
-        h.get_by_label(UPDATE_ALL).click();
-        let call = wait_for_call(&mut h, &exec, "update download");
-        assert_eq!(call, ["update", "download", "--tag", "v0.6.0", "--json"]);
-        wait_for_call(&mut h, &exec, "update install");
-        // The install runs in its job after it starts: the page says it is updated only once that job has answered.
-        wait_for_label(&mut h, "Updated to 0.6.0");
-        assert!(
-            h.query_by_label(UPDATE_ALL).is_some(),
-            "the engine update is still out, so the primary action is still Update all"
-        );
-        assert!(
-            h.query_by_label_contains("Updated to 0.6.0").is_some(),
-            "the page says what happened"
-        );
-    }
-
-    #[test]
-    fn going_back_is_offered_while_a_previous_version_is_kept_and_runs_on_a_press() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("update-previous-kept", exec.clone());
-        h.run_steps(4);
-        let label = GO_BACK.replace("{version}", "0.4.0");
-        assert!(h.query_by_label(&label).is_some(), "the way back is named");
-        assert_eq!(exec.count("update rollback"), 0);
-        h.get_by_label(&label).click();
-        let call = wait_for_call(&mut h, &exec, "update rollback");
-        assert_eq!(call, ["update", "rollback", "--json"]);
-        wait_for_label(&mut h, TITLE_WENT_BACK);
-    }
-
-    #[test]
-    fn an_install_that_cannot_update_itself_says_why_and_offers_no_download() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("update-not-here", exec.clone());
-        h.run_steps(4);
-        assert!(h.query_by_label_contains("Nix updates it").is_some());
-        for label in [UPDATE_ALL, INSTALL, RESTART] {
-            assert!(h.query_by_label(label).is_none(), "{label}");
-        }
-        assert_eq!(exec.count("update download"), 0);
-    }
-
-    #[test]
-    fn no_component_version_is_shown_on_the_page() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("update-available", exec);
-        h.run_steps(4);
-        // The parts ship inside the Toolbox and update with it: none is listed.
-        for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs", "loot-rs 0"] {
-            assert!(
-                h.query_by_label_contains(tool).is_none(),
-                "{tool} is a Component version and is not shown"
-            );
-        }
-        assert!(
-            h.query_by_label_contains(&["known", "-good"].concat())
-                .is_none(),
-            "the release check's set is a build-time idea"
-        );
-    }
-
-    /// Runs frames until a label holding `label` is on screen: a command's answer lands some frames after it was started.
-    fn wait_for_label(h: &mut Harness<'static, App>, label: &str) {
-        for _ in 0..200 {
-            h.run_steps(2);
-            if h.query_by_label_contains(label).is_some() {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-
-    /// Runs frames until the calls `calls` reports hold `call`: a change to a part runs on a thread of its own.
-    fn wait_for_part_call(
-        h: &mut Harness<'static, App>,
-        calls: impl Fn() -> Vec<String>,
-        call: &str,
-    ) {
-        for _ in 0..200 {
-            h.run_steps(2);
-            if calls().iter().any(|c| c == call) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("the source was never asked `{call}`: {:?}", calls());
-    }
-
-    /// Runs frames with a little time between them, so a read on a thread of its own lands.
-    fn settle(h: &mut Harness<'static, App>) {
-        for _ in 0..20 {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-
-    #[test]
-    fn a_check_that_answers_says_nothing_went_wrong() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("active", exec.clone());
-        h.run_steps(4);
-        h.get_by_label(CHECK_AGAIN).click();
-        let _ = wait_for_call(&mut h, &exec, "update check");
-        wait_for_label(&mut h, UPDATE_ALL);
-        assert!(
-            h.query_by_label(UPDATE_FAILED.what).is_none(),
-            "the check answered, so there is no failure to show"
-        );
-        assert!(
-            h.query_by_label(UPDATE_ALL).is_some(),
-            "the primary action becomes Update all once the release is known"
-        );
-    }
-
-    #[test]
-    fn a_failed_check_is_shown_where_it_happened() {
-        let failing = Arc::new(Recording::failing());
-        let mut h = harness("update-failed", failing.clone());
-        h.run_steps(4);
-        assert_eq!(
-            failing.count("update check"),
-            0,
-            "nothing checks before a click"
-        );
-        assert!(
-            h.query_by_label(UPDATE_FAILED.what).is_some(),
-            "a failed check is shown where it happened"
-        );
-    }
-
-    #[test]
-    fn the_button_offers_the_check_again_after_a_failed_one() {
-        let failing = Arc::new(Recording::failing());
-        let mut h = harness("active", failing.clone());
-        h.run_steps(4);
-        h.get_by_label(CHECK_AGAIN).click();
-        let _ = wait_for_call(&mut h, &failing, "update");
-        wait_for_label(&mut h, UPDATE_FAILED.what);
-        assert!(
-            h.query_by_label(UPDATE_FAILED.what).is_some(),
-            "the check failed where it was clicked"
-        );
-        assert!(
-            h.query_by_label(CHECK_AGAIN).is_some(),
-            "the button offers the check again"
-        );
-    }
-
-    #[test]
-    fn the_update_action_is_a_real_button_that_starts_the_check() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("active", exec.clone());
-        h.run_steps(4);
-        assert_eq!(
-            exec.count("update check"),
-            0,
-            "nothing checks before a click"
-        );
-        let button = h.get_by_label(CHECK_AGAIN);
-        assert_eq!(
-            button.accesskit_node().role(),
-            eframe::egui::accesskit::Role::Button,
-            "the check is a real button in the footer"
-        );
-        button.click();
-        let call = wait_for_call(&mut h, &exec, "update check");
-        assert_eq!(call, ["update", "check", "--json"], "the button checks");
-    }
-
-    #[test]
-    fn nothing_on_the_page_installs_or_changes_a_component() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("active", exec.clone());
-        h.run_steps(4);
-        h.get_by_label(CHECK_AGAIN).click();
-        wait_for_label(&mut h, UPDATE_ALL);
-        // Press every action the page offers, then see what ran.
-        h.get_by_label(UPDATE_ALL).click();
-        h.run_steps(8);
-        let calls = exec.calls.lock().unwrap();
-        assert!(
-            calls.iter().all(|c| c[0] == "version" || c[0] == "update"),
-            "the page runs only the version read and the update steps, not {calls:?}"
-        );
-    }
-
-    #[test]
-    fn there_is_no_details_block_and_one_update_button() {
-        let exec = Arc::new(Recording::default());
-        let mut h = harness("active", exec);
-        h.run_steps(4);
-        assert!(h.query_by_label(COPY_DETAILS).is_none());
-        assert!(h.query_by_label_contains("Toolbox version:").is_none());
-        h.get_by_label(CHECK_AGAIN).click();
-        wait_for_label(&mut h, UPDATE_ALL);
-        assert_eq!(h.query_all_by_label(UPDATE_ALL).count(), 1);
-    }
-
-    #[test]
-    fn once_the_update_is_installed_it_is_no_longer_out() {
-        let mut page = Versions::with(State {
-            update: Update::Checked {
-                raul: "0.5.0".into(),
-                newer: Some(Release {
-                    version: "0.6.0".into(),
-                    url: "u".into(),
-                }),
-            },
-            ..State::default()
-        });
-        assert_eq!(page.header_words()[0].0, STATE_NEWER);
-        assert!(page.nav_facts().update_available);
-        page.state.apply = Apply::Installed("0.6.0".into());
-        assert_eq!(page.header_words()[0].0, STATE_NEWEST);
-        assert!(!page.nav_facts().update_available);
-    }
-
-    /// The page alone in a window, with `page` as its only view.
-    /// Presses a part's row: the last button named by the part (the top bar has one too), since its title is a label.
-    fn press_row(h: &mut Harness<'static, App>, name: &str) {
-        h.get_all_by_label(name)
-            .rfind(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("the part's row")
-            .click();
-    }
-
-    fn page_harness(page: Versions) -> Harness<'static, App> {
-        let app = App::fixture(
-            Fixture::new("parts", page),
-            Jobs::new(Arc::new(Recording::default())).scripted(&["update-status"]),
-        );
-        Harness::builder()
-            .with_size([1280.0, 1100.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            })
-    }
-
-    /// The page after a check found 0.3.0, with `parts` as its source.
-    fn checked_page(parts: Arc<dyn Parts + Send + Sync>) -> Versions {
-        Versions::with(State {
-            shipped: Fetch::Ready(Shipped {
-                raul: "0.5.0".into(),
-            }),
-            update: Update::Checked {
-                raul: "0.5.0".into(),
-                newer: Some(Release {
-                    version: "0.6.0".into(),
-                    url: "u".into(),
-                }),
-            },
-            status: Fetch::Ready(UpdateStatus {
-                updatable: true,
-                ..UpdateStatus::default()
-            }),
-            ..State::default()
-        })
-        .with_parts(parts)
-    }
-
-    #[test]
-    fn the_engine_update_goes_to_the_source_when_pressed() {
-        let fake = Arc::new(FakeParts::demo());
-        let mut h = page_harness(checked_page(fake.clone()));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label("0.24.0 → 0.25.0").is_some(),
-            "the engine's update is named"
-        );
-        h.get_by_label("Update to 0.25.0").click();
-        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
-        assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
-    }
-
-    /// A source whose change takes a moment, so a test sees the page while it runs.
-    struct Slow {
-        wait: Duration,
-        calls: Mutex<Vec<String>>,
-    }
-
-    impl Slow {
-        /// A source whose changes take `wait`.
-        fn new(wait: Duration) -> Slow {
-            Slow {
-                wait,
-                calls: Mutex::new(Vec::new()),
-            }
-        }
-
-        /// The calls made so far.
-        fn calls(&self) -> Vec<String> {
-            self.calls.lock().unwrap().clone()
-        }
-
-        /// Notes the call and takes the time a real `raul` run would.
-        fn record(&self, call: String) {
-            self.calls.lock().unwrap().push(call);
-            std::thread::sleep(self.wait);
-        }
-    }
-
-    impl Parts for Slow {
-        fn read(&self) -> Result<PartsReport, String> {
-            Ok(demo_report())
-        }
-
-        fn update_engine(&self, to: &str) -> Result<(), String> {
-            self.record(format!("update-engine {to}"));
-            Ok(())
-        }
-
-        fn use_build(&self, version: &str) -> Result<(), String> {
-            self.record(format!("use-build {version}"));
-            Ok(())
-        }
-
-        fn remove_build(&self, version: &str) -> Result<(), String> {
-            self.record(format!("remove-build {version}"));
-            Ok(())
-        }
-
-        fn update_loot(&self) -> Result<(), String> {
-            self.record("update-loot".to_owned());
-            Ok(())
-        }
-    }
-
-    /// A source whose first read fails and whose later reads answer the demo's report: a read that can be tried again.
-    #[derive(Default)]
-    struct OnceBroken {
-        reads: Mutex<usize>,
-    }
-
-    impl Parts for OnceBroken {
-        fn read(&self) -> Result<PartsReport, String> {
-            let mut reads = self.reads.lock().unwrap();
-            *reads += 1;
-            if *reads == 1 {
-                Err("The engine could not be read.".to_owned())
-            } else {
-                Ok(demo_report())
-            }
-        }
-
-        fn update_engine(&self, _to: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn use_build(&self, _version: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn remove_build(&self, _version: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn update_loot(&self) -> Result<(), String> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_change_to_a_part_runs_on_its_own_thread_and_the_page_shows_it() {
-        let slow = Arc::new(Slow::new(Duration::from_millis(300)));
-        let mut h = page_harness(checked_page(slow.clone()));
-        h.run_steps(4);
-        h.get_by_label(&UPDATE_TO.replace("{version}", "0.25.0"))
-            .click();
-        // The window answers at once: the change runs beside it, and a banner says what it does.
-        h.run_steps(2);
-        assert!(
-            h.query_by_label_contains(&ENGINE_UPDATING.replace("{version}", "0.25.0"))
-                .is_some(),
-            "the engine update is under way and the page keeps drawing"
-        );
-        assert!(
-            h.query_by_label_contains(STATE_ENGINE).is_some(),
-            "the status bar says the engine updates"
-        );
-        wait_for_part_call(&mut h, || slow.calls(), "update-engine 0.25.0");
-    }
-
-    #[test]
-    fn the_loot_rules_show_their_progress_and_the_page_reads_them_again() {
-        let slow = Arc::new(Slow::new(Duration::from_millis(300)));
-        let mut h = page_harness(checked_page(slow.clone()));
-        h.run_steps(4);
-        h.get_by_label(UPDATE_LOOT).click();
-        h.run_steps(2);
-        assert!(
-            h.query_by_label(LOOT_UPDATING).is_some(),
-            "the rules card says the rules update while they do"
-        );
-        wait_for_part_call(&mut h, || slow.calls(), "update-loot");
-        wait_for_label(&mut h, &LOOT_UPDATED.replace("{days}", "2"));
-        assert!(
-            h.query_by_label(LOOT_UPDATING).is_none(),
-            "the answer landed and the card says how old the rules are"
-        );
-    }
-
-    #[test]
-    fn a_read_that_failed_says_why_and_can_be_tried_again() {
-        let broken = Arc::new(OnceBroken::default());
-        let mut h = page_harness(checked_page(broken.clone()));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label("The engine could not be read.").is_some(),
-            "the row says why the parts are not there"
-        );
-        assert!(
-            h.query_by_label(TRY_AGAIN).is_some(),
-            "a read that failed can be tried again, so it is not for good"
-        );
-        h.get_by_label(TRY_AGAIN).click();
-        wait_for_label(&mut h, SECTION_BUILDS);
-        assert!(
-            h.query_by_label(SECTION_BUILDS).is_some(),
-            "the builds are back, and so are the rules: the failed read hid them"
-        );
-    }
-
-    #[test]
-    fn a_page_shown_again_after_a_failed_read_reads_the_parts_again() {
-        // A read that failed is not for good: coming back to the page reads the parts again, without a press,
-        // but a failure on screen is not read on every frame.
-        // The page was drawn on frame 0; frame 1 is the next one, so the page was not away.
-        let mut page = Versions {
-            parts: Fetch::Failed("The engine could not be read.".to_owned()),
-            last_frame: Some(0),
-            ..Versions::default()
-        };
-        page.first_look(1);
-        assert!(
-            page.reading.is_none(),
-            "a failure on screen is not read again on every frame"
-        );
-        // Frame 5 is at least one frame after frame 3 was the last: the page was away and is shown anew.
-        page.last_frame = Some(3);
-        page.first_look(5);
-        assert!(
-            page.reading.is_some(),
-            "coming back to the page reads the parts again, without a press"
-        );
-        assert!(
-            !matches!(page.parts, Fetch::Idle),
-            "the failed parts stay shown until the new read lands"
-        );
-    }
-
-    #[test]
-    fn a_restart_that_did_not_work_says_so_instead_of_nothing() {
-        let mut page = checked_page(Arc::new(Unavailable));
-        page.state.apply = Apply::Installed("0.6.0".into());
-        page.restart_error = Some("could not start /opt/raul/raul: no such file".to_owned());
-        let mut h = page_harness(page);
-        h.run_steps(4);
-        assert!(
-            h.query_by_label(RESTART_FAILED.what).is_some(),
-            "a press on Restart that did not work is not silent"
-        );
-        assert!(
-            h.query_by_label_contains("no such file").is_some(),
-            "the page says why"
-        );
-        assert!(
-            h.query_by_label(RESTART).is_some(),
-            "the press can be taken again"
-        );
-    }
-
-    #[test]
-    fn a_check_that_failed_stamps_no_time_and_says_it_did_not_finish() {
-        let mut page = checked_page(Arc::new(FakeParts::demo()));
-        page.checked_at = None;
-        page.take_update(&Err("the release list could not be read".to_owned()));
-        assert_eq!(
-            page.checked_at, None,
-            "a check that failed found nothing, so nothing is stamped"
-        );
-        assert_eq!(
-            page.header_words(),
-            vec![(STATE_FAILED.to_owned(), Some(Tone::Warn))],
-            "the header says the check did not finish, and keeps no time"
-        );
-        // A check that answered stamps the time again.
-        page.take_update(&Ok(Output {
-            code: Some(0),
-            stdout: r#"{"current":"0.5.0","newer":null}"#.to_owned(),
-            stderr: String::new(),
-        }));
-        assert!(page.checked_at.is_some(), "an answer is stamped");
-        assert_eq!(page.header_words()[0].0, STATE_NEWEST);
-    }
-
-    /// A check that fails after one that answered shows no time: the old check's age is not the failure's.
-    #[test]
-    fn a_check_that_failed_drops_the_time_of_the_check_before() {
-        let mut page = checked_page(Arc::new(FakeParts::demo()));
-        page.checked_at = Some(Instant::now());
-        let app = App::fixture(
-            Fixture::new("parts", page),
-            Jobs::new(Arc::new(Recording::failing())).scripted(&["update-check", "update-status"]),
-        );
-        let mut h = Harness::builder()
-            .with_size([1280.0, 1100.0])
-            .build_eframe(|cc| {
-                crate::set_up(&cc.egui_ctx);
-                app
-            });
-        h.run_steps(4);
-        assert!(
-            h.query_all_by_label(CHECKED_NOW).next().is_some(),
-            "the header says when the check answered"
-        );
-        h.get_by_label(CHECK_AGAIN).click();
-        wait_for_label(&mut h, UPDATE_FAILED.what);
-        h.run_steps(4);
-        assert!(h.query_all_by_label(STATE_FAILED).next().is_some());
-        assert!(
-            h.query_all_by_label(CHECKED_NOW).next().is_none(),
-            "no time of an earlier check beside the failure"
-        );
-    }
-
-    /// A source whose first read never answers in a test's time; the later ones answer the demo's report.
-    #[derive(Default)]
-    struct HangsOnce {
-        reads: Mutex<usize>,
-    }
-
-    impl Parts for HangsOnce {
-        fn read(&self) -> Result<PartsReport, String> {
-            let first = {
-                let mut reads = self.reads.lock().unwrap();
-                *reads += 1;
-                *reads == 1
-            };
-            if first {
-                std::thread::sleep(Duration::from_mins(2));
-            }
-            Ok(demo_report())
-        }
-
-        fn update_engine(&self, _to: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn use_build(&self, _version: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn remove_build(&self, _version: &str) -> Result<(), String> {
-            Ok(())
-        }
-
-        fn update_loot(&self) -> Result<(), String> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_read_that_hangs_ends_with_a_message_and_can_be_tried_again() {
-        let mut page = checked_page(Arc::new(Unavailable));
-        page.source = PartsSource::new(Arc::new(HangsOnce::default()));
-        page.parts = Fetch::Idle;
-        page.limits.read = Duration::from_millis(500);
-        let mut h = page_harness(page);
-        wait_for_label(&mut h, READ_STOPPED);
-        assert!(
-            h.query_by_label_contains(READ_STOPPED).is_some(),
-            "the page says the read stopped"
-        );
-        h.get_by_label(TRY_AGAIN).click();
-        wait_for_label(&mut h, SECTION_BUILDS);
-        assert!(
-            h.query_by_label(SECTION_BUILDS).is_some(),
-            "the next read answers and the parts show"
-        );
-    }
-
-    #[test]
-    fn a_change_that_hangs_gives_the_buttons_back() {
-        let slow = Arc::new(Slow::new(Duration::from_mins(2)));
-        let mut page = checked_page(slow.clone());
-        page.limits.change = Duration::from_secs(1);
-        let mut h = page_harness(page);
-        h.run_steps(4);
-        h.get_by_label(UPDATE_LOOT).click();
-        h.run_steps(2);
-        assert!(
-            h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
-            "the primary action waits while the change runs"
-        );
-        wait_for_label(&mut h, READ_STOPPED);
-        h.run_steps(2);
-        assert!(
-            h.query_by_label_contains(READ_STOPPED).is_some(),
-            "the page says the wait ended"
-        );
-        assert!(
-            h.query_by_label(LOOT_UPDATING).is_none(),
-            "nothing is shown as under way"
-        );
-        assert!(
-            !h.get_by_label(UPDATE_ALL).accesskit_node().is_disabled(),
-            "the primary action can be pressed again"
-        );
-        assert!(
-            !h.get_by_label(TRY_AGAIN).accesskit_node().is_disabled(),
-            "the parts can be read again"
-        );
-    }
-
-    #[test]
-    fn the_primary_action_waits_until_a_press_can_do_something() {
-        let found = || State {
-            shipped: Fetch::Ready(Shipped {
-                raul: "0.5.0".into(),
-            }),
-            update: Update::Checked {
-                raul: "0.5.0".into(),
-                newer: Some(Release {
-                    version: "0.6.0".into(),
-                    url: "u".into(),
-                }),
-            },
-            // The status is not read yet: no step runs, so a press would do nothing for the Toolbox.
-            ..State::default()
-        };
-        let current: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::new(Ok(PartsReport {
-            engine: EnginePart {
-                update_to: None,
-                ..demo_report().engine
-            },
-            notes: Vec::new(),
-            ..demo_report()
-        })));
-        let unread = Versions::with(found()).with_parts(current);
-        assert_eq!(
-            unread.primary(),
-            None,
-            "no button that does nothing until the status is read"
-        );
-        // The engine update alone is something a press does, so it is still offered.
-        let engine = Versions::with(found()).with_parts(Arc::new(FakeParts::demo()));
-        assert_eq!(
-            engine.primary().map(|(label, _)| label).as_deref(),
-            Some(UPDATE_ALL)
-        );
-    }
-
-    #[test]
-    fn an_engine_or_loot_that_cannot_be_read_says_so_in_this_build() {
-        let mut h = page_harness(checked_page(Arc::new(Unavailable)));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label(ENGINE_UNAVAILABLE).is_some(),
-            "the engine row says it"
-        );
-        assert!(
-            h.query_by_label(SECTION_LOOT).is_some(),
-            "the LOOT card is still there"
-        );
-        assert!(
-            h.query_by_label(UPDATE_LOOT).is_none(),
-            "nothing is offered"
-        );
-    }
-
-    #[test]
-    fn the_builds_and_the_loot_rules_call_the_source() {
-        let fake = Arc::new(FakeParts::demo());
-        let mut h = page_harness(checked_page(fake.clone()));
-        h.run_steps(4);
-        h.get_by_label(SECTION_BUILDS).click();
-        h.run_steps(4);
-        h.get_by_label(USE_BUILD).click();
-        wait_for_part_call(&mut h, || fake.calls(), "use-build 0.23.0");
-        // The answer lands, and the page reads the parts again before the next press.
-        settle(&mut h);
-        h.get_by_label(UPDATE_LOOT).click();
-        wait_for_part_call(&mut h, || fake.calls(), "update-loot");
-        assert_eq!(fake.calls(), ["use-build 0.23.0", "update-loot"]);
-    }
-
-    #[test]
-    fn the_change_list_opens_on_a_press_of_the_toolbox_row() {
-        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
-        h.run_steps(4);
-        assert!(h.query_by_label(WHATS_NEW).is_none(), "closed at first");
-        press_row(&mut h, TOOLBOX_LABEL);
-        h.run_steps(4);
-        assert!(h.query_by_label(WHATS_NEW).is_some(), "the list opens");
-        assert!(
-            h.query_by_label_contains("Install a mod from an archive")
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn the_status_bar_names_what_runs_with_its_percentage() {
-        let mut page = Versions::default();
-        assert_eq!(page.state_line(), STATE_READY);
-        page.toolbox = Pace::Running(Some(0.41));
-        assert_eq!(page.state_line(), "Updating · 41 %");
-        page.toolbox = Pace::Running(None);
-        assert_eq!(page.state_line(), STATE_UPDATING);
-        page.toolbox = Pace::Idle;
-        page.state.update = Update::Checking;
-        assert_eq!(page.state_line(), "Checking for updates");
-        page.state.update = Update::Idle;
-        page.under.engine = Pace::Running(Some(0.43));
-        assert_eq!(page.state_line(), "Updating the engine · 43 %");
-        page.under.engine = Pace::Running(None);
-        assert_eq!(page.state_line(), STATE_ENGINE);
-        page.under.engine = Pace::Idle;
-        page.under.loot = Pace::Running(Some(0.14));
-        assert_eq!(page.state_line(), "Updating the LOOT rules · 14 %");
-        page.under.loot = Pace::Running(None);
-        assert_eq!(page.state_line(), STATE_LOOT);
-    }
-
-    #[test]
-    fn the_header_says_how_long_ago_the_check_was_and_hides_it_while_checking() {
-        let mut page = checked_page(Arc::new(FakeParts::demo()));
-        page.checked_at = Some(Instant::now());
-        assert_eq!(
-            page.header_words(),
-            vec![
-                (STATE_NEWER.to_owned(), Some(Tone::Info)),
-                (CHECKED_NOW.to_owned(), None),
-            ]
-        );
-        page.state.update = Update::Checking;
-        assert_eq!(
-            page.header_words(),
-            vec![(STATE_CHECKING.to_owned(), Some(Tone::Accent))]
-        );
-        page.state.update = Update::Idle;
-        page.checked_at = None;
-        assert_eq!(page.header_words(), vec![(STATE_IDLE.to_owned(), None)]);
-    }
-
-    #[test]
-    fn the_words_of_the_check_and_the_stage_follow_the_time_and_the_fraction() {
-        assert_eq!(checked_words(Duration::from_secs(30)), CHECKED_NOW);
-        assert_eq!(
-            checked_words(Duration::from_mins(5)),
-            CHECKED_MINUTES.replace("{n}", "5")
-        );
-        assert_eq!(
-            checked_words(Duration::from_hours(3)),
-            CHECKED_HOURS.replace("{n}", "3")
-        );
-        assert_eq!(stage_of(None), STAGE_DOWNLOADING);
-        assert_eq!(stage_of(Some(0.41)), STAGE_CHECKING);
-        assert_eq!(stage_of(Some(0.6)), STAGE_INSTALLING);
-        assert_eq!(stage_of(Some(1.0)), STAGE_RESTARTING);
-        assert_eq!(percent(0.41), "41 %");
-        assert_eq!(toggled(None, Part::Toolbox), Some(Part::Toolbox));
-        assert_eq!(toggled(Some(Part::Toolbox), Part::Toolbox), None);
-        assert_eq!(
-            toggled(Some(Part::Engine), Part::Toolbox),
-            Some(Part::Toolbox)
-        );
-    }
-
-    #[test]
-    fn the_available_line_names_what_is_ready_and_nothing_while_it_runs() {
-        let demo: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::demo());
-        let mut page = checked_page(demo.clone());
-        assert_eq!(
-            page.available_line().as_deref(),
-            Some("Raul's Toolbox 0.6.0 and engine 0.25.0 are ready")
-        );
-        page.toolbox = Pace::Running(Some(0.2));
-        assert_eq!(
-            page.available_line().as_deref(),
-            Some("engine 0.25.0 is ready")
-        );
-        page.toolbox = Pace::Idle;
-        page.under.engine = Pace::Running(None);
-        assert_eq!(
-            page.available_line().as_deref(),
-            Some("Raul's Toolbox 0.6.0 is ready")
-        );
-        page.under.engine = Pace::Idle;
-        page.state.update = Update::Checked {
-            raul: "0.5.0".into(),
-            newer: None,
-        };
-        assert_eq!(
-            page.available_line().as_deref(),
-            Some("engine 0.25.0 is ready")
-        );
-        assert_eq!(
-            Versions::default().available_line(),
-            None,
-            "no parts, nothing is out"
-        );
-    }
-
-    #[test]
-    fn the_primary_action_is_update_all_then_restart_only_when_nothing_else_is_due() {
-        let demo: Arc<dyn Parts + Send + Sync> = Arc::new(FakeParts::demo());
-        let mut page = checked_page(demo.clone());
-        assert_eq!(
-            page.primary().map(|(label, _)| label).as_deref(),
-            Some(UPDATE_ALL)
-        );
-        page.state.apply = Apply::Failed("the download stopped".into());
-        assert_eq!(
-            page.primary().map(|(label, _)| label).as_deref(),
-            Some(TRY_AGAIN)
-        );
-        page.state.apply = Apply::Ready("0.6.0".into());
-        assert_eq!(
-            page.primary().map(|(label, _)| label).as_deref(),
-            Some(INSTALL)
-        );
-        page.state.apply = Apply::Installed("0.6.0".into());
-        assert_eq!(
-            page.primary().map(|(label, _)| label).as_deref(),
-            Some(UPDATE_ALL)
-        );
-        page.under.engine = Pace::Running(None);
-        assert_eq!(page.primary(), None, "nothing is due while the engine runs");
-        let mut installed = checked_page(Arc::new(Unavailable));
-        installed.state.apply = Apply::Installed("0.6.0".into());
-        assert_eq!(
-            installed.primary().map(|(label, _)| label).as_deref(),
-            Some(RESTART)
-        );
-    }
-
-    #[test]
-    fn the_engine_banner_and_the_toolbox_banner_show_their_fraction() {
-        let mut h = harness("update-downloading", Arc::new(Recording::default()));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label_contains("Updating to 0.6.0 · 41 %")
-                .is_some()
-        );
-        assert!(h.query_by_label("Checking the download").is_some());
-        assert!(
-            h.query_by_label(msg::CANCEL).is_some(),
-            "a change under way can be cancelled"
-        );
-        let mut h = harness("engine-updating", Arc::new(Recording::default()));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label_contains("Updating the engine to 0.25.0 · 43 %")
-                .is_some()
-        );
-        assert!(
-            h.query_by_label_contains("The game keeps running on 0.24.0")
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn the_pictures_of_the_chained_update_show_the_installed_toolbox_and_the_loot_run() {
-        let mut h = harness("update-all-chained", Arc::new(Recording::default()));
-        h.run_steps(4);
-        assert!(h.query_by_label_contains("Updated to 0.6.0").is_some());
-        assert!(
-            h.query_by_label_contains("engine 0.25.0 is ready")
-                .is_some()
-        );
-        assert!(h.query_by_label(LOOT_UPDATING).is_some());
-        assert!(h.query_by_label(IN_USE).is_some());
-        let mut h = harness("engine-dev-build", Arc::new(Recording::default()));
-        h.run_steps(4);
-        assert!(h.query_by_label(DEV_BUILD).is_some());
-    }
-
-    #[test]
-    fn a_press_on_the_engine_row_installs_the_engine_and_opens_its_list() {
-        let fake = Arc::new(FakeParts::demo());
-        let mut h = page_harness(checked_page(fake.clone()));
-        h.run_steps(4);
-        h.get_by_label(&UPDATE_TO.replace("{version}", "0.25.0"))
-            .click();
-        // The update runs as a job off the window's thread: wait for its call with a deadline, not a count of frames.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while fake.calls().is_empty() && std::time::Instant::now() < deadline {
-            h.run_steps(2);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
-    }
-
-    #[test]
-    fn a_press_on_the_toolbox_row_opens_its_changes_and_the_builds_fold_open_and_shut() {
-        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
-        h.run_steps(4);
-        assert!(
-            h.query_by_label(WHATS_NEW).is_none(),
-            "the list is folded at first"
-        );
-        press_row(&mut h, TOOLBOX_LABEL);
-        h.run_steps(4);
-        assert!(h.query_by_label(WHATS_NEW).is_some());
-        h.get_by_label(SECTION_BUILDS).click();
-        h.run_steps(4);
-        assert!(h.query_by_label(BUILDS_NOTE).is_some());
-        h.get_by_label(SECTION_BUILDS).click();
-        h.run_steps(4);
-        assert!(h.query_by_label(BUILDS_NOTE).is_none());
-    }
-
-    #[test]
-    fn a_banner_takes_only_the_room_of_its_words() {
-        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
-        h.run_steps(4);
-        let words = h
-            .get_by_label("Raul's Toolbox 0.6.0 and engine 0.25.0 are ready")
-            .rect();
-        let next = h.get_by_label(SECTION_TOOLBOX).rect();
-        assert!(
-            next.top() - words.bottom() < 80.0,
-            "the Toolbox card follows the banner: {words:?} then {next:?}"
-        );
-    }
-
-    #[test]
-    fn a_banners_words_stop_before_its_trailing_button_in_a_narrow_window() {
-        let title = "A synthetic title long enough to reach the right end of a narrow banner";
-        let sub = "A synthetic second line that is long enough to reach the right end of it too";
-        let mut h = Harness::builder()
-            .with_size([420.0, 400.0])
-            .with_context_setup(crate::set_up)
-            .build_ui(move |ui| {
-                let t = crate::theme::DARK;
-                banner(ui, &t, Mark::Info, title, Some(sub), None, |ui| {
-                    let _ = widgets::small_button(ui, ButtonKind::Secondary, "Open the list");
-                });
-            });
-        h.run();
-        let button = h.get_by_label("Open the list").rect();
-        for words in [title, sub] {
-            let words = h.get_by_label(words).rect();
-            assert!(
-                words.right() <= button.left(),
-                "the words {words:?} run under the button {button:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_section_count_keeps_clear_of_its_title_and_fold_button_in_a_narrow_card() {
-        use crate::widgets::sizes;
-        let count = LOOT_UPDATED.replace("{days}", "12");
-        let header = Arc::new(Mutex::new(egui::Rect::NOTHING));
-        let mut h = {
-            let (count, header) = (count.clone(), header.clone());
-            Harness::builder()
-                .with_size([340.0, 100.0])
-                .with_context_setup(crate::set_up)
-                .build_ui(move |ui| {
-                    *header.lock().unwrap() =
-                        section_with(ui, SECTION_LOOT, Some(false), &count).rect;
-                })
-        };
-        h.run();
-        let header = *header.lock().unwrap();
-        let font = egui::FontId::new(
-            sizes::SECTION_TITLE_SIZE,
-            egui::FontFamily::Name(crate::theme::SEMIBOLD.into()),
-        );
-        let title = h.ctx.fonts_mut(|f| {
-            f.layout_no_wrap(SECTION_LOOT.to_uppercase(), font, egui::Color32::WHITE)
-                .size()
-                .x
-        });
-        let title_end = header.left()
-            + sizes::SECTION_PADDING_LEFT
-            + sizes::SECTION_BAR_WIDTH
-            + sizes::SECTION_BAR_GAP
-            + title;
-        let words = h.get_by_label(&count).rect();
-        assert!(
-            words.left() >= title_end,
-            "the count {words:?} runs into the title, which ends at {title_end}"
-        );
-        assert!(
-            words.right() <= header.right() - sizes::SECTION_PADDING - sizes::FOLD_SIZE,
-            "the count {words:?} runs into the fold button of {header:?}"
-        );
-    }
-
-    #[test]
-    fn update_all_with_only_the_engine_out_starts_the_engine_update() {
-        let fake = Arc::new(FakeParts::demo());
-        let mut page = checked_page(fake.clone());
-        page.state.update = Update::Checked {
-            raul: "0.5.0".into(),
-            newer: None,
-        };
-        assert_eq!(page.state.next_step(), None, "the Toolbox has no step");
-        let mut h = page_harness(page);
-        h.run_steps(4);
-        h.get_by_label(UPDATE_ALL).click();
-        wait_for_part_call(&mut h, || fake.calls(), "update-engine 0.25.0");
-        assert_eq!(fake.calls(), ["update-engine 0.25.0"]);
-    }
-
-    /// Whether the one button labelled `label` cannot be pressed.
-    fn disabled(h: &Harness<'static, App>, label: &str) -> bool {
-        h.get_by_label(label).accesskit_node().is_disabled()
-    }
-
-    /// Runs frames until no progress bar is left on screen: the change has answered.
-    fn wait_for_the_change_to_end(h: &mut Harness<'static, App>) {
-        for _ in 0..200 {
-            h.run_steps(2);
-            if h.query_by_role(egui::accesskit::Role::ProgressIndicator)
-                .is_none()
-            {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("the change never ended");
-    }
-
-    #[test]
-    fn a_slow_use_of_a_build_shows_it_runs_and_takes_no_second_press() {
-        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
-        let mut h = page_harness(checked_page(slow.clone()));
-        h.run_steps(4);
-        h.get_by_label(SECTION_BUILDS).click();
-        h.run_steps(4);
-        assert!(!disabled(&h, USE_BUILD));
-        h.get_by_label(USE_BUILD).click();
-        h.run_steps(2);
-        assert!(
-            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
-                .is_some(),
-            "the build's row shows the change runs"
-        );
-        let engine = UPDATE_TO.replace("{version}", "0.25.0");
-        for label in [USE_BUILD, REMOVE_BUILD, UPDATE_LOOT, UPDATE_ALL, &engine] {
-            assert!(disabled(&h, label), "{label} waits for the change");
-        }
-        h.get_by_label(USE_BUILD).click();
-        h.get_by_label(REMOVE_BUILD).click();
-        h.run_steps(2);
-        wait_for_the_change_to_end(&mut h);
-        assert_eq!(slow.calls(), ["use-build 0.23.0"], "one press, one call");
-        assert!(!disabled(&h, USE_BUILD), "the answer landed");
-    }
-
-    #[test]
-    fn a_slow_removal_of_a_build_shows_it_runs() {
-        let slow = Arc::new(Slow::new(Duration::from_millis(500)));
-        let mut h = page_harness(checked_page(slow.clone()));
-        h.run_steps(4);
-        h.get_by_label(SECTION_BUILDS).click();
-        h.run_steps(4);
-        h.get_by_label(REMOVE_BUILD).click();
-        h.run_steps(2);
-        assert!(
-            h.query_by_role(egui::accesskit::Role::ProgressIndicator)
-                .is_some()
-        );
-        assert!(disabled(&h, REMOVE_BUILD));
-        wait_for_the_change_to_end(&mut h);
-        assert_eq!(slow.calls(), ["remove-build 0.23.0"]);
-    }
-
-    #[test]
-    fn the_engine_change_list_opens_on_a_press_of_the_engine_row() {
-        let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
-        h.run_steps(4);
-        press_row(&mut h, ENGINE_LABEL);
-        h.run_steps(4);
-        assert!(h.query_by_label(IN_ENGINE_UPDATE).is_some());
-        assert!(h.query_all_by_label(ENGINE_LABEL).next().is_some());
-    }
 }

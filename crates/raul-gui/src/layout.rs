@@ -5,9 +5,10 @@
 //!
 //! Which to use where:
 //!
-//! * The window's content area is drawn by the shell: [`PAGE_MARGIN_X`] at both sides, [`PAGE_MARGIN_TOP`] above
-//!   the header, [`HEADER_GAP`] below it and [`PAGE_END_ROOM`] after the last block, so the last row can be scrolled
-//!   clear of the floating action bar. The wizard is a column of [`WIZARD_WIDTH`] at most.
+//! * The window's content area is drawn by the shell (`shell::frame`): the page area's padding (`ui::tokens::PAD`
+//!   above, the gutter `shell::frame::gutter` at both sides), [`HEADER_GAP`] below an old page's header and
+//!   [`PAGE_END_ROOM`] after the last block, so the last row can be scrolled clear of the floating action bar. The
+//!   wizard is a column of [`WIZARD_WIDTH`] at most.
 //! * Blocks of the page sit [`CARD_GAP`] apart: `widgets::card` (radius [`CARD_RADIUS`], padding [`CARD_PADDING_X`]
 //!   by [`CARD_PADDING_Y`]), the blocks of `blocks`, and a section (`div.sec`, padding [`SECTION_PADDING`]).
 //! * Inside a card or section a header is followed by its rows after [`SECTION_HEADER_GAP`], and rows are
@@ -19,14 +20,24 @@
 //! * Content that is not a row or a card (an error, a read on its way, nothing to show, a notice, plain text) goes
 //!   in the blocks of `blocks`, which are cards of this set.
 
-/// `.mscroll` padding left and right: the gap between the sidebar or the window edge and the page content.
-pub const PAGE_MARGIN_X: f32 = 24.0;
-/// `.mscroll` padding above the page header.
-pub const PAGE_MARGIN_TOP: f32 = 18.0;
+use eframe::egui;
+
+/// Where the room of the page ends, in the coordinates of the page's content as it is drawn now: the bottom of the
+/// window's viewport less the room kept after the last block, whatever the page is scrolled to.
+pub fn set_page_bottom(ctx: &egui::Context, bottom: f32) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("page-bottom"), bottom));
+}
+
+/// The room left from `top` to the end of the page's viewport, when the shell drew the page (`None` in a bare frame).
+pub fn page_room_from(ctx: &egui::Context, top: f32) -> Option<f32> {
+    ctx.data(|d| d.get_temp::<f32>(egui::Id::unique("page-bottom")))
+        .map(|bottom| bottom - top)
+}
+
 /// `.mscroll` padding below the last block: room to scroll the last row clear of the action bar.
 pub const PAGE_END_ROOM: f32 = 84.0;
 /// The wizard's column (`.wiz .inner`), centred.
-pub const WIZARD_WIDTH: f32 = 900.0;
+pub const WIZARD_WIDTH: f32 = 720.0;
 
 /// `.phdr` min-height: the icon tile's size.
 pub const HEADER_HEIGHT: f32 = 48.0;
@@ -85,9 +96,6 @@ pub const TITLE_MARGIN_BOTTOM: f32 = 8.0;
 pub const TITLE_DESC_GAP: f32 = 1.0;
 /// The gap below a step's description.
 pub const DESC_MARGIN_BOTTOM: f32 = 10.0;
-
-/// The brand mark in the top bar (`ic('app', 22)`).
-pub const LOGO_SIZE: f32 = 22.0;
 
 /// `.stp` circle: a step's numbered disc.
 pub const STEP_CIRCLE: f32 = 28.0;

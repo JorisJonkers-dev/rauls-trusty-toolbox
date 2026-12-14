@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Raul's Toolbox: the design standard
 
-The clickable demo in [`demo/index.html`](demo/index.html) is the **golden standard for all design work on Raul's Toolbox**. The GUI is built to look and behave like it: layout, colours, wording, flows and keyboard handling. Where the app and the demo differ, the demo wins unless a later decision in this folder says otherwise. Change the design by changing the demo first (sources in [`demo/src/`](demo/src), built with `demo/build.sh`), then the app.
+The clickable Vue demo in [`demo-vue/`](demo-vue) (Vue 3 and TypeScript, built with Vite into one self-contained `index.html`) is the **golden standard for all design work on Raul's Toolbox**. The GUI is built to look and behave like it: layout, colours, wording, flows and keyboard handling. Where the app and the demo differ, the demo wins unless a later decision in this folder says otherwise. Change the design by changing the demo first (its components are in [`demo-vue/src/ui/`](demo-vue/src/ui), its pages in [`demo-vue/src/pages/`](demo-vue/src/pages)), then the app. The older plain-JS demo in [`demo/`](demo) is outdated and no longer a standard: it stays only until nothing reads it (the Vue demo still inlines its state and actions from `demo/src/`).
 
-Open `demo/index.html` in a browser. It starts with the setup wizard and keeps its state in the browser, like a first start of the real app. Everything is clickable; data is mocked.
+Build the Vue demo (`pnpm install --frozen-lockfile && pnpm exec vite build` in `demo-vue/`, or `pnpm dev`) and open `demo-vue/dist/index.html` in a browser; the public site shows the same build at `/demo/`. It starts with the setup wizard and keeps its state in the browser, like a first start of the real app. Everything is clickable; data is mocked.
 
 ## Rules
 
@@ -23,7 +23,28 @@ Open `demo/index.html` in a browser. It starts with the setup wizard and keeps i
 
 ## Checking the demo
 
-`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, places, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
+`pnpm verify` in `demo-vue/` runs the lint, the style rules, the component checks, the types and the three builds (the demo, the component gallery and the judge page). CI runs it as the `design-demo` job.
+
+The public site's guided tour ([`site/tour.js`](../../site/tour.js), at `/tour/`) drives this demo. It reads the demo's state through one read-only hook, `window.__raulTour.snapshot()` ([`demo-vue/src/tour.ts`](demo-vue/src/tour.ts)), and highlights what it points at by `data-tour` attributes, never by styling classes: keep a `data-tour` when restyling or moving a component, and add one to a new control a tour step names. `site/check.js` walks the whole tour in a browser against the built demo.
+
+The scripts below belong to the older demo and still run against it:
+
+`node demo/test/run.js` walks every flow at 1280x720, fails on console errors or failed checks, and rewrites the screenshots below. The other scripts in `demo/test/` check one area each (insets, keys, action bar, locations, profiles, rows, versions, viewports, lists). They need Node and the `playwright` package. `lists.js` checks the collections, the Nexus key, import and export, and the extras; it never compares pictures, and its crops go to `demo/shots/lists/`.
+
+## Porting a page to the egui components
+
+The app's components in `crates/raul-gui/src/ui/` are the demo's `Ui*.vue` components, one to one. The window around the pages is already built from them: `crates/raul-gui/src/shell/frame.rs` draws the demo's `App.vue` grid (top bar, sidebar, page container, footer) and is the pattern a page port follows.
+
+- **Data in, events out.** A component, and anything built from components, takes plain view data and returns what the person did. `frame::show` takes a `ShellView` (the profile, Play, the sidebar's groups with their dots and spinners, the footer line) and returns `FrameEvents` (a page pressed, Back, Search, Play, the profile chip). It keeps no state and runs no command. The owner (`shell::App` for the frame, the page for its body) builds the view data from what it knows and acts on the events. A pure function from the app's state to the view data (`nav::nav_groups`, `nav::nav_dot`, `play::play_button`) is tested on its own, without drawing.
+- **The page sits in the frame's slots.** The frame asks a page for its bar, its body and what floats over the page area (`frame::PageSlots`). It draws them in the demo's `UiPage`, inside the page area's padding (`--pad` above, the `--gut` gutter at the sides; `frame::gutter`).
+- **An old page runs inside an adapter until it is ported.** `shell/legacy_page.rs` puts an old page's header (and pinned step bar) in the bar slot, its body in the body slot, and its action bar and the unsaved-changes bar over the area. Porting a page means: build its bar and body from `ui::*` with its own view data and events, give it its own `PageSlots`, delete its old drawing code and the parts of `widgets.rs`, `layout.rs` and `theme.rs` that only it used, and move its tests to the components' behaviour and accessibility (no pictures or pixels).
+- **A page of a controller with jobs draws from a snapshot.** A page that owns a controller (the Collections page: jobs, folds, dialogs) implements `Page::frame` instead of `Page::ui`, and `shell/legacy_page.rs` hands the frame to it. Each frame the page first runs its non-drawing step (reads job answers, follows the Profile, ticks clocks), then builds an owned `Snapshot` (pure functions of its state, tested without drawing), draws it through a `PageSlots` implementation, and applies the list of `Act`s the slots collected. The slots hold `&Snapshot` and a `RefCell<Vec<Act>>`: closures of different slots all push onto it, which a `&mut` would not allow. The few things a component edits in place (a search text, a typed field) are `&mut` fields of the page's view state next to the snapshot, not in it.
+- **Lists of rows can be shared with another page.** The Collections plan rows and their filter bar are also the Setup wizard's Mods step; they live in one file (`mod_lists/rows.rs`) and take view data only, so a second page uses them without a copy.
+- **Test by role.** A row's name is said by its button, by its text, and by status icons, so `query_by_label("Alpha")` finds several nodes: query by role and label (`mod_row`). Tabs are `Role::Tab`. Text that sits behind a notice's Details link is in a dialog until it is opened. Buttons are clicked where the page puts them, so a state that adds more end buttons than a row has room for shows as a button outside the window: check the rects, and give the extra buttons a place (the open row's details).
+- **Keep the page's own `over` for what floats.** The unsaved-changes bar and the page's dialogs go in the `over` slot, in that order.
+- **One concern per file.** The shell is split the same way a page should be: the seam (`frame.rs`), the pure view data (`nav.rs`, `play.rs`, `status.rs`, `history.rs`), and the window's other duties in their own files (`profiles.rs`, `toasts.rs`, `palette.rs`, `quit.rs`, `watch.rs`, `versions_changes.rs`).
+- **Every page has its gallery entry.** The gallery (`cargo run --example ui_gallery`, a developer tool that the app does not ship) has a "Shell and pages" section beside the components: the new shell around each page fixture, without an Instance or a game, to look at next to the Vue demo. Its entries come from `pages::fixtures()`, the states the page tests already run, so a page's entry is its fixtures and nothing is copied. A ported page gives fixtures for at least its empty state, a filled state, a job running and an error, and the page is not done until those entries show it inside the new shell. `tests/gallery.rs` checks that every fixture has its entry and draws the shell around it.
+- **Where the app differs from the demo, write it down.** The app keeps what the demo lacks and leaves out what only the demo needs; each such case is named in the code that keeps it (for the frame: the window's own title bar instead of `UiWindow`'s, the narrow-window page bar below 860 points, the status line in the footer, the brand that leaves setup).
 
 ## The flows
 
@@ -137,7 +158,7 @@ Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Lo
 
 ### LOD (render distance)
 
-Build, rebuild after changes, quality presets, the LOD settings page and details. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
+Build, rebuild after changes, quality presets and details. The LOD page has four tabs: Build, Settings, Plugins and History. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
 
 **26. Lod never**
 
@@ -745,19 +766,19 @@ Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows on
 
 ![mo2 failed](screenshots/167-mo2-failed.png)
 
-**168. Lod settings advanced locked**
+**168. LOD Settings tab, advanced locked**
 
 ![lod settings advanced locked](screenshots/168-lod-settings-advanced-locked.png)
 
-**169. Lod settings advanced open**
+**169. LOD Settings tab, advanced open**
 
 ![lod settings advanced open](screenshots/169-lod-settings-advanced-open.png)
 
-**170. Lod settings restore confirm**
+**170. LOD Settings tab, restore confirm**
 
 ![lod settings restore confirm](screenshots/170-lod-settings-restore-confirm.png)
 
-**171. Lod settings undo restore**
+**171. LOD Settings tab, undo restore**
 
 ![lod settings undo restore](screenshots/171-lod-settings-undo-restore.png)
 

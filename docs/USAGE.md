@@ -20,11 +20,17 @@ raul run nv-rs --instance ~/raul/fnv
 
 ## Collections
 
-A collection names mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries one,
-**Beautiful** (Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look); you can also point
-raul at a collection file of your own.
+A collection names mods, where to get each one and the order they go in (ADR-0023). It holds no mod file. raul carries four;
+the last three are cuts of the first, with the same entries:
 
-- `raul modlist list` names the collections raul carries; `raul modlist show beautiful` shows what one holds.
+- **Beautiful** (`beautiful`, 332 mods): Tale of Two Wastelands with the Wasteland Survival Guide set and the Beautiful 3c look.
+- **Essentials** (`essentials`, 48 mods): Tale of Two Wastelands with only the fixes, the essential utilities and the engine optimisations; no look or gameplay changes.
+- **Beautiful Lite** (`beautiful-lite`, 76 mods): Essentials plus lighting, weather and small graphical changes, without the large texture packs, the LOD builds and the world overhauls.
+- **Vanilla+** (`vanilla-plus`, 98 mods): Essentials plus extra utilities, interface, movement and travel, and quality-of-life changes that keep the game's rules.
+
+You can also point raul at a collection file of your own.
+
+- `raul modlist list` names the collections raul carries; `raul modlist show essentials` shows what one holds. Every command below takes any of the four ids.
 - `raul modlist plan beautiful --instance <dir>` says which of its Mods the Profile has, and for each one it lacks gives
   the Nexus page or other link, or says what to do by hand, in the order the Mods are installed in. Nothing is written
   and nothing is fetched; you download the files yourself.
@@ -32,8 +38,21 @@ raul at a collection file of your own.
   your set-up. It takes the order, which Mods are on, their Plugins and, from each Mod's `meta.ini`, the Nexus mod id, file
   id, version and the archive name (whose upload time names the file when the id is missing). A Mod with no Nexus id is
   listed as "by hand" with a note. Only references are written, never a mod file, and the Instance is not changed.
+- `raul modlist install <list> --instance <dir>` installs the Mods whose archives are in the downloads folder, in list
+  order. A Mod whose installer asks questions installs with the collection's recommended choices (`--fomod recommended`,
+  the default) when they still match; otherwise, and for every such Mod with `--fomod ask`, it waits for you
+  (`needs-answers`, with why). `--only <id> --answers <file>` installs one Mod with your own answers (ADR-0034).
+  `raul modlist export ... --notes <list>` writes each Mod's installer choices with that collection's notes.
 - `raul modlist fetch beautiful --instance <dir>` prints the download page of each missing Mod; with `--open` the pages
   open in your browser (10 at a time, `--limit` changes that), through the system's opener.
+- `raul modlist pick-up beautiful --instance <dir>` looks once in the download folders (and any `--also <dir>`) for
+  the files the list still wants and takes in what matches, then downloads, with curl, the files whose entry gives a
+  direct https link (a GitHub release asset or an address that ends in an archive name; `--no-fetch` skips that). A
+  name is compared without case, with spaces as underscores, without a browser's " (1)", and, for an entry that
+  records no size or md5, without its version. Files still growing, `.part`, `.crdownload` and `.download` files are
+  left alone. A match is copied into `<Instance>/downloads` under the name the list gives and checked (whole archive,
+  size, md5). `--json` also lists what is still waited for. The collection page runs it when it opens, when the window
+  gets the focus back, when the download folders change, and from the "Look in Downloads" button.
 - `raul modlist watch beautiful --instance <dir>` waits for the archives you download. It watches your download folder
   (the XDG one, `~/Downloads`) and the Instance's `downloads` folder, or the one `--downloads <dir>` names, and
   ignores partial files. Each new archive is recognised by its file name, then its size, then its md5 when the list

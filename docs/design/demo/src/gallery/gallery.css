@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* the component gallery: the app's own CSS plus a frame; nothing here restyles a component */
+html,body{height:100%;overflow:hidden}
+#app.gal{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;width:100vw;background:var(--bg);color:var(--text);position:fixed;inset:0}
+.gal .gtop{grid-column:1/3;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--raise)}
+.gal .gtop h1{font-size:1rem;margin:0;flex:1}
+.gal .gnav{overflow:auto;padding:12px 8px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.gal .gnav a{display:block;padding:6px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:.9rem;cursor:pointer}
+.gal .gnav a:hover{background:var(--hover);color:var(--text)}
+.gal .gnav .gh{margin:10px 10px 4px;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.gal .gmain{overflow:auto;padding:20px 24px 80px}
+.gal .gbody{margin:0 auto}
+.gal .gsec{margin:0 0 40px}
+.gal .gsec>h2{font-size:1.25rem;margin:0 0 4px}
+.gal .gsec>.gdesc{color:var(--muted);margin:0 0 14px}
+.gal .gvars{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--gmin,280px),1fr));gap:14px}
+.gal .gvar{border:1px solid var(--line);border-radius:12px;background:var(--bg);display:flex;flex-direction:column;min-width:0}
+.gal .gvar.wide{grid-column:1/-1}
+.gal .gvar>.gl{padding:8px 12px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted);display:flex;gap:8px;align-items:center}
+.gal .gvar>.gl b{color:var(--text);font-weight:600}
+.gal .gvar>.gl .gone{margin-left:auto;font-size:.72rem;color:var(--warn)}
+.gal .gvar>.gopt{display:none;padding:4px 12px;font:12px/1.4 ui-monospace,monospace;color:var(--muted);border-bottom:1px dashed var(--line)}
+.gal.names .gvar>.gopt{display:block}
+.gal .gvar>.gv{padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0}
+.gal .gvar>.gv.block{display:block}
+.gal .gvar>.gv .mscroll:not(.gmock *){overflow:visible;height:auto;padding:0!important;width:100%}
+.gal .gvar>.gv .mscroll:not(.gmock *)>.pg{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-width:0}
+.gal .gvar>.gv.block .mscroll:not(.gmock *)>.pg{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--gap)}
+.gal .gvar>.gnote{padding:0 14px 12px;color:var(--muted);font-size:.82rem}
+.gal .gdlg{position:relative;display:flex;justify-content:center;padding:8px;background:rgba(0,0,0,.35);border-radius:10px;width:100%}
+.gal .gdlg .dlg{position:static;transform:none;margin:0;max-width:100%}
+.gal .gvar>.gv .toasts:not(.gmock *){position:static}
+.gal .gvar .utabs:not(.gmock *){margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg:not(.gmock *)>*{margin-top:0}
+
+/* page-shell pieces: whole windows scaled to their cell, and single pieces of the shell in the app grid */
+.gal .gvar>.gv:has(>.gmock),.gal .gvar>.gv:has(>.ghost){display:block}
+.gal .gmock{position:relative;width:100%;overflow:hidden}
+.gal .gmock .gwin{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:12px}
+.gal .gmock .gapp{flex:1;min-height:0;position:relative}
+.gal .gmock .wbtn{display:inline-grid;place-items:center;width:28px;color:var(--muted)}
+.gal .gstrip{display:grid;transform:translateZ(0);border-radius:10px;overflow:hidden;background:var(--bg);min-height:0}
+.gal .gerr{color:var(--err);font:12px/1.4 ui-monospace,monospace}
+.gal .gvar>.gv .toasts{position:static}
+.gal .gvar .utabs{margin:0!important;padding:0 8px!important;position:static!important;width:100%}
+.gal .gvar .pg>*{margin-top:0}
+.gal .gstatic{position:relative;width:100%;min-height:60px}
+.gal .gstatic .menu{position:static;display:inline-block;animation:none}
+.gal .gstatic .toasts{position:static;transform:none;width:100%;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:8px}
+.gal .gstatic .toast{animation:none}
+/* Proposed: one list. Moves to style.css if chosen. */
+.pl-head{display:grid;grid-template-columns:var(--pl);align-items:center;column-gap:8px;min-height:var(--h,44px);padding:0 8px;border-bottom:1px solid var(--line)}
+.pl-head{background:var(--raise);border-radius:8px 8px 0 0;border-bottom:0;font-weight:600}
+.pl-grp{margin-bottom:14px}
+.pl-c{display:flex;align-items:center;min-width:0}
+.pl-idx,.pl-chev{justify-content:center}
+.pl-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:1px}
+.pl-name b,.pl-name span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-tags{gap:6px;overflow:hidden}
+.pl-act{justify-content:flex-end}
+.pl-hname{display:flex;align-items:center;gap:8px;min-width:0}
+.pl-hmid{display:flex;align-items:center;gap:12px;min-width:0}
+.pl-hmid .sbar{flex:1}
+.pl-hact{margin-left:auto}
+.pl-sw{justify-content:center}
+.pl-hmid .cnt{flex:none}
+.pl-hh{justify-content:center}
+.pl-head .grip.fixed{opacity:.3;cursor:not-allowed;pointer-events:auto}
+.pl-off .pl-name,.pl-off .pl-idx{opacity:.55}
+.pl-hmid .xbar{flex:1;min-width:80px}

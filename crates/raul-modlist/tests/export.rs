@@ -111,6 +111,7 @@ fn nexus_ids_versions_archive_names_and_plugins_are_read() {
             mod_id: 4242,
             file: None,
             file_name: Some("Sky Glow-4242-1-2-3-1700000000.7z".into()),
+            file_pattern: None,
             size: None,
             md5: None,
             uploaded: Some(1_700_000_000),

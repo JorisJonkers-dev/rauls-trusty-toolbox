@@ -4,6 +4,7 @@
 #[cfg(test)]
 use raul_testkit as _;
 
+pub mod build_info;
 pub mod capabilities;
 pub mod checks;
 pub mod config;

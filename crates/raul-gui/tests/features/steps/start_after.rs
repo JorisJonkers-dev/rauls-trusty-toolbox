@@ -16,14 +16,14 @@ use raul_ui_model::profiles::{Profile, Profiles};
 const PROFILES: [&str; 4] = ["Vanilla+", "Beautiful", "Hardcore", "Empty"];
 
 /// The banner of an untested setup, which the stability steps look for.
-const UNTESTED: &str = "This version hasn't been tested yet";
+const UNTESTED: &str = "Not tested yet";
 
 /// The text that every banner of Home's stability card carries; "hidden" means none of them is on screen.
 const BANNERS: [&str; 4] = [
     UNTESTED,
     "Run stability test",
     "Revert to last stable",
-    "Stability test running",
+    "Being tested",
 ];
 
 /// The part of a feature text before its count: "Before you play: N warnings" is "Before you play:", since the count
@@ -219,12 +219,25 @@ fn checks_finish(w: &mut World) {
 #[when(regex = r#"^I open Settings and expand "(.*)"$"#)]
 fn open_settings(w: &mut World, section: String) {
     w.press("Settings");
+    // The Advanced group is on the More tab of the page.
+    w.settle_frames();
+    let more = {
+        let h = &w.win().harness;
+        let tab = h
+            .query_all_by_role_and_label(eframe::egui::accesskit::Role::Tab, "More")
+            .next();
+        tab.map(|t| t.click()).is_some()
+    };
+    if more {
+        w.settle_frames();
+    }
     // A section is open unless it is folded, and the last one sits below the page's fold: scroll to it first, and
     // press its header only when its content is still not there.
     w.scroll_to_bottom();
     if w.win()
         .harness
-        .query_by_label_contains("Start setup again…")
+        .query_all_by_label_contains("Start setup again…")
+        .next()
         .is_none()
     {
         w.press(&section);
@@ -350,10 +363,10 @@ fn page_is_shown(w: &mut World, page: String) {
     w.shows(&page);
 }
 
-/// Home is the page with the status card, which shows when the profile was last played.
+/// Home is the page with the checks of the profile.
 #[then("the Home page is shown")]
 fn home_page_shown(w: &mut World) {
-    w.shows("Last played");
+    w.shows("Checks");
 }
 
 #[then(regex = r#"^the Collections page is shown with the profile "(.*)"$"#)]

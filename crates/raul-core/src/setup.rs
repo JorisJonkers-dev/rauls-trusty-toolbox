@@ -323,7 +323,7 @@ impl Error {
             .map_or_else(|| self.summary.clone(), |home| tilde(&self.summary, &home));
         format!(
             "raul {}\nstep: {}\njob: {}\nerror: {}\n{summary}",
-            env!("CARGO_PKG_VERSION"),
+            crate::build_info::label(),
             self.step.id(),
             self.job,
             self.kind.code()

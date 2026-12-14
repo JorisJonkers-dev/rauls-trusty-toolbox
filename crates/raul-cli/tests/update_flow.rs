@@ -23,7 +23,7 @@ fn status_says_a_development_build_cannot_update_itself_and_fetches_nothing() {
     covers(&[ids::update::install::DEVELOPMENT_BUILD]);
     let (code, out, _) = go(&["update", "status"]);
     assert_eq!(code, OK);
-    assert!(out.contains("new version from the release page"), "{out}");
+    assert!(out.contains("local development build"), "{out}");
     let (code, out, _) = go(&["update", "status", "--json"]);
     assert_eq!(code, OK);
     let doc: Value = serde_json::from_str(&out).unwrap();
@@ -38,13 +38,8 @@ fn download_install_and_rollback_are_refused_with_a_reason_before_anything_is_fe
         assert_eq!(code, REFUSED, "{command}: {err}");
         let doc: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(doc["ok"], false);
-        // A build from the source tree says so first; the other installs are told to use the release page.
-        let why = if command == "download" {
-            "development build"
-        } else {
-            "new version from the release page"
-        };
-        assert!(err.contains(why), "{command}: {err}");
+        // A build from the source tree says that it is one, whatever the command.
+        assert!(err.contains("local development build"), "{command}: {err}");
         for word in ["curl", "sha256", "SHA256SUMS"] {
             assert!(!err.contains(word), "{command}: {err}");
         }

@@ -98,7 +98,7 @@ Each id of `crates/raul-gui/crates/raul-ui-service/src/registry.rs` and the demo
 | `plugins-list`, `plugins-enable`, `plugins-disable`, `plugins-move` | Load order | shown |
 | `sort-preview`, `sort-apply` | Load order | shown |
 | `rollback` | Undo | shown |
-| `lod-plan`, `lod-estimate`, `lod-generate` | LOD | shown |
+| `lod-plan`, `lod-estimate`, `lod-masters`, `lod-generate` | LOD | shown |
 | `lod-settings-show`, `lod-settings-set`, `lod-settings-unset`, `lod-settings-reset` | LOD settings | shown |
 | `lod-settings-undo` | LOD settings | new in this change |
 | `lod-mods` | Installed: the generated LOD row | new in this change (F-EXTRA-08) |

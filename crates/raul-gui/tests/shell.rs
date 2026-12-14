@@ -9,6 +9,7 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::versions::{CHECK_AGAIN, TOOLBOX_LABEL};
 use raul_gui::shell::App;
+use raul_gui::ui::top_bar;
 use raul_testkit::{covers, ids};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::{Exec, Output};
@@ -152,11 +153,11 @@ fn side_item(h: &Harness<'_, App>, title: &str) -> egui::Rect {
         .unwrap_or_else(|| panic!("{title} is in the sidebar"))
 }
 
-/// Whether a count is drawn inside the sidebar item `item`.
+/// Whether an attention dot (a warning or a problem) is drawn inside the sidebar item `item`.
 fn has_badge(h: &Harness<'_, App>, item: egui::Rect) -> bool {
-    (1..10).any(|n| {
-        h.query_all_by_label(&n.to_string())
-            .any(|b| item.contains_rect(b.rect()))
+    h.query_all_by_role(egui::Role::Image).any(|n| {
+        let words = n.accesskit_node().label().unwrap_or_default();
+        (words.contains("warning") || words.contains("problem")) && item.contains_rect(n.rect())
     })
 }
 
@@ -267,18 +268,6 @@ fn a_sidebar_entry_opens_its_page() {
     assert_eq!(h.state().view(), View::Page(PageId::Lod));
 }
 
-#[test]
-fn the_setup_strip_opens_the_home_of_the_game_folder() {
-    let mut h = harness(1280.0, app());
-    // The top bar's chip comes first; Home's own row names the game too.
-    h.get_all_by_label_contains(msg::NEW_VEGAS)
-        .next()
-        .unwrap()
-        .click();
-    h.run_steps(8);
-    assert_eq!(h.state().view(), View::Page(PageId::Settings));
-}
-
 /// Answers `version` and records every command that ran.
 struct Versions {
     calls: Mutex<Vec<Vec<String>>>,
@@ -341,16 +330,23 @@ fn the_update_button_sits_beside_the_version_and_starts_the_check() {
         "nothing reaches the network before a click (the status is read from this machine only)"
     );
     // The call is made before its answer is drawn: give the page the frames to show it.
+    // This program is built from the source tree: its version shows as a development build, with the commit.
+    let shown = raul_core::build_info::label_for(
+        "0.2.0",
+        raul_core::build_info::development(),
+        raul_core::build_info::commit(),
+    );
     for _ in 0..200 {
         h.run_steps(2);
-        if h.query_by_label("0.2.0").is_some() {
+        if h.query_all_by_label_contains(&shown).next().is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(
-        h.query_all_by_label(TOOLBOX_LABEL).next().is_some() && h.query_by_label("0.2.0").is_some(),
-        "the Toolbox's own version is plain text"
+        h.query_all_by_label(TOOLBOX_LABEL).next().is_some()
+            && h.query_all_by_label_contains(&shown).next().is_some(),
+        "the Toolbox's own version is plain text, as a development build says it"
     );
     for tool in ["nvmod-rs", "lodwright-rs", "ttwright-rs"] {
         assert!(
@@ -404,7 +400,7 @@ fn play_with_a_game_asks_home_to_start_it() {
 fn open_about(h: &mut Harness<'_, App>) {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(3);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text(msg::ABOUT);
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
@@ -421,9 +417,13 @@ fn about_lists_inter_and_esc_closes_it() {
         body.contains(&format!(
             "{} {}",
             msg::ABOUT_VERSION,
-            env!("CARGO_PKG_VERSION")
+            raul_core::build_info::label()
         )),
         "About names the Toolbox's own version: {body}"
+    );
+    assert!(
+        body.contains("local development build, commit "),
+        "a build from a checkout says so in About, with its commit: {body}"
     );
     assert!(
         !body.contains("nv-rs ") && !body.contains("loot-rs") && !body.contains("known"),
@@ -489,7 +489,7 @@ fn an_error_block_offers_copy_details_and_puts_the_fixed_text_on_the_clipboard()
         "What: Starting the game\nError: {}\nDetail:\n{}\nraul: {}\nSystem: {} {}\n",
         e.what,
         e.detail,
-        env!("CARGO_PKG_VERSION"),
+        raul_core::build_info::label(),
         std::env::consts::OS,
         std::env::consts::ARCH
     );
@@ -502,7 +502,7 @@ fn a_blocked_play_dialog_can_copy_its_details() {
     let mut h = harness(1280.0, app());
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
     h.run_steps(3);
-    h.get_by_role(egui::accesskit::Role::TextInput)
+    h.get_by_role(egui::accesskit::Role::SearchInput)
         .type_text(msg::PLAY);
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
@@ -517,7 +517,7 @@ fn a_blocked_play_dialog_can_copy_its_details() {
     assert!(text.contains("\nError: "), "{text}");
     assert!(text.contains("\nDetail:\n"), "{text}");
     assert!(
-        text.contains(&format!("raul: {}", env!("CARGO_PKG_VERSION"))),
+        text.contains(&format!("raul: {}", raul_core::build_info::label())),
         "{text}"
     );
 }
@@ -752,8 +752,8 @@ fn an_appearance_change_survives_a_restart_of_the_window() {
         .with_size([1280.0, 1800.0])
         .build_eframe(|cc| settings().with_store(Store::at(file.clone()), &cc.egui_ctx));
     first.run_steps(8);
-    // Appearance starts folded, as the demo does: open it to reach the switch.
-    first.get_all_by_label("Appearance").next().unwrap().click();
+    // Appearance is a group of the More tab, open as the demo has it.
+    first.get_by_role_and_label(egui::Role::Tab, "More").click();
     first.run_steps(8);
     first
         .get_by_role_and_label(
@@ -788,49 +788,57 @@ fn fixture_app(slug: &str, name: &str) -> Harness<'static, App> {
 }
 
 #[test]
-fn the_sidebar_badges_come_from_what_each_page_knows() {
-    // LOD: never built, or out of date, is one in orange; a current LOD has none.
+fn the_sidebar_dots_come_from_what_each_page_knows() {
+    // LOD: never built, or out of date, is one warning; a current LOD has none.
     let h = fixture_app("lod", "never-built");
     assert!(
-        h.query_all_by_label("1").count() >= 1,
-        "LOD never built has a badge"
+        has_badge(&h, side_item(&h, msg::PAGE_LOD)),
+        "LOD never built has a dot"
     );
     let h = fixture_app("lod", "far-current");
-    assert_eq!(
-        h.query_all_by_label("1").count(),
-        0,
+    assert!(
+        !has_badge(&h, side_item(&h, msg::PAGE_LOD)),
         "a current LOD has none"
     );
-    // Installed: no badge, whatever needs attention.
-    let h = fixture_app("mods", "generated-stale");
-    assert!(
-        !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
-        "Installed shows no badge"
-    );
+    // Installed: what needs attention, as in the demo.
     let h = fixture_app("mods", "listed");
     assert!(
         !has_badge(&h, side_item(&h, msg::PAGE_MODS)),
         "nothing needs attention"
     );
-    // System: the update arrow, only once a newer release is known.
+    // System: a warning that says why, only once a newer release is known.
     let h = fixture_app("versions", "update-available");
     assert!(
-        h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_some(),
-        "the update arrow shows"
+        h.query_all_by_label_contains(raul_gui::shell::nav::WHY_UPDATE)
+            .next()
+            .is_some(),
+        "the update dot shows"
     );
     let h = fixture_app("versions", "up-to-date");
-    assert!(h.query_all_by_label(msg::UPDATE_AVAILABLE).next().is_none());
+    assert!(
+        h.query_all_by_label_contains(raul_gui::shell::nav::WHY_UPDATE)
+            .next()
+            .is_none()
+    );
 }
 
 #[test]
 fn search_is_one_button_that_opens_the_palette_and_every_top_bar_control_has_a_name() {
-    let h = harness(1280.0, app());
-    for name in [msg::SEARCH, msg::PLAY, msg::NEW_VEGAS, msg::ENGINE] {
+    let mut h = harness(1280.0, app());
+    h.run_steps(4);
+    for name in [top_bar::SEARCH, msg::PLAY, top_bar::BACK, top_bar::FORWARD] {
         assert!(
             h.query_all_by_label(name).next().is_some(),
             "{name} has an accessible name"
         );
     }
+    h.get_by_label(top_bar::SEARCH).click();
+    h.run_steps(3);
+    assert!(
+        h.query_by_role(egui::accesskit::Role::SearchInput)
+            .is_some(),
+        "the palette opened"
+    );
 }
 
 #[test]
@@ -862,4 +870,64 @@ fn both_install_buttons_offer_the_archives_of_the_home_folder_of_the_window() {
             "{fixture}"
         );
     }
+}
+
+#[test]
+fn every_page_is_reached_from_its_sidebar_item() {
+    let mut h = harness(1280.0, app());
+    h.run_steps(4);
+    for page in PageId::ALL {
+        let title = raul_gui::shell::nav::page_title(page);
+        h.query_all_by_role_and_label(egui::Role::Button, title)
+            .find(|n| n.rect().right() <= raul_gui::shell::frame::SIDEBAR_W)
+            .unwrap_or_else(|| panic!("{title} is in the sidebar"))
+            .click();
+        h.run_steps(6);
+        assert_eq!(h.state().view(), View::Page(page), "{title}");
+    }
+}
+
+#[test]
+fn back_and_forward_return_through_the_pages_by_button_and_by_alt_and_the_arrows() {
+    let mut h = harness(1280.0, app());
+    h.run_steps(4);
+    let back = |h: &Harness<'_, App>| h.get_by_label(top_bar::BACK).accesskit_node().is_disabled();
+    assert!(back(&h), "nowhere to go back to at first");
+    for key in [egui::Key::Num2, egui::Key::Num3] {
+        h.key_press(key);
+        h.run_steps(6);
+    }
+    let third = h.state().view();
+    h.get_by_label(top_bar::BACK).click();
+    h.run_steps(6);
+    let second = h.state().view();
+    assert_ne!(second, third);
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowLeft);
+    h.run_steps(6);
+    assert_eq!(h.state().view(), View::Page(PageId::Home));
+    assert!(back(&h), "Home was the first page");
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowRight);
+    h.run_steps(6);
+    assert_eq!(h.state().view(), second);
+    h.get_by_label(top_bar::FORWARD).click();
+    h.run_steps(6);
+    assert_eq!(h.state().view(), third);
+}
+
+#[test]
+fn the_profile_chip_opens_the_menu_and_says_so() {
+    let mut h = harness(1280.0, with_two_profiles());
+    h.run_steps(4);
+    let chip = |h: &Harness<'_, App>| {
+        h.get_by_role_and_label(egui::Role::Button, "Profile Default")
+            .accesskit_node()
+            .data()
+            .is_expanded()
+    };
+    assert_eq!(chip(&h), Some(false));
+    h.get_by_role_and_label(egui::Role::Button, "Profile Default")
+        .click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Hardcore").is_some(), "the menu is open");
+    assert_eq!(chip(&h), Some(true), "the chip says its menu is open");
 }

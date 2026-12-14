@@ -82,11 +82,11 @@ fn the_mods_states_show_the_nexus_key_row_and_the_four_counts() {
     for name in ["mods", "mods-installing"] {
         let h = harness(name);
         assert!(
-            h.get_all_by_label("Nexus key").next().is_some(),
+            h.get_all_by_label("Nexus Mods").next().is_some(),
             "{name}: the key row is drawn"
         );
         for tile in [
-            "Present",
+            "Installed already",
             "Ready to install",
             "To download",
             "Needs a choice",
@@ -129,6 +129,9 @@ fn a_key_with_a_space_is_refused_and_the_reason_is_shown() {
     h.run_steps(4);
     h.get_by_label("Save").click();
     h.run_steps(4);
+    // The refusal is one sentence with a Details link; its words are in the dialog behind it.
+    h.get_by_label("Details").click();
+    h.run_steps(6);
     assert!(
         h.query_all(By::new()).any(|n| {
             let a = n.accesskit_node();
@@ -153,19 +156,4 @@ fn get_your_key_opens_the_nexus_key_page_in_a_new_tab() {
         .iter()
         .any(|c| matches!(c, eframe::egui::OutputCommand::OpenUrl(u) if u.url.contains("nexusmods.com") && u.new_tab));
     assert!(opened, "the key page opens in a new tab");
-}
-
-#[test]
-fn a_page_without_its_own_top_line_shows_its_state_line() {
-    for page in pages::registry() {
-        if page.view().slug() == "setup" {
-            continue;
-        }
-        assert_eq!(
-            page.top_line(),
-            page.state_line(),
-            "{}: the default top line is the state line",
-            page.view().slug()
-        );
-    }
 }

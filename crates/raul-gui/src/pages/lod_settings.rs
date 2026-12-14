@@ -1,40 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The LOD settings view: how distant land is built for the Instance's Profile, reached from the LOD page (own
-//! route, no sidebar entry).
+//! The LOD settings, the Settings tab of the LOD page: how distant land is built for the Instance's Profile.
 //!
-//! The Fine-tune card holds the settings the quality presets stand for; the
-//! per-level terrain settings and the git folder switch sit behind an "Advanced settings" disclosure that is closed
-//! on every visit, repeats the warning, and unlocks only after a one-time "I understand" (kept in the app's own
-//! preferences, not in the LOD settings). Each field saves when it is left (UI-RULES T6) through
-//! `raul lod settings set` or `unset`; Restore defaults asks once (T4) and keeps a restore point that Undo restore
-//! puts back until the next change.
+//! The Fine-tune section holds the settings the quality presets stand for; the per-level terrain settings and the
+//! git folder switch sit in the Advanced section that the bar shows, which is closed on every visit, repeats the
+//! warning, and unlocks only after a one-time "I understand" (kept in the app's own preferences, not in the LOD
+//! settings). Each field saves when it is left (UI-RULES T6) through `raul lod settings set` or `unset`; Restore
+//! defaults asks once (T4) and keeps a restore point that Undo restore puts back until the next change.
+//!
+//! This is the controller of the tab: the LOD page owns it, calls [`LodSettings::update`] while the tab is shown and
+//! [`LodSettings::view`] for what to draw; [`ui`] draws it and [`LodSettings::apply`] does what the person did.
 
-use super::home::{Mark, mark};
-use super::settings::{
-    NO_ANSWER, Pending, READ_TIMEOUT, Visits, error_block, failure_of, read_timed_out, start,
-    waiting,
-};
-use super::{Fixture, Page, PageCx};
-use crate::catalogue::ErrorText;
+use super::shared::{NO_ANSWER, Pending, READ_TIMEOUT, Visits, failure_of, read_timed_out, start};
+use super::{Fixture, PageCx};
 use crate::dialog::{Answer, Dialog};
-use crate::icons::Icon;
-use crate::shell;
-use crate::theme::{self, Tokens};
-use crate::widgets::{self, ButtonKind};
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_drivers::lod::settings::{catalogue as opt, descriptor};
 use raul_ui_model::pages::lod_quality::{
-    TEXTURE_SIZES, TREE_DENSITIES, TREE_DENSITY_KEY, density_choice, preset_of, size_text,
-    texture_commands, texture_size, tree_density,
+    TREE_DENSITIES, TREE_DENSITY_KEY, density_choice, size_text, texture_commands, texture_size,
+    tree_density,
 };
 use raul_ui_model::pages::lod_settings::{
-    Busy, Doc, Field, Kind, OptionRow, State, Warning, parse, reset_command, show_command, text_of,
+    Busy, Doc, Kind, OptionRow, State, Warning, parse, reset_command, show_command, text_of,
     undo_command,
 };
 use raul_ui_model::pages::settings::{Command, Fetch, Save};
-use raul_ui_model::pages::{Flow, PageId, Severity, View};
 use raul_ui_service::Output;
 use serde_json::{Value, json};
+
+pub(crate) mod ui;
+pub(crate) mod view;
 
 crate::texts!(TEXTS {
     TITLE = "LOD settings";
@@ -50,11 +44,8 @@ crate::texts!(TEXTS {
     TEXTURE_SET = "Texture size set to {value}.";
     TEXTURE_NOT_SET = "The texture size was not changed";
     STATE_READING = "Reading the LOD settings";
-    STATE_NO_INSTANCE = "No Instance yet";
     STATE_UNREADABLE = "The LOD settings could not be read";
     STATE_SAVING = "Saving";
-    NO_INSTANCE = "Choose a storage folder in Settings first; the LOD settings belong to its Instance.";
-    OPEN_SETTINGS = "Open Settings";
     WARNING_WORD = "Warning";
     BANNER = "These settings change how distant land is built. The defaults match the game's own LOD. Change them only if you know what each one does. Wrong values can leave LOD missing, slow or broken in the game. Restore defaults undoes every change on this page.";
     RUN_NOTE = "A run is in progress. Changes apply to the next run.";
@@ -82,7 +73,6 @@ crate::texts!(TEXTS {
     UNDO = "Undo restore";
     UNDONE = "LOD settings put back.";
     BACK_TO_LOD = "Back to LOD";
-    RETRY = "Try again";
     WARN_UNKNOWN_WORLD = "No plugin defines this world, so nothing is built for it.";
     WARN_WORLDS_UNCHECKED = "The worlds could not be checked against the plugins.";
     WARN_PLUGIN_NOT_ACTIVE = "This plugin is not active, so building LOD stops with an error.";
@@ -168,6 +158,8 @@ pub struct LodSettings {
     /// When the wait for the read of the settings started, so a read that never answers becomes the error state
     /// instead of an endless spinner.
     waiting_since: Option<std::time::Instant>,
+    /// A change was written since the LOD page last asked.
+    changed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,12 +270,13 @@ impl LodSettings {
         }
     }
 
-    fn take_answers(&mut self, cx: &mut PageCx<'_>) {
+    pub(super) fn take_answers(&mut self, cx: &mut PageCx<'_>) {
         for (job, result) in self.pending.finished(cx.jobs) {
             if job == Job::Texture {
                 match answer(&result) {
                     Ok(d) if d.error.is_none() && self.queue.is_empty() => {
                         self.texture_problem = None;
+                        self.changed = true;
                         self.state.take(d);
                         if let Some(size) = self.texture.take() {
                             cx.shell.status =
@@ -322,6 +315,7 @@ impl LodSettings {
                         // Only the saved field takes the fresh value: a half-typed draft in another field
                         // survives the save.
                         self.state.take_saved(d, i);
+                        self.changed = true;
                         self.texture_problem = None;
                         cx.shell.status = Some(SAVED.to_owned());
                     }
@@ -342,6 +336,7 @@ impl LodSettings {
                     match doc {
                         Ok(d) if d.error.is_none() => {
                             self.state.take(d);
+                            self.changed = true;
                             self.state.problem = None;
                             cx.shell.status = Some(
                                 if job == Job::Restore {
@@ -450,73 +445,14 @@ fn warning_text(w: &Warning) -> String {
     }
 }
 
-impl Page for LodSettings {
-    fn view(&self) -> View {
-        View::Flow(Flow::LodSettings)
-    }
-
-    fn title(&self) -> &'static str {
-        TITLE
-    }
-
-    fn state_line(&self) -> String {
-        match &self.state.doc {
-            Fetch::Idle | Fetch::Loading => {
-                // Without an Instance the body shows the no-Instance card: the header says the same.
-                if self.state.instance.is_none() {
-                    STATE_NO_INSTANCE
-                } else {
-                    STATE_READING
-                }
-            }
-            Fetch::Failed(_) => STATE_UNREADABLE,
-            Fetch::Ready(_) if self.state.saving() || self.texture.is_some() => STATE_SAVING,
-            Fetch::Ready(doc) => {
-                let quality = preset_of(doc).map_or(CUSTOM, |p| p.name());
-                return STATE_USED_NEXT.replace("{quality}", quality);
-            }
-        }
-        .to_owned()
-    }
-
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        // The layout runs right to left: Done is the primary button, Restore defaults beside it.
-        if widgets::bar_button(ui, true, ButtonKind::Primary, None, DONE)
-            .on_hover_text(BACK_TO_LOD)
-            .clicked()
-        {
-            cx.shell.go_to = Some(View::Page(PageId::Lod));
-        }
-        let restorable = !self.state.restorable().is_empty();
-        let idle = !self.state.saving() && self.texture.is_none();
-        if widgets::bar_button(
-            ui,
-            restorable && idle,
-            ButtonKind::Quiet,
-            Some(Icon::Undo),
-            RESTORE,
-        )
-        .clicked()
-        {
-            self.ask_restore(cx);
-        }
-        // Undo restore puts back the settings the last restore kept; it is the only undo the generator offers.
-        if self.state.can_undo()
-            && widgets::bar_button(ui, idle, ButtonKind::Quiet, Some(Icon::Undo), UNDO).clicked()
-            && let Some(instance) = self.state.instance.clone()
-            // The shell moved to another Instance: the undo would land in the old one.
-            && cx.shell.instance.as_deref() == Some(instance.as_str())
-            && self.run(cx, Job::Undo, &undo_command(&instance))
-        {
-            self.state.busy = Busy::Undoing;
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
+impl LodSettings {
+    /// Takes in what happened since the last frame: the preference read once, the options read again on a return,
+    /// the Instance followed, the answers of the commands, the timeout of a read that never answers and the answer
+    /// of the Restore defaults dialog. It draws nothing; [`super::lod_settings::view`] builds what is drawn.
+    pub(super) fn update(&mut self, cx: &mut PageCx<'_>, ctx: &egui::Context) {
         self.read_prefs(cx);
         // The disclosure is closed on every visit, and the options are read again.
-        if self.visits.returned(ui.ctx()) {
+        if self.visits.returned(ctx) {
             self.state.advanced_open = false;
             if !self.state.saving() && !self.state.doc.is_pending() {
                 self.state.doc = Fetch::Idle;
@@ -531,11 +467,6 @@ impl Page for LodSettings {
             self.waiting_since = None;
         }
         let Some(instance) = self.state.instance.clone() else {
-            crate::blocks::notice_card(ui, &t, Mark::Info, TITLE, NO_INSTANCE, |ui| {
-                if widgets::button(ui, ButtonKind::Ghost, OPEN_SETTINGS).clicked() {
-                    cx.shell.go_to = Some(View::Page(PageId::Settings));
-                }
-            });
             return;
         };
         if self.state.doc == Fetch::Idle {
@@ -547,10 +478,9 @@ impl Page for LodSettings {
                 self.waiting_since = Some(std::time::Instant::now());
             }
             if self.read_timeout(std::time::Instant::now()) {
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
             } else if let Some(started) = self.waiting_since {
-                ui.ctx()
-                    .request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
+                ctx.request_repaint_after(READ_TIMEOUT.saturating_sub(started.elapsed()));
             }
         } else {
             self.waiting_since = None;
@@ -563,397 +493,109 @@ impl Page for LodSettings {
         {
             self.state.busy = Busy::Restoring;
         }
-        if self.state.run_in_progress() {
-            crate::blocks::working_card(ui, &t, RUN_NOTE, None);
+    }
+
+    /// Whether a change was written since the last ask, and forgets it: what the LOD page reads of the settings is
+    /// out of date then.
+    pub(super) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// The settings are read again, now or as soon as nothing is being saved: the LOD page changed them.
+    pub(super) fn reread(&mut self) {
+        if !self.state.saving() && !self.state.doc.is_pending() {
+            self.state.doc = Fetch::Idle;
         }
-        match self.state.doc.clone() {
-            Fetch::Idle | Fetch::Loading => {
-                waiting(ui, &t, STATE_READING, &show_command(&instance));
-            }
-            Fetch::Failed(why) => {
-                error_block(ui, &t, &UNREADABLE, Some(&why));
-                if widgets::button(ui, ButtonKind::Ghost, RETRY).clicked() {
-                    self.state.doc = Fetch::Idle;
+    }
+
+    /// Does what the person did in the settings.
+    pub(super) fn apply(&mut self, cx: &mut PageCx<'_>, acts: Vec<Act>) {
+        for act in acts {
+            self.apply_one(cx, act);
+        }
+    }
+
+    fn apply_one(&mut self, cx: &mut PageCx<'_>, act: Act) {
+        let Some(instance) = self.state.instance.clone() else {
+            return;
+        };
+        match act {
+            Act::Texture(size) => {
+                if self.state.doc.ready().and_then(texture_size) != Some(size) {
+                    self.set_texture(cx, &instance, size);
                 }
             }
-            Fetch::Ready(doc) => self.form(ui, cx, &t, &instance, &doc),
-        }
-    }
-
-    fn texts(&self) -> &'static [(&'static str, &'static str)] {
-        TEXTS
-    }
-
-    fn errors(&self) -> &'static [ErrorText] {
-        ERRORS
-    }
-}
-
-impl LodSettings {
-    fn form(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        instance: &str,
-        doc: &Doc,
-    ) {
-        self.fine_tune(ui, cx, t, instance, doc);
-        if let Some(why) = &self.state.problem {
-            error_block(ui, t, &NOT_RESTORED, Some(why));
-        }
-        if let Some(i) = self.advanced(ui, cx, t, doc) {
-            self.save(cx, i, instance);
-        }
-    }
-
-    /// The Advanced settings card: folded on every visit. Opened, it holds the warning, the "I understand" box that
-    /// unlocks the per-level and other risky settings, then every setting that is not a Fine-tune row. Returns the
-    /// field to save, when one was left changed.
-    #[allow(clippy::too_many_lines)] // one card of groups, in the order they are drawn
-    fn advanced(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        doc: &Doc,
-    ) -> Option<usize> {
-        let mut leave = None;
-        let busy = self.state.saving();
-        let open = self.state.advanced_open;
-        let mut toggled = false;
-        let tier1 = |k: &str| descriptor(k).is_some_and(|d| d.tier == 1);
-        widgets::card(ui, |ui| {
-            let head = widgets::section_header_open(ui, SECTION_ADVANCED, Some(open));
-            toggled = head.clicked();
-            if !open {
-                return;
-            }
-            widgets::row_frame(ui, false, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    mark(ui, t, Mark::Warning, WARNING_WORD);
-                    ui.label(BANNER);
-                });
-            });
-            let mut understood = self.state.understood;
-            widgets::row_frame(ui, false, |ui| {
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled_ui(!understood, |ui| {
-                            widgets::checkbox(ui, &mut understood, UNDERSTAND)
-                        })
-                        .inner
-                        .changed()
-                        && understood
-                    {
-                        self.understood_now(cx);
-                    }
-                    ui.add(egui::Label::new(UNDERSTAND).wrap());
-                });
-                if !self.state.understood {
-                    ui.label(
-                        RichText::new(LOCKED)
-                            .text_style(theme::secondary_style())
-                            .color(t.muted.color()),
-                    );
-                }
-                if self.prefs_note {
-                    // The preference could not be written: said, not dropped (the box is ticked for this visit).
-                    ui.label(
-                        RichText::new(PREFS_NOT_SAVED)
-                            .text_style(theme::secondary_style())
-                            .color(t.muted.color()),
-                    );
-                }
-            });
-            let unlocked = self.state.understood;
-            // The settings that only choose what is built are never locked; the risky ones below are.
-            for key in [
-                "worlds",
-                "output.terrain",
-                "output.land_textures",
-                "output.water",
-                "output.objects",
-                "output.trees",
-                "inclusion.exclude_plugins",
-                "inclusion.only_plugins",
-                "inclusion.exclude_records",
-                "inclusion.exclude_models",
-                "threads",
-                "memory_mib",
-            ]
-            .into_iter()
-            .filter(|k| tier1(k))
-            {
-                if let Some(i) = self.index(key)
-                    && field(ui, t, &mut self.state.fields[i], true, busy)
+            Act::Trees(i) => {
+                let Some(doc) = self.state.doc.ready() else {
+                    return;
+                };
+                if let Some(now) = tree_density(doc)
+                    && density_choice(now) != Some(i)
+                    && let Some((_, share)) = TREE_DENSITIES.get(i)
+                    && let Some(at) = self.index(TREE_DENSITY_KEY)
                 {
-                    leave = Some(i);
-                }
-                for w in doc.warnings.iter().filter(|w| w.key == key) {
-                    warning_line(ui, t, w);
+                    self.state.fields[at].draft = share.to_string();
+                    self.save(cx, at, &instance);
                 }
             }
-            for key in [
-                "allow_in_repo",
-                "objects.drop_under_terrain",
-                "objects.drop_under_water",
-                "objects.far_glow",
-                "terrain.drop_under_water",
-                "terrain.water_walls",
-                "terrain.water_shared_vertices",
-                "terrain.water_polygons",
-                "terrain.texture_scales",
-                "output.pack",
-            ] {
-                if let Some(i) = self.index(key)
-                    && field(ui, t, &mut self.state.fields[i], unlocked, busy)
+            Act::Retry => self.state.doc = Fetch::Idle,
+            Act::Restore => self.ask_restore(cx),
+            Act::Undo => {
+                // The shell moved to another Instance: the undo would land in the old one.
+                if cx.shell.instance.as_deref() == Some(instance.as_str())
+                    && self.run(cx, Job::Undo, &undo_command(&instance))
                 {
-                    leave = Some(i);
+                    self.state.busy = Busy::Undoing;
                 }
             }
-            for n in raul_drivers::lod::settings::LEVELS {
-                for field_name in [
-                    "quality",
-                    "max_vertices",
-                    "diffuse_size",
-                    "normal_size",
-                    "specular_alpha",
-                    "skirts",
-                ] {
-                    let key = format!("levels.{n}.{field_name}");
-                    if let Some(i) = self.index(&key)
-                        && field(ui, t, &mut self.state.fields[i], unlocked, busy)
-                    {
-                        leave = Some(i);
-                    }
+            Act::Advanced => self.state.advanced_open = !self.state.advanced_open,
+            Act::Understand => self.understood_now(cx),
+            Act::Leave(i) => {
+                if self
+                    .state
+                    .fields
+                    .get(i)
+                    .is_some_and(raul_ui_model::pages::lod_settings::Field::changed)
+                    && !self.state.saving()
+                {
+                    self.save(cx, i, &instance);
                 }
             }
-        });
-        if toggled {
-            self.state.advanced_open = !open;
-        }
-        leave
-    }
-
-    /// The Fine-tune card (`FINE-TUNE`): the settings the quality presets stand for, each a row with what it does.
-    /// lodwright builds the texture size and the tree density. How far LOD reaches and the far desert plants are
-    /// reserved in lodwright (they change no file), so they are not offered.
-    fn fine_tune(
-        &mut self,
-        ui: &mut egui::Ui,
-        cx: &mut PageCx<'_>,
-        t: &Tokens,
-        instance: &str,
-        doc: &Doc,
-    ) {
-        let now = texture_size(doc);
-        let density = tree_density(doc);
-        let busy = self.state.saving() || self.texture.is_some();
-        let mut picked = None;
-        let mut picked_density = None;
-        widgets::card(ui, |ui| {
-            widgets::section_header(ui, SECTION_FINE_TUNE);
-            tall_row(ui, TEXTURE_TITLE, TEXTURE_SUB, |ui| {
-                let labels: Vec<String> = TEXTURE_SIZES.iter().map(u32::to_string).collect();
-                let at = now
-                    .and_then(|n| TEXTURE_SIZES.iter().position(|s| *s == n))
-                    .unwrap_or(usize::MAX);
-                ui.add_enabled_ui(!busy, |ui| {
-                    picked = widgets::segmented(ui, &labels, at);
-                });
-            });
-            // Hidden when the generator does not list the option.
-            if let Some(now) = density {
-                tall_row(ui, TREES_TITLE, TREES_SUB, |ui| {
-                    let labels: Vec<String> = TREE_DENSITIES
-                        .iter()
-                        .map(|(n, _)| (*n).to_owned())
-                        .collect();
-                    ui.add_enabled_ui(!busy, |ui| {
-                        picked_density = widgets::segmented(
-                            ui,
-                            &labels,
-                            density_choice(now).unwrap_or(usize::MAX),
-                        );
-                    });
-                });
+            Act::Switch(i, on) => {
+                if let Some(f) = self.state.fields.get_mut(i) {
+                    f.draft = on.to_string();
+                    self.save(cx, i, &instance);
+                }
             }
-        });
-        if let Some(why) = &self.texture_problem {
-            error_block(ui, t, &TEXTURE_FAILED, Some(why));
-        }
-        if let Some(i) = picked
-            && let Some(size) = TEXTURE_SIZES.get(i)
-            && now != Some(*size)
-        {
-            self.set_texture(cx, instance, *size);
-        }
-        if let Some(i) = picked_density
-            && let Some(now) = density
-            && density_choice(now) != Some(i)
-            && let Some((_, share)) = TREE_DENSITIES.get(i)
-            && let Some(at) = self.index(TREE_DENSITY_KEY)
-        {
-            self.state.fields[at].draft = share.to_string();
-            self.save(cx, at, instance);
         }
     }
 
-    fn index(&self, key: &str) -> Option<usize> {
+    pub(super) fn index(&self, key: &str) -> Option<usize> {
         self.state.fields.iter().position(|f| f.row.key == key)
     }
 }
 
-fn warning_line(ui: &mut egui::Ui, t: &Tokens, w: &Warning) {
-    widgets::row_frame(ui, false, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            mark(ui, t, Mark::Warning, WARNING_WORD);
-            let text = match &w.value {
-                Some(v) => format!("{v}: {}", warning_text(w)),
-                None => warning_text(w),
-            };
-            ui.label(RichText::new(text).color(shell::severity_colour(t, Severity::Warning)));
-        });
-    });
-}
-
-/// A tall row (`min-height:64px`): a title with its help under it and the control at the right.
-fn tall_row(ui: &mut egui::Ui, title: &str, help: &str, control: impl FnOnce(&mut egui::Ui)) {
-    widgets::row_frame(ui, false, |ui| {
-        ui.set_min_height(
-            crate::layout::ROW_TALL_HEIGHT - 2.0 * widgets::sizes::ROW_FRAME_PADDING_Y,
-        );
-        ui.horizontal(|ui| {
-            ui.spacing_mut().interact_size.y = 0.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
-                ui.label(title);
-                ui.label(
-                    RichText::new(help)
-                        .size(widgets::sizes::ROW_SUB_SIZE)
-                        .color(theme::display(ui.ctx()).tokens().muted.color()),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
-        });
-    });
-}
-
-/// One option as a row: its name and help at the left, then a switch (it saves when clicked) or a text field (saves
-/// when left) under them, its default, and its mark. Returns true when it has a change to save.
-#[allow(clippy::too_many_lines)] // the switch row and the text row of one option
-fn field(ui: &mut egui::Ui, t: &Tokens, f: &mut Field, enabled: bool, busy: bool) -> bool {
-    let mut leave = false;
-    let d = descriptor(&f.row.key);
-    let label = d.map_or_else(|| f.row.key.clone(), |d| d.label.to_owned());
-    let label = label.as_str();
-    // The four terrain levels share their labels: the level comes first in what is drawn.
-    let shown = level_of(&f.row.key).map_or_else(
-        || label.to_owned(),
-        |n| format!("{} · {label}", LEVEL.replace("{n}", &n.to_string())),
-    );
-    let help = d.map_or("", |d| d.help);
-    let saving = f.save == Save::Saving;
-    let editable = enabled && !busy;
-    let state_mark = |ui: &mut egui::Ui, f: &Field| match &f.save {
-        Save::Saving => mark(ui, t, Mark::Working, MARK_SAVING),
-        Save::Refused(_) | Save::Failed(_) => mark(ui, t, Mark::Problem, MARK_NOT_SAVED),
-        Save::Idle if f.row.overridden => mark(ui, t, Mark::Info, MARK_SET),
-        Save::Idle => {}
-    };
-    let help_line = |ui: &mut egui::Ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new(help)
-                    .text_style(theme::secondary_style())
-                    .color(t.muted.color()),
-            )
-            .wrap(),
-        );
-    };
-    widgets::row_frame(ui, false, |ui| {
-        if f.row.kind == Kind::Switch {
-            // The name and help take what the switch leaves, so a long help never runs under it.
-            let text_width =
-                (ui.available_width() - widgets::sizes::SWITCH_WIDTH - widgets::sizes::ROW_GAP)
-                    .max(120.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = widgets::sizes::ROW_GAP;
-                let text = ui.allocate_ui_with_layout(
-                    egui::vec2(text_width, 0.0),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.set_width(text_width);
-                        ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
-                        ui.spacing_mut().interact_size.y = 0.0;
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(&shown);
-                            state_mark(ui, f);
-                        });
-                        help_line(ui);
-                    },
-                );
-                // The switch sits at the right end, centred on the text beside it.
-                let mut on = f.draft == "true";
-                ui.vertical(|ui| {
-                    ui.add_space(
-                        ((text.response.rect.height() - widgets::sizes::SWITCH_HEIGHT) / 2.0)
-                            .max(0.0),
-                    );
-                    if ui
-                        .add_enabled_ui(editable, |ui| widgets::switch(ui, &mut on, label))
-                        .inner
-                        .changed()
-                    {
-                        f.draft = on.to_string();
-                        leave = true;
-                    }
-                });
-            });
-        } else {
-            let mut label_id = None;
-            ui.spacing_mut().item_spacing.y = widgets::sizes::ROW_SUB_GAP;
-            ui.scope(|ui| {
-                // The name line is as high as its text, not as a button.
-                ui.spacing_mut().interact_size.y = 0.0;
-                ui.horizontal_wrapped(|ui| {
-                    label_id = Some(ui.label(&shown).id);
-                    state_mark(ui, f);
-                });
-            });
-            help_line(ui);
-            let hint = if f.row.kind == Kind::Scales {
-                SCALES_HINT
-            } else if matches!(f.row.kind, Kind::Names | Kind::Records) {
-                LIST_HINT
-            } else {
-                ""
-            };
-            // The field fills the row.
-            let mut response = crate::widgets::TextField::new(&mut f.draft, hint)
-                .enabled(editable && !saving)
-                .show(ui);
-            if let Some(id) = label_id {
-                response = response.labelled_by(id);
-            }
-            if response.lost_focus() && f.changed() && !saving {
-                leave = true;
-            }
-            let default = default_text(&f.row);
-            if !default.is_empty() {
-                ui.label(
-                    RichText::new(default)
-                        .text_style(theme::secondary_style())
-                        .color(t.muted.color()),
-                );
-            }
-        }
-    });
-    if let Save::Refused(why) | Save::Failed(why) = &f.save {
-        error_block(ui, t, &NOT_SAVED, Some(why));
-    }
-    leave
+/// What the person did in the settings of the LOD page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Act {
+    /// A texture size was chosen.
+    Texture(u32),
+    /// A tree density (the index in the table of densities) was chosen.
+    Trees(usize),
+    /// Try again after a read that failed.
+    Retry,
+    /// Restore defaults.
+    Restore,
+    /// Undo restore.
+    Undo,
+    /// Show or hide the advanced settings.
+    Advanced,
+    /// The "I understand" box was ticked.
+    Understand,
+    /// The text field of the setting at this index was left.
+    Leave(usize),
+    /// The switch of the setting at this index was turned.
+    Switch(usize, bool),
 }
 
 const INSTANCE: &str = "/users/player/raul-storage/instance";
@@ -1003,10 +645,7 @@ fn doc(set: &[(&str, Value)]) -> Doc {
 }
 
 fn fixture(name: &'static str, state: State) -> Fixture {
-    let mut f = Fixture::new(name, LodSettings::with(state));
-    f.shell.instance = Some(INSTANCE.to_owned());
-    f.shell.new_vegas = Some("/games/steamapps/common/Fallout New Vegas".to_owned());
-    f
+    super::lod::settings_fixture(name, LodSettings::with(state))
 }
 
 /// The states the tests run.
@@ -1064,24 +703,24 @@ pub fn fixtures() -> Vec<Fixture> {
     );
     vec![
         fixture(
-            "loading",
+            "settings-loading",
             State {
                 instance: Some(INSTANCE.to_owned()),
                 doc: Fetch::Loading,
                 ..State::default()
             },
         ),
-        fixture("defaults", State::loaded(INSTANCE, doc(&[]))),
-        fixture("changed", State::loaded(INSTANCE, changed)),
-        fixture("advanced-locked", locked),
-        fixture("advanced-open", open),
-        fixture("saving", saving),
-        fixture("refused", refused),
-        fixture("restored", State::loaded(INSTANCE, restored_doc)),
-        fixture("run-in-progress", State::loaded(INSTANCE, running)),
-        fixture("restore-failed", failed),
+        fixture("settings-defaults", State::loaded(INSTANCE, doc(&[]))),
+        fixture("settings-changed", State::loaded(INSTANCE, changed)),
+        fixture("settings-advanced-locked", locked),
+        fixture("settings-advanced-open", open),
+        fixture("settings-saving", saving),
+        fixture("settings-refused", refused),
+        fixture("settings-restored", State::loaded(INSTANCE, restored_doc)),
+        fixture("settings-run-in-progress", State::loaded(INSTANCE, running)),
+        fixture("settings-restore-failed", failed),
         fixture(
-            "error",
+            "settings-error",
             State {
                 instance: Some(INSTANCE.to_owned()),
                 doc: Fetch::Failed(
@@ -1091,7 +730,7 @@ pub fn fixtures() -> Vec<Fixture> {
             },
         ),
         fixture(
-            "long-text",
+            "settings-long-text",
             State::loaded(INSTANCE, doc(&[("worlds", json!(long_worlds))])),
         ),
     ]
@@ -1152,7 +791,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "advanced-locked")
+            .find(|f| f.name == "settings-advanced-locked")
             .unwrap();
         let app = App::fixture(
             fixture,
@@ -1171,9 +810,11 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        h.get_by_label(LABEL_THREADS).click();
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, LABEL_THREADS)
+            .click();
         h.run_steps(2);
-        h.get_by_label(LABEL_THREADS).type_text("4");
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, LABEL_THREADS)
+            .type_text("4");
         h.run_steps(2);
         h.key_press(egui::Key::Enter);
         for _ in 0..50 {
@@ -1199,7 +840,7 @@ mod tests {
         let exec = Arc::new(Recording::default());
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "restored")
+            .find(|f| f.name == "settings-restored")
             .unwrap();
         let app = App::fixture(
             fixture,
@@ -1239,7 +880,7 @@ mod tests {
     fn choosing_a_tree_density_saves_trees_density() {
         let exec = Arc::new(Recording::default());
         let shown = fixture(
-            "density",
+            "settings-density",
             State::loaded(INSTANCE, doc(&[("trees.density", json!(1.0))])),
         );
         let app = App::fixture(
@@ -1259,8 +900,15 @@ mod tests {
                 app
             });
         h.run_steps(4);
-        assert!(h.query_by_label(TREES_TITLE).is_some());
-        h.get_by_label("Sparse").click();
+        assert!(
+            h.query_by_role_and_label(egui::accesskit::Role::ComboBox, TREES_TITLE)
+                .is_some()
+        );
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, TREES_TITLE)
+            .click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::ListBoxOption, "Sparse")
+            .click();
         for _ in 0..50 {
             h.run_steps(2);
             if exec
@@ -1306,7 +954,7 @@ mod tests {
     fn every_terrain_level_has_the_shine_row_in_the_advanced_settings() {
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "advanced-open")
+            .find(|f| f.name == "settings-advanced-open")
             .unwrap();
         let app = App::fixture(
             fixture,
@@ -1347,7 +995,7 @@ mod tests {
         use raul_drivers::lod::settings::catalogue as c;
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "advanced-open")
+            .find(|f| f.name == "settings-advanced-open")
             .unwrap();
         let app = App::fixture(
             fixture,
@@ -1372,7 +1020,14 @@ mod tests {
             4,
             "one for each level"
         );
-        assert_eq!(h.query_all_by_label(c::TERRAIN_DROP_UNDER_WATER).count(), 1);
+        assert_eq!(
+            h.query_all_by_role_and_label(
+                egui::accesskit::Role::TextInput,
+                c::TERRAIN_DROP_UNDER_WATER
+            )
+            .count(),
+            1
+        );
         for label in [c::WATER_WALLS, c::WATER_SHARED_VERTICES, c::WATER_POLYGONS] {
             assert_eq!(
                 h.query_all_by_role_and_label(egui::accesskit::Role::Switch, label)
@@ -1381,7 +1036,11 @@ mod tests {
                 "{label}"
             );
         }
-        assert_eq!(h.query_all_by_label(c::TEXTURE_SCALES).count(), 1);
+        assert_eq!(
+            h.query_all_by_role_and_label(egui::accesskit::Role::TextInput, c::TEXTURE_SCALES)
+                .count(),
+            1
+        );
         assert_eq!(
             h.query_all_by_role_and_label(egui::accesskit::Role::Switch, c::PACK)
                 .count(),
@@ -1390,19 +1049,29 @@ mod tests {
     }
 
     #[test]
-    fn the_header_says_no_instance_when_there_is_none_even_before_the_read() {
-        assert_eq!(
-            LodSettings::with(State::default()).state_line(),
-            STATE_NO_INSTANCE
-        );
-        assert_eq!(
+    fn the_view_follows_the_state_of_the_read() {
+        use super::view::TuneBody;
+        let reading = |doc| {
             LodSettings::with(State {
                 instance: Some(INSTANCE.to_owned()),
+                doc,
                 ..State::default()
             })
-            .state_line(),
-            STATE_READING
-        );
+            .view()
+        };
+        assert_eq!(reading(Fetch::Idle).body, TuneBody::Reading);
+        assert_eq!(reading(Fetch::Loading).body, TuneBody::Reading);
+        match reading(Fetch::Failed("It broke.".into())).body {
+            TuneBody::Failed(p) => {
+                assert_eq!(p.what, UNREADABLE.what);
+                assert!(p.details.ends_with("It broke."));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            reading(Fetch::Ready(doc(&[]))).body,
+            TuneBody::Ready(_)
+        ));
     }
 
     #[test]
@@ -1465,8 +1134,7 @@ mod tests {
             "lod-settings-undo",
         ];
         // While nothing new succeeds, the error stays.
-        let mut f = Fixture::new("lod-settings-texture-error", with_texture_error(true));
-        f.shell.instance = Some(INSTANCE.to_owned());
+        let f = crate::pages::lod::settings_fixture("texture-error", with_texture_error(true));
         let app = App::fixture(
             f,
             Jobs::new(Arc::new(Recording::default())).scripted(&scripted),
@@ -1484,11 +1152,8 @@ mod tests {
         );
 
         // A read that works clears it.
-        let mut f = Fixture::new(
-            "lod-settings-texture-error-cleared",
-            with_texture_error(false),
-        );
-        f.shell.instance = Some(INSTANCE.to_owned());
+        let f =
+            crate::pages::lod::settings_fixture("texture-error-cleared", with_texture_error(false));
         let app = App::fixture(
             f,
             Jobs::new(Arc::new(Recording::default())).scripted(&scripted),
@@ -1501,13 +1166,16 @@ mod tests {
             });
         for _ in 0..50 {
             h.run_steps(2);
-            if h.query_by_label(TEXTURE_TITLE).is_some() {
+            if h.query_by_role_and_label(egui::accesskit::Role::ComboBox, TEXTURE_TITLE)
+                .is_some()
+            {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(
-            h.query_by_label(TEXTURE_TITLE).is_some(),
+            h.query_by_role_and_label(egui::accesskit::Role::ComboBox, TEXTURE_TITLE)
+                .is_some(),
             "the settings were read"
         );
         assert!(
@@ -1518,8 +1186,8 @@ mod tests {
 
     #[test]
     fn a_preference_that_could_not_be_saved_says_so() {
-        let mut f = Fixture::new(
-            "lod-settings-prefs-note",
+        let f = crate::pages::lod::settings_fixture(
+            "prefs-note",
             LodSettings {
                 prefs_note: true,
                 ..LodSettings::with(State {
@@ -1529,7 +1197,6 @@ mod tests {
                 })
             },
         );
-        f.shell.instance = Some(INSTANCE.to_owned());
         let app = App::fixture(
             f,
             Jobs::new(Arc::new(Recording::default())).scripted(&[
@@ -1626,8 +1293,8 @@ mod tests {
                     ui.ctx().request_repaint();
                     return;
                 }
-                page.ui(
-                    ui,
+                let ctx = ui.ctx().clone();
+                page.update(
                     &mut PageCx {
                         tokens: &crate::theme::DARK,
                         shell: &mut shell,
@@ -1635,11 +1302,19 @@ mod tests {
                         jobs: &mut jobs,
                         repaint: None,
                     },
+                    &ctx,
                 );
-                seen.borrow_mut().get_or_insert_with(|| page.state_line());
+                let view = page.view();
+                seen.borrow_mut().get_or_insert_with(|| view.body.clone());
+                super::ui::show(
+                    ui,
+                    &view,
+                    &mut page.state.fields,
+                    &super::ui::Acts::default(),
+                );
             });
         h.run_steps(2);
-        assert_eq!(first.borrow().as_deref(), Some(STATE_READING));
+        assert_eq!(first.borrow().clone(), Some(super::view::TuneBody::Reading));
         assert!(h.query_by_label(STATE_READING).is_some());
     }
 
@@ -1647,7 +1322,7 @@ mod tests {
     fn a_fine_tune_text_field_fills_its_row_at_900_points() {
         let fixture = fixtures()
             .into_iter()
-            .find(|f| f.name == "advanced-locked")
+            .find(|f| f.name == "settings-advanced-locked")
             .unwrap();
         let app = App::fixture(
             fixture,
@@ -1667,7 +1342,7 @@ mod tests {
         let switch = h
             .get_by_role_and_label(egui::accesskit::Role::Switch, LABEL_ALLOW_IN_REPO)
             .rect();
-        assert!(field.width() > 420.0, "{field:?}");
+        assert!(field.width() > 180.0, "{field:?}");
         assert!(
             (switch.right() - field.right()).abs() <= 24.0,
             "the field ends where the row does: {field:?} {switch:?}"

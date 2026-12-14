@@ -10,9 +10,11 @@
 //! fill, so adding a page's state never needs an edit outside it.
 
 pub mod benchmarks;
+pub mod collection_fomod;
 pub mod display;
 pub mod game_settings;
 pub mod home;
+pub mod installer_choices;
 pub mod load_order;
 pub mod lod;
 pub mod lod_quality;
@@ -150,20 +152,17 @@ pub enum Flow {
     Setup,
     /// Setting up Tale of Two Wastelands (UI-RULES P4).
     Ttw,
-    /// The LOD settings of the Instance's Profile, reached from the LOD page.
-    LodSettings,
 }
 
 impl Flow {
     /// Every flow.
-    pub const ALL: [Flow; 3] = [Flow::Setup, Flow::Ttw, Flow::LodSettings];
+    pub const ALL: [Flow; 2] = [Flow::Setup, Flow::Ttw];
 
     /// A stable name for logs, tests and snapshot files.
     pub fn slug(self) -> &'static str {
         match self {
             Flow::Setup => "setup",
             Flow::Ttw => "ttw",
-            Flow::LodSettings => "lod-settings",
         }
     }
 }

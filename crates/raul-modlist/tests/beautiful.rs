@@ -79,3 +79,19 @@ fn the_nuclear_trees_are_moved_to_win_over_the_flora_project() {
     let pos = |id: &str| list.mods.iter().position(|m| m.id == id).unwrap();
     assert!(pos("nuclear-trees-vanilla") > pos("s3-mojave-flora-project"));
 }
+
+#[test]
+fn a_file_tagged_mod_pub_is_never_a_nexus_entry_() {
+    use raul_modlist::Source;
+    for m in &beautiful().mods {
+        let named = match &m.source {
+            Source::Nexus { file_name, .. } => file_name.as_deref(),
+            _ => None,
+        };
+        assert!(
+            !named.is_some_and(|f| f.contains("[mod.pub]") || f.contains("[eddoursul.win]")),
+            "{} is a mod.pub file and not a Nexus one",
+            m.id
+        );
+    }
+}

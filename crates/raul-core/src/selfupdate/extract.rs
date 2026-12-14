@@ -353,6 +353,22 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) -> Result<(), Error> {
     Ok(())
 }
 
+/// The files the inventory in `dir` lists, and the inventory itself, sorted; the files themselves are not read. This is
+/// what an install put there, for finding the files a newer version no longer has.
+///
+/// # Errors
+/// [`Error::NoInventory`] or [`Error::BadInventory`].
+pub fn listed(dir: &Path) -> Result<Vec<String>, Error> {
+    let text = std::fs::read_to_string(dir.join(INVENTORY)).map_err(|_| Error::NoInventory)?;
+    let mut unit: Vec<String> = parse_inventory(&text)?
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    unit.push(INVENTORY.to_owned());
+    unit.sort();
+    Ok(unit)
+}
+
 /// Check the unpacked unit in `dir` against its inventory: every listed file is there and matches, and nothing else
 /// is there. Returns the files of the unit (the listed ones and the inventory itself), sorted, ready for the swap.
 ///

@@ -62,6 +62,13 @@ impl InProcessExec {
             .collect()
     }
 
+    /// Writes a run that did not succeed to the failure log, unless this exec keeps no run log.
+    fn log_failure(&self, args: &[String], out: &Output) {
+        if self.context.run_log() {
+            crate::failure_log::record(self.context.config_folder().as_deref(), args, out);
+        }
+    }
+
     /// The context its commands run in.
     pub fn context(&self) -> &Context {
         &self.context
@@ -91,11 +98,13 @@ impl Exec for InProcessExec {
         let mut err = Vec::new();
         let code = guarded(|| raul_cli::run_in(&self.context, &args, &mut out, &mut err))?;
         out.finish();
-        Ok(Output {
+        let output = Output {
             code: Some(i64::from(code)),
             stdout: out.into_string(),
             stderr: String::from_utf8_lossy(&err).into_owned(),
-        })
+        };
+        self.log_failure(&args, &output);
+        Ok(output)
     }
 
     /// Runs `raul <args>` on a worker thread and asks it to stop when `cancel` is requested.
@@ -160,17 +169,21 @@ impl Exec for InProcessExec {
                 text.push('\n');
             }
             text.push_str(STOPPED);
-            return Ok(Output {
+            let output = Output {
                 code: None,
                 stdout: lines.into_string(),
                 stderr: text,
-            });
+            };
+            self.log_failure(args, &output);
+            return Ok(output);
         }
-        Ok(Output {
+        let output = Output {
             code: Some(i64::from(code)),
             stdout: lines.into_string(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
-        })
+        };
+        self.log_failure(args, &output);
+        Ok(output)
     }
 }
 
@@ -356,6 +369,33 @@ mod tests {
 
     fn args(words: &[&str]) -> Vec<String> {
         words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_failed_run_is_written_to_the_failure_log_and_a_good_one_is_not() {
+        let d = std::env::temp_dir().join(format!("raul-inproc-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let exec = InProcessExec::with_context(Context::new().with_config_folder(&d));
+        exec.run(&args(&["version", "--json"])).unwrap();
+        assert!(!crate::failure_log::path_in(&d).exists());
+        let out = exec
+            .run(&args(&["no-such-command", "--key", "sekrit"]))
+            .unwrap();
+        assert_ne!(out.code, Some(0));
+        let log = std::fs::read_to_string(crate::failure_log::path_in(&d)).unwrap();
+        assert!(log.contains("raul no-such-command --key <hidden>"), "{log}");
+        assert!(!log.contains("sekrit"));
+        let quiet =
+            InProcessExec::with_context(Context::new().with_config_folder(&d).without_run_log());
+        let before = log.len();
+        quiet.run(&args(&["no-such-command"])).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(crate::failure_log::path_in(&d))
+                .unwrap()
+                .len(),
+            before
+        );
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -43,6 +43,48 @@ pub fn download_missing(list: &str, instance: &str, profile: &str) -> Command {
     )
 }
 
+/// [`download_missing`] for the one Mod `mod_id` of the list (the row's own Download): the same fill, so the same
+/// stream of events, for that Mod's file only.
+pub fn download_one(list: &str, instance: &str, profile: &str, mod_id: &str) -> Command {
+    Command::write(
+        "modlist-fill",
+        2,
+        &[
+            "modlist",
+            "fill",
+            list,
+            "--instance",
+            instance,
+            "--profile",
+            profile,
+            "--no-install",
+            "--only",
+            mod_id,
+        ],
+    )
+}
+
+/// The command that installs the one Mod `mod_id` of `list` from the downloads folder into `profile` (the row's own
+/// Install): `raul modlist install` for that Mod only, with no plugin sort, which the page offers after.
+pub fn install_one(list: &str, instance: &str, profile: &str, mod_id: &str) -> Command {
+    Command::write(
+        "modlist-install",
+        2,
+        &[
+            "modlist",
+            "install",
+            list,
+            "--instance",
+            instance,
+            "--profile",
+            profile,
+            "--no-sort",
+            "--only",
+            mod_id,
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +166,29 @@ mod tests {
         assert!(c.writes);
         assert_eq!(c.words.last().map(String::as_str), Some("--no-install"));
         assert!(c.shown().contains("--no-install"));
+    }
+
+    #[test]
+    fn a_single_download_names_its_mod_and_stops_before_the_install() {
+        let c = download_one("tiny", "/inst", "Default", "alpha");
+        assert_eq!(c.id, "modlist-fill");
+        assert!(c.writes);
+        assert!(c.words.iter().any(|w| w == "--no-install"));
+        assert_eq!(
+            c.words[c.words.len() - 2..],
+            ["--only".to_owned(), "alpha".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_single_install_names_its_mod_and_skips_the_sort() {
+        let c = install_one("tiny", "/inst", "Default", "alpha");
+        assert!(c.writes);
+        assert!(c.words.iter().any(|w| w == "--no-sort"));
+        assert_eq!(
+            c.words[c.words.len() - 2..],
+            ["--only".to_owned(), "alpha".to_owned()]
+        );
     }
 
     #[test]

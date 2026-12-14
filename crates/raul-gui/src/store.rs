@@ -75,6 +75,10 @@ pub struct ProfileData {
     pub benchmark: BenchmarkRecord,
     /// The log of the Stability tests page: the warnings and errors of the last runs.
     pub test_log: Vec<raul_ui_model::pages::mods_test::LogLine>,
+    /// The runs before the one the log holds, oldest first.
+    pub test_runs: Vec<raul_ui_model::pages::mods_test::RunLog>,
+    /// The facts of the run the log holds.
+    pub test_run: Option<raul_ui_model::pages::mods_test::RunMeta>,
 }
 
 impl Default for AppState {
@@ -132,6 +136,32 @@ impl AppState {
     pub fn set_test_log(&mut self, log: Vec<raul_ui_model::pages::mods_test::LogLine>) {
         let id = self.active_profile().to_owned();
         self.per_profile.entry(id).or_default().test_log = log;
+    }
+
+    /// The older runs and the facts of the current one, of the active profile.
+    pub fn test_runs(
+        &self,
+    ) -> (
+        Vec<raul_ui_model::pages::mods_test::RunLog>,
+        Option<raul_ui_model::pages::mods_test::RunMeta>,
+    ) {
+        self.per_profile
+            .get(self.active_profile())
+            .map_or_else(Default::default, |p| {
+                (p.test_runs.clone(), p.test_run.clone())
+            })
+    }
+
+    /// Replaces the older runs and the facts of the current one, of the active profile.
+    pub fn set_test_runs(
+        &mut self,
+        runs: Vec<raul_ui_model::pages::mods_test::RunLog>,
+        run: Option<raul_ui_model::pages::mods_test::RunMeta>,
+    ) {
+        let id = self.active_profile().to_owned();
+        let data = self.per_profile.entry(id).or_default();
+        data.test_runs = runs;
+        data.test_run = run;
     }
 
     /// Replaces the stability data of the active profile.
@@ -295,12 +325,14 @@ mod tests {
 
     fn run(avg: f64) -> raul_ui_service::benchmark::BenchmarkResult {
         raul_ui_service::benchmark::BenchmarkResult {
+            routes: Vec::new(),
             at_secs: 1,
             avg_fps: avg,
             low1_fps: 30.0,
             frame_ms: 18.0,
             p99_ms: 25.0,
             samples: vec![avg],
+            capped: Vec::new(),
         }
     }
 

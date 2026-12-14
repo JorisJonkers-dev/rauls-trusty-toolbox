@@ -12,6 +12,7 @@ pub mod history;
 mod include_rules;
 mod inproc;
 mod marker;
+pub mod masters;
 mod mods;
 mod run_lock;
 pub mod settings;
@@ -449,6 +450,8 @@ pub struct Plan {
     /// The output folder may lie inside a git working tree: the Profile's settings or the run allow it. lodwright is
     /// told so, since it checks too; it is not part of the request.
     pub allow_in_repo: bool,
+    /// The plugins left out because a master is missing, with what they need: not in `plugins`, not in the request.
+    pub left_out: Vec<masters::LeftOut>,
 }
 
 /// Build the request for `profile` of `instance`: the active plugins in Load order, the Staging tree's `Data`
@@ -472,7 +475,7 @@ pub fn plan(
 ) -> Result<Plan, String> {
     let settings = Settings::load(instance, profile)?;
     let allow_in_repo = allow_in_repo || settings.allow_in_repo;
-    let (plugins, data_folder) = inputs(instance, profile)?;
+    let (plugins, data_folder, left_out) = inputs(instance, profile)?;
     let absolute = |p: &Path| std::path::absolute(p).map_err(|e| format!("{}: {e}", p.display()));
     let output_dir = output_dir(&absolute(&instance.root)?, profile);
     // lodwright's own rule for the output folder, checked before it is asked.
@@ -549,11 +552,15 @@ pub fn plan(
         output_dir,
         request,
         allow_in_repo,
+        left_out,
     })
 }
 
 /// The Profile's active plugins in Load order and its Staging tree's `Data` folder (absolute).
-fn inputs(instance: &NvmodInstance, profile: &str) -> Result<(Vec<String>, PathBuf), String> {
+fn inputs(
+    instance: &NvmodInstance,
+    profile: &str,
+) -> Result<(Vec<String>, PathBuf, Vec<masters::LeftOut>), String> {
     let slots =
         nvmod_loadorder::read_slots(&instance.profile_dir(profile)).map_err(|e| describe(&e))?;
     let plugins: Vec<String> = slots
@@ -570,7 +577,23 @@ fn inputs(instance: &NvmodInstance, profile: &str) -> Result<(Vec<String>, PathB
     let data_folder = nvmod_loadorder::staging_data(instance, profile).map_err(|e| describe(&e))?;
     let data_folder =
         std::path::absolute(&data_folder).map_err(|e| format!("{}: {e}", data_folder.display()))?;
-    Ok((plugins, data_folder))
+    // A plugin whose master is missing cannot load in the game and would make lodwright refuse the whole Load order:
+    // it and what needs it are left out, and the run says so.
+    let (plugins, left_out) = masters::split(plugins, &data_folder);
+    if plugins.is_empty() {
+        return Err(format!(
+            "every active plugin of profile `{profile}` is left out because a master is missing"
+        ));
+    }
+    Ok((plugins, data_folder, left_out))
+}
+
+/// The plugins `profile`'s run would leave out because a master is missing, and what each needs.
+///
+/// # Errors
+/// The Load order or the Staging tree cannot be read, or every plugin is left out.
+pub fn left_out(instance: &NvmodInstance, profile: &str) -> Result<Vec<masters::LeftOut>, String> {
+    inputs(instance, profile).map(|(_, _, left)| left)
 }
 
 /// What the settings of `profile` would quietly build nothing for: world names no plugin defines, inclusion rules
@@ -583,15 +606,18 @@ pub fn settings_warnings(instance: &NvmodInstance, profile: &str) -> Vec<setting
         return Vec::new();
     };
     let found = inputs(instance, profile);
-    let plugins = found.as_ref().ok().map(|(p, _)| p.as_slice());
+    let plugins = found.as_ref().ok().map(|(p, _, _)| p.as_slice());
     let worlds = if s.worlds.is_empty() {
         Ok(Vec::new())
     } else {
-        found.as_ref().map_err(Clone::clone).and_then(|(p, data)| {
-            lodwright_api::load::load_worlds(data, p)
-                .map(|w| w.iter().map(|w| w.name().to_owned()).collect())
-                .map_err(|e| e.summary)
-        })
+        found
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|(p, data, _)| {
+                lodwright_api::load::load_worlds(data, p)
+                    .map(|w| w.iter().map(|w| w.name().to_owned()).collect())
+                    .map_err(|e| e.summary)
+            })
     };
     settings::warnings(&s, plugins, worlds.as_deref().map_err(String::as_str))
 }

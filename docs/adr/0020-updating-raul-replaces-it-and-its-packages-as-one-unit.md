@@ -3,6 +3,8 @@ status: proposed
 date: 2026-11-19
 ---
 Amended by [ADR-0026](0026-the-engine-updates-on-its-own-and-works-with-any-launcher.md): the engine build leaves the install unit and updates on its own, reusing this ADR's swap and rollback.
+Amended by [ADR-0031](0031-macos-updates-replace-the-app-bundle-in-place.md): the macOS entry of "Out of scope" and the
+dmg row below are replaced; a Mac app bundle updates in place from its own archive with this ADR's swap and rollback.
 
 # Updating raul replaces it and its packages as one unit, and rolls back
 
@@ -36,7 +38,7 @@ Only the Toolbox's own GitHub Release, over HTTPS. A release holds the installer
 | portable zip | `raul-<v>-windows-x64-portable.zip` | as above |
 | NSIS `-setup.exe` (per user) | none in the first version | see Behaviour per installer |
 | deb | none | `raul` does not update a package the system owns |
-| dmg | none in this ADR | see Out of scope |
+| dmg | none; the app bundle it installs updates from `raul-<v>-macos-universal.app.tar.gz` | see ADR-0031 |
 | Nix | none | updates through Nix |
 
 Which install this is, is decided from where the running `raul` is: `$APPIMAGE` set means AppImage; a path under
@@ -118,7 +120,7 @@ use cannot be deleted; it is retried at the next start and never blocks an updat
   portable zip's, but the installer also owns shortcuts, the uninstall entry and its file list; a swap would leave
   the Apps list showing the old version and the uninstaller unaware of files a newer version adds. Until a helper can
   run the new installer (option (c)), an NSIS install shows the new version and the link to the release page.
-- **dmg**: see "Out of scope". **Nix**: the page says `raul` was installed with Nix and updates there.
+- **dmg**: the app bundle it installs is updated as ADR-0031 says. **Nix**: the page says `raul` was installed with Nix and updates there.
 
 ## Opt-in network use
 
@@ -157,8 +159,9 @@ file), then the GUI buttons.
 
 ## Out of scope
 
-- **macOS**: updates through the page link only. Opening a dmg needs `hdiutil` (a process) and a bundle swap interacts
-  with Gatekeeper. Notarisation is not decided here.
+- ~~**macOS**: updates through the page link only.~~ Superseded by
+  [ADR-0031](0031-macos-updates-replace-the-app-bundle-in-place.md): the app bundle updates in place from its own archive,
+  with no dmg and no `hdiutil`. Notarisation is still not decided.
 - **Nix packages** update through Nix; **deb** through the package manager.
 - Silent background installs, release channels, pre-releases and choosing an older version except by `--allow-older`.
 - Updating the Rolling-channel engine builds (ADR-0011) and anything under #260/#353.

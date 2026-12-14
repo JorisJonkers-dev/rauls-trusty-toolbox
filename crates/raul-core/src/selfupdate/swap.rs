@@ -53,6 +53,10 @@ pub struct Entry {
     pub path: String,
     /// Whether an installed copy existed before the swap (a file new in this version has none).
     pub had_old: bool,
+    /// A file of the old version that the new one no longer has: it is moved to the previous version and nothing takes
+    /// its place. Journals written before this field read as `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
 }
 
 /// Why a swap, a recovery or a rollback did not happen.
@@ -270,13 +274,31 @@ fn mv(from: &Path, to: &Path) -> Result<(), Error> {
 /// [`Error::BadPath`] or [`Error::NotStaged`] before anything is touched; [`Error::Unsettled`] when an earlier swap is
 /// still recorded as running; [`Error::Io`] when a rename fails, in which case the files already moved are put back.
 pub fn apply(root: &Path, files: &[String], from: &str, to: &str) -> Result<(), Error> {
-    apply_until(root, files, from, to, usize::MAX)
+    apply_until(root, files, &[], from, to, usize::MAX)
 }
 
-/// [`apply`] that stops dead after `renames` renames, as a crash would, leaving the journal as it stands.
+/// [`apply`] that also takes out `retired`: installed files of the old version that the new one does not have (an app
+/// bundle, ADR-0031). Each is journaled and moved to the previous version with nothing put in its place, so [`recover`]
+/// and [`rollback`] bring it back with the rest. A retired path that is not installed is skipped; one that is also in
+/// `files`, in any letter case, is replaced, not retired.
+///
+/// # Errors
+/// As [`apply`].
+pub fn apply_retiring(
+    root: &Path,
+    files: &[String],
+    retired: &[String],
+    from: &str,
+    to: &str,
+) -> Result<(), Error> {
+    apply_until(root, files, retired, from, to, usize::MAX)
+}
+
+/// [`apply_retiring`] that stops dead after `renames` renames, as a crash would, leaving the journal as it stands.
 fn apply_until(
     root: &Path,
     files: &[String],
+    retired: &[String],
     from: &str,
     to: &str,
     renames: usize,
@@ -303,6 +325,24 @@ fn apply_until(
         entries.push(Entry {
             path: file.clone(),
             had_old: present(&installed),
+            retired: false,
+        });
+    }
+    for file in retired {
+        let relative = checked(file)?;
+        let installed = root.join(&relative);
+        // A name the new version has in any letter case is that file on a system that ignores case (macOS, Windows):
+        // retiring it would move the new file away.
+        if entries.iter().any(|e| e.path.eq_ignore_ascii_case(file)) || !present(&installed) {
+            continue;
+        }
+        if !plain_file(&installed) {
+            return Err(Error::NotPlain(file.clone()));
+        }
+        entries.push(Entry {
+            path: file.clone(),
+            had_old: true,
+            retired: true,
         });
     }
     let mut journal = Journal {
@@ -329,6 +369,9 @@ fn apply_until(
             if entry.had_old {
                 stop_after(&mut done, renames)?;
                 mv(&root.join(&relative), &previous.join(&relative))?;
+            }
+            if entry.retired {
+                continue;
             }
             stop_after(&mut done, renames)?;
             mv(&new.join(&relative), &root.join(&relative))?;
@@ -571,7 +614,7 @@ mod tests {
         // Five renames in all: two files with an old copy move twice, the added file once.
         for stop in 0..5 {
             let t = install();
-            let r = apply_until(t.path(), &names(), "1.0.0", "2.0.0", stop);
+            let r = apply_until(t.path(), &names(), &[], "1.0.0", "2.0.0", stop);
             assert!(r.is_err(), "stop {stop}");
             let j = recover(t.path()).unwrap().unwrap();
             assert_eq!(j.state, State::RolledBack, "stop {stop}");
@@ -582,7 +625,7 @@ mod tests {
     #[test]
     fn recovering_twice_changes_nothing() {
         let t = install();
-        let _ = apply_until(t.path(), &names(), "1.0.0", "2.0.0", 3);
+        let _ = apply_until(t.path(), &names(), &[], "1.0.0", "2.0.0", 3);
         recover(t.path()).unwrap();
         recover(t.path()).unwrap();
         all_old(&t);
@@ -596,6 +639,96 @@ mod tests {
         assert_eq!(j.state, State::Swapped);
         all_new(&t);
         assert_eq!(recover(TempDir::new("swap-none").path()).unwrap(), None);
+    }
+
+    /// Version 1 also had `GONE-IN-2`, which version 2 no longer lists.
+    fn install_with_gone() -> TempDir {
+        let t = install();
+        write_file(t.path(), "components/ttwright-rs/GONE-IN-2", b"gone 1");
+        t
+    }
+
+    fn gone() -> Vec<String> {
+        // One the new version still has, in another letter case (replaced, not retired), one that is not installed
+        // (skipped), one to retire.
+        ["RAUL", "NOT-THERE", "components/ttwright-rs/GONE-IN-2"]
+            .map(str::to_owned)
+            .to_vec()
+    }
+
+    #[test]
+    fn a_retired_file_leaves_the_install_and_comes_back_on_rollback() {
+        let t = install_with_gone();
+        apply_retiring(t.path(), &names(), &gone(), "1.0.0", "2.0.0").expect("swap");
+        all_new(&t);
+        assert_eq!(read(&t, "components/ttwright-rs/GONE-IN-2"), None);
+        let j = journal(t.path()).unwrap().unwrap();
+        let retired: Vec<&str> = j
+            .files
+            .iter()
+            .filter(|e| e.retired)
+            .map(|e| e.path.as_str())
+            .collect();
+        assert_eq!(retired, ["components/ttwright-rs/GONE-IN-2"]);
+        assert_eq!(
+            std::fs::read_to_string(
+                t.path()
+                    .join(WORK)
+                    .join("previous/components/ttwright-rs/GONE-IN-2")
+            )
+            .unwrap(),
+            "gone 1"
+        );
+        rollback(t.path()).expect("rollback");
+        all_old(&t);
+        assert_eq!(
+            read(&t, "components/ttwright-rs/GONE-IN-2").as_deref(),
+            Some("gone 1")
+        );
+    }
+
+    #[test]
+    fn a_crash_while_retiring_is_repaired_to_all_old() {
+        // Six renames in all: the five of the swap and the retired file's one.
+        for stop in 0..6 {
+            let t = install_with_gone();
+            let r = apply_until(t.path(), &names(), &gone(), "1.0.0", "2.0.0", stop);
+            assert!(r.is_err(), "stop {stop}");
+            recover(t.path()).unwrap();
+            all_old(&t);
+            assert_eq!(
+                read(&t, "components/ttwright-rs/GONE-IN-2").as_deref(),
+                Some("gone 1"),
+                "stop {stop}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_retired_path_that_leaves_the_folder_or_is_a_folder_touches_nothing() {
+        let t = install_with_gone();
+        assert_eq!(
+            apply_retiring(t.path(), &names(), &["../x".to_owned()], "1.0.0", "2.0.0"),
+            Err(Error::BadPath("../x".to_owned()))
+        );
+        assert_eq!(
+            apply_retiring(
+                t.path(),
+                &names(),
+                &["components".to_owned()],
+                "1.0.0",
+                "2.0.0"
+            ),
+            Err(Error::NotPlain("components".to_owned()))
+        );
+        assert_eq!(journal(t.path()).unwrap(), None);
+        all_old(&t);
+        // A journal written before retired files existed still reads.
+        let old =
+            r#"{"state":"swapped","from":"1","to":"2","files":[{"path":"raul","had_old":true}]}"#;
+        let j: Journal = serde_json::from_str(old).unwrap();
+        assert!(!j.files[0].retired);
+        assert!(!serde_json::to_string(&j).unwrap().contains("retired"));
     }
 
     #[test]
@@ -629,7 +762,7 @@ mod tests {
     #[test]
     fn a_second_swap_while_one_is_running_is_refused() {
         let t = install();
-        let _ = apply_until(t.path(), &names(), "1.0.0", "2.0.0", 2);
+        let _ = apply_until(t.path(), &names(), &[], "1.0.0", "2.0.0", 2);
         assert_eq!(
             apply(t.path(), &names(), "1.0.0", "2.0.0"),
             Err(Error::Unsettled)
@@ -732,7 +865,7 @@ mod tests {
         write_file(&new, "raul", b"raul 3");
         write_file(&new, "components/ttwright-rs/bin/ttwright", b"tool 3");
         write_file(&new, "NEW-IN-2", b"added 3");
-        let _ = apply_until(t.path(), &names(), "2.0.0", "3.0.0", 2);
+        let _ = apply_until(t.path(), &names(), &[], "2.0.0", "3.0.0", 2);
         recover(t.path()).unwrap();
         assert_eq!(read(&t, "raul").as_deref(), Some("raul 2"));
         // The first update's previous version is still there to go back to.

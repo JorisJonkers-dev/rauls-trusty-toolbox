@@ -17,9 +17,21 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::settings::RUN_SETUP;
 use raul_gui::pages::setup::{
-    BACK, BROWSE, BUILD_NOW, FINISH, LATER, NEXT, NEXT_NO_TTW, SET_UP_ENGINE, START, STOP, TTW_ADD,
-    TTW_CANCEL, TTW_SKIP,
+    FINISH, LABEL_GAME_FIND, LABEL_PROFILES, LABEL_STORAGE_FIND, LOD_BUILD as BUILD_NOW,
+    LOD_HERO_HEAD, LOD_STOP as STOP, ROW_DONE_STORAGE as DONE_MARK, SET_UP_ENGINE, ST_ADDED, START,
+    TTW_CANCEL, TTW_ROW_SUB, TTW_TITLE, TTW_TRY_AGAIN,
 };
+
+/// The words of the step nav and of a folder's Browse, as the shared components say them.
+const NEXT: &str = "Next";
+const BACK: &str = "Back";
+const SKIP: &str = "Skip";
+const BROWSE: &str = "Browse for the folder";
+/// Skip on the TTW and the LOD steps goes on at once, and it is the way to leave them undone.
+const TTW_SKIP: &str = SKIP;
+const LATER: &str = SKIP;
+/// Install on the TTW step.
+const TTW_ADD: &str = "Install";
 use raul_gui::picker::{
     Picker, Reply,
     fake::{Answers, until_answered},
@@ -321,7 +333,7 @@ fn read_only_modlist(c: &[String]) -> bool {
 }
 
 /// The first line of the Mods step of a Mod list: it is there after Next on the Profile step.
-const MODS_HEAD: &str = "Raul gets the mods of";
+const MODS_HEAD: &str = "Nexus Mods";
 
 /// Installs the two mods of the fake Beautiful list on the Mods step.
 fn install_mods(h: &mut Harness<'static, App>) {
@@ -341,7 +353,24 @@ fn next_past_mods(h: &mut Harness<'static, App>) {
 }
 
 fn has(h: &Harness<'static, App>, text: &str) -> bool {
-    h.query_by_label_contains(text).is_some()
+    h.query_all_by_label_contains(text).next().is_some() || painted(h, text)
+}
+
+/// Whether a label of the window is exactly `text`.
+fn said(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label(text).next().is_some()
+}
+
+/// Whether the last frame painted text containing `needle`: the cards of a choice paint their words.
+fn painted(h: &Harness<'static, App>, needle: &str) -> bool {
+    fn walk(shape: &egui::Shape, needle: &str) -> bool {
+        match shape {
+            egui::Shape::Text(t) => t.galley.text().contains(needle),
+            egui::Shape::Vec(all) => all.iter().any(|s| walk(s, needle)),
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|c| walk(&c.shape, needle))
 }
 
 /// Runs frames, giving the window's jobs time, until `text` is on screen; a held job never ends, so nothing waits for it.
@@ -397,10 +426,10 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     // TTW: Fallout 3 found by itself, the installer picked with Browse (second Browse on the page), then Add TTW.
     browse(&mut h, 1);
     press(&mut h, TTW_ADD);
-    assert!(has(&h, "TTW installed"));
+    assert!(said(&h, ST_ADDED));
     next_past_mods(&mut h);
     // Profile: Beautiful from the start; Next puts in what is there.
-    assert!(has(&h, "2 mods · 2 ready in your downloads"));
+    assert!(has(&h, "2 mods") && has(&h, "2 ready in your downloads"));
     press(&mut h, NEXT);
     // Mods: Install puts in what is ready, then Next goes on to LOD.
     assert!(has(&h, MODS_HEAD));
@@ -410,7 +439,7 @@ fn j1_all_eight_steps_with_ttw_added_beautiful_and_lod_built() {
     press(&mut h, BUILD_NOW);
     assert!(has(&h, "Built"));
     next_past_mods(&mut h);
-    assert!(has(&h, "You're set."));
+    assert!(has(&h, DONE_MARK));
     finish(&mut h);
     // Each write ran once, with the arguments of the button that started it.
     assert_eq!(m.count(&["config", "set", "game.newvegas", "/games/nv"]), 1);
@@ -485,13 +514,11 @@ fn j1_ttw_skipped_empty_profile_and_lod_later() {
     let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Empty")
         .click();
     settle(&mut h);
     next_past_mods(&mut h);
     press(&mut h, LATER);
-    next_past_mods(&mut h);
     finish(&mut h);
     assert_eq!(m.count(&["ttw"]), 0);
     assert_eq!(m.count(&["lod", "generate"]), 0);
@@ -520,18 +547,20 @@ fn j1_a_refused_ttw_install_can_be_skipped_and_a_cancelled_one_leaves_add_ttw_op
     // A second try is cancelled while it runs.
     let gate = Arc::new(Gate::default());
     *m.ttw.lock().unwrap() = Source::Gate(gate.clone());
-    h.get_by_label("Try TTW again").click();
+    h.get_by_label(TTW_TRY_AGAIN).click();
     until_has(&mut h, TTW_CANCEL);
     assert!(has(&h, TTW_CANCEL), "the install runs, with Cancel");
-    assert!(h.get_by_label(BACK).accesskit_node().is_disabled());
+    // Back waits for the install: pressed, it leaves the step where it is.
+    h.get_by_label(BACK).click();
+    h.run_steps(4);
+    assert!(has(&h, TTW_CANCEL), "Back waits for the install");
     h.get_by_label(TTW_CANCEL).click();
     h.run_steps(4);
     gate.release(ttw_stream("cancelled", "stopped", true));
     settle(&mut h);
-    assert!(has(&h, "Stopped. Nothing was installed"));
-    assert!(has(&h, "Try TTW again"), "Install TTW is open again");
+    assert!(!has(&h, TTW_CANCEL), "the install is over");
+    assert!(has(&h, TTW_ADD), "Install TTW is open again");
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     assert_eq!(m.count(&["ttw"]), 2);
 }
 
@@ -542,7 +571,6 @@ fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     next_past_mods(&mut h);
     press(&mut h, BUILD_NOW);
     assert!(has(&h, "lodwright stopped"));
@@ -558,7 +586,6 @@ fn j1_a_failed_and_a_cancelled_lod_build_leave_build_now_and_later() {
     settle(&mut h);
     assert!(has(&h, BUILD_NOW));
     press(&mut h, LATER);
-    next_past_mods(&mut h);
     finish(&mut h);
     assert_eq!(m.count(&["lod", "generate"]), 2);
 }
@@ -580,7 +607,7 @@ fn j1_leaving_with_an_install_running_loses_neither_the_job_nor_its_result() {
     assert!(h.state_mut().wait_for_jobs(Duration::from_secs(30)));
     h.state_mut().open(View::Flow(Flow::Setup));
     h.run_steps(8);
-    assert!(has(&h, "TTW installed"));
+    assert!(said(&h, ST_ADDED));
     assert_eq!(m.count(&["ttw"]), 1, "it ran once");
 }
 
@@ -641,42 +668,40 @@ fn walk_to(h: &mut Harness<'static, App>, step: usize) {
         View::Flow(Flow::Setup),
         "a first run opens the wizard"
     );
-    go(h, START, "Find Fallout: New Vegas");
+    go(h, START, LABEL_GAME_FIND);
     if step >= 3 {
-        go(h, NEXT, "Toolbox storage");
+        go(h, NEXT, LABEL_STORAGE_FIND);
     }
     if step >= 4 {
         browse(h, 0);
-        go(h, NEXT, "Install the engine");
+        go(h, NEXT, SET_UP_ENGINE);
     }
     if step >= 5 {
         press(h, SET_UP_ENGINE);
         until_has(h, "Installed");
-        go(h, NEXT, "Tale of Two Wastelands");
+        go(h, NEXT, TTW_TITLE);
     }
     if step >= 6 {
-        press(h, TTW_SKIP);
-        go(h, NEXT_NO_TTW, "Pick a starting profile");
+        go(h, TTW_SKIP, LABEL_PROFILES);
     }
     if step >= 7 {
         go(h, NEXT, MODS_HEAD);
         install_mods(h);
-        go(h, NEXT, "First LOD");
+        go(h, NEXT, LOD_HERO_HEAD);
     }
     if step >= 8 {
-        press(h, LATER);
-        go(h, NEXT, "You're set.");
+        go(h, LATER, DONE_MARK);
     }
 }
 
 /// What each step shows, to tell a resumed step from another.
 const SHOWS: [(usize, &str); 6] = [
-    (3, "Toolbox storage"),
-    (4, "Install the engine"),
-    (5, "Tale of Two Wastelands"),
-    (6, "Pick a starting profile"),
-    (7, "First LOD"),
-    (8, "You're set."),
+    (3, LABEL_STORAGE_FIND),
+    (4, SET_UP_ENGINE),
+    (5, TTW_TITLE),
+    (6, LABEL_PROFILES),
+    (7, LOD_HERO_HEAD),
+    (8, DONE_MARK),
 ];
 
 #[test]
@@ -696,7 +721,7 @@ fn j1_a_restart_at_each_of_steps_3_to_8_reopens_setup_at_that_step() {
             "step {step}: setup reopens on its own"
         );
         assert!(has(&h, shows), "step {step}: the saved step is shown");
-        assert!(!has(&h, START));
+        assert!(h.query_all_by_label(START).next().is_none());
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 }
@@ -713,7 +738,7 @@ fn j1_the_choices_made_so_far_come_back_with_the_step() {
         settle(&mut h);
     }
     let mut h = start_app(&m, &file, &storage);
-    assert!(has(&h, "Pick a starting profile"));
+    assert!(has(&h, LABEL_PROFILES));
     next_past_mods(&mut h);
     // TTW was skipped before the restart; the Empty card was pressed on the step.
     assert_eq!(m.count(&["ttw"]), 0);
@@ -818,9 +843,9 @@ fn j1_a_job_cut_off_by_the_restart_shows_what_is_on_disk() {
     // The install never finished, and nothing says it did.
     let h = start_app(&m, &file, &storage);
     assert_eq!(h.state().view(), View::Flow(Flow::Setup));
-    assert!(has(&h, "Optional"));
+    assert!(has(&h, TTW_ROW_SUB));
     assert!(!has(&h, TTW_CANCEL), "no job that no longer runs");
-    assert!(!has(&h, "TTW installed"), "no success that did not happen");
+    assert!(!said(&h, ST_ADDED), "no success that did not happen");
     assert!(has(&h, TTW_ADD) || has(&h, TTW_SKIP));
     gate.release(TTW_OK.to_owned());
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
@@ -832,17 +857,16 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     let mut h = window(&m, picks(&fresh_storage()));
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     next_past_mods(&mut h);
     press(&mut h, LATER);
-    next_past_mods(&mut h);
     finish(&mut h);
     // Settings is long: a tall window shows the Setup section without scrolling.
     h.set_size(egui::vec2(1280.0, 2400.0));
     h.state_mut().open(View::Page(PageId::Settings));
     settle(&mut h);
-    // Advanced starts folded, as the demo does: open it to reach the button.
-    h.get_all_by_label("Advanced").next().unwrap().click();
+    // Advanced is a group of the More tab, open as the demo has it.
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "More")
+        .click();
     settle(&mut h);
     h.get_all_by_role_and_label(egui::accesskit::Role::Button, RUN_SETUP)
         .last()
@@ -862,7 +886,6 @@ fn j1_running_setup_again_starts_at_welcome_and_keeps_a_profile_that_has_mods() 
     assert!(has(&h, "Installed"));
     next_past_mods(&mut h);
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     assert!(
         !has(&h, "keeps its 3 Mods and its name"),
         "no note under the cards"
@@ -890,7 +913,7 @@ fn every_step_has_keyboard_reachable_buttons_with_accessible_names() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     settle(&mut h);
-    assert!(has(&h, "Setup · step 1 of 8"));
+    assert!(has(&h, "Setup steps"), "the stepper is there");
     for node in h.query_all_by_role(egui::accesskit::Role::Button) {
         let name = node.accesskit_node().label().unwrap_or_default();
         assert!(
@@ -918,7 +941,6 @@ fn reduced_motion_shows_the_working_steps_without_animation() {
     raul_gui::theme::apply(&ctx, d);
     to_ttw(&mut h);
     press(&mut h, TTW_SKIP);
-    press(&mut h, NEXT_NO_TTW);
     next_past_mods(&mut h);
     h.get_by_label(BUILD_NOW).click();
     until_has(&mut h, STOP);

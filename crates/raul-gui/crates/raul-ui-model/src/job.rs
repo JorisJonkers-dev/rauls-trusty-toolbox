@@ -145,6 +145,20 @@ pub struct JobView {
     pub minutes_left: Option<u64>,
     /// The last lines.
     pub log_tail: Vec<String>,
+    /// What a job has finished with, one name for each line `landed: <name>` it logged (a download names each Mod
+    /// whose file came in). Unlike `log_tail` it is not cut short, so a page that looks only now and then misses none.
+    pub landed: Vec<String>,
+    /// The files that failed to come, with the words the command gave (`failed: <file>: <why>` lines), none cut short.
+    pub failures: Vec<(String, String)>,
+    /// The Mods whose file was there already (`there: <name>` lines), none cut short; each is in `landed` too.
+    pub there: Vec<String>,
+    /// The mods whose file could not be chosen, with why (`unresolved: <mod>: <why>` lines), none cut short.
+    pub unresolved: Vec<(String, String)>,
+    /// Where a download stands, as its last `tally` said; `None` before the first. Done, skipped, failed and by hand
+    /// add up with what is left to the total, so a progress bar can draw them as segments.
+    pub tally: Option<Tally>,
+    /// The files the job skipped (`skipped: <file>` lines), none cut short.
+    pub skipped: Vec<String>,
     /// The exit class once finished.
     pub exit: Option<ExitClass>,
     last_seq: u64,
@@ -154,9 +168,41 @@ impl JobView {
     /// The share of the job done, when its total is known and above zero: what the progress bar fills.
     #[must_use]
     pub fn progress_fraction(&self) -> Option<f32> {
+        // A download's own tally counts every file with the same total as the bar and the words: done, already there,
+        // failed and by hand over all. While files are still being looked up, the look-up's own count is the progress.
+        if let Some(t) = self.tally.filter(|t| t.total > 0)
+            && !self.phase.starts_with("Looking up")
+        {
+            #[allow(clippy::cast_precision_loss)]
+            let seen = (t.done + t.skipped + t.failed + t.by_hand).min(t.total) as f32;
+            #[allow(clippy::cast_precision_loss)]
+            return Some(seen / t.total as f32);
+        }
         let total = self.total.filter(|t| *t > 0)?;
         #[allow(clippy::cast_precision_loss)]
         Some(self.done.min(total) as f32 / total as f32)
+    }
+
+    /// The counts of a job that reports files one by one, for the segmented bar: the files finished, skipped and
+    /// failed over the files in all. `None` while the total is unknown.
+    #[must_use]
+    pub fn counts(&self) -> Option<crate::progress::Counts> {
+        // A download's own tally is exact (done excludes failed and skipped), so it wins when the command sent one.
+        if let Some(t) = self.tally.filter(|t| t.total > 0) {
+            return Some(crate::progress::Counts {
+                done: t.done,
+                skipped: t.skipped,
+                failed: t.failed,
+                total: t.total,
+            });
+        }
+        let total = self.total.filter(|t| *t > 0)?;
+        Some(crate::progress::Counts {
+            done: self.done,
+            skipped: self.skipped.len() as u64,
+            failed: self.failures.len() as u64,
+            total,
+        })
     }
 
     /// "12 of 63", or "no estimate yet": the text form of the progress.
@@ -168,7 +214,7 @@ impl JobView {
     }
 }
 
-const LOG_TAIL: usize = 50;
+const LOG_TAIL: usize = 200;
 
 /// The refusals of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -264,6 +310,12 @@ impl JobTable {
                     total: None,
                     minutes_left: None,
                     log_tail: Vec::new(),
+                    landed: Vec::new(),
+                    failures: Vec::new(),
+                    there: Vec::new(),
+                    unresolved: Vec::new(),
+                    tally: None,
+                    skipped: Vec::new(),
                     exit: None,
                     last_seq: 0,
                 });
@@ -352,7 +404,71 @@ pub fn final_record(
     events
 }
 
+/// The start of the line that carries a download's tally: `tally: <done> <skipped> <failed> <by hand> <total>`.
+pub const TALLY_PREFIX: &str = "tally:";
+
+/// How far a download of files has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Tally {
+    /// Fetched and checked in this run.
+    pub done: u64,
+    /// There already, so not fetched.
+    pub skipped: u64,
+    /// Failed.
+    pub failed: u64,
+    /// Left for a hand download.
+    pub by_hand: u64,
+    /// All files of the run, those skipped included.
+    pub total: u64,
+}
+
+/// The start of a log line that names a finished item: see [`JobView::landed`].
+pub const LANDED_PREFIX: &str = "landed: ";
+
+/// The start of a log line that names a Mod whose file was there already: it counts as landed too, and is kept apart
+/// in [`JobView::there`] for the summary of the run.
+pub const THERE_PREFIX: &str = "there: ";
+
 fn push_log(job: &mut JobView, line: String) {
+    if let Some(rest) = line.strip_prefix(TALLY_PREFIX) {
+        let n: Vec<u64> = rest
+            .split_whitespace()
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        if let [done, skipped, failed, by_hand, total] = n[..] {
+            job.tally = Some(Tally {
+                done,
+                skipped,
+                failed,
+                by_hand,
+                total,
+            });
+        }
+        // A tally is a count, not a line to read: it does not fill the log.
+        return;
+    }
+    if let Some((file, why)) = line
+        .strip_prefix("failed: ")
+        .and_then(|r| r.split_once(": "))
+    {
+        job.failures.push((file.to_owned(), why.to_owned()));
+    }
+    if let Some((who, why)) = line
+        .strip_prefix("unresolved: ")
+        .and_then(|r| r.split_once(": "))
+    {
+        job.unresolved.push((who.to_owned(), why.to_owned()));
+    }
+    if let Some(file) = line.strip_prefix("skipped: ") {
+        job.skipped.push(file.to_owned());
+    }
+    if let Some(name) = line.strip_prefix(LANDED_PREFIX) {
+        job.landed.push(name.to_owned());
+    }
+    if let Some(name) = line.strip_prefix(THERE_PREFIX) {
+        job.there.push(name.to_owned());
+        job.landed.push(name.to_owned());
+    }
     job.log_tail.push(line);
     if job.log_tail.len() > LOG_TAIL {
         job.log_tail.remove(0);
@@ -591,7 +707,7 @@ mod tests {
     fn log_tail_is_bounded_and_progress_without_total_has_text() {
         let mut t = JobTable::default();
         started(&mut t, 1);
-        for i in 1..=60 {
+        for i in 1..=210 {
             t.apply(JobEvent::Log {
                 id: JobId(1),
                 seq: i,
@@ -599,7 +715,7 @@ mod tests {
             });
         }
         let j = t.get(JobId(1)).unwrap();
-        assert_eq!(j.log_tail.len(), 50);
+        assert_eq!(j.log_tail.len(), 200);
         assert_eq!(j.log_tail[0], "l11");
         assert_eq!(j.progress_text(), "no estimate yet");
         assert_eq!(t.jobs().len(), 1);
