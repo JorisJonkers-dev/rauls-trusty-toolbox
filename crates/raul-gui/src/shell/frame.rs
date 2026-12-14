@@ -390,7 +390,7 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
 }
 
 /// The room after the last block of a body that does not fit, so scrolling clears it from the action bar over the page;
-/// a body that ends above the bar has no use for it and does not scroll into empty space (`top` is where the body's content starts.
+/// a body that ends above the bar has no use for it and does not scroll into empty space. `top` is where the body's content starts.
 fn end_room(ui: &mut egui::Ui, top: f32) {
     let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
     let viewport = ui.clip_rect().height();
