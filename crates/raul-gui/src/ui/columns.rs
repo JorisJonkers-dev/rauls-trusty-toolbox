@@ -167,6 +167,25 @@ impl<'a> Columns<'a> {
                         continue;
                     };
                     let left = inner.left() + span.min;
+                    // A label wider than its column is cut with an ellipsis: it never runs into the next one.
+                    let sorts = column.sort.is_some();
+                    let room = span.max - span.min - width(galley, sorts) + galley.size().x;
+                    let galley = &if galley.size().x > room + 0.5 {
+                        let mut job = egui::text::LayoutJob::simple_singleline(
+                            column.label.clone(),
+                            font.clone(),
+                            egui::Color32::PLACEHOLDER,
+                        );
+                        job.wrap = egui::text::TextWrapping {
+                            max_width: room.max(0.0),
+                            max_rows: 1,
+                            break_anywhere: true,
+                            overflow_character: Some('\u{2026}'),
+                        };
+                        ui.painter().layout_job(job)
+                    } else {
+                        galley.clone()
+                    };
                     let place = egui::Rect::from_x_y_ranges(
                         egui::Rangef::new(left, inner.left() + span.max),
                         rect.y_range(),
@@ -387,6 +406,72 @@ mod tests {
         testing::assert_close(status.height(), tokens::H);
         testing::assert_close(status.center().y, row.center().y);
         testing::assert_close(version.center().y, row.top() + (tokens::H - 1.0) / 2.0);
+    }
+
+    #[test]
+    fn no_label_runs_into_the_next_column_at_a_wide_and_a_narrow_window() {
+        // The history of Benchmarks, in both its grids, with headers wider than their columns.
+        let sets: [(RowParts, Vec<(Key, Column)>); 2] = [
+            (
+                RowParts {
+                    lead: Some(Track::Px(90.0)),
+                    tags: Some(Track::Px(80.0)),
+                    meta: vec![Track::Px(64.0), Track::Px(72.0)],
+                    ..RowParts::default()
+                },
+                vec![
+                    (Key::Part(Part::Lead), Column::new("Date").sort("d")),
+                    (Key::Part(Part::Name), Column::new("Profile").sort("n")),
+                    (Key::Meta(0), Column::new("Average fps").sort("a")),
+                    (Key::Meta(1), Column::new("1 % low and then some")),
+                ],
+            ),
+            (
+                RowParts {
+                    lead: Some(Track::Px(64.0)),
+                    meta: vec![Track::Px(44.0), Track::Px(52.0)],
+                    ..RowParts::default()
+                },
+                vec![
+                    (Key::Part(Part::Lead), Column::new("Date").sort("d")),
+                    (Key::Part(Part::Name), Column::new("Profile").sort("n")),
+                    (Key::Meta(0), Column::new("Average fps").sort("a")),
+                    (Key::Meta(1), Column::new("1 % low")),
+                ],
+            ),
+        ];
+        for (parts, cols) in sets {
+            for width in [1280.0, 402.0] {
+                let parts = parts.clone();
+                let mut h = testing::harness_state(ListState::default(), |ui, list| {
+                    ui.set_width(width);
+                    Columns::new(&cols, list).parts(parts.clone()).show(ui);
+                });
+                h.run_steps(2);
+                let mut heads: Vec<(egui::Rect, Option<egui::Rect>)> = cols
+                    .iter()
+                    .map(|(_, column)| {
+                        let head = h
+                            .query_all_by_role(egui::Role::ColumnHeader)
+                            .find(|n| n.accesskit_node().label().as_deref() == Some(&column.label))
+                            .map(|n| n.rect())
+                            .expect("a header");
+                        let button = h
+                            .query_by_role_and_label(egui::Role::Button, &column.label)
+                            .map(|n| n.rect());
+                        (head, button)
+                    })
+                    .collect();
+                heads.sort_by(|a, b| a.0.left().total_cmp(&b.0.left()));
+                for pair in heads.windows(2) {
+                    let next = pair[1].0.left();
+                    assert!(pair[0].0.right() <= next + 0.5, "{pair:?} at {width}");
+                    if let Some(button) = pair[0].1 {
+                        assert!(button.right() <= next + 0.5, "{pair:?} at {width}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
