@@ -11,7 +11,7 @@ use raul_testkit as _;
 
 use eframe::egui::{self, Shape};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use raul_gui::jobs::Jobs;
 use raul_gui::layout;
 use raul_gui::pages;
