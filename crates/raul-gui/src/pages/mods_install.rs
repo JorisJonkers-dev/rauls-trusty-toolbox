@@ -572,7 +572,7 @@ impl Panel {
                 self.reading_pictures = None;
                 if let Some(ctx) = &cx.repaint {
                     for (id, option, image) in found {
-                        self.picture_bytes += image.pixels.len() * 4;
+                        self.picture_bytes += image.pixels().len() * 4;
                         let texture = ctx.load_texture(
                             format!("fomod-{id}-{option}"),
                             image,
@@ -612,7 +612,7 @@ impl Panel {
                 .filter_map(|(id, option, path)| {
                     let image = decode(bytes.get(&path)?, side)?;
                     // A picture that would take the dialog past what its pictures may hold is not shown.
-                    room = room.checked_sub(image.pixels.len() * 4)?;
+                    room = room.checked_sub(image.pixels().len() * 4)?;
                     Some((id, option, image))
                 })
                 .collect();
@@ -1252,7 +1252,7 @@ impl Panel {
                     let texture = &self.pictures.0[key];
                     let response =
                         BigPicture::new(SceneKind::Town, PICTURE_OF.replace("{name}", &key.1))
-                            .texture(texture.id(), texture.size_vec2())
+                            .texture(texture.id(), texture.resolution_vec2())
                             .show(ui);
                     zoom = response.clicked();
                 }
@@ -1384,7 +1384,7 @@ impl Panel {
         };
         let texture = self.pictures.0[&key].clone();
         let out = Zoom::new(SceneKind::Town, FULL_PICTURE_OF.replace("{name}", &key.1))
-            .texture(texture.id(), texture.size_vec2())
+            .texture(texture.id(), texture.resolution_vec2())
             .show(ui);
         if out.close && ui.ctx().cumulative_frame_nr() > self.zoomed_at + 1 {
             self.zoomed = false;
@@ -1716,17 +1716,17 @@ mod tests {
     #[test]
     fn a_picture_longer_than_the_limit_is_scaled_down_with_its_proportions() {
         let image = decode(&png(5000, 10), 2048).expect("a valid picture");
-        assert_eq!(image.size[0], 2048, "no side longer than the limit");
+        assert_eq!(image.resolution()[0], 2048, "no side longer than the limit");
         assert!(
-            image.size[1] >= 1 && image.size[1] <= 10,
+            image.resolution()[1] >= 1 && image.resolution()[1] <= 10,
             "{:?}",
-            image.size
+            image.resolution()
         );
         let small = decode(&png(40, 30), 2048).unwrap();
-        assert_eq!(small.size, [40, 30], "a small picture is left as it is");
+        assert_eq!(small.resolution(), [40, 30], "a small picture is left as it is");
         // The card's own texture limit counts when it is the smaller one.
         let tight = decode(&png(400, 200), 100).unwrap();
-        assert_eq!(tight.size, [100, 50]);
+        assert_eq!(tight.resolution(), [100, 50]);
     }
 
     #[test]
