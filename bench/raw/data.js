@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797266521909,
+  "lastUpdate": 1797267921019,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24156,6 +24156,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.905713,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eb3c971f7ab057c795515288f9682a1f5824cc81",
+          "message": "fix(deps): update minor and patch dependencies (#1022)\n\n* fix(deps): update minor and patch dependencies\n\n* fix(gui): follow egui 0.38 and ctrlc 3.5.4 in the GUI workspace\n\neframe and egui_kittest 0.38 made ColorImage's pixels private, renamed size to resolution and TextureHandle::size_vec2 to resolution_vec2, and moved Visuals::code_bg_color to Visuals::code.bg_color. The GUI workspace also pinned ctrlc 3.5.3 against the CLI's 3.5.4.\n\nChecked with clippy on both workspaces (--locked), and the GUI workspace tests (1704 unit tests and the feature suite).\n\n* style(gui): format the resolution assertions\n\nThe rename made two test assertions longer than rustfmt allows. Checked with fmt --check.\n\n---------\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: Joris Jonkers <info@jorisjonkers.dev>",
+          "timestamp": "2026-12-14T17:02:44Z",
+          "tree_id": "f232f3ecca71654bb0cace2de834a31fad7901e1",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/eb3c971f7ab057c795515288f9682a1f5824cc81"
+        },
+        "date": 1797267916630,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.3343090000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 5.924614,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 25.845816,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4634349999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.332784,
             "unit": "ms"
           }
         ]
