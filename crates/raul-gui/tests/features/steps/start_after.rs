@@ -219,12 +219,25 @@ fn checks_finish(w: &mut World) {
 #[when(regex = r#"^I open Settings and expand "(.*)"$"#)]
 fn open_settings(w: &mut World, section: String) {
     w.press("Settings");
+    // The Advanced group is on the More tab of the page.
+    w.settle_frames();
+    let more = {
+        let h = &w.win().harness;
+        let tab = h
+            .query_all_by_role_and_label(eframe::egui::accesskit::Role::Tab, "More")
+            .next();
+        tab.map(|t| t.click()).is_some()
+    };
+    if more {
+        w.settle_frames();
+    }
     // A section is open unless it is folded, and the last one sits below the page's fold: scroll to it first, and
     // press its header only when its content is still not there.
     w.scroll_to_bottom();
     if w.win()
         .harness
-        .query_by_label_contains("Start setup again…")
+        .query_all_by_label_contains("Start setup again…")
+        .next()
         .is_none()
     {
         w.press(&section);

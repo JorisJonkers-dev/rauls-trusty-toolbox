@@ -230,7 +230,7 @@ impl Slots<'_> {
     /// What went wrong, with what the command said, and for a file that could not be imported the way on.
     fn problem(&mut self, ui: &mut egui::Ui, problem: &Problem) {
         let acts = &self.acts;
-        let said = super::super::settings::without_command_hints(&problem.why);
+        let said = super::super::shared::without_command_hints(&problem.why);
         let details = [problem.error.detail, said.as_str()]
             .iter()
             .filter(|s| !s.is_empty())

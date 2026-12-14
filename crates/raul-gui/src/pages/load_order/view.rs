@@ -455,11 +455,11 @@ impl LoadOrder {
         let e = super::ERRORS
             .iter()
             .chain(crate::catalogue::SHELL_ERRORS)
-            .chain(crate::pages::settings::ERRORS)
+            .chain(crate::pages::shared::ERRORS)
             .find(|e| e.id == p.id)
             .copied()
             .unwrap_or(super::LIST_FAILED);
-        let said = crate::pages::settings::without_command_hints(&p.cause);
+        let said = crate::pages::shared::without_command_hints(&p.cause);
         Some(ProblemView {
             what: e.what.to_owned(),
             details: format!("{}\n{said}", e.detail),

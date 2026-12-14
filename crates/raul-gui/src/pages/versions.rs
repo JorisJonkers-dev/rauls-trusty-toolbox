@@ -16,16 +16,16 @@
 //!
 //! The page is drawn from the `ui` components in the frame's slots: this file holds what the page knows and does,
 //! `view.rs` what it shows as plain data, `snapshot.rs` how the state becomes that data, `slots.rs` how the
-//! components draw it and `folders.rs` the Folders tab.
+//! components draw it; the Folders tab is `pages/folders.rs`, which Settings shares.
 
-mod folders;
 mod slots;
 mod snapshot;
 #[cfg(test)]
 mod tests;
 mod view;
 
-use super::settings::{Pending, WAITING, failure_of, start, without_command_hints};
+use super::folders::Folders;
+use super::shared::{Pending, WAITING, failure_of, start, without_command_hints};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::widgets::Tone;
@@ -134,16 +134,6 @@ crate::texts!(TEXTS {
     UPDATE_READING = "Reading the version";
     READING_PARTS = "Reading the engine and the LOOT rules";
     PARTS_UNREAD = "The engine and the rules could not be read";
-    FOLDER_FNV = "Fallout: New Vegas";
-    FOLDER_FO3 = "Fallout 3";
-    FOLDER_STORE = "Toolbox storage";
-    FOLDER_NONE = "Not set";
-    FOLDER_FOUND = "Found";
-    FOLDER_NOT_FOUND = "Not found";
-    FOLDER_OPTIONAL = "Optional";
-    FOLDER_SAVING = "Saving";
-    FOLDERS_READING = "Reading the folders";
-    NO_DIALOG = "No file dialog can open here. Type the path in the field instead.";
     READ_STOPPED = "The read stopped. Try again.";
     RESTART_STAYS = "The Toolbox started again in a new window. Close this one.";
     RESTART_UNKNOWN = "The Toolbox cannot say where it runs from.";
@@ -170,10 +160,6 @@ crate::errors!(ERRORS {
     RESTART_FAILED = (
         "The Toolbox did not start again",
         "Nothing changed: this window stays open. The line below says why."
-    );
-    FOLDERS_UNREAD = (
-        "The folders could not be read",
-        "Nothing changed. The line below says why."
     );
 });
 
@@ -208,7 +194,7 @@ pub struct Versions {
     /// The tab that shows.
     tab: Tab,
     /// The Folders tab: the configuration it reads and the room on the storage's drive.
-    folders: folders::Folders,
+    folders: Folders,
     /// What this frame draws, built once a frame.
     frame: Option<Snapshot>,
     /// When the update check last answered; the header says how long ago.
@@ -222,6 +208,9 @@ pub struct Versions {
     /// The kept build the build change under way is about: its row shows the change.
     changing_build: Option<String>,
 }
+
+/// The words the dialogs of the Folders tab are asked under.
+const FOLDER_TAG: &str = "system";
 
 /// How long a read of the parts is waited for: a `raul` that hangs must not hold the page's buttons for good.
 const READ_TIMEOUT: Duration = Duration::from_mins(1);
@@ -378,12 +367,6 @@ enum Job {
     Download,
     Install,
     Rollback,
-    /// The configuration the Folders tab shows.
-    Config,
-    /// A folder's save.
-    Save(raul_ui_model::pages::settings::Key),
-    /// The free room where the storage is.
-    Space,
 }
 
 impl Versions {
@@ -668,9 +651,6 @@ impl Versions {
                     };
                     self.read_status(cx);
                 }
-                Job::Config | Job::Save(_) | Job::Space => {
-                    self.take_folder_answer(cx, job, &result);
-                }
             }
         }
     }
@@ -783,7 +763,7 @@ impl Versions {
             // The check cannot run from this window yet; it is not tried again on every frame.
             self.state.update = Update::Idle;
         }
-        self.folders_step(cx);
+        self.folders.step(cx, FOLDER_TAG, self.tab == Tab::Folders);
         self.frame = Some(self.snapshot());
     }
 
@@ -806,7 +786,7 @@ impl Versions {
                 Act::Tab(tab) => {
                     self.tab = tab;
                     if tab == Tab::Folders {
-                        self.read_folders(cx);
+                        self.folders.read(cx);
                     }
                 }
                 Act::Check => self.check_updates(cx),
@@ -825,10 +805,7 @@ impl Versions {
                 Act::UseBuild(version) => self.change(Change::UseBuild(version)),
                 Act::RemoveBuild(version) => self.change(Change::RemoveBuild(version)),
                 Act::RetryParts => self.reread(),
-                Act::Commit(key, path) => self.commit_folder(cx, key, path),
-                Act::Browse(key) => self.browse_folder(cx, key),
-                Act::OpenFolder(key) => self.open_folder(cx, key),
-                Act::RetryFolders => self.read_folders(cx),
+                Act::Folder(act) => self.folders.apply(cx, FOLDER_TAG, act),
             }
         }
     }
@@ -1325,7 +1302,7 @@ pub fn fixtures() -> Vec<Fixture> {
 /// The Folders tab in its states: the folders found, a path the configuration refused, the read on its way and
 /// the read that failed.
 fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
-    let page = |folders: folders::Folders| {
+    let page = |folders: Folders| {
         let mut page = Versions::with(State {
             shipped: Fetch::Ready(shipped.clone()),
             ..State::default()
@@ -1342,7 +1319,7 @@ fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
             (Key::Instance, "/users/player/raul-storage/instance"),
         ],
     );
-    let mut refused = folders::Folders::with(config.clone(), Some(142_000_000_000));
+    let mut refused = Folders::with(config.clone(), Some(142_000_000_000));
     if let Some(field) = refused.state.field_mut(Key::Fallout3) {
         "/games/not-a-game".clone_into(&mut field.draft);
         field.save = Save::Refused("That folder holds no Fallout 3.".to_owned());
@@ -1350,13 +1327,13 @@ fn folder_fixtures(shipped: &Shipped) -> Vec<Fixture> {
     vec![
         Fixture::new(
             "folders",
-            page(folders::Folders::with(config, Some(142_000_000_000))),
+            page(Folders::with(config, Some(142_000_000_000))),
         ),
         Fixture::new("folders-refused", page(refused)),
-        Fixture::new("folders-reading", page(folders::Folders::reading())),
+        Fixture::new("folders-reading", page(Folders::reading())),
         Fixture::new(
             "folders-failed",
-            page(folders::Folders::failed(
+            page(Folders::failed(
                 "raul config list: the configuration file cannot be read.",
             )),
         ),

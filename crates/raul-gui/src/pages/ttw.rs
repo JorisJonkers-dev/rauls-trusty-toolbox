@@ -9,7 +9,7 @@
 //! when the page is left, and Cancel stops it. A failed or cancelled run leaves the Instance as it was; Resume
 //! continues a stopped one with `--resume`. Done shows the Mod that was added.
 
-use super::settings::{Pending, Visits, error_block, read_config, start, waiting};
+use super::shared::{Pending, Visits, error_block, read_config, start, waiting};
 use super::{Fixture, Page, PageCx, ShellState};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::Icon;
@@ -674,7 +674,7 @@ impl Ttw {
                 }
                 Job::SaveFallout3 => {
                     let folder = self.saving_fallout3.take();
-                    match super::settings::config_answer(&result) {
+                    match super::shared::config_answer(&result) {
                         Ok(Answer::Entries(_)) => {
                             if let Some(folder) = folder {
                                 self.state.use_fallout3(&folder);
@@ -724,7 +724,7 @@ impl Ttw {
                         Err(why) => self.state.install_failed(problem(&INSTALL_UNKNOWN, why)),
                     }
                 }
-                Job::Save => match super::settings::config_answer(&result) {
+                Job::Save => match super::shared::config_answer(&result) {
                     Ok(Answer::Refused(r)) => {
                         self.save_failed = Some(r.message.clone());
                         self.restore_unsaved();
@@ -783,7 +783,7 @@ impl Ttw {
         let e = ERRORS
             .iter()
             .chain(msg::SHELL_ERRORS)
-            .chain(super::settings::ERRORS)
+            .chain(super::shared::ERRORS)
             .find(|e| e.id == p.id)
             .copied()
             .unwrap_or(INSTALL_FAILED);
@@ -1403,7 +1403,7 @@ fn space_notice(ui: &mut egui::Ui, t: &Tokens, instance: &str, cx: &mut PageCx<'
         });
     }
     if free {
-        super::bug_report::open_folder(ui.ctx(), &super::settings::download_cache(instance));
+        super::bug_report::open_folder(ui.ctx(), &super::shared::download_cache(instance));
     }
     if storage {
         cx.shell.go_to = Some(View::Page(PageId::Settings));

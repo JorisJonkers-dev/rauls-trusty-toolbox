@@ -13,7 +13,7 @@ use super::{
 };
 use crate::pages::PageCx;
 use crate::pages::mods_test::TESTING_NOW;
-use crate::pages::settings::without_command_hints;
+use crate::pages::shared::without_command_hints;
 use raul_core::playtime::duration_text;
 use raul_ui_model::pages::home::{Launch, Level, Readiness, Row, RowId, Why};
 use raul_ui_model::pages::{PageId, View};

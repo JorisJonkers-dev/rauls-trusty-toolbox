@@ -352,7 +352,7 @@ pub(in crate::pages) fn plan_groups(
         let was_open = if searching {
             !view.shut_while_filtered.contains(gid)
         } else {
-            crate::pages::settings::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0)
+            crate::pages::shared::group_fold(ui.ctx(), &view.scope, gid).unwrap_or(gi == 0)
         };
         let mut open = was_open;
         let present = members
@@ -397,7 +397,7 @@ pub(in crate::pages) fn plan_groups(
                     view.shut_while_filtered.remove(gid);
                 }
             } else {
-                crate::pages::settings::set_group_fold(ui.ctx(), &view.scope, gid, open);
+                crate::pages::shared::set_group_fold(ui.ctx(), &view.scope, gid, open);
             }
         }
     }

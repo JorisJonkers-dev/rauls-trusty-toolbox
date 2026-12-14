@@ -4,5 +4,6 @@
 
 pub mod confirm;
 pub mod name;
+pub mod nexus_row;
 pub mod page_acts;
 pub mod rec_snack;

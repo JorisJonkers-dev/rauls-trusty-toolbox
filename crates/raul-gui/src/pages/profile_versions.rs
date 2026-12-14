@@ -13,7 +13,7 @@ mod slots;
 mod view;
 
 use super::parts::rec_snack::{self, BANNER_HIDDEN_TOAST, revert_to_stable, run_stability_test};
-use super::settings::{Pending, Visits, failure_of, start, without_command_hints};
+use super::shared::{Pending, Visits, failure_of, start, without_command_hints};
 use super::{Fixture, Page, PageCx, Untested};
 use crate::catalogue::ErrorText;
 use crate::changes::Unsaved;

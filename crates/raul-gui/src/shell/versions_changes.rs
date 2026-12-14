@@ -77,7 +77,7 @@ impl App {
                 Request::SaveCurrent => update_command(&instance),
                 Request::Create(name) => save_command(&instance, name),
             };
-            match crate::pages::settings::start_job(
+            match crate::pages::shared::start_job(
                 &mut self.jobs,
                 &self.shell.active_profile,
                 &command,
@@ -117,7 +117,7 @@ impl App {
                 if out.code == Some(0) {
                     continue;
                 }
-                crate::pages::settings::failure_of(out)
+                crate::pages::shared::failure_of(out)
             } else if let Some(why) = self.jobs.failure(change.job) {
                 why.what.clone()
             } else {

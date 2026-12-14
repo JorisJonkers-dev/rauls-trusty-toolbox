@@ -4,25 +4,25 @@
 //! as an act.
 
 use super::view::{
-    Act, BarView, Body, BuildsView, Card, Detail, FolderView, FoldersView, JobView, NoticeView,
-    Press, RowView, Snapshot, Tab,
+    Act, BarView, Body, BuildsView, Card, Detail, FoldersView, JobView, NoticeView, Press, RowView,
+    Snapshot, Tab,
 };
 use super::{
-    BUILDS_NOTE, DEV_BUILD, FOLDER_NONE, FOLDERS_READING, IN_USE, REMOVE_BUILD, SECTION_BUILDS,
-    TAB_FOLDERS, TAB_UPDATES, USE_BUILD,
+    BUILDS_NOTE, DEV_BUILD, IN_USE, REMOVE_BUILD, SECTION_BUILDS, TAB_FOLDERS, TAB_UPDATES,
+    USE_BUILD,
 };
 use crate::catalogue as msg;
+use crate::pages::folders;
 use crate::pages::parts::page_acts;
 use crate::ui::button::{Button, Kind as ButtonKind};
 use crate::ui::changelog::Changelog;
 use crate::ui::chip::Chip;
 use crate::ui::detail::Detail as UiDetail;
-use crate::ui::folder::{Folder, Space};
 use crate::ui::grid::{RowParts, Track};
 use crate::ui::group::Group;
 use crate::ui::icon::Icon;
 use crate::ui::job_card::JobCard;
-use crate::ui::notice::{Kind as NoticeKind, Notice};
+use crate::ui::notice::Notice;
 use crate::ui::page_bar::PageBar;
 use crate::ui::panel::Panel;
 use crate::ui::row::{Chev, Row};
@@ -393,59 +393,23 @@ fn builds_group(ui: &mut egui::Ui, builds: &BuildsView, acts: &Acts) {
 
 fn folders_panel(ui: &mut egui::Ui, view: &FoldersView, acts: &Acts) {
     match view {
-        FoldersView::Reading => {
-            Notice::new(NoticeKind::Acc, FOLDERS_READING)
-                .spin(true)
-                .show(ui);
-        }
+        FoldersView::Reading => folders::reading(ui),
         FoldersView::Failed(why) => {
-            Notice::new(NoticeKind::Err, super::FOLDERS_UNREAD.what)
-                .details(format!("{}\n{why}", super::FOLDERS_UNREAD.detail))
-                .action(|ui| {
-                    press(
-                        ui,
-                        &Press {
-                            label: super::TRY_AGAIN.to_owned(),
-                            act: Act::RetryFolders,
-                            dis: false,
-                        },
-                        acts,
-                    );
-                })
-                .show(ui);
+            if folders::failed(ui, why) {
+                acts.push(Act::Folder(folders::Act::Retry));
+            }
         }
-        FoldersView::Listed(folders) => {
+        FoldersView::Listed(rows) => {
             Panel::new().show(ui, |ui| {
-                for folder in folders {
-                    ui.push_id(("system-folder", folder.key.name()), |ui| {
-                        one_folder(ui, folder, acts);
+                for row in rows {
+                    ui.push_id(("system-folder", row.id), |ui| {
+                        let Some(key) = row.key else { return };
+                        for act in folders::show(ui, row, None).acts(key) {
+                            acts.push(Act::Folder(act));
+                        }
                     });
                 }
             });
         }
-    }
-}
-
-fn one_folder(ui: &mut egui::Ui, view: &FolderView, acts: &Acts) {
-    let id = egui::Id::NULL
-        .with("system-folder-field")
-        .with(view.key.name());
-    let mut folder =
-        Folder::new(id, view.label.clone(), view.path.clone(), view.state).none(FOLDER_NONE);
-    if let Some(why) = &view.why {
-        folder = folder.why(why.clone());
-    }
-    if let Some((free, need)) = view.space {
-        folder = folder.space(Space::new(free, need));
-    }
-    let out = folder.show(ui);
-    if let Some(path) = out.commit {
-        acts.push(Act::Commit(view.key, path));
-    }
-    if out.browse {
-        acts.push(Act::Browse(view.key));
-    }
-    if out.open {
-        acts.push(Act::OpenFolder(view.key));
     }
 }

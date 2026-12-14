@@ -18,7 +18,7 @@ use super::{
 };
 use crate::pages::PageCx;
 use crate::pages::mods_test::{REASON_UNKNOWN, refused_reason};
-use crate::pages::settings::Visits;
+use crate::pages::shared::Visits;
 use crate::ui::picture::View as Zoom;
 use eframe::egui;
 use raul_ui_model::job::JobId;
@@ -233,7 +233,7 @@ impl PicturesTab {
                     .failure(id)
                     .map_or_else(|| REASON_UNKNOWN.to_owned(), |f| f.what.clone())
             },
-            super::super::settings::failure_of,
+            super::super::shared::failure_of,
         );
         self.error = Some(why);
         self.taken_for = None;

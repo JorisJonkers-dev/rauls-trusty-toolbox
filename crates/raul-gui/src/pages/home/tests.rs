@@ -77,7 +77,7 @@ fn play_runs_the_game_through_raul_run_or_says_it_cannot_yet() {
     if waiting {
         assert!(calls.is_empty(), "a waiting command is never started");
         assert!(
-            h.query_by_label(super::super::settings::WAITING.what)
+            h.query_by_label(super::super::shared::WAITING.what)
                 .is_some()
         );
     } else {

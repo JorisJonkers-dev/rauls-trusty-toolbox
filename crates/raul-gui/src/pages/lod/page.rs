@@ -12,7 +12,7 @@ use crate::dialog::{Answer, Dialog};
 use crate::pages::PageCx;
 use crate::pages::lod_settings::Act;
 use crate::pages::lod_settings::ui::Acts;
-use crate::pages::settings::READ_TIMEOUT;
+use crate::pages::shared::READ_TIMEOUT;
 use eframe::egui;
 use raul_ui_model::pages::lod::Phase;
 use raul_ui_model::pages::lod_quality::preset_of;

@@ -17,7 +17,7 @@ mod snapshot;
 mod tests;
 mod view;
 
-use super::settings::{
+use super::shared::{
     Pending, UNREADABLE, Visits, failure_of, read_config, settle, share_config, start,
 };
 use super::{Fixture, Page, PageCx, ShellState, Task};

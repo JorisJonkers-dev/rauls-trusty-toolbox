@@ -149,7 +149,7 @@ impl App {
     pub fn with_store(mut self, mut store: Store, ctx: &egui::Context) -> App {
         let state = store.load();
         crate::set_up_with(ctx, state.shared.appearance);
-        pages::settings::set_folds(ctx, state.shared.folds.clone());
+        pages::shared::set_folds(ctx, state.shared.folds.clone());
         for page in &mut self.pages {
             page.restore(&state);
         }
@@ -174,7 +174,7 @@ impl App {
             ..AppState::default()
         };
         state.shared.appearance = theme::display(ctx);
-        state.shared.folds = pages::settings::folds(ctx);
+        state.shared.folds = pages::shared::folds(ctx);
         for page in &self.pages {
             page.capture(&mut state);
         }
@@ -985,7 +985,9 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 100, "the fixtures were measured: {seen}");
+        // Only the pages still drawn through the legacy frame are measured here; each page that moves to the frame
+        // seam takes its fixtures out of this count, so the floor goes down with them.
+        assert!(seen > 70, "the fixtures were measured: {seen}");
         assert!(off.is_empty(), "scrolls past its end: {off:?}");
     }
 

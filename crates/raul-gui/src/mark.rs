@@ -5,7 +5,7 @@ use crate::icons::{self, Icon};
 use crate::shell;
 use crate::theme::{self, Tokens};
 use crate::widgets;
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use raul_ui_model::pages::Severity;
 
 /// The kind of a status mark.
@@ -55,15 +55,6 @@ pub fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
 }
 
 /// A status mark: icon and word in the mark's colour.
-pub(crate) fn mark_truncated(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        icon(ui, t, m);
-        ui.add(egui::Label::new(RichText::new(word).color(m.colour(t))).truncate())
-            .on_hover_text(word);
-    });
-}
-
 pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
     // Drawn by hand, so the icon stays at the left of its word whatever way the row lays out (egui's
     // `horizontal` follows a right-to-left parent).

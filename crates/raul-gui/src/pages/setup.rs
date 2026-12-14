@@ -11,12 +11,14 @@
 
 use super::lod::{FarState, hero, step_text};
 use super::mod_lists::{self as collections, Event, PlanView, RowMarks};
-use super::settings::{
-    NEXUS_REMOVE_DIALOG, Pending, Visits, WAITING, available, config_answer, error_block,
-    failure_of, nexus_account_rows, open_remove, path_field, read_config, saved_key, settle,
-    share_config, start, start_then,
+use super::setup_nexus::{
+    NEXUS_REMOVE_DIALOG, nexus_account_rows, open_remove, path_field, saved_key,
 };
 use super::setup_view::{self, Card};
+use super::shared::{
+    Pending, Visits, WAITING, available, config_answer, error_block, failure_of, read_config,
+    settle, share_config, start, start_then,
+};
 use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
