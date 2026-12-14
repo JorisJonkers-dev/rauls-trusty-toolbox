@@ -46,6 +46,13 @@ fn fixture(slug: &str, name: &str, exec: &Arc<Recording>) -> Harness<'static, Ap
     h
 }
 
+/// Whether the page says the check just ended.
+fn checked_now(h: &Harness<'static, App>) -> bool {
+    h.query_all_by_label_contains("Checked just now")
+        .next()
+        .is_some()
+}
+
 #[test]
 fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
     for (slug, name, checking) in [
@@ -55,14 +62,25 @@ fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
         let exec = Arc::new(Recording::default());
         let mut h = fixture(slug, name, &exec);
         assert_eq!(h.query_all_by_label_contains(checking).count(), 0);
+        // The System bar keeps Check again in its menu while an update is due: the main action is the update.
+        if h.query_all_by_label("Check again").next().is_none() {
+            let more = h
+                .query_all_by_label("More actions")
+                .next()
+                .expect("the bar's menu button");
+            more.click();
+            h.run_steps(3);
+        }
         h.get_all_by_label("Check again").next().unwrap().click();
         for _ in 0..40 {
             h.run_steps(1);
-            if h.query_all_by_label_contains(checking).count() > 0 {
+            if h.query_all_by_label_contains(checking).count() > 0 || checked_now(&h) {
                 break;
             }
         }
+        // The check may be over before a frame shows it running; the System bar then says when it was.
         let started = h.query_all_by_label_contains(checking).count() > 0
+            || checked_now(&h)
             || !exec.calls.lock().unwrap().is_empty();
         assert!(started, "{slug}-{name}: Check again started the check");
     }
