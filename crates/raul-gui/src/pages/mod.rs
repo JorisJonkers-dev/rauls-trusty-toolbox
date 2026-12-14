@@ -24,8 +24,6 @@ pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
-pub mod setup_nexus;
-mod setup_view;
 pub mod shared;
 pub mod side_by_side;
 pub mod stability;
@@ -456,12 +454,11 @@ pub fn dialog_fixtures() -> Vec<Fixture> {
 }
 
 /// The strings the pages share, by owner: they belong to no page, but the catalogue's checks cover them.
-pub fn shared_texts() -> [(&'static str, &'static [(&'static str, &'static str)]); 4] {
+pub fn shared_texts() -> [(&'static str, &'static [(&'static str, &'static str)]); 3] {
     [
         ("shared", shared::TEXTS),
         ("folders", folders::TEXTS),
         ("nexus-row", parts::nexus_row::TEXTS),
-        ("setup-nexus", setup_nexus::TEXTS),
     ]
 }
 

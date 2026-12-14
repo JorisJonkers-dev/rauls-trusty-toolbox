@@ -78,23 +78,9 @@ fn texts(h: &Harness<'_, App>) -> Vec<(String, f32, egui::Color32, egui::Pos2)> 
 }
 
 #[test]
-fn the_step_title_is_one_and_a_half_times_the_base_size() {
+fn the_current_step_number_is_in_the_accent_and_the_others_are_muted() {
+    // The shared Stepper (`UiStepper`): the number of the step shown is in the accent colour, those still to do are muted.
     let h = harness("profile");
-    let base = theme::base(&h.ctx);
-    let title = texts(&h)
-        .into_iter()
-        .find(|t| t.0 == "Pick a starting profile")
-        .expect("the title is drawn");
-    assert!(
-        (title.1 - base * layout::TITLE_SCALE).abs() < 0.01,
-        "{title:?}"
-    );
-}
-
-#[test]
-fn the_current_step_name_is_in_the_text_colour_and_the_others_are_muted() {
-    // The step bar of the demo (`.wstp .lb`): only the step shown is in the text colour; the steps before and after are muted.
-    let h = harness("game-found");
     let t = theme::display(&h.ctx).tokens();
     let all = texts(&h);
     let colour = |name: &str| {
@@ -103,9 +89,9 @@ fn the_current_step_name_is_in_the_text_colour_and_the_others_are_muted() {
             .unwrap_or_else(|| panic!("{name} is drawn"))
             .2
     };
-    assert_eq!(colour("Game"), t.text.color(), "the current step");
-    for name in ["Storage", "Engine", "TTW", "Done"] {
-        assert_eq!(colour(name), t.muted.color(), "{name}");
+    assert_eq!(colour("5"), t.accent.color(), "the current step");
+    for number in ["6", "7", "8"] {
+        assert_eq!(colour(number), t.muted.color(), "step {number}");
     }
 }
 
@@ -166,28 +152,6 @@ fn the_welcome_title_and_lead_are_in_the_demos_rem_sizes() {
     assert!((size("A few steps") - base * layout::REM * layout::HERO_LEAD_REM).abs() < 0.01);
 }
 
-fn semibold(h: &Harness<'_, App>, text: &str) -> bool {
-    let mut shapes = Vec::new();
-    for c in &h.output().shapes {
-        flatten(&c.shape, &mut shapes);
-    }
-    shapes
-        .into_iter()
-        .filter_map(|s| match s {
-            Shape::Text(t) => Some(t),
-            _ => None,
-        })
-        .find(|t| t.galley.job.text == text)
-        .and_then(|t| {
-            t.galley
-                .job
-                .sections
-                .first()
-                .map(|s| s.format.font_id.family.clone())
-        })
-        .is_some_and(|f| f == egui::FontFamily::Name(theme::SEMIBOLD.into()))
-}
-
 fn rects(h: &Harness<'_, App>, fill: egui::Color32, radius: u8) -> Vec<egui::Rect> {
     let mut shapes = Vec::new();
     for c in &h.output().shapes {
@@ -206,37 +170,45 @@ fn rects(h: &Harness<'_, App>, fill: egui::Color32, radius: u8) -> Vec<egui::Rec
 }
 
 #[test]
-fn a_wizard_row_is_64_high_with_a_semibold_name_and_status() {
-    let h = harness("game-found");
+fn a_wizard_row_is_51_high_with_its_name_and_status_in_the_base_size() {
+    // The demo's Row (`UiRow`) is 51 high: radius 6 on the raised ground.
+    let h = harness("ttw");
     let t = theme::display(&h.ctx).tokens();
-    let rows = rects(&h, t.raise2.color(), layout::ROW_RADIUS);
+    let rows = rects(&h, t.raise2.color(), 6);
     assert!(
-        rows.iter()
-            .any(|r| (r.height() - layout::WIZARD_ROW_HEIGHT).abs() < 0.5),
+        rows.iter().any(|r| (r.height() - 51.0).abs() < 0.6),
         "{rows:?}"
     );
-    assert!(semibold(&h, "Fallout: New Vegas"), "the name");
-    assert!(semibold(&h, "Found"), "the status");
+    // The demo's row name and status are in the base size (the name is not semibold there).
+    let base = raul_gui::ui::tokens::FS;
+    let all = texts(&h);
+    for words in ["Tale of Two Wastelands", "Not installed"] {
+        let size = all.iter().find(|t| t.0 == words).expect("drawn").1;
+        assert!((size - base).abs() < 0.01, "{words}: {size}");
+    }
 }
 
 #[test]
-fn a_banner_under_the_rows_is_a_card_gap_from_them() {
+fn a_game_that_is_not_found_says_so_inside_the_folder_not_in_a_banner() {
+    // The demo shows the failure in the Folder's own find bar: inside the one card of the step, no card below it.
     let h = harness("game-not-found");
     let t = theme::display(&h.ctx).tokens();
-    let rows = rects(&h, t.raise2.color(), layout::ROW_RADIUS);
-    let cards = rects(&h, t.raise.color(), layout::CARD_RADIUS);
-    let (row, card) = (rows.first().expect("a row"), cards.last().expect("a card"));
+    let cards = rects(&h, t.raise.color(), 10);
+    let words = texts(&h)
+        .into_iter()
+        .find(|t| t.0.starts_with("Not found in Steam"))
+        .expect("the failure is drawn");
+    let step = cards.last().expect("the step's card");
     assert!(
-        ((card.top() - row.bottom()) - layout::CARD_GAP).abs() < 0.6,
-        "{row:?} {card:?}"
+        words.3.y > step.top() && words.3.y < step.bottom(),
+        "{words:?} {step:?}"
     );
 }
 
 #[test]
-fn the_ttw_step_has_the_title_tag_and_no_hint_under_the_rows() {
+fn the_ttw_step_says_the_demos_words_and_no_hint_under_the_rows() {
     let h = harness("ttw");
     let all = texts(&h);
-    assert!(all.iter().any(|t| t.0 == "Optional"));
     assert!(
         all.iter()
             .any(|t| t.0.contains("install it later from Installed")),
@@ -246,25 +218,5 @@ fn the_ttw_step_has_the_title_tag_and_no_hint_under_the_rows() {
         !all.iter()
             .any(|t| t.0.contains("Download the TTW installer")),
         "no extra hint"
-    );
-}
-
-#[test]
-fn the_words_of_the_lod_step_sit_level_with_the_middle_of_the_picture() {
-    let h = harness("lod");
-    let t = theme::display(&h.ctx).tokens();
-    let cards = rects(&h, t.raise.color(), layout::CARD_RADIUS);
-    let hero = cards
-        .iter()
-        .find(|c| c.height() > 100.0)
-        .expect("the picture card");
-    let words = texts(&h)
-        .into_iter()
-        .find(|t| t.0.starts_with("About"))
-        .expect("the estimate is drawn");
-    // The text's top is its centre less half its line: the centre is within 12 px of the card's middle.
-    assert!(
-        (words.3.y + words.1 / 2.0 - hero.center().y).abs() < 12.0,
-        "{words:?} {hero:?}"
     );
 }

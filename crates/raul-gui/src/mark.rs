@@ -3,7 +3,7 @@
 
 use crate::icons::{self, Icon};
 use crate::shell;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::widgets;
 use eframe::egui;
 use raul_ui_model::pages::Severity;
@@ -52,47 +52,4 @@ pub fn icon(ui: &mut egui::Ui, t: &Tokens, m: Mark) {
         Mark::Unset => (Icon::Off, 0.0),
     };
     icons::paint_turned(ui.painter(), rect, shape, m.colour(t), angle);
-}
-
-/// A status mark: icon and word in the mark's colour.
-pub(crate) fn mark(ui: &mut egui::Ui, t: &Tokens, m: Mark, word: &str) {
-    // Drawn by hand, so the icon stays at the left of its word whatever way the row lays out (egui's
-    // `horizontal` follows a right-to-left parent).
-    let galley = ui.painter().layout_no_wrap(
-        word.to_owned(),
-        // `.stt`: semibold.
-        egui::FontId::new(
-            theme::base(ui.ctx()),
-            egui::FontFamily::Name(theme::SEMIBOLD.into()),
-        ),
-        m.colour(t),
-    );
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(16.0 + 6.0 + galley.size().x, galley.size().y.max(16.0)),
-        egui::Sense::hover(),
-    );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, word));
-    let (shape, angle) = match m {
-        Mark::Ok => (Icon::Ok, 0.0),
-        Mark::Warning => (Icon::Warn, 0.0),
-        Mark::Problem => (Icon::Err, 0.0),
-        Mark::Info => (Icon::Info, 0.0),
-        Mark::Working => (Icon::Refresh, widgets::spin_angle(ui)),
-        Mark::Unset => (Icon::Off, 0.0),
-    };
-    icons::paint_turned(
-        ui.painter(),
-        egui::Rect::from_center_size(
-            egui::pos2(rect.left() + 8.0, rect.center().y),
-            egui::vec2(16.0, 16.0),
-        ),
-        shape,
-        m.colour(t),
-        angle,
-    );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        m.colour(t),
-    );
 }

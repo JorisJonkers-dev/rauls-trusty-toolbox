@@ -12,7 +12,6 @@ use super::shared::{NO_ANSWER, Pending, Visits, failure_of, read_timed_out, star
 use super::{Fixture, Page, PageCx, ShellState, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
-use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::events::Status;
 use raul_ui_model::job::{JobError, JobId, JobState};
@@ -61,13 +60,6 @@ crate::texts!(TEXTS {
     SUB_STALE_MUST = "Mods changed since the last build.";
     SUB_STALE_MAY = "Something changed since the last build that may show.";
     SUB_UNFINISHED = "The last run stopped with a problem. The LOD Mod was not touched.";
-    HERO_NEAR = "Near · full detail";
-    HERO_NO_LOD = "No LOD yet";
-    HERO_FAR = "LOD";
-    HERO_FAR_NEVER = "LOD · not built";
-    HERO_FAR_BUILDING = "LOD · building";
-    HERO_FAR_STALE = "LOD · out of date";
-    HERO_FAR_OK = "LOD · matches your mods";
     STATUS_CURRENT = "Up to date";
     PROGRESS_WAITING = "Starting";
     DONE_BUILT = "LOD generated: {n} files in the Mod.";
@@ -1118,188 +1110,6 @@ pub(crate) enum FarState {
     Stale,
     MayBeStale,
     Unfinished,
-}
-
-/// The picture of the status card (`farHero`): near objects at full detail on the left, the LOD on the right,
-/// drawn in the colour of the state (dashed and bare when nothing is built).
-#[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
-pub(crate) fn hero(ui: &mut egui::Ui, t: &Tokens, state: FarState) {
-    hero_with(ui, t, state, Preset::Balanced);
-}
-
-/// The picture of the status card for a LOD built with `quality`: the better the quality, the more trees.
-#[allow(clippy::many_single_char_names, clippy::too_many_lines)] // one drawing in the demo's own coordinates
-pub(crate) fn hero_with(ui: &mut egui::Ui, t: &Tokens, state: FarState, quality: Preset) {
-    const W: f32 = 560.0;
-    const H: f32 = 140.0;
-    /// The narrowest picture drawn with the full line widths.
-    const FULL_STROKES: f32 = 450.0;
-    let width = ui.available_width().min(W);
-    let k = width / W;
-    // Below that the lines thin with the drawing.
-    let thin = (width / FULL_STROKES).min(1.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, H * k), egui::Sense::hover());
-    let p = ui.painter_at(rect);
-    let at = |x: f32, y: f32| rect.min + egui::vec2(x * k, y * k);
-    let line = |pts: &[(f32, f32)], stroke: egui::Stroke| {
-        let pts: Vec<egui::Pos2> = pts.iter().map(|&(x, y)| at(x, y)).collect();
-        p.add(egui::Shape::line(pts, stroke));
-    };
-    let near = egui::Stroke::new(2.0 * thin, t.text.color());
-    let far_colour = match state {
-        FarState::Done => t.accent,
-        FarState::Never => t.ctl,
-        FarState::Building => t.info,
-        _ => t.warn,
-    }
-    .color();
-    let far = egui::Stroke::new(2.0 * thin, far_colour);
-    // The labels shrink with the drawing, down to half its full size.
-    let small = egui::FontId::proportional(12.0 * k.max(0.5));
-    p.text(
-        at(22.0, 22.0),
-        egui::Align2::LEFT_CENTER,
-        HERO_NEAR,
-        small.clone(),
-        t.muted.color(),
-    );
-    let label = match state {
-        FarState::Done => HERO_FAR_OK,
-        FarState::Never => HERO_FAR_NEVER,
-        FarState::Building => HERO_FAR_BUILDING,
-        _ => HERO_FAR_STALE,
-    };
-    p.text(
-        at(300.0, 22.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        small.clone(),
-        t.text.color(),
-    );
-    // Near: a person, a pole and a house.
-    p.circle_stroke(at(40.0, 80.0), 6.0 * k, near);
-    line(&[(40.0, 86.0), (40.0, 104.0)], near);
-    line(&[(33.0, 118.0), (40.0, 104.0), (47.0, 118.0)], near);
-    line(&[(31.0, 98.0), (40.0, 92.0), (52.0, 88.0)], near);
-    line(&[(86.0, 118.0), (86.0, 80.0)], near);
-    line(
-        &[(78.0, 84.0), (78.0, 92.0), (94.0, 92.0), (94.0, 84.0)],
-        near,
-    );
-    line(
-        &[
-            (124.0, 118.0),
-            (124.0, 90.0),
-            (156.0, 66.0),
-            (188.0, 90.0),
-            (188.0, 118.0),
-        ],
-        near,
-    );
-    line(
-        &[
-            (142.0, 118.0),
-            (142.0, 100.0),
-            (156.0, 100.0),
-            (156.0, 118.0),
-        ],
-        near,
-    );
-    line(
-        &[
-            (166.0, 92.0),
-            (178.0, 92.0),
-            (178.0, 102.0),
-            (166.0, 102.0),
-            (166.0, 92.0),
-        ],
-        near,
-    );
-    // The divide.
-    let mut y = 32.0;
-    while y < 128.0 {
-        line(
-            &[(276.0, y), (276.0, (y + 4.0).min(128.0))],
-            egui::Stroke::new(thin, t.muted.color()),
-        );
-        y += 9.0;
-    }
-    // The LOD.
-    if state == FarState::Never {
-        let mut x = 300.0;
-        while x < 540.0 {
-            line(&[(x, 118.0), ((x + 4.0).min(540.0), 118.0)], far);
-            x += 9.0;
-        }
-        p.text(
-            at(420.0, 96.0),
-            egui::Align2::CENTER_CENTER,
-            HERO_NO_LOD,
-            small.clone(),
-            t.muted.color(),
-        );
-    } else {
-        line(
-            &[(300.0, 118.0), (330.0, 84.0), (372.0, 84.0), (396.0, 118.0)],
-            far,
-        );
-        line(
-            &[
-                (412.0, 118.0),
-                (412.0, 92.0),
-                (424.0, 92.0),
-                (424.0, 82.0),
-                (434.0, 82.0),
-                (434.0, 118.0),
-            ],
-            far,
-        );
-        line(
-            &[(440.0, 118.0), (440.0, 96.0), (452.0, 96.0), (452.0, 118.0)],
-            far,
-        );
-        // Two rounded hills: `q18 -22 36 0` and `q16 -16 30 0`.
-        for (from, control, to) in [
-            ((462.0, 118.0), (480.0, 96.0), (498.0, 118.0)),
-            ((498.0, 118.0), (514.0, 102.0), (528.0, 118.0)),
-        ] {
-            let hill: Vec<(f32, f32)> = (0..=12_u8)
-                .map(|i| {
-                    let u = f32::from(i) / 12.0;
-                    let w = |a: f32, b: f32, c: f32| {
-                        (1.0 - u) * (1.0 - u) * a + 2.0 * (1.0 - u) * u * b + u * u * c
-                    };
-                    (w(from.0, control.0, to.0), w(from.1, control.1, to.1))
-                })
-                .collect();
-            line(&hill, far);
-        }
-        // Trees: a short trunk with a small arrowhead, more of them at higher quality.
-        let dense: u8 = match quality {
-            Preset::High => 3,
-            Preset::Balanced => 2,
-            Preset::Performance => 1,
-        };
-        let count = dense * 3;
-        let tree = egui::Stroke::new(2.0 * thin, far_colour.gamma_multiply(0.8));
-        for i in 0..count {
-            let x = 306.0 + f32::from(i) * (210.0 / f32::from(count));
-            let lift = f32::from(i % 3);
-            line(&[(x, 118.0), (x, 118.0 - (6.0 + lift * 2.0))], tree);
-            line(
-                &[
-                    (x - 3.0, 113.0 - lift),
-                    (x, 109.0 - lift),
-                    (x + 3.0, 113.0 - lift),
-                ],
-                tree,
-            );
-        }
-    }
-    line(
-        &[(14.0, 120.0), (546.0, 120.0)],
-        egui::Stroke::new(2.0 * thin, t.line.color()),
-    );
 }
 
 /// The plan a finished `raul lod plan` printed, or why there is none: the command failed, or its answer is not a
@@ -2852,58 +2662,6 @@ mod tests {
             wait_for(&mut h, |h| h.query_by_label(QUALITY_UNKNOWN).is_some()),
             "and the card is reading again"
         );
-    }
-
-    /// The line widths and the size of the near label of the status picture drawn `width` points wide.
-    fn hero_drawn(width: f32) -> (Vec<f32>, f32) {
-        fn walk(shape: &egui::Shape, strokes: &mut Vec<f32>, font: &mut Option<f32>) {
-            match shape {
-                egui::Shape::Vec(inner) => {
-                    for s in inner {
-                        walk(s, strokes, font);
-                    }
-                }
-                egui::Shape::Path(p) => strokes.push(p.stroke.width),
-                egui::Shape::Circle(c) => strokes.push(c.stroke.width),
-                egui::Shape::Text(text) if text.galley.job.text == HERO_NEAR => {
-                    *font = Some(text.galley.job.sections[0].format.font_id.size);
-                }
-                _ => {}
-            }
-        }
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([800.0, 300.0])
-            .build_ui(move |ui| {
-                ui.set_max_width(width);
-                hero_with(ui, &crate::theme::DARK, FarState::Done, Preset::Balanced);
-            });
-        h.run_steps(2);
-        let (mut strokes, mut font) = (Vec::new(), None);
-        for clipped in &h.output().shapes {
-            walk(&clipped.shape, &mut strokes, &mut font);
-        }
-        (strokes, font.expect("the near label is drawn"))
-    }
-
-    #[test]
-    fn a_narrow_status_picture_draws_thinner_lines_and_smaller_labels() {
-        let (strokes, font) = hero_drawn(560.0);
-        assert!((font - 12.0).abs() < 0.01, "{font}");
-        assert!(
-            strokes.iter().any(|w| (w - 2.0).abs() < 0.01),
-            "{strokes:?}"
-        );
-        let (strokes, font) = hero_drawn(280.0);
-        assert!(
-            (font - 6.0).abs() < 0.01,
-            "half the width, half the label: {font}"
-        );
-        let thinned = 2.0 * 280.0 / 450.0;
-        assert!(
-            strokes.iter().any(|w| (w - thinned).abs() < 0.01),
-            "{strokes:?}"
-        );
-        assert!(strokes.iter().all(|w| *w <= thinned + 0.01), "{strokes:?}");
     }
 
     #[test]
