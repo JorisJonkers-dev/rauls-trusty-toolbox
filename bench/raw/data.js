@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797236895796,
+  "lastUpdate": 1797238394052,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23666,6 +23666,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.634099,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com",
+            "name": "jorisjonkers-dev-agents[bot]",
+            "username": "jorisjonkers-dev-agents[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "093554a9409061bbcb6606c943ed4ef558a7472d",
+          "message": "chore(deps): bump ttwright-rs to 0.7.0 (#1108)\n\nCo-authored-by: jorisjonkers-dev-agents[bot] <290081373+jorisjonkers-dev-agents[bot]@users.noreply.github.com>\nCo-authored-by: Joris Wouter Jonkers <74975850+ExtraToast@users.noreply.github.com>",
+          "timestamp": "2026-12-14T08:50:24Z",
+          "tree_id": "271c0ff9e45fba5259864f549f2f3b64176a6602",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/093554a9409061bbcb6606c943ed4ef558a7472d"
+        },
+        "date": 1797238392478,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.113935,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 14.884549999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 60.808456,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.042676999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.229753,
             "unit": "ms"
           }
         ]
