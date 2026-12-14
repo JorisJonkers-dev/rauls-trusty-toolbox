@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797208903336,
+  "lastUpdate": 1797209636543,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23078,6 +23078,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.133401,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fdce53de5649474c970d481df10543de2ea29ed5",
+          "message": "refactor(benchmarks): draw the Benchmarks page with the ui components (#1118)\n\nThe Benchmarks page now has the demo's four tabs (Overview, History, Settings, Routes), built from the shared ui components through the page frame: Run split button with the game window and run settings in its menu, job card, stat tiles, history chart, sortable paged history, the game options as settings rows (editable under Custom) and the route maps. The old chart and route map painters are deleted. Checked with unit and end-to-end tests, clippy and fmt.",
+          "timestamp": "2026-12-14T01:51:56+01:00",
+          "tree_id": "5788dce51ab387c188d11bebae6ab77d48783ef7",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/fdce53de5649474c970d481df10543de2ea29ed5"
+        },
+        "date": 1797209634833,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.258141,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 10.907760000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 39.855303,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.2189250000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.2281070000000005,
             "unit": "ms"
           }
         ]
