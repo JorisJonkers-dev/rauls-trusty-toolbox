@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797248756073,
+  "lastUpdate": 1797251823101,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23862,6 +23862,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.255523,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4ddc4b1e1ced397adc438c0dd854d91e2519a2b",
+          "message": "refactor(gui): remove the old page adapter\n\nAll 15 pages draw through Page::frame, so the legacy adapter, the unused Page trait methods and the end-room switch are gone. shell/legacy_page.rs becomes shell/page_host.rs with only what pages still use.",
+          "timestamp": "2026-12-14T13:34:50+01:00",
+          "tree_id": "e6212a7d910dfaf4489c9659e163a80f2febc2cb",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c4ddc4b1e1ced397adc438c0dd854d91e2519a2b"
+        },
+        "date": 1797251821388,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.3791379999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 11.780834,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 43.880734999999994,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.420776,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.713373,
             "unit": "ms"
           }
         ]
