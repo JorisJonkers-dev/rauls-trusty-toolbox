@@ -279,7 +279,7 @@ impl<'a> Log<'a> {
                         .max_height(inner)
                         .min_scrolled_height(inner)
                         .auto_shrink([false, shrink])
-                        .show(ui, |ui| self.draw_lines(ui, c));
+                        .show_viewport(ui, |ui, view| self.draw_lines(ui, c, view));
                 });
         });
         // The node of the box gets its place on the screen.
@@ -288,15 +288,50 @@ impl<'a> Log<'a> {
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Log, true, &self.label));
     }
 
-    fn draw_lines(&self, ui: &mut egui::Ui, c: &Colors) {
+    /// The lines in view, and a stand-in of the height of each of the others: laying out thousands of lines each
+    /// frame is what a long log cannot afford. A stand-in has no picture and is not selectable, but it says the same
+    /// words to an assistive technology, so the whole log is read from the box.
+    fn draw_lines(&self, ui: &mut egui::Ui, c: &Colors, view: egui::Rect) {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         let font = tokens::regular(ui, tokens::rem(TEXT_REM));
         let muted = |text: &str| egui::RichText::new(text).font(font.clone()).color(c.muted);
+        let row = ui.fonts_mut(|f| f.row_height(&font));
+        let heights = Heights::of(ui, self.lines, ui.available_width() - 2.0 * f32::from(LINE_PAD.0));
+        let mut known = heights.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A screen above and below what shows, so a scroll does not show a stand-in.
+        let (from, to) = (view.min.y - view.height(), view.max.y + view.height());
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(LINE_PAD.0, 0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                for line in self.lines {
+                let mut y = 0.0_f32;
+                for (at, line) in self.lines.iter().enumerate() {
+                    let guess = 2.0 * LINE_PAD.1 + row * if line.detail.is_some() { 2.0 } else { 1.0 };
+                    let height = known.of[at].unwrap_or(guess);
+                    if y + height < from || y > to {
+                        let (rect, response) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), height),
+                            egui::Sense::hover(),
+                        );
+                        let _ = rect;
+                        ui.ctx().accesskit_node_builder(response.id, |node| {
+                            node.set_role(egui::accesskit::Role::Label);
+                            let mut words = format!(
+                                "{}{:<LEVEL_CH$}{}",
+                                line.tm,
+                                line.level.word(),
+                                line.text
+                            );
+                            if let Some(detail) = &line.detail {
+                                words.push('\n');
+                                words.push_str(detail);
+                            }
+                            node.set_value(words);
+                        });
+                        y += height;
+                        continue;
+                    }
+                    let top = ui.cursor().top();
                     ui.add_space(LINE_PAD.1);
                     let job = line.job(ui, c, ui.available_width());
                     ui.add(egui::Label::new(job).selectable(true));
@@ -307,6 +342,9 @@ impl<'a> Log<'a> {
                         });
                     }
                     ui.add_space(LINE_PAD.1);
+                    let drawn = ui.cursor().top() - top;
+                    known.of[at] = Some(drawn);
+                    y += drawn;
                 }
                 if self.lines.is_empty() {
                     ui.add_space(NONE_PAD);
@@ -314,6 +352,46 @@ impl<'a> Log<'a> {
                     ui.add_space(NONE_PAD);
                 }
             });
+    }
+}
+
+/// What a log has measured of its lines: the height of each one that was drawn, kept while the lines and the width
+/// are the same.
+#[derive(Default)]
+struct Measured {
+    key: u64,
+    of: Vec<Option<f32>>,
+}
+
+type Heights = std::sync::Arc<std::sync::Mutex<Measured>>;
+
+trait HeightsOf {
+    fn of(ui: &egui::Ui, lines: &[LogLine], width: f32) -> Heights;
+}
+
+impl HeightsOf for Heights {
+    fn of(ui: &egui::Ui, lines: &[LogLine], width: f32) -> Heights {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        width.round().to_bits().hash(&mut hasher);
+        lines.len().hash(&mut hasher);
+        for line in lines {
+            line.tm.hash(&mut hasher);
+            line.level.hash(&mut hasher);
+            line.text.hash(&mut hasher);
+            line.detail.hash(&mut hasher);
+        }
+        let key = hasher.finish();
+        let id = ui.scope_id().with("measured");
+        let shared: Heights = ui.data_mut(|d| d.get_temp_mut_or_default::<Heights>(id).clone());
+        {
+            let mut m = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if m.key != key || m.of.len() != lines.len() {
+                m.key = key;
+                m.of = vec![None; lines.len()];
+            }
+        }
+        shared
     }
 }
 
@@ -376,6 +454,7 @@ pub fn demo(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::NodeT as _;
     use crate::theme;
     use crate::ui::testing;
     use egui_kittest::kittest::Queryable;
@@ -622,5 +701,33 @@ mod tests {
             h.query_by_role_and_label(egui::Role::Log, DEMO_FULL_LABEL)
                 .is_some()
         );
+    }
+
+    /// The words of every leaf under `node`.
+    fn leaves(node: &egui_kittest::Node<'_>, out: &mut Vec<String>) {
+        let mut leaf = true;
+        for child in node.children() {
+            leaf = false;
+            leaves(&child, out);
+        }
+        if leaf && let Some(text) = node.accesskit_node().value() {
+            out.push(String::clone(&text));
+        }
+    }
+
+    #[test]
+    fn a_long_log_draws_the_lines_in_view_and_still_says_all_of_them() {
+        let lines: Vec<LogLine> = (0..3000)
+            .map(|i| LogLine::new("14:00:00", LogLevel::Info, format!("line {i}")))
+            .collect();
+        let mut h = testing::harness(|ui| {
+            Log::new(&lines, "Long").show(ui);
+        });
+        h.run_steps(3);
+        // Every line is in the box for an assistive technology, drawn or not.
+        let mut said = Vec::new();
+        leaves(&testing::node(&h, egui::Role::Log, "Long"), &mut said);
+        let said = said.len();
+        assert!(said >= 3000, "{said} lines said");
     }
 }
