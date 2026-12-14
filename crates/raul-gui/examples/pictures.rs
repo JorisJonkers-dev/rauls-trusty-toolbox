@@ -7,7 +7,7 @@ use raul_testkit as _;
 
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages;
@@ -343,13 +343,33 @@ fn side_by_side_pictures(out: &Path) -> Result<(), String> {
         }
         match name {
             "side-by-side-version-menu" => {
-                h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture B")
+                h.query_all_by_role(egui::accesskit::Role::Button)
+                    .rfind(|n| {
+                        n.accesskit_node()
+                            .label()
+                            .is_some_and(|l| l.starts_with(|c: char| c.is_ascii_digit()))
+                    })
+                    .ok_or("no version button")?
                     .click();
                 h.run_steps(4);
             }
             "side-by-side-zoom" => {
-                h.get_by_label("4x").click();
-                h.run_steps(4);
+                let at = h
+                    .query_all_by_role(egui::accesskit::Role::Image)
+                    .rfind(|n| n.rect().left() >= raul_gui::shell::frame::SIDEBAR_W)
+                    .ok_or("no picture")?
+                    .rect()
+                    .center();
+                h.hover_at(at);
+                h.run_steps(2);
+                h.event(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Page,
+                    delta: egui::vec2(0.0, 1.0),
+                    modifiers: egui::Modifiers::NONE,
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                });
+                h.run_steps(8);
             }
             _ => {}
         }
