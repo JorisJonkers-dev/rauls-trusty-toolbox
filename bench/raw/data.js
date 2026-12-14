@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797251823101,
+  "lastUpdate": 1797257845528,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23911,6 +23911,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.713373,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b0ee47ddf207b3150668a3d1ee01313c407611e8",
+          "message": "refactor(gui): draw the shell layers with the shared ui components\n\nDialogs, palette, shortcuts, toasts, profile menu, changes bar and the bug report dialog now use the shared components. Sizes are pinned exactly in the components that own them.",
+          "timestamp": "2026-12-14T15:14:51+01:00",
+          "tree_id": "ee53026daeaf7454ba78e9ae28f930a2f4c06278",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b0ee47ddf207b3150668a3d1ee01313c407611e8"
+        },
+        "date": 1797257843896,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.334186,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.036798,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.54711,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.489963,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.019288,
             "unit": "ms"
           }
         ]
