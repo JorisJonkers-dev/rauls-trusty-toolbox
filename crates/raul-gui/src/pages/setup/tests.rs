@@ -2735,6 +2735,9 @@ fn cancel_on_the_list_install_lets_the_step_be_skipped() {
         "no second install while the first one stops"
     );
     click_nth(&mut h, MODS_SKIP, 0);
+    // The words of the notice are painted, and the window paints only what is in view: a tall window shows them whatever
+    // the fonts of the machine make of the step.
+    h.set_size(eframe::egui::vec2(1280.0, 1800.0));
     wait_for_label(&mut h, "LOD is built from your mods");
     exec.release();
 }

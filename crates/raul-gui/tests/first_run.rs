@@ -351,6 +351,9 @@ fn the_wizard_walks_to_home_on_the_real_raul_and_reads_what_it_prints() {
         "the Beautiful card goes on to its Mods step"
     );
     click_in_view(&mut h, "Skip");
+    // The notice's words are painted, and only what is in view is painted: a tall window shows them on any machine.
+    h.set_size(eframe::egui::vec2(1280.0, 1800.0));
+    h.run_steps(12);
     assert!(
         has_text(&h, "LOD is built from your mods"),
         "LOD waits for the skipped Mods"
