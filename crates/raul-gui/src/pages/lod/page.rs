@@ -211,16 +211,7 @@ impl Lod {
     }
 
     fn over(ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let t = *cx.tokens;
-        let full = ui.max_rect();
-        crate::changes::bar(
-            ui,
-            full,
-            &t,
-            None,
-            cx.shell.unsaved.as_mut(),
-            Where::Page(PageId::Lod),
-        );
+        crate::changes::bar(ui, cx.shell.unsaved.as_mut(), Where::Page(PageId::Lod));
     }
 }
 

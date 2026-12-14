@@ -17,7 +17,6 @@ use super::{Page, PageCx};
 use crate::catalogue::ErrorText;
 use crate::dialog::{Answer, Dialog};
 use crate::picker::{Ask, Reply};
-use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::dialog::{NameError, validate_name};
 use raul_ui_model::events::FILL_STARTING;
@@ -2134,14 +2133,12 @@ impl ModLists {
         let ctx = ui.ctx().clone();
         self.step(&ctx, cx);
         let snap = self.snapshot(cx);
-        let tokens = *cx.tokens;
         let (events, acts) = {
             let mut slots = slots::Slots {
                 snap: &snap,
                 plan: &mut self.view,
                 nexus: &mut self.nexus,
                 export: &mut self.export,
-                tokens,
                 unsaved: cx.shell.unsaved.as_mut(),
                 acts: std::cell::RefCell::new(Vec::new()),
             };

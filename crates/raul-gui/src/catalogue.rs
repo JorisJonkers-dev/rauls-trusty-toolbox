@@ -111,6 +111,7 @@ texts!(SHELL {
     RAUL_ALL_CLEAR = "Nothing needs fixing.";
     JOB_DONE = "finished";
     COPY_DETAILS = "Copy details";
+    PICK_LABEL = "Places";
     OPEN_LOG = "Open log";
     ENGINE_CHECK_ACCEPTED = "The game folder is ready for the engine";
 });

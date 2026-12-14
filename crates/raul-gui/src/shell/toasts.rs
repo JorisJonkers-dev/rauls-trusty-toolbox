@@ -2,32 +2,33 @@
 //! The toast layer: the toasts and, for every page but its own, a snackbar for each long job that runs.
 
 use super::App;
-use crate::icons::{self, Icon};
-use crate::theme::Tokens;
-use crate::widgets;
-use eframe::egui::{self, Color32};
+use crate::icons::Icon;
+use crate::ui::button::{Button, Kind};
+use crate::ui::toast::Toast;
+use crate::ui::toasts::Toasts;
+use crate::ui::types::IconName;
+use eframe::egui;
 use raul_ui_model::job::JobState;
 use raul_ui_model::pages::{PageId, View};
 
+crate::texts!(TEXTS {
+    UNDO = "Undo";
+});
+
 impl App {
-    /// The toast layer (F-OVERLAY-01): the visible toasts stacked at the bottom centre, ticked by the frame's time.
-    /// The next frame is asked for at the next deadline, so nothing repaints while the toasts are still.
-    pub(super) fn toast_layer(&mut self, ctx: &egui::Context) {
+    /// The toast layer (`ToastLayer`, `UiToasts`): the jobs that run on another page, then the notes, stacked at the
+    /// bottom centre, ticked by the frame's time. The next frame is asked for at the next deadline, so nothing
+    /// repaints while the toasts are still.
+    pub(super) fn toast_layer(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let now = self.shell.now;
         let toasts = &mut self.shell.toasts;
         toasts.set_dialog_open(self.dialogs.is_open(), now);
         toasts.tick(now);
-        let t = self.tokens;
-        let items: Vec<(u64, String, Option<String>)> = toasts
+        let items: Vec<(u64, String, bool)> = toasts
             .visible()
             .iter()
-            .map(|x| {
-                (
-                    x.id,
-                    x.text.clone(),
-                    x.undo.as_ref().map(|u| u.label.clone()),
-                )
-            })
+            .map(|x| (x.id, x.text.clone(), x.undo.is_some()))
             .collect();
         let mut dismissed = None;
         let mut undone = None;
@@ -36,39 +37,15 @@ impl App {
         let mut running = self.running();
         running.retain(|r| r.view != view);
         let mut go_to = None;
-        // One width for the whole stack: the widest content on one row, up to the maximum.
-        let width = snackbar_width(
-            ctx,
-            running.iter().map(|job| job_natural_width(ctx, job)).chain(
-                items
-                    .iter()
-                    .map(|(_, text, undo)| toast_natural_width(ctx, text, undo.is_some())),
-            ),
-        );
         if !items.is_empty() || !running.is_empty() {
-            egui::Area::new(egui::Id::unique("toasts"))
-                .order(egui::Order::Tooltip)
-                .anchor(
-                    egui::Align2::CENTER_BOTTOM,
-                    egui::vec2(0.0, -(crate::ui::footer::HEIGHT + 8.0)),
-                )
-                .show(ctx, |ui| {
-                    ui.set_width(width);
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    for job in &running {
-                        job_snackbar(ui, &t, width, job, &mut go_to);
-                    }
-                    for (id, text, undo) in &items {
-                        toast_row(
-                            ui,
-                            &t,
-                            width,
-                            (*id, text, undo.is_some()),
-                            &mut dismissed,
-                            &mut undone,
-                        );
-                    }
-                });
+            Toasts::new().show(ui, |ui| {
+                for (n, job) in running.iter().enumerate() {
+                    job_toast(ui, n, job, &mut go_to);
+                }
+                for (id, text, undo) in &items {
+                    note_toast(ui, (*id, text, *undo), &mut dismissed, &mut undone);
+                }
+            });
         }
         if let Some(view) = go_to {
             self.shell.go_to = Some(view);
@@ -140,45 +117,6 @@ pub(super) struct Running {
     pub(super) phase: String,
 }
 
-/// The narrowest snackbar: the old fixed width, kept so a short toast does not shrink to nothing.
-pub(super) const SNACKBAR_MIN_WIDTH: f32 = 440.0;
-/// The frame's side margins (12 left, 8 right): what a snackbar's content is narrower than the snackbar.
-pub(super) const TOAST_PADDING: f32 = 20.0;
-/// The first column of every snackbar: its 28 point indicator disc and the gap before the words.
-pub(super) const INDICATOR_COLUMN: f32 = 38.0;
-/// The widest snackbar before its words wrap.
-pub(super) const SNACKBAR_MAX_WIDTH: f32 = 720.0;
-/// The space kept free at each side of the window.
-pub(super) const SNACKBAR_MARGIN: f32 = 16.0;
-
-/// The width of every snackbar in the stack: the widest `natural` width, between the minimum and the maximum (which
-/// is smaller in a narrow window). Only a text longer than that wraps.
-pub(super) fn snackbar_width(ctx: &egui::Context, natural: impl Iterator<Item = f32>) -> f32 {
-    let cap = SNACKBAR_MAX_WIDTH.min(ctx.content_rect().width() - 2.0 * SNACKBAR_MARGIN);
-    let widest = natural.fold(0.0_f32, f32::max);
-    widest.clamp(SNACKBAR_MIN_WIDTH.min(cap), cap.max(1.0))
-}
-
-/// How wide `text` is on one line, in the body font.
-pub(super) fn one_line_width(ctx: &egui::Context, text: &str) -> f32 {
-    let font = egui::TextStyle::Body.resolve(&ctx.global_style());
-    ctx.layer_painter(egui::LayerId::background())
-        .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
-        .size()
-        .x
-}
-
-/// The width a toast needs for its text on one row: the margins, the text, Undo when it has one and the close X.
-pub(super) fn toast_natural_width(ctx: &egui::Context, text: &str, undo: bool) -> f32 {
-    let undo = if undo { 80.0 } else { 0.0 };
-    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, text) + 16.0 + undo + 32.0 + 8.0
-}
-
-/// The width a job snackbar needs for its words on one row: the margins, the words, Cancel and Go to.
-pub(super) fn job_natural_width(ctx: &egui::Context, job: &Running) -> f32 {
-    TOAST_PADDING + INDICATOR_COLUMN + one_line_width(ctx, &job_words(job)) + 16.0 + 140.0
-}
-
 /// What a job snackbar says: the job and how far it is, or its step when the length is not known.
 pub(super) fn job_words(job: &Running) -> String {
     match (job.fraction, job.phase.as_str()) {
@@ -200,25 +138,6 @@ pub(super) fn job_look(view: View) -> (Icon, &'static str) {
     }
 }
 
-/// The frame of a toast and of a job snackbar: the same fill, corners and shadow.
-pub fn toast_frame(t: &Tokens) -> egui::Frame {
-    egui::Frame::new()
-        .fill(t.sel.color())
-        .corner_radius(14)
-        .inner_margin(egui::Margin {
-            left: 12,
-            right: 8,
-            top: 8,
-            bottom: 8,
-        })
-        .shadow(egui::Shadow {
-            offset: [0, 8],
-            blur: 24,
-            spread: 0,
-            color: egui::Color32::from_black_alpha(120),
-        })
-}
-
 /// Whether a toast reports a failure, so its indicator is the error mark.
 pub(super) fn toast_failed(text: &str) -> bool {
     let low = text.to_lowercase();
@@ -227,91 +146,70 @@ pub(super) fn toast_failed(text: &str) -> bool {
         .any(|w| low.contains(w))
 }
 
-/// The first column of a snackbar: a 28 point disc with a 16 point `icon`, the same place and size in every snackbar.
-pub fn snack_indicator(ui: &mut egui::Ui, t: &Tokens, icon: Icon, colour: Color32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-    ui.painter()
-        .circle_filled(rect.center(), 14.0, t.raise2.color());
-    icons::paint(
-        ui.painter(),
-        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
-        icon,
-        colour,
-    );
-}
-
-/// A toast: its words, then Undo when it has one and the close X at the right. `toast` is its id, text and whether it
-/// has Undo; the id of the one that was closed or undone goes to `dismissed` or `undone`.
-pub(super) fn toast_row(
+/// A toast: its words, the Undo button when it has one, and the dismiss button (`UiToast`). `toast` is its id, its
+/// text and whether it has Undo; the id of the one that was closed or undone goes to `dismissed` or `undone`.
+pub(super) fn note_toast(
     ui: &mut egui::Ui,
-    t: &Tokens,
-    width: f32,
     toast: (u64, &str, bool),
     dismissed: &mut Option<u64>,
     undone: &mut Option<u64>,
 ) {
     let (id, text, undo) = toast;
-    toast_frame(t).show(ui, |ui| {
-        ui.set_width(width - TOAST_PADDING);
-        egui::containers::Sides::new().height(32.0).wrap().show(
-            ui,
-            |ui| {
-                let (icon, colour) = if toast_failed(text) {
-                    (Icon::Err, t.err.color())
-                } else {
-                    (Icon::Info, t.muted.color())
-                };
-                snack_indicator(ui, t, icon, colour);
-                ui.add(egui::Label::new(text).wrap());
-            },
-            |ui| {
-                if widgets::snack_close_button(ui).clicked() {
-                    *dismissed = Some(id);
-                }
-                if undo && widgets::small_button(ui, widgets::ButtonKind::Ghost, "Undo").clicked() {
-                    *undone = Some(id);
-                }
-            },
-        );
-    });
+    let mut note = Toast::new(text)
+        .bad(toast_failed(text))
+        .tid(format!("toast:{id}"));
+    if undo {
+        note = note.actions(|ui| {
+            if Button::new()
+                .kind(Kind::Ghost)
+                .icon(IconName::Undo)
+                .label(UNDO)
+                .show(ui)
+                .clicked()
+            {
+                *undone = Some(id);
+            }
+        });
+    }
+    if note.show(ui).close {
+        *dismissed = Some(id);
+    }
 }
 
-/// A snackbar for a running job, one row: its icon, "job · how far" and a button to its page. Cancel and the bar stay
-/// on the job's own page.
-pub(super) fn job_snackbar(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    width: f32,
-    job: &Running,
-    go_to: &mut Option<View>,
-) {
+/// A toast for a running job on another page: its icon, "job · how far" and a button to its page. Cancel and the
+/// bar stay on the job's own page. `n` tells it from the other jobs.
+pub(super) fn job_toast(ui: &mut egui::Ui, n: usize, job: &Running, go_to: &mut Option<View>) {
     let (icon, show) = job_look(job.view);
-    toast_frame(t).show(ui, |ui| {
-        ui.set_width(width - TOAST_PADDING);
-        egui::containers::Sides::new().height(32.0).truncate().show(
-            ui,
-            |ui| {
-                snack_indicator(ui, t, icon, t.accent.color());
-                ui.add(egui::Label::new(job_words(job)).truncate());
-            },
-            |ui| {
-                if widgets::small_button(ui, widgets::ButtonKind::Ghost, show).clicked() {
-                    *go_to = Some(job.view);
-                }
-            },
-        );
-    });
+    let words = job_words(job);
+    Toast::new(words.clone())
+        .job(true)
+        .icon(icon)
+        .label(words)
+        .tid(format!("job:{n}:{}", job.label))
+        .actions(|ui| {
+            if Button::new()
+                .kind(Kind::Ghost)
+                .sm(true)
+                .label(show)
+                .show(ui)
+                .clicked()
+            {
+                *go_to = Some(job.view);
+            }
+        })
+        .show(ui);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme;
+    use crate::ui::testing;
+    use crate::ui::toast::MIN_H;
     use egui_kittest::kittest::Queryable;
     use raul_ui_model::pages::Flow;
     use std::collections::HashSet;
 
-    /// Every kind of long job, with the page that runs it and what its snackbar's button says.
+    /// Every kind of long job, with the page that runs it and what its toast's button says.
     const JOB_KINDS: [(View, &str); 6] = [
         (View::Page(PageId::Stability), "Show test"),
         (View::Page(PageId::Benchmarks), "Show benchmark"),
@@ -322,7 +220,7 @@ mod tests {
     ];
 
     #[test]
-    fn every_kind_of_job_has_its_own_icon_and_a_one_row_snackbar_with_show_and_no_cancel() {
+    fn every_kind_of_job_has_its_own_icon_and_a_one_row_toast_with_show_and_no_cancel() {
         let icons: HashSet<_> = JOB_KINDS.iter().map(|(v, _)| job_look(*v).0).collect();
         assert_eq!(icons.len(), JOB_KINDS.len(), "each kind has its own icon");
         for (view, show) in JOB_KINDS {
@@ -332,34 +230,66 @@ mod tests {
                 fraction: Some(0.25),
                 phase: String::new(),
             };
-            let mut go = None;
-            let mut h = egui_kittest::Harness::builder()
-                .with_size([900.0, 300.0])
-                .build_ui(|ui| {
-                    crate::set_up(ui.ctx());
-                    let t = theme::display(ui.ctx()).tokens();
-                    ui.set_width(460.0);
-                    job_snackbar(ui, &t, 460.0, &job, &mut go);
-                });
-            h.run_steps(3);
+            let mut h = testing::harness_state(None::<View>, |ui, go| {
+                Toasts::new().show(ui, |ui| job_toast(ui, 0, &job, go));
+            });
+            h.run_steps(4);
             assert_eq!(job_look(view).1, show);
-            let button = h.get_by_label(show).rect();
-            let words = h.get_by_label("A long job · 25 %").rect();
+            let toast =
+                testing::node(&h, egui::Role::Group, "Running: A long job \u{b7} 25 %").rect();
+            let button = testing::node(&h, egui::Role::Button, show).rect();
             assert!(h.query_by_label("Cancel").is_none(), "{show}: no Cancel");
+            testing::assert_close(toast.height(), MIN_H);
             assert!(
-                button.height() < 40.0 && words.height() < 32.0,
-                "{show}: one row"
+                button.right() <= toast.right() && button.left() > toast.left(),
+                "{show}: the button is inside the toast"
             );
-            // The icon column: the words start after the 28 point indicator and its gap.
-            assert!(words.left() >= 38.0, "{show}: {words:?}");
-            assert!(
-                button.right() <= 460.0 && words.right() <= button.left(),
-                "{show}"
-            );
-            h.get_by_label(show).click();
+            testing::node(&h, egui::Role::Button, show).click();
             h.run_steps(2);
-            drop(h);
-            assert_eq!(go, Some(view), "{show}: it goes to the job's page");
+            assert_eq!(*h.state(), Some(view), "{show}: it goes to the job's page");
         }
+    }
+
+    #[test]
+    fn a_job_says_how_far_it_is_or_what_it_does() {
+        let job = |fraction, phase: &str| Running {
+            label: "Build",
+            view: View::Page(PageId::Lod),
+            fraction,
+            phase: phase.to_owned(),
+        };
+        assert_eq!(job_words(&job(Some(0.5), "")), "Build \u{b7} 50 %");
+        assert_eq!(job_words(&job(None, "")), "Build");
+        assert_eq!(job_words(&job(None, "Sorting")), "Build \u{b7} Sorting");
+        assert_eq!(job_words(&job(Some(9.0), "Sorting")), "Build \u{b7} 100 %");
+    }
+
+    #[test]
+    fn a_note_reports_its_close_and_its_undo_by_id() {
+        let mut h =
+            testing::harness_state((None::<u64>, None::<u64>), |ui, (dismissed, undone)| {
+                Toasts::new().show(ui, |ui| {
+                    note_toast(ui, (7, "Moved a mod", true), dismissed, undone);
+                    note_toast(ui, (8, "Could not save", false), dismissed, undone);
+                });
+            });
+        h.run_steps(4);
+        testing::node(&h, egui::Role::Button, UNDO).click();
+        h.run_steps(2);
+        assert_eq!(h.state().1, Some(7));
+        assert_eq!(h.query_all_by_label(crate::ui::toast::DISMISS).count(), 2);
+        h.query_all_by_label(crate::ui::toast::DISMISS)
+            .last()
+            .expect("a dismiss button")
+            .click();
+        h.run_steps(2);
+        assert_eq!(h.state().0, Some(8));
+    }
+
+    #[test]
+    fn a_toast_that_says_it_failed_has_the_error_look() {
+        assert!(toast_failed("Could not save the thing"));
+        assert!(toast_failed("The download failed"));
+        assert!(!toast_failed("Saved the thing"));
     }
 }

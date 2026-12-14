@@ -1976,21 +1976,6 @@ pub(crate) fn action_icon_of(action: &raul_ui_model::profiles::ProfileAction) ->
     }
 }
 
-/// The glyph of a profile-menu action, `16` points across, centred in `rect`.
-pub(crate) fn action_icon(
-    p: &egui::Painter,
-    rect: egui::Rect,
-    action: &raul_ui_model::profiles::ProfileAction,
-    colour: Color32,
-) {
-    icons::paint(
-        p,
-        egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)),
-        action_icon_of(action),
-        colour,
-    );
-}
-
 /// The small info mark after a title (the demo's `info` glyph, 16 points): a ringed "i" in the muted colour whose
 /// hover text says what the title means.
 fn info_mark(ui: &mut egui::Ui, hint: &str) -> egui::Response {

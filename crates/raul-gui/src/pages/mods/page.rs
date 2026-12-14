@@ -283,16 +283,7 @@ impl Mods {
         if let Some(dialog) = &view.dialog {
             ui::over(ui, dialog, &mut self.scratch, &events);
         }
-        let t = *cx.tokens;
-        let full = ui.max_rect();
-        crate::changes::bar(
-            ui,
-            full,
-            &t,
-            None,
-            cx.shell.unsaved.as_mut(),
-            Where::Page(PageId::Mods),
-        );
+        crate::changes::bar(ui, cx.shell.unsaved.as_mut(), Where::Page(PageId::Mods));
         if let Some(instance) = self.state.instance.clone() {
             let groups = self.groups();
             self.install.ui(ui, cx, &instance, &groups);

@@ -148,15 +148,6 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
     }
 
     fn over(&mut self, ui: &mut egui::Ui) {
-        let full = ui.max_rect();
-        let t = *self.cx.tokens;
-        crate::changes::bar(
-            ui,
-            full,
-            &t,
-            None,
-            self.cx.shell.unsaved.as_mut(),
-            View::Page(PageId::Home),
-        );
+        crate::changes::bar(ui, self.cx.shell.unsaved.as_mut(), View::Page(PageId::Home));
     }
 }

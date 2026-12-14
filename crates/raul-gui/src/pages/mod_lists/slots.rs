@@ -18,8 +18,8 @@ use super::{
     ML_NEEDS_TTW, ML_NEXT_NOTHING, ML_NEXT_STEP, ML_NO_INSTANCE, ML_NO_MODS, ML_NO_RUN_YET,
     ML_NONE_OF_YOUR_OWN, ML_NOT_DONE, ML_OPEN_SETTINGS, ML_PICK_ANOTHER, ML_READING,
     ML_READING_FILE, ML_RESUME, ML_SHOW, ML_SOURCE_LINK, ML_STOP_WATCHING, ML_STOPPING, ML_TAB_LOG,
-    ML_TTW_BODY, ML_TTW_CHIP, ML_TTW_TITLE, ML_WATCH_BODY, ML_WATCH_TITLE, NexusAdd, PageId,
-    Tokens, View, egui,
+    ML_TTW_BODY, ML_TTW_CHIP, ML_TTW_TITLE, ML_WATCH_BODY, ML_WATCH_TITLE, NexusAdd, PageId, View,
+    egui,
 };
 use crate::shell::frame::PageSlots;
 use crate::ui::bar::Bar;
@@ -57,8 +57,6 @@ pub(super) struct Slots<'a> {
     pub nexus: &'a mut Option<NexusAdd>,
     /// The Export dialog, while it is open.
     pub export: &'a mut Option<ExportForm>,
-    /// The colours of the changes bar.
-    pub tokens: Tokens,
     /// The changes the Profile holds that are not saved as a version.
     pub unsaved: Option<&'a mut crate::changes::Unsaved>,
     /// What was pressed.
@@ -210,16 +208,11 @@ impl PageSlots for Slots<'_> {
     }
 
     fn over(&mut self, ui: &mut egui::Ui) {
-        let full = ui.max_rect();
         let snap = self.snap;
         self.nexus_dialog(ui, snap);
         self.export_dialog(ui, snap);
-        let t = self.tokens;
         crate::changes::bar(
             ui,
-            full,
-            &t,
-            None,
             self.unsaved.as_deref_mut(),
             View::Page(PageId::Collections),
         );

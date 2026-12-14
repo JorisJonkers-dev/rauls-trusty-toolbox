@@ -1065,7 +1065,7 @@ fn a_running_stability_test_is_one_compact_snackbar_with_show_test_and_no_cancel
     let show = h.get_by_label("Show test").rect();
     let words = job_words_node(&h, "Stability");
     assert!(
-        show.height() < 40.0 && words.height() < 32.0,
+        show.height() < 40.0 && words.height() <= raul_gui::ui::toast::MIN_H + 0.5,
         "one row: {show:?} {words:?}"
     );
 }
@@ -1081,7 +1081,7 @@ fn a_running_benchmark_has_the_same_compact_snackbar_with_show_benchmark() {
     let show = h.get_by_label("Show benchmark").rect();
     let words = job_words_node(&h, "Benchmark");
     assert!(
-        show.height() < 40.0 && words.height() < 32.0,
+        show.height() < 40.0 && words.height() <= raul_gui::ui::toast::MIN_H + 0.5,
         "one row: {show:?} {words:?}"
     );
     // The error toast and the job line up: the words start at one x, the buttons end at one inset.
@@ -1096,7 +1096,7 @@ fn a_running_benchmark_has_the_same_compact_snackbar_with_show_benchmark() {
     let show = h.get_by_label("Show benchmark").rect();
     // The error toast has a close button of its own, further right: the job's is the left one.
     let close = h
-        .query_all_by_label("\u{d7}")
+        .query_all_by_label(raul_gui::ui::toast::DISMISS)
         .map(|n| n.rect())
         .min_by(|a, b| a.right().total_cmp(&b.right()))
         .expect("the job's close button");

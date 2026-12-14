@@ -470,13 +470,8 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
         };
         let acts = slots::Acts::default();
         slots::over(ui, &snap, &acts);
-        let t = *self.cx.tokens;
-        let full = ui.max_rect();
         crate::changes::bar(
             ui,
-            full,
-            &t,
-            None,
             self.cx.shell.unsaved.as_mut(),
             View::Page(PageId::ProfileVersions),
         );
@@ -812,7 +807,7 @@ mod tests {
     #[test]
     fn dismissing_the_bar_leaves_the_page_without_a_notice() {
         let mut h = changed_app();
-        h.get_by_label("\u{d7}").click();
+        h.get_by_label(crate::changes::DISMISS).click();
         h.run_steps(3);
         assert_eq!(h.query_all_by_label(crate::changes::NOTE).count(), 0);
         assert!(h.state().unsaved_changes() > 0);

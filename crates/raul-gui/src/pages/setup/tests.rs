@@ -537,9 +537,9 @@ fn row_of(h: &Harness<'static, crate::shell::App>, name: &str) -> Option<()> {
 /// The picker row of the game copy the scan finds.
 const COPY_ROW: &str = "Fallout: New Vegas · Steam";
 
-/// Whether a button called exactly `name` is shown: a row of the picker.
+/// Whether a radio button called exactly `name` is shown: a row of the picker.
 fn row_shown(h: &Harness<'static, App>, name: &str) -> bool {
-    h.query_all_by_role_and_label(egui::accesskit::Role::Button, name)
+    h.query_all_by_role_and_label(egui::accesskit::Role::RadioButton, name)
         .next()
         .is_some()
 }

@@ -267,9 +267,11 @@ fn form(ui: &mut egui::Ui, hide: &mut bool, asking: bool) {
             .name(WHAT_IN)
             .tags(true)
             .tags_slot(|ui| {
-                for label in [IN_VERSIONS, IN_SYSTEM, IN_MODS, IN_DOCTOR, IN_LOGS] {
-                    Tag::new(label).show(ui);
-                }
+                ui.horizontal_wrapped(|ui| {
+                    for label in [IN_VERSIONS, IN_SYSTEM, IN_MODS, IN_DOCTOR, IN_LOGS] {
+                        Tag::new(label).show(ui);
+                    }
+                });
             })
             .show(ui);
         Row::new()
