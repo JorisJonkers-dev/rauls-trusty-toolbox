@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797213944145,
+  "lastUpdate": 1797214241508,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23274,6 +23274,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.47556,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6949423e38d09d3ac3b74eed0ebb8c6133db4506",
+          "message": "chore(deps): update dependency pnpm to v12.27.0 (#1128)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-14T02:08:17Z",
+          "tree_id": "71f17d21caa038f5b0492a984757b7ec1e22dd51",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6949423e38d09d3ac3b74eed0ebb8c6133db4506"
+        },
+        "date": 1797214240308,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.360952,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.077953,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.704851,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.507301,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.159689999999999,
             "unit": "ms"
           }
         ]
