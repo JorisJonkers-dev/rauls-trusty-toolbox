@@ -731,6 +731,7 @@ fn a_watched_download_is_used_only_once_it_has_stopped_growing() {
         not_list_reads(&exec.calls).is_empty(),
         "and nothing is saved before Use"
     );
+    until_label(&mut h, USE);
     h.get_by_label(USE).click();
     until(&mut h, "the package saved", |_| {
         not_list_reads(&exec.calls)
@@ -769,6 +770,7 @@ fn a_download_archive_that_arrives_is_used_as_it_is_and_a_newer_patch_archive_is
         &mut h,
         &WATCH_ASK.replace("{file}", "Tale of Two Wastelands 3.4-133-[mod.pub].zip"),
     );
+    until_label(&mut h, USE);
     h.get_by_label(USE).click();
     until(&mut h, "the download saved", |_| {
         not_list_reads(&exec.calls)
@@ -923,6 +925,7 @@ fn find_shows_the_package_it_found_and_use_this_file_saves_it() {
         "the file it found is named"
     );
     assert!(said_under(&h, FOUND).contains("1 MB"), "and so is its size");
+    until_label(&mut h, USE_THIS);
     h.get_by_label(USE_THIS).click();
     until(&mut h, "the package saved", |_| {
         !not_list_reads(&exec.calls).is_empty()
@@ -957,6 +960,7 @@ fn a_refused_save_says_so_and_does_not_use_the_file() {
     h.run();
     find_button(&h, 1).click();
     until_label(&mut h, FOUND);
+    until_label(&mut h, USE_THIS);
     h.get_by_label(USE_THIS).click();
     until(&mut h, "the save asked for", |_| {
         !not_list_reads(&exec.calls).is_empty()
