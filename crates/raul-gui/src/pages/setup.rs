@@ -13,10 +13,9 @@
 use super::mod_lists::{self as collections, PlanView};
 use super::parts::nexus_row;
 use super::shared::{
-    Pending, Visits, available, config_answer, failure_of, read_config, settle, share_config,
-    start, start_then,
+    Pending, Visits, available, config_answer, failure_of, phase_words, read_config, report_of,
+    settle, share_config, start, start_then,
 };
-use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Dialog, PickList, PickOutcome, PickRow};

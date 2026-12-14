@@ -999,7 +999,7 @@
               "origin": "ours",
               "state": "passing",
               "tests": [
-                "crates/raul-gui/tests/ttw.rs::the_flow_reviews_with_a_dry_run_then_installs_the_mod"
+                "crates/raul-gui/tests/ttw.rs::install_checks_with_a_dry_run_then_installs_the_mod"
               ],
               "platforms": {
                 "linux": true,
