@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797225275425,
+  "lastUpdate": 1797228578843,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23470,6 +23470,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.940002999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a30a5188dfdaedb2747be53fc4b3576f2eb2b15",
+          "message": "refactor(gui): draw the Settings page with the shared ui components (#1131)\n\nSettings draws through the Page frame seam with the Group, Folder, Switch and Nexus row components, as the demo page does. The folder rows are shared with the System page, and the helpers other pages took from Settings move to pages::shared. The About row and the TTW installer path field go, as the demo drops them.",
+          "timestamp": "2026-12-14T07:07:23+01:00",
+          "tree_id": "7ef58d1069d10e9259db0dac16a9f6e47df2efc7",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1a30a5188dfdaedb2747be53fc4b3576f2eb2b15"
+        },
+        "date": 1797228577876,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.340943,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.1481390000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.958289999999998,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4935829999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.084024,
             "unit": "ms"
           }
         ]
