@@ -1027,7 +1027,7 @@
               "origin": "ours",
               "state": "covered",
               "tests": [
-                "crates/raul-gui/src/pages/versions.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
+                "crates/raul-gui/src/pages/versions/tests.rs::the_update_button_sits_beside_the_version_and_checks_for_updates"
               ],
               "platforms": {
                 "linux": true,
