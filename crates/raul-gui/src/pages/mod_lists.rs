@@ -6139,8 +6139,13 @@ mod tests {
         (root, h, exec)
     }
 
+    /// How long a test waits for what a worker thread does before it says it did not.
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
     fn until_exact(h: &mut Harness<'static, App>, label: &str) {
-        for _ in 0..400 {
+        // A deadline, not a count of frames: a slow runner runs fewer frames in the same time.
+        let start = std::time::Instant::now();
+        while start.elapsed() < WAIT {
             h.run_steps(2);
             if h.query_by_label(label).is_some() {
                 return;
@@ -6151,7 +6156,9 @@ mod tests {
     }
 
     fn until_shown(h: &mut Harness<'static, App>, label: &str) {
-        for _ in 0..400 {
+        // A deadline, not a count of frames: a slow runner runs fewer frames in the same time.
+        let start = std::time::Instant::now();
+        while start.elapsed() < WAIT {
             h.run_steps(2);
             if h.query_all_by_label_contains(label).next().is_some() {
                 return;
@@ -6317,13 +6324,13 @@ mod tests {
             // Let the dialog settle in place before its button is pressed.
             h.run_steps(6);
             h.get_all_by_label(INSTALL_ACTION).last().unwrap().click();
-            for _ in 0..200 {
+            // Wait for the install the button asked for, however long the runner takes: a wait that ended silently
+            // left the dialog on its review and the next Mod's Continue never showed.
+            let only = format!("--only {}", name.to_lowercase().replace(' ', "-"));
+            let start = std::time::Instant::now();
+            while !installs(&exec).iter().any(|c| c.contains(&only)) {
+                assert!(start.elapsed() < WAIT, "{name} was never installed");
                 h.run_steps(2);
-                if installs(&exec).iter().any(|c| {
-                    c.contains(&format!("--only {}", name.to_lowercase().replace(' ', "-")))
-                }) {
-                    break;
-                }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             if name == "Alpha Fix" {
@@ -6332,16 +6339,7 @@ mod tests {
                 h.get_by_label(CONTINUE).click();
             }
         }
-        let mut said = false;
-        for _ in 0..100 {
-            h.run_steps(2);
-            if h.query_by_label_contains("2 installed, 1 failed").is_some() {
-                said = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        assert!(said, "the queue says how it went");
+        until_shown(&mut h, "2 installed, 1 failed");
         settle(&mut h);
         let done = installs(&exec);
         assert!(

@@ -228,12 +228,12 @@ fn settle(h: &mut Harness<'static, App>) {
     }
 }
 
-/// Runs frames until `done` holds, up to ten seconds.
+/// Runs frames until `done` holds, up to a minute: a deadline, not a count of frames, so a slow runner has its time.
 fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
     let start = Instant::now();
     while !done(h) {
         assert!(
-            start.elapsed() < Duration::from_secs(10),
+            start.elapsed() < Duration::from_secs(60),
             "waited for {what}; showing: {:?}",
             h.query_all(egui_kittest::kittest::by())
                 .filter_map(|n| n.accesskit_node().label())
@@ -1514,6 +1514,8 @@ fn the_dialog_fits_the_smallest_window_in_large_text_and_high_contrast() {
         h.run_steps(4);
         open_install(&mut h);
         until(&mut h, "the archives", |h| has_archive(h, "Chooser.zip"));
+        // The dialog takes its size over the frames after it shows: measure once it has.
+        h.run_steps(4);
         let screen = h.ctx.content_rect();
         let next = h.get_by_role_and_label(egui::Role::Button, "Next").rect();
         assert!(screen.contains_rect(next), "Next is inside the window");
@@ -1522,6 +1524,14 @@ fn the_dialog_fits_the_smallest_window_in_large_text_and_high_contrast() {
         until(&mut h, "the options", |h| {
             has(h, "Chooser · install options")
         });
+        // The archive's picture is read after the page shows, and the dialog grows by it over the frames after: measure
+        // once it is there and the dialog has taken its size, not on the frame the page appeared.
+        until(&mut h, "the picture", |h| {
+            h.query_all_by_label_contains("Picture of Plain")
+                .next()
+                .is_some()
+        });
+        h.run_steps(4);
         let next = h.get_by_role_and_label(egui::Role::Button, "Next").rect();
         assert!(
             screen.contains_rect(next),
