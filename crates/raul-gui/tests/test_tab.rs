@@ -27,8 +27,8 @@ use raul_gui::pages::benchmarks::{
     WINDOW_MINIMIZED,
 };
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, EXPAND_LOG, LOG_CLEAN, LOG_NONE, LOG_SCROLL, NO_MOD_HOVER,
-    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER, NOTHING_MATCHES, PASSED,
+    RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
 };
 use raul_gui::pages::{Page, PageCx, ShellState};
 use raul_gui::shell::App;
@@ -585,6 +585,7 @@ fn assert_one_shared_bar(h: &Harness<'static, App>) {
     let left = h
         .query_all_by_label("estimating")
         .chain(h.query_all_by_label_contains("-"))
+        .chain(h.query_all_by_label_contains(" left"))
         .count();
     assert!(left >= 1, "the time left is at the right end of the bar");
     assert!(
@@ -593,11 +594,53 @@ fn assert_one_shared_bar(h: &Harness<'static, App>) {
     );
 }
 
-fn full_log(h: &Harness<'static, App>) -> String {
-    h.get_by_label(LOG_SCROLL)
-        .accesskit_node()
-        .value()
-        .unwrap_or_default()
+/// Opens the tab `name` of the Stability page's bar, without waiting for jobs that are held on purpose.
+fn show_tab(h: &mut Harness<'static, App>, name: &str) {
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, name)
+        .click();
+    h.run_steps(4);
+}
+
+/// Whether some text on the page says `text`: a label, or the line under the state of the setup.
+fn says(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).count() >= 1
+        || h.query_all_by_role(egui::accesskit::Role::Status).any(|n| {
+            n.accesskit_node()
+                .description()
+                .is_some_and(|d| d.contains(text))
+        })
+}
+
+/// The text of the log box now on the Log tab: each line as the time, the level and the words, a detail on the line
+/// under it.
+fn log_text(h: &Harness<'static, App>) -> String {
+    fn collect(node: &egui_kittest::Node<'_>, out: &mut String) {
+        let mut leaf = true;
+        for child in node.children() {
+            leaf = false;
+            collect(&child, out);
+        }
+        if leaf && let Some(text) = node.accesskit_node().value() {
+            out.push_str(&text);
+            out.push('\n');
+        }
+    }
+    let mut out = String::new();
+    collect(&h.get_by_label(FULL_LOG), &mut out);
+    out
+}
+
+/// Opens the Log tab and reads its box.
+fn full_log(h: &mut Harness<'static, App>) -> String {
+    show_tab(h, "Log");
+    log_text(h)
+}
+
+/// The line of the log `text` that has `needle` in it.
+fn log_line<'a>(text: &'a str, needle: &str) -> &'a str {
+    text.lines()
+        .find(|l| l.contains(needle))
+        .unwrap_or_else(|| panic!("no line says {needle:?}: {text}"))
 }
 
 fn log_texts(h: &Harness<'static, App>) -> Vec<String> {
@@ -1239,7 +1282,7 @@ fn a_pass_turns_the_chip_to_tested_stable_and_the_page_has_no_list_of_known_stab
     assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(
         h.query_all_by_label_contains("Known stable versions")
@@ -1257,6 +1300,7 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
     use raul_gui::pages::mods_test::LOG_RUN;
     let f = Fixture::new();
     let mut h = f.stability(Script::Pass, fps(&[]));
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_RUN).is_none(), "no older run yet");
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
@@ -1266,18 +1310,18 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
     );
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
     assert_eq!(
         text.matches("Stability test started").count(),
         1,
         "the first run is not stacked under the second: {text}"
     );
     assert!(
-        text.contains("started\n    Extended test, 80 places"),
+        text.contains("started\nExtended test, 80 places"),
         "the start says which test the run is: {text}"
     );
     assert!(
-        !text.contains("\n    \n"),
+        !text.contains("\n\n"),
         "a line that has no detail has no empty detail: {text}"
     );
     h.get_by_label(LOG_RUN).click();
@@ -1288,7 +1332,7 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
         .expect("the older run is listed with its result");
     older.click();
     h.run_steps(4);
-    let viewed = full_log(&h);
+    let viewed = full_log(&mut h);
     assert_eq!(
         viewed.matches("Stability test started").count(),
         1,
@@ -1297,24 +1341,20 @@ fn the_log_shows_the_current_run_only_and_the_picker_opens_an_older_one() {
 }
 
 #[test]
-fn the_card_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fold_to_open() {
+fn the_overview_has_one_line_with_the_estimate_and_the_log_is_shown_without_a_fold_to_open() {
     let f = Fixture::new();
     let h = f.stability(Script::Pass, fps(&[]));
+    let mut h = h;
     assert!(
-        h.query_all_by_label_contains(" a short look at each · about ")
-            .count()
-            >= 1,
+        says(&h, " a short look at each · about "),
         "one line: the places and the estimate"
     );
+    show_tab(&mut h, "Log");
     assert!(
         h.query_by_label_contains("Full log · ").is_none(),
         "no fold"
     );
     assert!(h.query_by_label(LOG_NONE).is_some(), "an empty log says so");
-    assert!(
-        h.query_by_label(EXPAND_LOG).is_none(),
-        "nothing to expand while it is empty"
-    );
 }
 
 #[test]
@@ -1327,16 +1367,19 @@ fn a_crash_shows_where_and_the_log_has_the_errors_with_what_the_engine_said() {
     h.get_by_label(SHOW_IN_LOG).click();
     h.run_steps(4);
     let place = SweepList::Mojave.places()[3].clone();
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
         text.contains(&format!("The game stopped in {place}")),
         "the crash is in the log: {text}"
     );
-    assert!(h.query_by_label("Errors").is_some());
+    assert!(
+        !text.contains(STARTED),
+        "the log opens on what went wrong, not on the progress: {text}"
+    );
 }
 
 #[test]
-fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_the_filter_and_search_narrow_them()
+fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_warnings_only_and_search_narrow_them()
  {
     let f = Fixture::new();
     let t0 = 1_796_761_712_u64;
@@ -1352,47 +1395,38 @@ fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_the_fi
         line(641, true, "Script error in Quest"),
     ];
     let mut h = f.stability(Script::PassWith(lines), fps(&[]));
+    show_tab(&mut h, "Log");
     assert!(h.query_by_label(LOG_NONE).is_some());
-    assert!(h.query_by_label(LOG_CLEAN).is_some());
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label("2 warnings").is_some());
-    assert!(h.query_by_label("1 error").is_some());
     let at = |s: u64| raul_gui::local_time::clock(t0 + s);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
+    let warning = log_line(&text, "Missing texture in Sample Pack");
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Missing texture in Sample Pack",
-            at(192)
-        )),
+        warning.contains(&at(192)) && warning.contains("warning"),
         "the local time it was logged at, not minutes into the run: {text}"
     );
+    let error = log_line(&text, "Script error in Quest");
     assert!(
-        text.contains(&format!("{}  Error    Script error in Quest", at(641))),
+        error.contains(&at(641)) && error.contains("error"),
         "{text}"
     );
-    // The filter and the search.
-    h.get_by_label("Errors").click();
+    // Warnings only leaves out the progress lines; the search narrows what is left.
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(3);
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
-        text.contains("Script error") && !text.contains("Slow place load"),
+        text.contains("Script error")
+            && text.contains("Slow place load")
+            && !text.contains(STARTED),
         "{text}"
     );
-    h.get_by_label("Warnings").click();
-    h.run_steps(3);
-    let text = full_log(&h);
-    assert!(
-        text.contains("Slow place load") && !text.contains("Script error"),
-        "{text}"
-    );
-    h.get_by_label("All").click();
-    h.run_steps(3);
     h.get_by_label(SEARCH_LOG).focus();
     h.run_steps(2);
     h.get_by_label(SEARCH_LOG).type_text("freeside");
     h.run_steps(4);
-    let text = full_log(&h);
+    let text = log_text(&h);
     assert!(
         text.contains("Slow place load") && !text.contains("Script error"),
         "{text}"
@@ -1432,7 +1466,7 @@ fn leaving_and_returning_during_a_run_keeps_it_going_and_a_pass_that_comes_on_an
         "the pass was recorded while Home was open"
     );
     open_stability(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert!(h.query_all_by_label(Chip::TestedStable.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY), "the game is free again");
 }
@@ -1453,10 +1487,7 @@ fn a_crash_that_comes_while_another_page_is_open_is_on_the_tab_when_it_is_back_a
     open_stability(&mut h);
     assert!(h.query_by_label(CRASHED).is_some());
     let place = SweepList::Mojave.places()[3].clone();
-    assert!(
-        h.query_by_label_contains(&format!("in {place} after"))
-            .is_some()
-    );
+    assert!(says(&h, &format!("in {place} after")));
 }
 
 #[test]
@@ -1469,19 +1500,18 @@ fn cancel_ends_a_run_that_is_held_and_the_run_can_be_started_again() {
     h.run_steps(6);
     h.get_by_label(CANCEL_RUN).click();
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_none() && h.query_by_label(CRASHED).is_none());
+    assert!(!says(&h, PASSED) && !says(&h, CRASHED));
     assert!(!is_disabled(&h, RUN_STABILITY), "Run can be pressed again");
     // The log ends the run it started: a start never stands without an end (A68).
-    h.get_by_label("All").click();
-    h.run_steps(3);
     assert!(
-        full_log(&h).contains(CANCELLED),
+        full_log(&mut h).contains(CANCELLED),
         "the log says the run was cancelled"
     );
+    show_tab(&mut h, "Overview");
     latch.store(true, Ordering::SeqCst);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
 }
 
 #[test]
@@ -1491,10 +1521,8 @@ fn one_start_puts_one_started_line_in_the_log() {
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(12);
-    h.get_by_label("All").click();
-    h.run_steps(3);
     assert_eq!(
-        full_log(&h).matches(STARTED).count(),
+        full_log(&mut h).matches(STARTED).count(),
         1,
         "one run, one start line"
     );
@@ -1503,51 +1531,42 @@ fn one_start_puts_one_started_line_in_the_log() {
 }
 
 #[test]
-fn a_running_test_is_one_progress_section_with_cancel_beside_the_bar() {
+fn a_running_test_is_one_job_card_with_cancel_in_the_bar() {
     let f = Fixture::new();
     let latch = Arc::new(AtomicBool::new(false));
     let mut h = f.stability(Script::Hold(latch.clone()), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     h.run_steps(12);
     assert!(
-        h.query_by_label_contains("Loading cells · 1 of 80")
+        h.query_by_label_contains("Loading cells \u{b7} 1 of 80")
             .is_some()
     );
     assert!(
-        h.query_by_label_contains("Loading cells · 1 of 80 · crashes 0")
-            .is_some(),
-        "the crashes so far sit on the step line"
+        h.query_all_by_label_contains("crashes").count() >= 1,
+        "the crashes so far are counted under the bar"
     );
     assert_one_shared_bar(&h);
+    assert!(!says(&h, "Loads 80 places"), "nor is the plan note");
     assert!(
-        h.query_by_label_contains("Loads 80 places").is_none(),
-        "nor is the plan note"
+        h.query_by_label(RUN_STABILITY).is_none(),
+        "Run is replaced by Cancel while the test runs"
     );
-    let cancel = h.get_by_label(CANCEL_RUN).rect();
-    let beside = h
-        .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
-        .any(|bar| {
-            let bar = bar.rect();
-            // The widget has its step line above the bar row and its percentage under it: Cancel sits at its side.
-            (bar.center().y - cancel.center().y).abs() < 30.0
-                && bar.right() <= cancel.left() + 1.0
-                && bar.width() > cancel.width()
-        });
     assert!(
-        beside,
-        "Cancel sits at the right end of the bar, on its row"
+        !h.get_by_label(CANCEL_RUN).accesskit_node().is_disabled(),
+        "Cancel is in the page bar"
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
 }
 
 #[test]
-fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_the_card_ready() {
+fn a_run_that_cannot_start_is_said_in_the_log_and_leaves_run_ready() {
     let f = Fixture::new();
     let mut h = f.stability(Script::Refuse("the Instance is in use"), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(full_log(&h).contains(COULD_NOT_RUN));
+    assert!(full_log(&mut h).contains(COULD_NOT_RUN));
+    show_tab(&mut h, "Overview");
     assert!(h.query_all_by_label(Chip::NotTested.label()).count() >= 1);
     assert!(!is_disabled(&h, RUN_STABILITY));
 }
@@ -1559,7 +1578,7 @@ fn the_banner_runs_the_test_here_and_after_a_pass_a_changed_setup_can_go_back_to
     // The Stability tests page has no notice: its card starts the run.
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some());
+    assert!(says(&h, PASSED));
     assert_eq!(f.modlist(), ["+Alpha", "+Beta"]);
     switch_alpha_off(&mut h);
     assert_eq!(f.modlist(), ["-Alpha", "+Beta"]);
@@ -2585,29 +2604,33 @@ fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
     let mut h = f.window(Script::Pass, fps(&[]), "state.json");
     let started = std::time::Instant::now();
     h.run_steps(10);
-    assert_eq!(
-        full_log(&h).lines().filter(|l| !l.starts_with(' ')).count(),
-        5000
-    );
+    let lines_of = |text: &str| text.lines().filter(|l| !l.starts_with("detail of")).count();
+    assert_eq!(lines_of(&full_log(&mut h)), 5000);
     // Filtering and searching a log this size answer at once.
-    h.get_by_label("Errors").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(4);
-    let errors = full_log(&h);
+    let warnings = log_text(&h);
     assert!(
-        errors.contains("Error"),
-        "the error lines show under the Errors filter"
+        warnings.contains("error") && warnings.contains("warning"),
+        "the warnings and the errors show"
     );
-    assert!(!errors.contains("\nInfo"));
-    h.get_by_label("All").click();
+    assert_eq!(
+        lines_of(&warnings),
+        500,
+        "one line in ten is a warning or an error, and nothing else shows"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+        .click();
     h.run_steps(3);
     h.get_by_label(SEARCH_LOG).focus();
     h.run_steps(2);
     h.get_by_label(SEARCH_LOG).type_text("line 4999");
     h.run_steps(4);
     assert_eq!(
-        full_log(&h)
+        log_text(&h)
             .lines()
-            .filter(|l| !l.starts_with(' ') && l.contains("line 4999"))
+            .filter(|l| !l.starts_with("detail of") && l.contains("line 4999"))
             .count(),
         1
     );
@@ -2617,7 +2640,7 @@ fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
         started.elapsed()
     );
     // The details are in the text, under their line.
-    assert!(full_log(&h).contains("    detail of line 4999"));
+    assert!(log_text(&h).contains("detail of line 4999"));
 }
 
 /// 2026-12-08T20:28:32Z: the engine's times are Unix seconds.
@@ -2641,18 +2664,19 @@ fn the_log_has_a_line_for_each_place_with_its_load_time_hitches_and_result() {
     let mut h = f.stability(Script::PassPlaces(places), fps(&[]));
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    let text = full_log(&h);
+    let text = full_log(&mut h);
     let at = |s: u64| raul_gui::local_time::clock(s);
-    assert!(
-        text.contains(&format!("{}  ", at(T_PLACE + 10)))
-            && text.contains("Goodsprings · loaded in 2.4 s · 0 hitches · ok"),
-        "{text}"
+    let first = log_line(
+        &text,
+        "Goodsprings \u{b7} loaded in 2.4 s \u{b7} 0 hitches \u{b7} ok",
+    );
+    assert!(first.contains(&at(T_PLACE + 10)), "{text}");
+    let second = log_line(
+        &text,
+        "Freeside \u{b7} loaded in 3.1 s \u{b7} 2 hitches \u{b7} ok",
     );
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Freeside · loaded in 3.1 s · 2 hitches · ok",
-            at(T_PLACE + 25)
-        )),
+        second.contains(&at(T_PLACE + 25)) && second.contains("warning"),
         "a place with hitches is a warning: {text}"
     );
 }
@@ -2672,14 +2696,16 @@ fn the_log_is_saved_with_the_profile_and_is_there_after_a_restart() {
         settle(&mut h);
         h.run_steps(4);
     }
-    let h = f.window(Script::Pass, fps(&[]), "state.json");
-    assert!(h.query_by_label("1 warning").is_some());
-    let text = full_log(&h);
+    let mut h = f.window(Script::Pass, fps(&[]), "state.json");
+    open_stability(&mut h);
     assert!(
-        text.contains(&format!(
-            "{}  Warning  Missing texture in Sample Pack",
-            raul_gui::local_time::clock(T_PLACE + 75)
-        )),
+        h.query_by_label("1 warning").is_some(),
+        "the Log tab says it has a warning"
+    );
+    let text = full_log(&mut h);
+    let line = log_line(&text, "Missing texture in Sample Pack");
+    assert!(
+        line.contains(&raul_gui::local_time::clock(T_PLACE + 75)) && line.contains("warning"),
         "{text}"
     );
     assert!(h.query_by_label(LOG_NONE).is_none());
@@ -2811,7 +2837,7 @@ fn the_real_runners_say_why_when_there_is_no_game_and_the_cards_stay_ready() {
     open_stability(&mut h);
     press_last(&mut h, RUN_STABILITY);
     settle(&mut h);
-    assert!(full_log(&h).contains(COULD_NOT_RUN));
+    assert!(full_log(&mut h).contains(COULD_NOT_RUN));
     open_side_by_side(&mut h);
     h.get_by_label("Take pictures").click();
     settle(&mut h);
