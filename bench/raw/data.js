@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797220698066,
+  "lastUpdate": 1797225275425,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23421,6 +23421,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.025583,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3314c280c240978fb0585f51108b0265989bc128",
+          "message": "refactor(gui): draw the Doctor from the ui components\n\nThe Doctor is drawn from the shared ui components as in the demo. The frame's body now leaves the page-end room and reports its scroll, so ported pages are checked by the same scroll rule as the old ones.",
+          "timestamp": "2026-12-14T06:11:31+01:00",
+          "tree_id": "28981e81bcef8ecf18b316ac1bb2c1c898f7522b",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/3314c280c240978fb0585f51108b0265989bc128"
+        },
+        "date": 1797225273592,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.185248,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.319014000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 62.229468000000004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.211507,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.940002999999999,
             "unit": "ms"
           }
         ]
