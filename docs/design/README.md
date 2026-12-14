@@ -158,7 +158,7 @@ Home is one column: a short setup list (New Vegas OK, TTW Installed, Mods OK, Lo
 
 ### LOD (render distance)
 
-Build, rebuild after changes, quality presets, the LOD settings page and details. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
+Build, rebuild after changes, quality presets and details. The LOD page has four tabs: Build, Settings, Plugins and History. A built LOD is reused: it remembers the mods, order, quality and settings it was built from, and Installed shows it as the generated LOD group.
 
 **26. Lod never**
 
@@ -766,19 +766,19 @@ Settings > `Nexus Mods` keeps the key. The field is masked, a saved key shows on
 
 ![mo2 failed](screenshots/167-mo2-failed.png)
 
-**168. Lod settings advanced locked**
+**168. LOD Settings tab, advanced locked**
 
 ![lod settings advanced locked](screenshots/168-lod-settings-advanced-locked.png)
 
-**169. Lod settings advanced open**
+**169. LOD Settings tab, advanced open**
 
 ![lod settings advanced open](screenshots/169-lod-settings-advanced-open.png)
 
-**170. Lod settings restore confirm**
+**170. LOD Settings tab, restore confirm**
 
 ![lod settings restore confirm](screenshots/170-lod-settings-restore-confirm.png)
 
-**171. Lod settings undo restore**
+**171. LOD Settings tab, undo restore**
 
 ![lod settings undo restore](screenshots/171-lod-settings-undo-restore.png)
 

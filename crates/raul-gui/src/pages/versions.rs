@@ -9,8 +9,7 @@
 //! the network before that click.
 //!
 //! Where the app differs from the demo: the bar keeps the one main action (Update all, Install, Restart or Try again;
-//! the check when nothing is due) and puts Check again in the ⋮ menu beside it, and has no Technical info (the app
-//! has no such block); Cancel is in the job card; the rules row always offers its update, because the Toolbox cannot
+//! the check when nothing is due) and puts Check again and Technical info in the ⋮ menu beside it; Cancel is in the job card; the rules row always offers its update, because the Toolbox cannot
 //! tell that the masterlist moved on; the engine builds, which the demo lacks, are a folded group under the rows; the
 //! Update buttons carry the version in their words, since a screen reader reads a button without its row.
 //!
@@ -95,6 +94,11 @@ crate::texts!(TEXTS {
     UPDATE_ALL = "Update all";
     TRY_AGAIN = "Try again";
     CHECK_AGAIN = "Check again";
+    TECH_INFO = "Technical info";
+    TECH_SYSTEM = "System";
+    TECH_COPY = "Copy";
+    TECH_CLOSE = "Close";
+    TECH_UNKNOWN = "Not read";
     INSTALL = "Install update";
     RESTART = "Restart";
     TOOLBOX_LABEL = "Raul's Toolbox";
@@ -193,6 +197,8 @@ pub struct Versions {
     builds_open: bool,
     /// The tab that shows.
     tab: Tab,
+    /// Whether the Technical info dialog is open.
+    tech: bool,
     /// The Folders tab: the configuration it reads and the room on the storage's drive.
     folders: Folders,
     /// What this frame draws, built once a frame.
@@ -741,6 +747,11 @@ impl Versions {
             }
         }
         self.take_answers(cx);
+        cx.shell.toolbox_update = self
+            .state
+            .newer()
+            .filter(|_| !self.installed())
+            .map(|release| release.version.clone());
         if let Some(id) = self.running {
             self.toolbox = match cx.jobs.table().get(id) {
                 Some(view) => Pace::Running(
@@ -806,6 +817,8 @@ impl Versions {
                 Act::RemoveBuild(version) => self.change(Change::RemoveBuild(version)),
                 Act::RetryParts => self.reread(),
                 Act::Folder(act) => self.folders.apply(cx, FOLDER_TAG, act),
+                Act::Technical => self.tech = true,
+                Act::CloseTechnical => self.tech = false,
             }
         }
     }
@@ -838,7 +851,15 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
         self.page.apply(self.cx, acts.take());
     }
 
-    fn over(&mut self, _ui: &mut egui::Ui) {}
+    fn over(&mut self, ui: &mut egui::Ui) {
+        let Some(snap) = self.page.frame.take() else {
+            return;
+        };
+        let acts = slots::Acts::default();
+        slots::over(ui, &snap, &acts);
+        self.page.frame = Some(snap);
+        self.page.apply(self.cx, acts.take());
+    }
 }
 
 impl Versions {

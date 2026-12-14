@@ -5,9 +5,10 @@
 //! back: nothing of a stored key is read into the window.
 //!
 //! The row takes plain [`NexusView`] data and answers with [`Act`]s; the page owns the key's state
-//! (`raul_ui_model::pages::nexus::State`) and runs the jobs. The app keeps what the demo lacks: Save beside the field
-//! (the demo saves while the person types; the Toolbox saves on Enter or Save, since half a key is no key) and a note
-//! when the machine has no keyring.
+//! (`raul_ui_model::pages::nexus::State`) and runs the jobs. The key saves as it is typed, as in the demo: once it has
+//! been left alone for a moment and is long enough to be a key (half a key is no key). Enter saves at once. The app
+//! keeps what the demo lacks: Save beside the field, for a key shorter than that, and a note when the machine has no
+//! keyring.
 
 use crate::ui::avatar::Avatar;
 use crate::ui::button::{Button, Kind as ButtonKind};
@@ -96,6 +97,43 @@ const BESIDE_REPLACING: f32 = 230.0;
 const AVATAR_AND_WORDS: f32 = 240.0;
 /// The least width of the key field.
 const MIN_FIELD: f32 = 120.0;
+/// How long the key is left alone before it saves by itself (the demo waits 800 ms).
+const AUTO_SAVE_AFTER: std::time::Duration = std::time::Duration::from_millis(800);
+/// The least length of a typed key that saves by itself: shorter is still being typed (the demo's 16).
+const AUTO_SAVE_LEN: usize = 16;
+
+/// Whether the typed key saves by itself now. `edited` is when the field last changed (kept in `ctx` between frames),
+/// `len` the typed key's length, `busy` whether something runs on the key and `now` the time. Asks for a frame at
+/// the moment the wait ends, so an idle window repaints only while a key waits to be saved.
+fn auto_save(
+    ctx: &egui::Context,
+    id: egui::Id,
+    changed: bool,
+    len: usize,
+    busy: bool,
+    now: std::time::Instant,
+) -> bool {
+    if changed {
+        ctx.data_mut(|d| d.insert_temp(id, now));
+    }
+    let Some(edited) = ctx.data(|d| d.get_temp::<std::time::Instant>(id)) else {
+        return false;
+    };
+    if len < AUTO_SAVE_LEN {
+        ctx.data_mut(|d| d.remove::<std::time::Instant>(id));
+        return false;
+    }
+    let waited = now.saturating_duration_since(edited);
+    if busy {
+        return false;
+    }
+    if waited >= AUTO_SAVE_AFTER {
+        ctx.data_mut(|d| d.remove::<std::time::Instant>(id));
+        return true;
+    }
+    ctx.request_repaint_after(AUTO_SAVE_AFTER.saturating_sub(waited));
+    false
+}
 
 /// A row of a key that is not there yet, or being replaced.
 #[allow(clippy::struct_excessive_bools)]
@@ -336,6 +374,7 @@ fn key_row(ui: &mut egui::Ui, key: &KeyView, draft: &mut String, acts: &mut Vec<
     let mut cancel = false;
     let mut save = false;
     let mut enter = false;
+    let mut auto = false;
     Row::new()
         .parts(key_parts())
         .tall(true)
@@ -370,6 +409,15 @@ fn key_row(ui: &mut egui::Ui, key: &KeyView, draft: &mut String, acts: &mut Vec<
                 })
                 .inner;
             enter |= out.enter;
+            let typed = draft.trim().chars().count();
+            auto |= auto_save(
+                ui.ctx(),
+                id.with("auto-save"),
+                out.response.changed(),
+                typed,
+                key.busy,
+                std::time::Instant::now(),
+            );
             save |= Button::new()
                 .kind(ButtonKind::Primary)
                 .sm(true)
@@ -394,7 +442,7 @@ fn key_row(ui: &mut egui::Ui, key: &KeyView, draft: &mut String, acts: &mut Vec<
     if cancel {
         acts.push(Act::Replace(false));
     }
-    if (save || enter) && key.typed && !key.busy {
+    if (save || enter || auto) && key.typed && !key.busy {
         acts.push(Act::Save);
     }
     if key.no_keyring {
@@ -560,6 +608,77 @@ mod tests {
             panic!("a saved key shows the account");
         };
         assert_eq!(account.name, ACCOUNT);
+    }
+
+    #[test]
+    fn a_long_enough_key_saves_by_itself_once_it_is_left_alone() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::NULL.with("auto");
+        let t0 = std::time::Instant::now();
+        let after = |ms| t0 + std::time::Duration::from_millis(ms);
+        // Typing: nothing saves while the key is short, or while it still changes.
+        assert!(!auto_save(&ctx, id, true, 5, false, t0));
+        assert!(!auto_save(&ctx, id, true, AUTO_SAVE_LEN, false, t0));
+        assert!(!auto_save(
+            &ctx,
+            id,
+            false,
+            AUTO_SAVE_LEN,
+            false,
+            after(799)
+        ));
+        // A new letter starts the wait again.
+        assert!(!auto_save(
+            &ctx,
+            id,
+            true,
+            AUTO_SAVE_LEN + 1,
+            false,
+            after(700)
+        ));
+        assert!(!auto_save(
+            &ctx,
+            id,
+            false,
+            AUTO_SAVE_LEN + 1,
+            false,
+            after(1_499)
+        ));
+        // Left alone long enough: it saves, once.
+        assert!(auto_save(
+            &ctx,
+            id,
+            false,
+            AUTO_SAVE_LEN + 1,
+            false,
+            after(1_500)
+        ));
+        assert!(!auto_save(
+            &ctx,
+            id,
+            false,
+            AUTO_SAVE_LEN + 1,
+            false,
+            after(3_000)
+        ));
+    }
+
+    #[test]
+    fn a_short_key_a_busy_row_and_an_emptied_field_do_not_save_by_themselves() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::NULL.with("auto");
+        let t0 = std::time::Instant::now();
+        let later = t0 + std::time::Duration::from_secs(5);
+        assert!(!auto_save(&ctx, id, true, 15, false, t0));
+        assert!(!auto_save(&ctx, id, false, 15, false, later), "too short");
+        // Busy: it waits, and saves when the row is free (the key is still typed).
+        assert!(!auto_save(&ctx, id, true, 20, true, t0));
+        assert!(!auto_save(&ctx, id, false, 20, true, later), "busy");
+        assert!(auto_save(&ctx, id, false, 20, false, later));
+        // Emptied before the wait ended: the wait is forgotten.
+        assert!(!auto_save(&ctx, id, true, 20, false, t0));
+        assert!(!auto_save(&ctx, id, true, 0, false, t0));
+        assert!(!auto_save(&ctx, id, false, 20, false, later), "forgotten");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use super::view::{
 };
 use super::{
     BUILDS_NOTE, DEV_BUILD, IN_USE, REMOVE_BUILD, SECTION_BUILDS, TAB_FOLDERS, TAB_UPDATES,
-    USE_BUILD,
+    TECH_CLOSE, TECH_COPY, TECH_INFO, USE_BUILD,
 };
 use crate::catalogue as msg;
 use crate::pages::folders;
@@ -18,10 +18,12 @@ use crate::ui::button::{Button, Kind as ButtonKind};
 use crate::ui::changelog::Changelog;
 use crate::ui::chip::Chip;
 use crate::ui::detail::Detail as UiDetail;
+use crate::ui::dialog::Dialog;
 use crate::ui::grid::{RowParts, Track};
 use crate::ui::group::Group;
 use crate::ui::icon::Icon;
 use crate::ui::job_card::JobCard;
+use crate::ui::kv::Kv;
 use crate::ui::notice::Notice;
 use crate::ui::page_bar::PageBar;
 use crate::ui::panel::Panel;
@@ -86,6 +88,39 @@ fn build_parts(narrow: bool) -> RowParts {
             acts: Some(Track::MaxContent),
             ..RowParts::default()
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What floats over the page
+
+/// The Technical info dialog (`TechDialog.vue`): the pairs, Copy and Close.
+pub fn over(ui: &mut egui::Ui, snap: &Snapshot, acts: &Acts) {
+    let Some(tech) = &snap.tech else { return };
+    let mut close = false;
+    let out = Dialog::new(TECH_INFO)
+        .actions(|ui| {
+            if Button::new()
+                .kind(ButtonKind::Ghost)
+                .icon(IconName::Copy)
+                .label(TECH_COPY)
+                .show(ui)
+                .clicked()
+            {
+                ui.ctx().copy_text(tech.text.clone());
+            }
+            close |= Button::new()
+                .kind(ButtonKind::Primary)
+                .label(TECH_CLOSE)
+                .k(Dialog::id_of(TECH_INFO).with("ok"))
+                .show(ui)
+                .clicked();
+        })
+        .show(ui, |ui| {
+            Kv::new(tech.items.clone()).show(ui);
+        });
+    if close || out.close {
+        acts.push(Act::CloseTechnical);
     }
 }
 
