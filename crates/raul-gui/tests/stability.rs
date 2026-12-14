@@ -17,7 +17,7 @@ use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::mods_test::{
     BANNER_TESTING, CANCEL_RUN, CANNOT_START, COULD_NOT_RUN, CRASHED, INTERRUPTED,
-    NO_INSTANCE_HOVER, NO_MOD_HOVER, PASSED, RUN_STABILITY, TESTING_NOW,
+    NO_INSTANCE_HOVER, NO_MOD_HOVER, NO_RUNS, PASSED, RUN_STABILITY, TESTING_NOW,
 };
 use raul_gui::shell::App;
 use raul_ui_model::pages::mods_test::{Chip, Suite};
@@ -337,6 +337,49 @@ fn wait_for_the_running_banner(h: &mut Harness<'static, App>, page: &str) {
     panic!("{page}: the banner says the test is being run");
 }
 
+/// Opens the tab `name` of the page's bar.
+fn open_tab(h: &mut Harness<'static, App>, name: &str) {
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::Tab, name)
+        .click();
+    h.run_steps(4);
+}
+
+/// Whether some text on the page contains `text`.
+fn says(h: &Harness<'static, App>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).count() >= 1
+        || h.query_all_by_role(eframe::egui::accesskit::Role::Status)
+            .any(|n| {
+                n.accesskit_node()
+                    .description()
+                    .is_some_and(|d| d.contains(text))
+            })
+}
+
+/// The text of the Log tab: every line the log box holds, with its time, level and detail.
+fn full_log(h: &Harness<'static, App>) -> String {
+    fn collect(node: &egui_kittest::Node<'_>, out: &mut String) {
+        let mut leaf = true;
+        for child in node.children() {
+            leaf = false;
+            collect(&child, out);
+        }
+        if leaf && let Some(text) = node.accesskit_node().value() {
+            out.push_str(&text);
+            out.push('\n');
+        }
+    }
+    let mut out = String::new();
+    collect(&h.get_by_label("Full log"), &mut out);
+    out
+}
+
+/// Opens the menu of the Run button and picks the test called `choice`.
+fn run_choice(h: &mut Harness<'static, App>, choice: &str) {
+    h.get_by_label("Choose Rapid or Extended").click();
+    h.run_steps(4);
+    h.get_by_label_contains(choice).click();
+}
+
 fn setup() -> Setup {
     Setup {
         mods: vec![("Alpha".to_owned(), true), ("Beta".to_owned(), true)],
@@ -358,10 +401,7 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
     assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Mojave]);
-    assert!(
-        h.query_by_label(PASSED).is_some(),
-        "the card says it passed"
-    );
+    assert!(says(&h, PASSED), "the card says it passed");
     assert!(
         h.query_all_by_label(Chip::TestedStable.label()).count() >= 1,
         "the chip is read from the record"
@@ -374,61 +414,57 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
 }
 
 #[test]
-fn both_tests_are_offered_with_their_estimated_time_and_extended_is_the_one_chosen() {
+fn both_tests_are_offered_with_their_estimated_time_in_the_menu_of_run_and_extended_is_the_one_run()
+{
     let f = Fixture::new();
-    let (h, _) = f.app(Script::Pass);
+    let (mut h, _) = f.app(Script::Pass);
     assert!(
-        h.query_by_label(&Suite::Rapid.choice_label(false))
+        h.query_by_label_contains("about 2 min").is_none(),
+        "the menu is closed"
+    );
+    h.get_by_label("Choose Rapid or Extended").click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains(&Suite::Rapid.choice_label(false))
             .is_some(),
         "Rapid, with its time"
     );
     assert!(
-        h.query_by_label(&Suite::Extended.choice_label(false))
+        h.query_by_label_contains(&Suite::Extended.choice_label(false))
             .is_some(),
         "Extended, with its time"
     );
-    assert_eq!(Suite::Rapid.choice_label(false), "Rapid · about 2 min");
+    assert_eq!(Suite::Rapid.choice_label(false), "Rapid \u{b7} about 2 min");
     assert_eq!(
         Suite::Extended.choice_label(false),
-        "Extended · about 14 min"
+        "Extended \u{b7} about 14 min"
     );
     assert!(
-        h.query_by_label_contains("Loads 80 places").is_some(),
-        "Extended is the one the card is set to"
+        says(&h, "Loads 80 places"),
+        "Extended is the one the page is set to"
     );
 }
 
 #[test]
-fn the_page_has_one_chip_and_one_title_and_the_choice_sits_in_the_middle_of_the_card() {
+fn the_page_has_one_state_and_one_title() {
     let f = Fixture::new();
     let (h, _) = f.app(Script::Pass);
     assert_eq!(
         h.query_all_by_label(Chip::NotTested.label()).count(),
         1,
-        "one chip, the page header's"
+        "one state, the page's"
     );
     assert_eq!(
         h.query_all_by_label("Stability test").count(),
         0,
-        "the card has no title of its own"
+        "the page has no card with a title of its own"
     );
     assert_eq!(
         h.query_all_by_label(msg::PAGE_STABILITY)
             .filter(|n| n.accesskit_node().role() != eframe::egui::accesskit::Role::Main)
             .count(),
         2,
-        "the title of the page: the sidebar and the header (the page area is called by it too)"
-    );
-    // The card's content spans from the note at its left to Run at its right; the choice is centred on that.
-    let note = h.get_by_label_contains("Loads 80 places").rect();
-    let run = h.get_all_by_label(RUN_STABILITY).last().unwrap().rect();
-    let rapid = h.get_by_label(&Suite::Rapid.choice_label(false)).rect();
-    let extended = h.get_by_label(&Suite::Extended.choice_label(false)).rect();
-    let card_centre = f32::midpoint(note.min.x, run.max.x);
-    let choice_centre = f32::midpoint(rapid.min.x, extended.max.x);
-    assert!(
-        (card_centre - choice_centre).abs() <= 2.0,
-        "the choice is centred: card {card_centre}, choice {choice_centre}"
+        "the title of the page: the sidebar and the bar (the page area is called by it too)"
     );
 }
 
@@ -436,27 +472,12 @@ fn the_page_has_one_chip_and_one_title_and_the_choice_sits_in_the_middle_of_the_
 fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
     let f = Fixture::new();
     let (mut h, sweep) = f.app(Script::Pass);
-    h.get_by_label(&Suite::Rapid.choice_label(false)).click();
-    settle(&mut h);
-    assert!(
-        h.query_by_label_contains("Loads 10 places").is_some(),
-        "the note follows the choice"
-    );
-    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    run_choice(&mut h, &Suite::Rapid.choice_label(false));
     settle(&mut h);
     assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Rapid]);
-    assert!(
-        h.query_by_label(PASSED).is_some(),
-        "Rapid shows its own result"
-    );
-    assert!(
-        h.query_all_by_label_contains("Rapid · ").count() >= 2,
-        "the choice and the result both name the test"
-    );
-    assert!(
-        h.query_by_label_contains("10 cells").is_some(),
-        "the result is of the ten places"
-    );
+    assert!(says(&h, PASSED), "Rapid shows its own result");
+    assert!(says(&h, "Rapid \u{b7} "), "the result names the test");
+    assert!(says(&h, "10 cells"), "the result is of the ten places");
     assert!(
         h.query_all_by_label(Chip::NotTested.label()).count() >= 1,
         "the setup is still not tested"
@@ -472,9 +493,7 @@ fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
         "nothing is handed to Home"
     );
     // The log says which test the run was, and an Extended pass afterwards does count.
-    h.get_by_label(&Suite::Extended.choice_label(false)).click();
-    settle(&mut h);
-    h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
+    run_choice(&mut h, &Suite::Extended.choice_label(false));
     settle(&mut h);
     assert_eq!(
         *sweep.lists.lock().unwrap(),
@@ -500,7 +519,7 @@ fn the_launcher_button_starts_the_test_on_the_stability_page() {
         "the click runs the sweep"
     );
     assert!(
-        h.query_by_label(PASSED).is_some(),
+        says(&h, PASSED),
         "the Stability tests page shows the run it started"
     );
 }
@@ -575,12 +594,9 @@ fn the_engines_log_shows_while_the_test_runs_and_is_not_said_again_when_it_ends(
     let f = Fixture::new();
     let go = Arc::new(AtomicBool::new(false));
     let (mut h, _) = f.app(Script::Streams(go.clone()));
+    open_tab(&mut h, "Log");
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
-    let log = |h: &Harness<'static, App>| {
-        h.query_by_label("Full log")
-            .and_then(|n| n.accesskit_node().value())
-            .unwrap_or_default()
-    };
+    let log = |h: &Harness<'static, App>| full_log(h);
     // The four lines arrive one by one, so wait for the last of them, not for one in the middle.
     until(&mut h, "the live lines to show", |h| {
         log(h).contains("Goodsprings: Script error in Foo.esp")
@@ -588,10 +604,10 @@ fn the_engines_log_shows_while_the_test_runs_and_is_not_said_again_when_it_ends(
     let while_running = log(&h);
     assert!(while_running.contains("Going to Goodsprings (1 of 80)"));
     assert!(while_running.contains("Goodsprings: Missing texture a.dds"));
-    assert!(while_running.contains("Warning"), "a warning is marked");
-    assert!(while_running.contains("Error"), "an error is marked");
+    assert!(while_running.contains("warning"), "a warning is marked");
+    assert!(while_running.contains("error"), "an error is marked");
     assert!(
-        h.query_by_label(TESTING_NOW).is_some(),
+        h.query_by_label(CANCEL_RUN).is_some(),
         "and the run still goes on"
     );
     go.store(true, Ordering::SeqCst);
@@ -634,10 +650,7 @@ fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
     assert_eq!(sweep.lists.lock().unwrap().len(), 1, "no second run starts");
     hold.store(true, Ordering::SeqCst);
     settle(&mut h);
-    assert!(
-        h.query_by_label(PASSED).is_some(),
-        "the first run still finishes"
-    );
+    assert!(says(&h, PASSED), "the first run still finishes");
 }
 
 #[test]
@@ -690,7 +703,7 @@ fn while_a_test_runs_every_page_says_it_is_being_tested_and_none_says_untested()
         .unwrap()
         .click();
     settle(&mut h);
-    assert!(h.query_by_label(PASSED).is_some(), "the run still finishes");
+    assert!(says(&h, PASSED), "the run still finishes");
 }
 
 #[test]
@@ -700,26 +713,25 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     // The untested banner above the cards has a button of the same name: the card's is the last.
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
-    assert!(h.query_by_label(CRASHED).is_some());
+    assert!(says(&h, CRASHED));
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_all_by_label_contains(&place).count() >= 1,
-        "the card names {place}"
+        h.query_all_by_label_contains(&place).count() >= 1 || says(&h, &place),
+        "the page names {place}"
     );
-    let log = h
-        .get_by_label("Full log")
-        .accesskit_node()
-        .value()
-        .unwrap_or_default();
+    open_tab(&mut h, "Log");
+    let log = full_log(&h);
     assert!(log.contains(&place), "the log names {place}: {log}");
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
+    // A crash is a run: the History tab lists it, with how it ended.
+    open_tab(&mut h, "History");
     assert!(
-        h.query_by_label("1 run").is_some(),
-        "the header counts the run that stopped the game"
+        h.query_all_by_label(CRASHED).count() >= 1,
+        "the history lists the run that stopped the game"
     );
     assert!(
-        h.query_by_label("0 runs").is_none(),
+        h.query_by_label(NO_RUNS).is_none(),
         "a crash is a run, not none"
     );
 }
@@ -737,8 +749,8 @@ fn cancel_ends_the_run_and_records_nothing() {
         h.query_all_by_label(RUN_STABILITY).last().is_some(),
         "Run is back"
     );
-    assert!(h.query_by_label(PASSED).is_none());
-    assert!(h.query_by_label(CRASHED).is_none());
+    assert!(!says(&h, PASSED));
+    assert!(!says(&h, CRASHED));
     let record = h.state_mut().shell_mut().stability.clone().unwrap();
     assert!(!record.is_known_stable(&signature(&setup())));
 }
@@ -1200,19 +1212,13 @@ fn a_quit_stops_a_running_stability_test_and_records_it_as_interrupted() {
     assert!(!texts.contains(&CRASHED));
 }
 
-fn full_log(h: &Harness<'static, App>) -> String {
-    h.get_by_label("Full log")
-        .accesskit_node()
-        .value()
-        .unwrap_or_default()
-}
-
 #[test]
 fn a_run_whose_plugin_misses_its_master_says_which_and_which_master() {
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::MissingMaster);
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
+    open_tab(&mut h, "Log");
     let log = full_log(&h);
     assert!(
         log.contains("Alpha.esp needs Missing.esm, which is not installed"),
@@ -1227,6 +1233,7 @@ fn places_that_stop_the_same_way_are_told_once_and_none_has_an_empty_time() {
     let (mut h, _) = f.app(Script::SameStop);
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
+    open_tab(&mut h, "Log");
     let log = full_log(&h);
     assert!(
         log.contains("Every place stops the same way: read of unmapped memory at 00000034"),
@@ -1257,6 +1264,9 @@ fn export_log_writes_the_log_of_the_run_where_the_dialog_said_and_says_so() {
     let file = f.path("exported-log.txt");
     h.state_mut().shell_mut().picker =
         Picker::with(Arc::new(Answers::new(Reply::Chosen(file.clone()))));
+    open_tab(&mut h, "Log");
+    h.get_by_label("More actions").click();
+    h.run_steps(4);
     h.get_by_label("Export log").click();
     // The dialog answers from a thread of its own and the page takes the answer on a later frame.
     for _ in 0..500 {

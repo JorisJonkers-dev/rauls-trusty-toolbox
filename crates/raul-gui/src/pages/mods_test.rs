@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The helpers the Mods page's tabs and the Stability tests page share: the tab strip, the cards' headers and running panels,
-//! and the log of the Stability tests. The benchmark is on its own page ([`super::benchmarks`]), the location pictures on
-//! the Side by side page ([`super::side_by_side`]).
-
-pub(super) mod log;
-pub(super) mod search;
-
-use crate::icons::Icon;
-use crate::widgets::{self, section_header_icon};
-use eframe::egui;
+//! The words and helpers the Stability tests page ([`super::stability`]) shares with the pages that start the game: why a
+//! run cannot start, and which job holds the game. The benchmark is on its own page ([`super::benchmarks`]), the location
+//! pictures on the Side by side page ([`super::side_by_side`]).
 
 crate::texts!(TEXTS {
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
-    STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     LIST_READING_HOVER = "The mod list is still being read.";
     LIST_UNREAD_HOVER = "The mod list could not be read. Open Installed to see why.";
@@ -38,13 +30,9 @@ crate::texts!(TEXTS {
     CRASHED = "Crashed";
     SHOW_IN_LOG = "Show in log";
     LOG = "Log";
-    LOG_CLEAN = "Clean";
     LOG_SCROLL = "Full log";
     EXPORT_LOG = "Export log";
     LOG_RUN = "Run";
-    LOG_RESIZE = "Resize the log";
-    EXPAND_LOG = "Expand log";
-    SHRINK_LOG = "Shrink log";
     EXPORT_LOG_TITLE = "Export the log";
     EXPORT_FILE = "stability-log.txt";
     EXPORT_DONE = "Log saved";
@@ -62,6 +50,29 @@ crate::texts!(TEXTS {
     CANCELLED = "Cancelled";
     INTERRUPTED = "Stability test interrupted";
     INTERRUPTED_WHY = "The Toolbox closed before the test ended.";
+    MORE_ACTIONS = "More actions";
+    TAB_OVERVIEW = "Overview";
+    TAB_LOG = "Log";
+    TAB_HISTORY = "History";
+    TILE_LOADED = "Locations loaded";
+    TILE_HITCHES = "Hitches";
+    TILE_CRASHES = "Crashes";
+    TILE_AVERAGE = "Average load";
+    NO_VALUE = "\u{2013}";
+    HERO_NOTHING = "Nothing to test yet";
+    RUNNING_TITLE = "{suite} stability test";
+    RUN_TITLE = "Run the {suite} test";
+    MENU_TITLE = "Choose Rapid or Extended";
+    NOTE_RAPID = "A quick pass over key locations";
+    NOTE_EXTENDED = "Every place of the sweep";
+    COL_TEST = "Test";
+    COL_DATE = "Date";
+    COL_TIME = "Time";
+    COL_RESULT = "Result";
+    NO_RUNS = "No runs yet.";
+    THIS_RUN = "this run";
+    TEST_WORD = "test";
+    RUNNING_WORD = "Running";
 });
 
 /// Why the setup the Mods page shares cannot be tested or measured, if it cannot: a list not read yet, one that could not
@@ -76,13 +87,6 @@ pub(super) fn setup_refusal(
         Some(s) if !s.mods.iter().any(|(_, on)| *on) => Some(NO_MOD_HOVER),
         Some(_) => None,
     }
-}
-
-/// What the stability card was asked.
-pub(super) enum Click {
-    None,
-    Run,
-    Cancel,
 }
 
 /// Seconds since the Unix epoch.
@@ -104,45 +108,6 @@ pub(super) fn refused_reason(e: &raul_ui_model::job::JobError) -> &'static str {
         raul_ui_model::job::JobError::Unknown(_) => JOB_UNKNOWN,
         raul_ui_model::job::JobError::NotCancellable(_) => JOB_ENDED,
     }
-}
-
-/// A card's header: the section bar with its icon and title, and `trailing` at its right end.
-pub(super) fn card_header(
-    ui: &mut egui::Ui,
-    title: &str,
-    icon: Option<Icon>,
-    trailing: impl FnOnce(&mut egui::Ui),
-) {
-    let response = section_header_icon(ui, title, None, icon);
-    let inner = response.rect.shrink2(egui::vec2(12.0, 0.0));
-    let mut right = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    trailing(&mut right);
-}
-
-/// The running stability test: the shared job bar (the step with the crashes on it, the time spent and left, the
-/// percentage) with Cancel beside it. Returns whether Cancel was pressed.
-pub(super) fn running_section(
-    ui: &mut egui::Ui,
-    step: &str,
-    fraction: f32,
-    estimate: Option<raul_ui_service::stability::Estimate>,
-) -> bool {
-    let mut cancel = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        let cancel_width = 96.0;
-        let bar = (ui.available_width() - cancel_width - 12.0).max(120.0);
-        ui.allocate_ui(egui::vec2(bar, 0.0), |ui| {
-            ui.set_width(bar);
-            widgets::job_progress_at(ui, Some(fraction), step, estimate);
-        });
-        cancel = widgets::button(ui, widgets::ButtonKind::Ghost, CANCEL_RUN).clicked();
-    });
-    cancel
 }
 
 /// Why a run that starts the game cannot start now: another picture run, benchmark or stability test is going, or the
