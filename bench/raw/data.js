@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797212643912,
+  "lastUpdate": 1797213944145,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23225,6 +23225,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.808097,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f7273fa8eb971807149c52b30ca37339abc6684d",
+          "message": "refactor(stability): draw the Stability page with the ui components (#1125)\n\nThe Stability page is drawn through the frame seam with the shared ui components: Overview, Log and History tabs, Run as the split button with Rapid and Extended, Export log in the more menu. The old card and log card are removed. Locations and the per-location chart are not built: the app keeps no time per location.",
+          "timestamp": "2026-12-14T03:02:58+01:00",
+          "tree_id": "a97e01de93ff97d28fd8b3d88d4b2f45aab9e6ce",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f7273fa8eb971807149c52b30ca37339abc6684d"
+        },
+        "date": 1797213942088,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.18329,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.084183,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 61.709004,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.295028,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.47556,
             "unit": "ms"
           }
         ]
