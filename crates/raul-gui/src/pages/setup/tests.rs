@@ -1712,7 +1712,13 @@ fn wait_until(
         }
         assert!(
             start.elapsed() < Duration::from_secs(30),
-            "never happened: {what}"
+            "never happened: {what}; the window says {:?}",
+            h.query_all_by_label_contains("")
+                .filter_map(|n| n
+                    .accesskit_node()
+                    .label()
+                    .or_else(|| n.accesskit_node().value()))
+                .collect::<Vec<_>>()
         );
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -2735,10 +2741,11 @@ fn cancel_on_the_list_install_lets_the_step_be_skipped() {
         "no second install while the first one stops"
     );
     click_nth(&mut h, MODS_SKIP, 0);
-    // The words of the notice are painted, and the window paints only what is in view: a tall window shows them whatever
-    // the fonts of the machine make of the step.
-    h.set_size(eframe::egui::vec2(1280.0, 1800.0));
-    wait_for_label(&mut h, "LOD is built from your mods");
+    // The stepper marks the LOD step as the current one.
+    wait_until(&mut h, "the LOD step is current", |h| {
+        h.query_all_by_role_and_label(egui::accesskit::Role::Label, "LOD")
+            .any(|n| n.accesskit_node().aria_current() == Some(egui::accesskit::AriaCurrent::Step))
+    });
     exec.release();
 }
 
