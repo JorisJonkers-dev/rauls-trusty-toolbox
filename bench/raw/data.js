@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797246947046,
+  "lastUpdate": 1797248756073,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23813,6 +23813,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.120161999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d5934c5ab5dbe77bff9866458e7b916bdfc6c90",
+          "message": "test(gui): wait on exact state in two flaky GUI tests (#1139)\n\n* test(gui): wait on the state the failed-event test asserts on, not a fixed number of frames\n\nThe test checked the second row's reason, the log button and the log's words after a fixed few frames, so a slower runner looked before the rows had opened or the run's later lines had come in. Each now waits for what it needs with a deadline.\n\nChecked: 20 runs in a row pass.\n\nFixes #1121\n\n* test(gui): let the shell's startup reads answer before the idle-repaint check measures\n\nThe check slept 300 ms and then judged; on a slow runner the shell's own reads (addons list, mods unlisted) answered later and their frame counted as a repaint. It now waits until every job has ended and a frame has taken the answers without starting another, with a deadline. What counts as a repaint is unchanged, and every fixture is still checked. This also drops a 300 ms sleep per fixture: the test goes from about 130 s to about 55 s here.\n\nChecked: 20 runs in a row pass.\n\nFixes #1138",
+          "timestamp": "2026-12-14T12:43:42+01:00",
+          "tree_id": "475e6e7282e339d0dc7fc54ea534ed2354a17fb4",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8d5934c5ab5dbe77bff9866458e7b916bdfc6c90"
+        },
+        "date": 1797248755242,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.333655,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.1328759999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 27.137183,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.499313,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.255523,
             "unit": "ms"
           }
         ]
