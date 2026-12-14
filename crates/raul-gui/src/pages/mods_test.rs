@@ -141,18 +141,8 @@ pub(super) fn card_header(
     trailing(&mut right);
 }
 
-/// The running panel: the stage, the facts and the progress bar.
-pub(super) fn run_panel(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    stage: &str,
-    facts: &str,
-    fraction: impl Into<Option<f32>>,
-) {
-    run_panel_of(ui, t, stage, facts, fraction.into(), None);
-}
-
-/// [`run_panel`] for a run with an identity of its own (`run`): its clock counts from the run's start.
+/// The running panel: the stage, the facts and the progress bar, for a run with an identity of its own (`run`): its
+/// clock counts from the run's start.
 pub(super) fn run_panel_of(
     ui: &mut egui::Ui,
     t: &Tokens,

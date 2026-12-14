@@ -21,11 +21,10 @@ use raul_gui::catalogue as msg;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::Task;
 use raul_gui::pages::benchmarks::{
-    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, CHART_EMPTY, CHART_EMPTY_NOW,
-    CHART_LEGEND_AVERAGE, CHART_LEGEND_CHANGES, CHART_LEGEND_LOW, CHART_LEGEND_SETTINGS,
-    CLOSE_SETTINGS, COULD_NOT_BENCH, DETAILS, EDIT_SETTINGS, EDITOR_NOTE, HINT_SETTINGS_SAME,
-    NO_BENCHMARK, ROUTES_WALKED, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH,
-    TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    BENCH_DONE, BENCHMARK_HOVER, BENCHMARK_RUNNING, COULD_NOT_BENCH, MENU_TITLE, NO_BENCHMARK,
+    NO_ROUTES, RUN_BENCHMARK, SETTINGS_CUSTOM, SETTINGS_SAME, STOPPING_BENCH, TAB_HISTORY,
+    TAB_OVERVIEW, TAB_ROUTES, TAB_SETTINGS, TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
+    WINDOW_MINIMIZED,
 };
 use raul_gui::pages::mods_test::{
     CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER, NOTHING_MATCHES, PASSED,
@@ -35,6 +34,7 @@ use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
 use raul_gui::shell::App;
 use raul_gui::store::Store;
+use raul_gui::ui::chart::{LEGEND_CH, LEGEND_EV, LEGEND_LOW, LEGEND_RUN, ONE_RUN};
 use raul_ui_model::pages::mods_test::Chip;
 use raul_ui_service::benchmark::BenchRunner;
 use raul_ui_service::stability::SweepRunner;
@@ -526,6 +526,7 @@ fn run_benchmark(h: &mut Harness<'static, App>) {
     open_bench(h);
     h.get_by_label(RUN_BENCHMARK).click();
     settle(h);
+    open_tab(h, TAB_OVERVIEW);
 }
 
 fn fps(list: &[f64]) -> Bench {
@@ -644,49 +645,69 @@ fn until_shown(h: &mut Harness<'static, App>, label: &str) -> bool {
 // ---------------------------------------------------------------------------------------------------------------------
 // The benchmark.
 
+/// Opens the tab called `label` of the page that is open.
+fn open_tab(h: &mut Harness<'static, App>, label: &str) {
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, label)
+        .click();
+    settle(h);
+}
+
+/// Opens the menu of the Run button, the one that holds the window of the game and the settings of the run.
+fn open_run_menu(h: &mut Harness<'static, App>) {
+    h.get_by_label(MENU_TITLE).click();
+    h.run_steps(4);
+}
+
+/// Whether the choice, button or radio item called `label` is the chosen one.
+fn is_chosen(h: &Harness<'static, App>, role: egui::accesskit::Role, label: &str) -> bool {
+    let node = h.get_by_role_and_label(role, label);
+    let node = node.accesskit_node();
+    node.is_selected() == Some(true) || node.toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// Whether the page shows the run going on: its job card.
+fn shows_run(h: &Harness<'static, App>) -> bool {
+    h.query_by_label(BENCHMARK_RUNNING).is_some()
+}
+
 #[test]
 fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 55.0, 60.0]));
     open_bench(&mut h);
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
-    assert!(h.query_by_label(CHART_EMPTY).is_none());
-    // With no run the page already has its whole layout: the four tiles, the chart drawn empty and its legend.
-    for tile in [
-        "Average: \u{2014}",
-        "1 % low: \u{2014}",
-        "Frame time: \u{2014}, p99 \u{2014} ms",
-        "First run: \u{2014}",
-    ] {
-        assert!(h.query_by_label(tile).is_some(), "{tile}");
-    }
-    let chart = h.get_by_label(CHART_EMPTY_NOW).rect();
-    let note = h.get_by_label(NO_BENCHMARK).rect();
-    assert!(chart.height() >= 200.0, "the chart keeps its full height");
-    assert!(chart.top() > note.bottom(), "the chart is under the note");
-    assert!(h.query_by_label(CHART_LEGEND_AVERAGE).is_some());
-    assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+    assert!(h.query_by_label(ONE_RUN).is_none());
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_EMPTY_NOW).is_none());
+    assert!(h.query_by_label(NO_BENCHMARK).is_none());
     assert!(
         h.query_by_label(TILE_FIRST).is_some(),
         "the first run has nothing to compare with"
     );
     assert!(
-        h.query_by_label(CHART_EMPTY).is_some(),
+        h.query_by_label(ONE_RUN).is_some(),
         "one run is no history yet, and nothing is drawn for it"
     );
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_EMPTY).is_none());
-    assert!(h.query_by_label(CHART_LEGEND_AVERAGE).is_some());
-    assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+    assert!(h.query_by_label(ONE_RUN).is_none());
+    assert_eq!(
+        named(&h, egui::accesskit::Role::Button, "fps average, ").len(),
+        2,
+        "two runs are a history"
+    );
     assert!(
-        h.query_by_label(CHART_LEGEND_CHANGES).is_none(),
+        h.query_by_label(LEGEND_EV).is_none(),
         "the setup did not change between them"
     );
     switch_alpha_off(&mut h);
     run_benchmark(&mut h);
-    assert!(h.query_by_label(CHART_LEGEND_CHANGES).is_some());
+    // The legend names what the chart draws once a marker is on it.
+    assert!(h.query_by_label(LEGEND_RUN).is_some());
+    assert_eq!(
+        h.query_all_by_label(LEGEND_LOW).count(),
+        2,
+        "the tile and the legend"
+    );
+    assert!(h.query_by_label(LEGEND_EV).is_some());
     assert!(
         h.query_by_label("Setup changed: Removed Alpha").is_some(),
         "the marker says what changed"
@@ -704,11 +725,11 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
             .accesskit_node()
             .label()
             .unwrap()
-            .starts_with("60 fps average, 36 fps 1 % low"),
+            .contains("60 fps average, 36 fps 1 % low"),
         "the latest run, from the engine's own numbers"
     );
     assert!(
-        h.query_by_label_contains("1 % low: 36 fps").is_some(),
+        h.query_by_label("36 fps").is_some(),
         "the tile shows the engine's 1 % low"
     );
     assert!(
@@ -718,7 +739,7 @@ fn the_benchmark_history_grows_with_each_run_and_marks_where_the_setup_changed()
 }
 
 #[test]
-fn the_points_of_the_chart_can_be_hovered_and_walked_with_the_arrow_keys() {
+fn the_points_of_the_chart_name_their_run_and_can_be_reached_with_the_keyboard() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 55.0, 60.0]));
     for _ in 0..3 {
@@ -726,58 +747,58 @@ fn the_points_of_the_chart_can_be_hovered_and_walked_with_the_arrow_keys() {
     }
     let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
     assert_eq!(points.len(), 3);
-    assert!(
-        points[0]
-            .accesskit_node()
-            .label()
-            .unwrap()
-            .starts_with("50 fps average, 30 fps 1 % low")
-    );
+    let name = |i: usize| points[i].accesskit_node().label().unwrap();
+    assert!(name(0).contains("50 fps average, 30 fps 1 % low"));
+    // A point says which profile the run used and the mods that were on for it.
+    assert!(name(1).contains("Profile \u{b7} "), "{}", name(1));
+    assert!(name(1).contains("Mods of this run \u{b7} 2"), "{}", name(1));
     points[1].hover();
-    h.run_steps(2);
-    // Held a moment, the point says which profile the run used and the mods that were on for it.
     h.run_steps(60);
-    assert!(
-        h.query_all_by_label_contains("Profile · ").count() >= 1,
-        "the hover names the profile"
-    );
-    assert!(
-        h.query_all_by_label_contains("Mods of this run · 2")
-            .count()
-            >= 1,
-        "the hover counts the mods of the run"
-    );
-    let reading = h
-        .query_all_by_label_contains("55 fps average")
-        .any(|n| n.accesskit_node().role() == egui::accesskit::Role::Label);
-    assert!(
-        reading,
-        "the line under the chart reads the point under the pointer"
-    );
     h.remove_cursor();
-    // The keyboard: focus the first point, the right arrow goes to the next, the left arrow back, and the ends stay.
+    // The keyboard: the first point takes the focus, and Tab goes on to the next.
     h.query_all_by_label_contains("50 fps average")
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
         .unwrap()
         .focus();
     h.run_steps(2);
-    h.key_press(egui::Key::ArrowRight);
+    h.key_press(egui::Key::Tab);
     h.run_steps(3);
-    let focused = |h: &Harness<'static, App>| {
-        h.query_all_by_label_contains("fps average, ")
-            .find(egui_kittest::Node::is_focused)
-            .and_then(|n| n.accesskit_node().label())
-            .unwrap_or_default()
+    let focused = h
+        .query_all_by_label_contains("fps average, ")
+        .find(egui_kittest::Node::is_focused)
+        .and_then(|n| n.accesskit_node().label())
+        .unwrap_or_default();
+    assert!(focused.contains("55 fps average"), "{focused}");
+}
+
+#[test]
+fn the_history_tab_lists_every_run_newest_first_and_sorts_by_a_column() {
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[50.0, 70.0, 60.0]));
+    for _ in 0..3 {
+        run_benchmark(&mut h);
+    }
+    open_tab(&mut h, TAB_HISTORY);
+    assert!(
+        h.query_by_label("Latest").is_some(),
+        "the newest run is tagged"
+    );
+    let order = |h: &Harness<'static, App>| -> Vec<f32> {
+        ["50", "70", "60"]
+            .iter()
+            .map(|fps| h.get_all_by_label(fps).last().unwrap().rect().min.y)
+            .collect()
     };
-    assert!(focused(&h).starts_with("55 fps average"), "{}", focused(&h));
-    h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    h.key_press(egui::Key::ArrowRight);
-    h.run_steps(3);
-    assert!(focused(&h).starts_with("60 fps average"), "the end stays");
-    h.key_press(egui::Key::ArrowLeft);
-    h.run_steps(3);
-    assert!(focused(&h).starts_with("55 fps average"));
+    let y = order(&h);
+    assert!(y[2] < y[1] && y[1] < y[0], "newest first: {y:?}");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Average fps")
+        .click();
+    h.run_steps(4);
+    let y = order(&h);
+    assert!(
+        y[0] < y[2] && y[2] < y[1],
+        "by the average, lowest first: {y:?}"
+    );
 }
 
 #[test]
@@ -796,7 +817,7 @@ fn the_history_is_saved_and_a_restart_shows_it_again_with_its_setup_changes() {
         h.query_by_label(NO_BENCHMARK).is_none(),
         "the runs came back"
     );
-    assert!(h.query_by_label(CHART_LEGEND_CHANGES).is_some());
+    assert!(h.query_by_label(LEGEND_EV).is_some());
     assert!(h.query_by_label("Setup changed: Removed Alpha").is_some());
     assert_eq!(
         named(&h, egui::accesskit::Role::Button, "55 fps average").len(),
@@ -812,7 +833,7 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    assert!(shows_run(&h));
     assert_one_shared_bar(&h);
     open_home_now(&mut h);
     latch.store(true, Ordering::SeqCst);
@@ -823,15 +844,15 @@ fn a_benchmark_that_ends_while_another_page_is_open_is_kept_when_it_ends() {
     );
     settle(&mut h);
     open_bench(&mut h);
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_none());
-    assert!(h.query_by_label_contains("1 % low: 35 fps").is_some());
+    assert!(!shows_run(&h));
+    assert!(h.query_by_label("35 fps").is_some(), "the 1 % low");
     assert!(
-        h.query_by_label("Average: 58 fps").is_some(),
+        h.query_by_label("58 fps").is_some(),
         "kept as the latest result"
     );
 }
 
-/// The run panel's bar fills with the places measured, and says how many of how many, once the run tells them (A62).
+/// The run's bar fills with the places measured, and says how many of how many, once the run tells them (A62).
 #[test]
 fn the_benchmark_card_counts_the_places_measured() {
     let f = Fixture::new();
@@ -851,7 +872,7 @@ fn the_benchmark_card_counts_the_places_measured() {
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(h.query_by_label(BENCHMARK_RUNNING).is_some());
+    assert!(shows_run(&h));
     latch.store(true, Ordering::SeqCst);
     let toast = BENCH_DONE.replace("{fps}", "58");
     assert!(
@@ -869,14 +890,15 @@ fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     until(&mut h, "the place and frame rate", |h| {
-        h.query_by_label_contains("Docs house · 62 fps").is_some()
+        h.query_by_label_contains("Docs house \u{b7} 62 fps")
+            .is_some()
     });
     assert!(
         h.query_by_label_contains("1 of 3 places measured")
             .is_some()
     );
     assert!(
-        h.query_by_label(WINDOW_HEADLESS).is_none(),
+        h.query_by_label(MENU_TITLE).is_none(),
         "the window cannot be changed under a run"
     );
     latch.store(true, Ordering::SeqCst);
@@ -888,87 +910,100 @@ fn the_benchmark_card_says_the_place_and_frame_rate_while_it_runs() {
     );
 }
 
-/// The Game window control offers the three modes, says what the chosen one does and keeps the choice for the next run.
+/// The Game window choice of the Run menu offers the three modes, says what each does and keeps the choice for the
+/// next run.
 #[test]
 fn the_game_window_control_keeps_the_choice_and_says_what_it_does() {
+    use egui::accesskit::Role::MenuItemRadio;
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[70.0]));
     open_bench(&mut h);
+    open_run_menu(&mut h);
     assert!(
-        h.query_by_label_contains("starts minimized and silent")
-            .is_some(),
+        is_chosen(&h, MenuItemRadio, WINDOW_MINIMIZED),
         "minimized is the default"
     );
+    assert!(!is_chosen(&h, MenuItemRadio, WINDOW_FULL_SCREEN));
     h.get_by_label(WINDOW_FULL_SCREEN).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("frame rate counter").is_some());
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, WINDOW_FULL_SCREEN));
     h.get_by_label(WINDOW_HEADLESS).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("No window").is_some());
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, WINDOW_HEADLESS));
     let kept = std::fs::read_to_string(f.path("config/settings.toml")).unwrap();
     assert!(kept.contains("benchmark_window = \"headless\""), "{kept}");
 }
 
-/// The settings choice: the game settings by default, custom ones edited with the Game settings controls.
+/// The settings choice: the game settings by default, custom ones edited with the controls of the Settings tab.
 #[test]
 fn the_settings_choice_is_the_game_settings_until_custom_is_chosen_and_edited_here() {
+    use egui::accesskit::Role::Button;
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[70.0]));
     open_bench(&mut h);
-    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
+    open_tab(&mut h, TAB_SETTINGS);
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+    // Every option of the game has its row; they show the game settings and cannot be changed yet.
+    assert!(h.query_all_by_label("Window mode").count() >= 1);
+    assert!(h.query_all_by_label("Resolution").count() >= 1);
     assert!(
-        h.query_by_label(EDIT_SETTINGS).is_none(),
+        is_disabled(&h, "Windowed"),
         "nothing to edit while the run takes the game settings"
     );
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
-    assert!(
-        h.query_by_label_contains("Custom, for the benchmark alone")
-            .is_some()
-    );
-    assert!(
-        h.query_by_label(EDITOR_NOTE).is_none(),
-        "closed until asked"
-    );
-    h.get_by_label(EDIT_SETTINGS).click();
-    settle(&mut h);
-    assert!(h.query_by_label(EDITOR_NOTE).is_some());
-    // The controls are the Game settings page's own: its cards, rows and choices.
-    assert!(h.query_all_by_label("Window mode").count() >= 1);
-    assert!(h.query_all_by_label("Resolution").count() >= 1);
-    h.get_by_role_and_label(egui::Role::ComboBox, "Window mode")
-        .click();
-    settle(&mut h);
-    h.get_by_role_and_label(egui::Role::ListBoxOption, "Windowed")
-        .click();
+    assert!(is_chosen(&h, Button, SETTINGS_CUSTOM));
+    assert!(!is_disabled(&h, "Windowed"));
+    h.get_by_label("Windowed").click();
     settle(&mut h);
     assert!(
-        h.query_by_label_contains("Windowed \u{b7}").is_some(),
-        "the hint says the custom settings now"
+        is_chosen(&h, Button, "Windowed"),
+        "the control says the custom settings now"
     );
     // The choice and the settings are kept with the profile.
     let kept = std::fs::read_to_string(f.path("state.json")).unwrap();
     assert!(kept.contains("\"custom\": true"), "{kept}");
     assert!(kept.contains("windowed"), "{kept}");
-    h.get_by_label(CLOSE_SETTINGS).click();
-    settle(&mut h);
-    assert!(h.query_by_label(EDITOR_NOTE).is_none());
-    // Back to the game settings: nothing of the editor stays open, and the custom ones are kept for later.
+    // Back to the game settings: the custom ones are kept for later.
     h.get_by_label(SETTINGS_SAME).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains(HINT_SETTINGS_SAME).is_some());
-    assert!(h.query_by_label(EDIT_SETTINGS).is_none());
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+    assert!(is_disabled(&h, "Windowed"));
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
-    assert!(h.query_by_label_contains("Windowed \u{b7}").is_some());
+    assert!(is_chosen(&h, Button, "Windowed"));
 }
 
-/// Each result keeps the settings it ran with, and the list says when two results used different ones.
+/// The same choice from the menu of the Run button.
 #[test]
-fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
+fn the_run_menu_chooses_the_settings_of_the_run_too() {
+    use egui::accesskit::Role::{Button, MenuItemRadio};
+    let f = Fixture::new();
+    let mut h = f.app(Script::Pass, fps(&[70.0]));
+    open_bench(&mut h);
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, SETTINGS_SAME));
+    h.get_by_role_and_label(MenuItemRadio, SETTINGS_CUSTOM)
+        .click();
+    settle(&mut h);
+    open_run_menu(&mut h);
+    assert!(is_chosen(&h, MenuItemRadio, SETTINGS_CUSTOM));
+    h.get_by_role_and_label(MenuItemRadio, SETTINGS_SAME)
+        .click();
+    settle(&mut h);
+    open_tab(&mut h, TAB_SETTINGS);
+    assert!(is_chosen(&h, Button, SETTINGS_SAME));
+}
+
+/// Each result keeps the settings it ran with, and the chart says when two results used different ones.
+#[test]
+fn a_result_shows_its_settings_and_the_chart_says_when_they_differed() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, fps(&[50.0, 60.0, 61.0]));
     open_bench(&mut h);
+    open_tab(&mut h, TAB_SETTINGS);
     h.get_by_label(SETTINGS_CUSTOM).click();
     settle(&mut h);
     run_benchmark(&mut h);
@@ -981,15 +1016,8 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
         h.query_by_label_contains("Last run: Custom \u{b7} 1920\u{d7}1080 \u{b7} Full screen")
             .is_some()
     );
-    h.get_by_label(EDIT_SETTINGS).click();
-    settle(&mut h);
-    h.get_by_role_and_label(egui::Role::ComboBox, "Window mode")
-        .click();
-    settle(&mut h);
-    h.get_by_role_and_label(egui::Role::ListBoxOption, "Windowed")
-        .click();
-    settle(&mut h);
-    h.get_by_label(CLOSE_SETTINGS).click();
+    open_tab(&mut h, TAB_SETTINGS);
+    h.get_by_label("Windowed").click();
     settle(&mut h);
     run_benchmark(&mut h);
     assert!(
@@ -997,7 +1025,7 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
             .is_some()
     );
     assert!(
-        h.query_by_label(CHART_LEGEND_SETTINGS).is_some(),
+        h.query_by_label(LEGEND_CH).is_some(),
         "the two results used different settings"
     );
     assert!(
@@ -1013,15 +1041,6 @@ fn a_result_shows_its_settings_and_the_list_says_when_they_differed() {
         1,
         "one marker, between the first two runs"
     );
-    let points = named(&h, egui::accesskit::Role::Button, "fps average, ");
-    assert!(
-        points[1]
-            .accesskit_node()
-            .label()
-            .unwrap()
-            .contains("Before it: Different settings"),
-        "a point says what differed before it"
-    );
 }
 
 /// A place measured under a frame cap is named under the result as left out of the numbers.
@@ -1036,31 +1055,26 @@ fn a_place_measured_at_a_frame_cap_is_named_under_the_result() {
     });
 }
 
-/// The route each place walked is a small map under the result, named for its place; a place without a path says so.
+/// The route each place walked is a small map on the Routes tab, named for its place; a place without a path says so.
 #[test]
-fn the_routes_a_run_walked_are_drawn_under_its_result_and_kept_with_it() {
+fn the_routes_a_run_walked_are_drawn_on_the_routes_tab_and_kept_with_it() {
     let f = Fixture::new();
     let mut h = f.app(Script::Pass, Bench::Routes);
+    open_bench(&mut h);
+    open_tab(&mut h, TAB_ROUTES);
+    assert!(h.query_by_label(NO_ROUTES).is_some(), "no run, no route");
     run_benchmark(&mut h);
     until(&mut h, "the result", |h| {
-        h.query_by_label_contains("Average: 70").is_some()
+        h.query_by_label("70 fps").is_some()
     });
-    // The routes are a detail: nothing of them shows until the Details are opened.
-    assert!(h.query_by_label(ROUTES_WALKED).is_none());
+    // The routes are a tab of their own: nothing of them shows on the overview.
     assert!(h.query_by_label("Freeside: route of 3 points").is_none());
-    h.get_by_label(DETAILS).click();
-    until(&mut h, "the maps", |h| {
-        h.query_by_label(ROUTES_WALKED).is_some()
-    });
+    open_tab(&mut h, TAB_ROUTES);
     let walked = h.get_by_label("Freeside: route of 3 points").rect();
-    let skipped = h.get_by_label("Big MT: no path, skipped").rect();
-    h.get_by_label("Freeside · 1,400 units");
+    let skipped = h.get_by_label_contains("Big MT: ").rect();
+    h.get_by_label("Freeside \u{b7} 1,400 units");
     assert!((walked.min.y - skipped.min.y).abs() < 1.0, "one row");
     assert!(walked.max.x <= skipped.min.x + 0.5);
-    // The maps sit under the numbers and above the history (one run: the line that asks for a second).
-    let average = h.get_by_label_contains("Average: 70").rect();
-    let history = h.get_by_label(CHART_EMPTY).rect();
-    assert!(average.max.y <= walked.min.y && walked.max.y <= history.min.y);
 }
 
 #[test]
@@ -1092,16 +1106,13 @@ fn cancel_puts_the_benchmark_card_back_at_once_while_the_job_is_still_on_its_way
     open_bench(&mut h);
     h.get_by_label(RUN_BENCHMARK).click();
     h.run_steps(6);
-    assert!(
-        h.query_by_label(BENCHMARK_RUNNING).is_some(),
-        "the run shows its progress"
-    );
+    assert!(shows_run(&h), "the run shows its progress");
     h.get_by_label(CANCEL_RUN).click();
     h.run_steps(2);
     // The job is still on its way out, and the card no longer counts its seconds (A61).
     assert!(
-        h.query_by_label(BENCHMARK_RUNNING).is_none(),
-        "the card goes back to its last result when Cancel is pressed"
+        !shows_run(&h),
+        "the page goes back to its last result when Cancel is pressed"
     );
     assert!(
         h.query_by_label(RUN_BENCHMARK).is_some(),
@@ -1158,7 +1169,7 @@ fn a_benchmark_that_cannot_run_says_why_under_the_card() {
     assert!(h.query_by_label(NO_BENCHMARK).is_some());
     assert!(
         h.query_by_label(COULD_NOT_BENCH).is_some(),
-        "the card says the run could not start"
+        "the page says the run could not start"
     );
     assert!(!is_disabled(&h, RUN_BENCHMARK), "Run is ready again");
 }
@@ -1202,9 +1213,8 @@ fn a_palette_benchmark_while_one_runs_says_why_and_starts_no_second() {
     );
     latch.store(true, Ordering::SeqCst);
     settle(&mut h);
-    assert_eq!(
-        h.query_all_by_label("1 run").count(),
-        1,
+    assert!(
+        h.query_by_label(ONE_RUN).is_some(),
         "the first run still finishes and no second one started"
     );
 }
@@ -2697,7 +2707,7 @@ fn the_tab_works_in_high_contrast_with_reduced_motion_and_larger_text() {
             2,
             "{appearance}"
         );
-        assert!(h.query_by_label(CHART_LEGEND_LOW).is_some());
+        assert!(h.query_by_label(LEGEND_LOW).is_some());
         open_side_by_side(&mut h);
         assert!(
             h.query_all_by_label("Take pictures").count() >= 1,
@@ -2733,7 +2743,7 @@ fn the_tab_fits_the_smallest_window_and_every_control_can_still_be_reached() {
     h.run_steps(4);
     h.get_by_label(RUN_BENCHMARK).click();
     settle(&mut h);
-    assert!(h.query_by_label("Average: 50 fps").is_some());
+    assert!(h.query_by_label("50 fps").is_some());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
