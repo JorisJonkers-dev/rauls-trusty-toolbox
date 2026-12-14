@@ -239,6 +239,9 @@ fn one(ui: &mut egui::Ui, pane: &Pane, body: &Body, acts: &Acts) {
     if let Some(delta) = out.pan {
         acts.push(Act::Pan(delta));
     }
+    if out.reset {
+        acts.push(Act::ResetZoom);
+    }
 }
 
 /// A picture that is not there: the words, and the button that makes it.
