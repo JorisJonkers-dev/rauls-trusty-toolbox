@@ -307,6 +307,14 @@ impl Shown for Harness<'static, App> {
     }
 }
 
+/// The download cache of the fixture's instance, as the platform writes the path.
+fn cache_path() -> String {
+    std::path::Path::new("/users/player/raul-storage/instance")
+        .join("downloads")
+        .display()
+        .to_string()
+}
+
 fn called(exec: &Reads, words: &[&str]) -> bool {
     exec.calls.lock().unwrap().iter().any(|c| {
         c.iter()
@@ -708,14 +716,15 @@ fn the_download_cache_row_names_the_folder_and_opens_it() {
     let field = h.get_by_role_and_label(egui::Role::TextInput, &label);
     assert_eq!(
         field.accesskit_node().value().as_deref(),
-        Some("/users/player/raul-storage/instance/downloads"),
+        Some(cache_path().as_str()),
         "the row says where the archives are"
     );
     assert!(h.first_label_contains("Clean up").is_none());
     h.get_all_by_label(OPEN).nth(4).unwrap().click();
-    assert_eq!(
-        opened(&mut h),
-        Some("file:///users/player/raul-storage/instance/downloads".to_owned())
+    let url = opened(&mut h).expect("the folder was handed to the system");
+    assert!(
+        url.starts_with("file:///") && url.ends_with("downloads"),
+        "{url}"
     );
 }
 
@@ -1582,10 +1591,7 @@ fn the_cache_row_follows_the_instance() {
     let page = Settings::with(State::loaded(partial_config()));
     let row = page.cache_row();
     assert_eq!(row.folder.state, FolderState::Ok);
-    assert_eq!(
-        row.folder.path,
-        "/users/player/raul-storage/instance/downloads"
-    );
+    assert_eq!(row.folder.path, cache_path());
     assert!(row.folder.fixed);
 }
 
