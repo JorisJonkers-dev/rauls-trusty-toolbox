@@ -792,6 +792,9 @@ fn an_ignored_download_is_not_saved_and_the_watch_keeps_looking() {
     std::fs::write(downloads.join("TTW_3.4.0.mpi"), &body).unwrap();
     let ask = |name: &str| format!("Found {name}. Use this file?");
     until_label(&mut h, &ask("TTW_3.4.0.mpi"));
+    // The buttons of the ask are drawn with its sentence or a frame after it.
+    until_label(&mut h, USE);
+    until_label(&mut h, IGNORE);
     assert!(
         h.query_by_label(USE).is_some() && h.query_by_label(IGNORE).is_some(),
         "the ask offers Use and Ignore"
