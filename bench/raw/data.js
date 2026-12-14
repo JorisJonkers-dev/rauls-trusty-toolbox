@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797240908311,
+  "lastUpdate": 1797246947046,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23764,6 +23764,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.731388,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a0e37e25ae00ebae3f5b17a1a57f2449e0576647",
+          "message": "refactor(gui): build the Setup wizard from the ui components (#1137)\n\nThe Setup wizard is drawn from the shared Stepper, StepNav, Folder, FindBar, Choice, Notice, StepProgress, LodHero and NexusRow, as the demo's steps are. Old hand drawn pages removed; tests moved to the shared components' labels and the demo's geometry.",
+          "timestamp": "2026-12-14T12:12:55+01:00",
+          "tree_id": "2dac5dde3241b646096873c04aed1747a19dc347",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a0e37e25ae00ebae3f5b17a1a57f2449e0576647"
+        },
+        "date": 1797246944935,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.175527,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.088899,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 61.051863999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.018683,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.120161999999999,
             "unit": "ms"
           }
         ]
