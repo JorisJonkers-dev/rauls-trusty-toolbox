@@ -425,13 +425,25 @@ pub fn hero(state: &State, chip: Option<Chip>, ttw: bool) -> HeroView {
         (IconName::Err, HeroTone::Err, CRASHED.to_owned())
     } else {
         match chip {
-            Some(Chip::TestedStable) => (IconName::Ok, HeroTone::Ok, Chip::TestedStable.label().to_owned()),
-            Some(Chip::NotTested) => (IconName::Warn, HeroTone::Warn, Chip::NotTested.label().to_owned()),
+            Some(Chip::TestedStable) => (
+                IconName::Ok,
+                HeroTone::Ok,
+                Chip::TestedStable.label().to_owned(),
+            ),
+            Some(Chip::NotTested) => (
+                IconName::Warn,
+                HeroTone::Warn,
+                Chip::NotTested.label().to_owned(),
+            ),
             None => (IconName::Off, HeroTone::Off, HERO_NOTHING.to_owned()),
         }
     };
     let sub = match last {
-        Some(l) => format!("{} · {}", if l.passed() { PASSED } else { CRASHED }, l.line()),
+        Some(l) => format!(
+            "{} · {}",
+            if l.passed() { PASSED } else { CRASHED },
+            l.line()
+        ),
         None => state.note(ttw),
     };
     HeroView {
@@ -604,10 +616,7 @@ pub fn run_row(run: &RunMeta, offset: i32) -> RunRow {
         } else {
             String::new()
         },
-        result: run
-            .result
-            .map_or(RUNNING_WORD, RunResult::label)
-            .to_owned(),
+        result: run.result.map_or(RUNNING_WORD, RunResult::label).to_owned(),
         mark,
         at: run.started,
     }
@@ -694,7 +703,7 @@ mod tests {
     fn the_tabs_have_their_ids_and_words_and_are_found_by_id() {
         for tab in Tab::ALL {
             assert_eq!(Tab::of(tab.id()), Some(tab));
-            assert!(!tab.label().is_empty());
+            assert_ne!(tab.label(), "");
         }
         assert_eq!(Tab::of("x"), None);
         assert_eq!(Tab::default(), Tab::Overview);
@@ -746,7 +755,11 @@ mod tests {
             (crashed.tone, crashed.title.as_str(), crashed.show_in_log),
             (HeroTone::Err, "Crashed", true)
         );
-        assert!(crashed.sub.contains("in Freeside after 11 min"), "{}", crashed.sub);
+        assert!(
+            crashed.sub.contains("in Freeside after 11 min"),
+            "{}",
+            crashed.sub
+        );
         state.last = Some(finished(Outcome::Passed {
             places: 80,
             minutes: 40,
@@ -754,7 +767,11 @@ mod tests {
         }));
         let passed = hero(&state, Some(Chip::TestedStable), false);
         assert!(!passed.show_in_log);
-        assert!(passed.sub.starts_with("Passed \u{b7} Extended"), "{}", passed.sub);
+        assert!(
+            passed.sub.starts_with("Passed \u{b7} Extended"),
+            "{}",
+            passed.sub
+        );
     }
 
     #[test]
@@ -809,7 +826,10 @@ mod tests {
             panic!("a run goes on");
         };
         assert_eq!(run.title, "Extended stability test");
-        assert_eq!(run.bar.label.as_deref(), Some("Loading cells \u{b7} 23 of 80"));
+        assert_eq!(
+            run.bar.label.as_deref(),
+            Some("Loading cells \u{b7} 23 of 80")
+        );
         assert_eq!(run.bar.left.as_deref(), Some("2:05"));
         assert_eq!(run.bar.right.as_deref(), Some("7m 55s left"));
         assert_eq!(run.bar.counts.len(), 2, "the hitches and the crashes");
@@ -840,14 +860,22 @@ mod tests {
         let Body::Overview(view) = snapshot(&inp).body else {
             panic!("the overview");
         };
-        assert!(matches!(view.content, Content::Hero(_)), "Cancel was pressed");
+        assert!(
+            matches!(view.content, Content::Hero(_)),
+            "Cancel was pressed"
+        );
     }
 
     fn log_state() -> State {
         State {
             log: vec![
                 ModelLine::new(Level::Info, "00:00", "Stability test started", "3 mods"),
-                ModelLine::new(Level::Warning, "03:12", "Missing texture", "A shrub near Primm."),
+                ModelLine::new(
+                    Level::Warning,
+                    "03:12",
+                    "Missing texture",
+                    "A shrub near Primm.",
+                ),
                 ModelLine::new(Level::Error, "11:02", "The game stopped in Freeside", ""),
             ],
             ..State::default()
@@ -865,7 +893,11 @@ mod tests {
         assert_eq!(all[2].level, LogLevel::Err);
         assert_eq!(log_lines(&state, "", true).len(), 2);
         assert_eq!(log_lines(&state, "FREESIDE", false).len(), 1);
-        assert_eq!(log_lines(&state, " shrub ", false).len(), 1, "the detail is searched");
+        assert_eq!(
+            log_lines(&state, " shrub ", false).len(),
+            1,
+            "the detail is searched"
+        );
         assert_eq!(log_lines(&state, "zzzz", false).len(), 0);
     }
 

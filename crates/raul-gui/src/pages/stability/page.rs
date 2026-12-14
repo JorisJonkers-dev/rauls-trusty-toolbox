@@ -98,7 +98,7 @@ impl StabilityPage {
             ttw: shown.ttw,
             refuse,
             refused: self.refused,
-            running: self.job.is_some() && !self.stopping,
+            running: self.state.running.is_some(),
             estimate: self.estimate,
             now_ms,
             query: &self.state.query,

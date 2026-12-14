@@ -28,8 +28,8 @@ use raul_gui::pages::benchmarks::{
     TILE_FIRST, WINDOW_FULL_SCREEN, WINDOW_HEADLESS,
 };
 use raul_gui::pages::mods_test::{
-    CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER,
-    NOTHING_MATCHES, PASSED, RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
+    CANCEL_RUN, COULD_NOT_RUN, CRASHED, FULL_LOG, LOG_NONE, NO_MOD_HOVER, NOTHING_MATCHES, PASSED,
+    RUN_STABILITY, SEARCH_LOG, SHOW_IN_LOG, STARTED,
 };
 use raul_gui::pages::side_by_side::PLACE_PICK;
 use raul_gui::pages::{Page, PageCx, ShellState};
@@ -1364,7 +1364,10 @@ fn the_engines_warnings_reach_the_log_with_the_time_they_were_written_and_warnin
         "the local time it was logged at, not minutes into the run: {text}"
     );
     let error = log_line(&text, "Script error in Quest");
-    assert!(error.contains(&at(641)) && error.contains("error"), "{text}");
+    assert!(
+        error.contains(&at(641)) && error.contains("error"),
+        "{text}"
+    );
     // Warnings only leaves out the progress lines; the search narrows what is left.
     h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
         .click();
@@ -2556,11 +2559,7 @@ fn a_log_of_five_thousand_lines_is_one_text_and_stays_fast() {
     let mut h = f.window(Script::Pass, fps(&[]), "state.json");
     let started = std::time::Instant::now();
     h.run_steps(10);
-    let lines_of = |text: &str| {
-        text.lines()
-            .filter(|l| !l.starts_with("detail of"))
-            .count()
-    };
+    let lines_of = |text: &str| text.lines().filter(|l| !l.starts_with("detail of")).count();
     assert_eq!(lines_of(&full_log(&mut h)), 5000);
     // Filtering and searching a log this size answer at once.
     h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
@@ -2622,9 +2621,15 @@ fn the_log_has_a_line_for_each_place_with_its_load_time_hitches_and_result() {
     settle(&mut h);
     let text = full_log(&mut h);
     let at = |s: u64| raul_gui::local_time::clock(s);
-    let first = log_line(&text, "Goodsprings \u{b7} loaded in 2.4 s \u{b7} 0 hitches \u{b7} ok");
+    let first = log_line(
+        &text,
+        "Goodsprings \u{b7} loaded in 2.4 s \u{b7} 0 hitches \u{b7} ok",
+    );
     assert!(first.contains(&at(T_PLACE + 10)), "{text}");
-    let second = log_line(&text, "Freeside \u{b7} loaded in 3.1 s \u{b7} 2 hitches \u{b7} ok");
+    let second = log_line(
+        &text,
+        "Freeside \u{b7} loaded in 3.1 s \u{b7} 2 hitches \u{b7} ok",
+    );
     assert!(
         second.contains(&at(T_PLACE + 25)) && second.contains("warning"),
         "a place with hitches is a warning: {text}"

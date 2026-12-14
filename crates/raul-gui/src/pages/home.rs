@@ -3696,7 +3696,8 @@ mod tests {
         h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
         // The Stability page offers Cancel in its bar while its test runs.
         until(&mut h, "the test runs", |h| {
-            h.query_by_label(crate::pages::mods_test::CANCEL_RUN).is_some()
+            h.query_by_label(crate::pages::mods_test::CANCEL_RUN)
+                .is_some()
         });
         h.state_mut().open(View::Page(PageId::Home));
         until(&mut h, "Home says how far the test is", |h| {
@@ -3726,7 +3727,8 @@ mod tests {
         h.state_mut().shell_mut().task = Some(Task::RunStabilityTest);
         // The Stability page offers Cancel in its bar while its test runs.
         until(&mut h, "the test runs", |h| {
-            h.query_by_label(crate::pages::mods_test::CANCEL_RUN).is_some()
+            h.query_by_label(crate::pages::mods_test::CANCEL_RUN)
+                .is_some()
         });
         h.state_mut().open(View::Page(PageId::Mods));
         h.run_steps(8);

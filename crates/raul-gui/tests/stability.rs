@@ -401,10 +401,7 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
     h.get_all_by_label(RUN_STABILITY).last().unwrap().click();
     settle(&mut h);
     assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Mojave]);
-    assert!(
-        says(&h, PASSED),
-        "the card says it passed"
-    );
+    assert!(says(&h, PASSED), "the card says it passed");
     assert!(
         h.query_all_by_label(Chip::TestedStable.label()).count() >= 1,
         "the chip is read from the record"
@@ -417,7 +414,8 @@ fn run_starts_the_sweep_and_a_pass_is_recorded_as_known_stable_by_home() {
 }
 
 #[test]
-fn both_tests_are_offered_with_their_estimated_time_in_the_menu_of_run_and_extended_is_the_one_run() {
+fn both_tests_are_offered_with_their_estimated_time_in_the_menu_of_run_and_extended_is_the_one_run()
+{
     let f = Fixture::new();
     let (mut h, _) = f.app(Script::Pass);
     assert!(
@@ -477,15 +475,9 @@ fn rapid_runs_the_rapid_list_and_a_pass_leaves_the_setup_not_tested_yet() {
     run_choice(&mut h, &Suite::Rapid.choice_label(false));
     settle(&mut h);
     assert_eq!(*sweep.lists.lock().unwrap(), [SweepList::Rapid]);
-    assert!(
-        says(&h, PASSED),
-        "Rapid shows its own result"
-    );
+    assert!(says(&h, PASSED), "Rapid shows its own result");
     assert!(says(&h, "Rapid \u{b7} "), "the result names the test");
-    assert!(
-        says(&h, "10 cells"),
-        "the result is of the ten places"
-    );
+    assert!(says(&h, "10 cells"), "the result is of the ten places");
     assert!(
         h.query_all_by_label(Chip::NotTested.label()).count() >= 1,
         "the setup is still not tested"
@@ -658,10 +650,7 @@ fn a_start_while_a_job_runs_says_why_and_leaves_the_run_going() {
     assert_eq!(sweep.lists.lock().unwrap().len(), 1, "no second run starts");
     hold.store(true, Ordering::SeqCst);
     settle(&mut h);
-    assert!(
-        says(&h, PASSED),
-        "the first run still finishes"
-    );
+    assert!(says(&h, PASSED), "the first run still finishes");
 }
 
 #[test]
@@ -727,8 +716,7 @@ fn a_place_that_stops_the_game_shows_where_and_records_nothing() {
     assert!(says(&h, CRASHED));
     let place = SweepList::Mojave.places()[3].clone();
     assert!(
-        h.query_all_by_label_contains(&place).count() >= 1
-        || says(&h, &place),
+        h.query_all_by_label_contains(&place).count() >= 1 || says(&h, &place),
         "the page names {place}"
     );
     open_tab(&mut h, "Log");

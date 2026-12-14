@@ -286,3 +286,266 @@ fn run_row(ui: &mut egui::Ui, row: &RunRow, parts: &RowParts, narrow: bool, last
     }
     item.show(ui);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::view::{Inputs, fresh_list, snapshot};
+    use super::*;
+    use crate::ui::testing;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    use raul_ui_model::pages::mods_test::{
+        Chip, Finished, Level, LogLine, Outcome, RunLog, RunMeta, RunResult, State, Suite,
+    };
+
+    fn inputs<'a>(state: &'a State, list: &'a crate::ui::types::ListState) -> Inputs<'a> {
+        Inputs {
+            tab: Tab::Overview,
+            state,
+            chip: Some(Chip::NotTested),
+            ttw: false,
+            refuse: None,
+            refused: None,
+            running: false,
+            estimate: None,
+            now_ms: 0,
+            query: "",
+            only: false,
+            list,
+            page: 0,
+            size: 2,
+            offset: 0,
+        }
+    }
+
+    fn state() -> State {
+        State {
+            log: vec![
+                LogLine::new(Level::Info, "00:00", "Stability test started", ""),
+                LogLine::new(Level::Warning, "03:12", "Missing texture", "A shrub."),
+            ],
+            runs: vec![
+                RunLog {
+                    meta: RunMeta {
+                        started: 1_732_700_000,
+                        secs: 125,
+                        result: Some(RunResult::Passed),
+                        ..RunMeta::default()
+                    },
+                    lines: Vec::new(),
+                },
+                RunLog {
+                    meta: RunMeta {
+                        started: 1_732_710_000,
+                        secs: 60,
+                        result: Some(RunResult::Crashed),
+                        ..RunMeta::default()
+                    },
+                    lines: Vec::new(),
+                },
+            ],
+            run: Some(RunMeta {
+                started: 1_732_752_000,
+                ..RunMeta::default()
+            }),
+            ..State::default()
+        }
+    }
+
+    /// The page with `tweak` applied to its inputs, drawn bar over body; what the person did is read back.
+    fn page(
+        tab: Tab,
+        state: State,
+        tweak: impl Fn(&mut Inputs<'_>) + 'static,
+    ) -> egui_kittest::Harness<'static, Vec<Act>> {
+        let list = fresh_list();
+        let mut h = testing::harness_state(Vec::new(), move |ui, seen: &mut Vec<Act>| {
+            let mut inp = inputs(&state, &list);
+            inp.tab = tab;
+            tweak(&mut inp);
+            let snap = snapshot(&inp);
+            let acts = Acts::default();
+            bar(ui, &snap.bar, &acts);
+            body(ui, &snap, &acts);
+            seen.extend(acts.take());
+        });
+        h.run_steps(3);
+        h
+    }
+
+    #[test]
+    fn run_asks_for_the_test_the_page_holds_and_a_pick_of_the_menu_for_its_own() {
+        let mut h = page(Tab::Overview, State::default(), |_| {});
+        h.get_by_label(super::RUN_STABILITY).click();
+        h.run_steps(2);
+        assert_eq!(h.state(), &[Act::Run(None)]);
+        h.get_by_label(super::MENU_TITLE).click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Rapid \u{b7} about 2 min")
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state()[1], Act::Run(Some(Suite::Rapid)));
+    }
+
+    #[test]
+    fn run_that_cannot_be_pressed_asks_for_nothing() {
+        let mut h = page(Tab::Overview, State::default(), |i| {
+            i.refuse = Some("No mod is on.");
+        });
+        assert!(
+            h.get_by_label(super::RUN_STABILITY)
+                .accesskit_node()
+                .is_disabled()
+        );
+        h.get_by_label(super::RUN_STABILITY).click();
+        h.run_steps(2);
+        assert_eq!(h.state(), &Vec::<Act>::new());
+    }
+
+    #[test]
+    fn a_test_that_runs_shows_cancel_for_run_and_cancel_asks_to_stop() {
+        let mut h = page(Tab::Overview, State::default(), |i| i.running = true);
+        assert!(h.query_by_label(super::RUN_STABILITY).is_none());
+        h.get_by_label(CANCEL_RUN).click();
+        h.run_steps(2);
+        assert_eq!(h.state(), &[Act::Cancel]);
+    }
+
+    #[test]
+    fn export_log_is_in_the_menu_and_only_with_a_log_to_export() {
+        let mut h = page(Tab::Log, state(), |_| {});
+        h.get_by_label(MORE_ACTIONS).click();
+        h.run_steps(3);
+        h.get_by_label(EXPORT_LOG).click();
+        h.run_steps(3);
+        assert_eq!(h.state(), &[Act::Export]);
+        let mut h = page(Tab::Log, State::default(), |_| {});
+        h.get_by_label(MORE_ACTIONS).click();
+        h.run_steps(3);
+        assert!(h.get_by_label(EXPORT_LOG).accesskit_node().is_disabled());
+    }
+
+    #[test]
+    fn a_tab_is_picked_and_the_log_tab_carries_its_dot_and_history_its_count() {
+        let mut h = page(Tab::Overview, state(), |_| {});
+        assert!(h.query_by_label("1 warning").is_some(), "the log's dot");
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "History")
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.state(), &[Act::Tab(Tab::History)]);
+    }
+
+    #[test]
+    fn a_start_that_was_refused_says_why_over_the_body() {
+        let h = page(Tab::Overview, State::default(), |i| {
+            i.refused = Some("A job is running.");
+        });
+        assert!(h.query_by_label(CANNOT_START).is_some());
+        assert!(h.query_by_label("A job is running.").is_some());
+    }
+
+    #[test]
+    fn a_crash_offers_show_in_log() {
+        let crashed = State {
+            last: Some(Finished {
+                at_secs: 1_732_752_000,
+                outcome: Outcome::Crashed {
+                    place: "Freeside".to_owned(),
+                    minutes: 3,
+                },
+                suite: Suite::Extended,
+            }),
+            ..State::default()
+        };
+        let mut h = page(Tab::Overview, crashed, |_| {});
+        h.get_by_label(SHOW_IN_LOG).click();
+        h.run_steps(2);
+        assert_eq!(h.state(), &[Act::ShowCrash]);
+        let h = page(Tab::Overview, State::default(), |_| {});
+        assert!(h.query_by_label(SHOW_IN_LOG).is_none());
+    }
+
+    #[test]
+    fn a_running_test_is_a_job_card_and_four_tiles_stand_under_it() {
+        let mut running = State::default();
+        running.start(80);
+        let h = page(Tab::Overview, running, |i| i.running = true);
+        assert!(h.query_by_label("Extended stability test").is_some());
+        assert!(h.query_by_label("Locations loaded").is_some());
+    }
+
+    #[test]
+    fn the_log_reports_a_search_and_warnings_only_and_a_run_picked() {
+        let mut h = page(Tab::Log, state(), |_| {});
+        assert!(h.query_by_label(FULL_LOG).is_some());
+        h.get_by_label("Search the log").focus();
+        h.run_steps(2);
+        h.get_by_label("Search the log").type_text("shrub");
+        h.run_steps(3);
+        assert!(h.state().contains(&Act::Search("shrub".to_owned())));
+        h.get_by_role_and_label(egui::accesskit::Role::Switch, "Warnings only")
+            .click();
+        h.run_steps(3);
+        assert!(h.state().contains(&Act::Only(true)));
+        h.get_by_label(LOG_RUN).click();
+        h.run_steps(3);
+        h.get_by_label_contains("Crashed").click();
+        h.run_steps(3);
+        assert!(
+            h.state().iter().any(|a| matches!(a, Act::ViewRun(Some(1)))),
+            "{:?}",
+            h.state()
+        );
+    }
+
+    #[test]
+    fn the_history_lists_the_runs_and_reports_a_sort_and_a_page() {
+        let mut h = page(Tab::History, state(), |_| {});
+        assert_eq!(
+            h.query_all_by_label("Extended test").count(),
+            2,
+            "a page holds two rows, the newest first"
+        );
+        assert!(h.query_by_label("Running").is_some());
+        h.get_by_role_and_label(egui::accesskit::Role::Button, COL_DATE)
+            .click();
+        h.run_steps(3);
+        assert!(h.state().iter().any(|a| matches!(a, Act::Sort(_))));
+    }
+
+    #[test]
+    fn the_history_reports_the_page_the_pager_goes_to() {
+        let mut long = state();
+        for at in 0..12 {
+            long.runs.push(RunLog {
+                meta: RunMeta {
+                    started: 1_732_000_000 + at,
+                    result: Some(RunResult::Passed),
+                    ..RunMeta::default()
+                },
+                lines: Vec::new(),
+            });
+        }
+        let mut h = page(Tab::History, long, |i| i.size = 10);
+        h.get_by_label("Next").click();
+        h.run_steps(3);
+        assert!(h.state().contains(&Act::Page(1, 10)), "{:?}", h.state());
+    }
+
+    #[test]
+    fn a_history_with_no_runs_says_so_and_a_narrow_one_keeps_the_columns_it_has_room_for() {
+        let h = page(Tab::History, State::default(), |_| {});
+        assert!(h.query_by_label(NO_RUNS).is_some());
+        assert_eq!(run_parts(false).meta.len(), 3);
+        assert_eq!(run_parts(true).meta.len(), 2);
+        let h = page(Tab::History, state(), |_| {});
+        assert!(h.query_all_by_label("Crashed").count() >= 1);
+    }
+
+    #[test]
+    fn the_acts_are_taken_once() {
+        let acts = Acts::default();
+        acts.push(Act::Cancel);
+        assert_eq!(acts.take(), [Act::Cancel]);
+        assert_eq!(acts.take(), Vec::<Act>::new());
+    }
+}

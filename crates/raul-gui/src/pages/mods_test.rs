@@ -14,7 +14,6 @@ crate::texts!(TEXTS {
     STABILITY = "Stability test";
     RUN_STABILITY = "Run stability test";
     CANCEL_RUN = "Cancel";
-    STABILITY_HOVER = "Switch on at least one mod to test.";
     NO_MOD_HOVER = "No mod is on, so there is nothing to test.";
     LIST_READING_HOVER = "The mod list is still being read.";
     LIST_UNREAD_HOVER = "The mod list could not be read. Open Installed to see why.";
@@ -38,13 +37,9 @@ crate::texts!(TEXTS {
     CRASHED = "Crashed";
     SHOW_IN_LOG = "Show in log";
     LOG = "Log";
-    LOG_CLEAN = "Clean";
     LOG_SCROLL = "Full log";
     EXPORT_LOG = "Export log";
     LOG_RUN = "Run";
-    LOG_RESIZE = "Resize the log";
-    EXPAND_LOG = "Expand log";
-    SHRINK_LOG = "Shrink log";
     EXPORT_LOG_TITLE = "Export the log";
     EXPORT_FILE = "stability-log.txt";
     EXPORT_DONE = "Log saved";

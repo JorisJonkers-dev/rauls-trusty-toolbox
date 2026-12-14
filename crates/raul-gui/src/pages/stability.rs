@@ -15,9 +15,9 @@ mod slots;
 mod view;
 
 use super::mods_test::{
-    BUSY_REASON, CANCELLED, COULD_NOT_RUN, FINISHED, FINISHED_PASSED, INTERRUPTED,
-    INTERRUPTED_WHY, NO_INSTANCE_HOVER, REASON_UNKNOWN, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS,
-    now_secs, refused_reason,
+    BUSY_REASON, CANCELLED, COULD_NOT_RUN, FINISHED, FINISHED_PASSED, INTERRUPTED, INTERRUPTED_WHY,
+    NO_INSTANCE_HOVER, REASON_UNKNOWN, STARTED, STOPPED_IN, STOPPING_TEST, TEXTS, now_secs,
+    refused_reason,
 };
 use super::mods_test::{EXPORT_DONE, EXPORT_FAILED, EXPORT_FILE, EXPORT_LOG_TITLE};
 use super::{Page, PageCx, StabilityPass, Task};
@@ -26,7 +26,9 @@ use eframe::egui;
 use raul_core::stability::{Setup, Stability, signature};
 use raul_ui_model::eta::Eta;
 use raul_ui_model::job::JobId;
-use raul_ui_model::pages::mods_test::{Chip, Level, LogLine, RunResult, State, place_count};
+use raul_ui_model::pages::mods_test::{
+    Chip, Level, LogLine, RunLog, RunMeta, RunResult, State, place_count,
+};
 use raul_ui_model::pages::{PageId, View};
 use raul_ui_service::stability::{
     PlaceEntry, StabilityRequest, StabilityResult, parse_result, parse_stream,
@@ -619,6 +621,7 @@ fn close_open_runs(log: &mut Vec<LogLine>) {
 const FIXTURE_INSTANCE: &str = "/users/player/raul-storage/instance";
 
 /// The states the page's tests run (UI-RULES S1).
+#[allow(clippy::too_many_lines)]
 pub fn fixtures() -> Vec<super::Fixture> {
     let names = ["Sample Texture Pack", "Sample Weapons", "Sample Quest"];
     let setup = Setup {
@@ -682,15 +685,42 @@ pub fn fixtures() -> Vec<super::Fixture> {
     });
     crashed.state.start(place_count(false));
     crashed.state.finish_crashed(1_732_752_000, "Freeside", 11);
-    crashed.state.show_crash_in_log();
 
-    let full_log = StabilityPage::with(State {
-        log,
-        full_log_open: true,
-        opened: Some(1),
-        filter: raul_ui_model::pages::mods_test::LogFilter::Warnings,
+    let mut full_log = StabilityPage::with(State {
+        log: log.clone(),
         ..open()
     });
+    full_log.tab = view::Tab::Log;
+    full_log.only = true;
+
+    // Two runs before this one: how they ended is what the History tab lists.
+    let run_of = |started: u64, secs: u64, result: RunResult| RunMeta {
+        started,
+        secs,
+        result: Some(result),
+        places: place_count(false),
+        ..RunMeta::default()
+    };
+    let mut history = StabilityPage::with(State {
+        log,
+        runs: vec![
+            RunLog {
+                meta: run_of(1_732_665_600, 840, RunResult::Passed),
+                lines: Vec::new(),
+            },
+            RunLog {
+                meta: run_of(1_732_708_800, 660, RunResult::Crashed),
+                lines: Vec::new(),
+            },
+        ],
+        run: Some(run_of(1_732_752_000, 120, RunResult::Cancelled)),
+        ..open()
+    });
+    history.tab = view::Tab::History;
+
+    // A start that did not run says why over the page.
+    let mut refused = StabilityPage::with(open());
+    refused.refused = Some(super::mods_test::BUSY_REASON);
 
     // The Instance and the mod setup are the shell's, so the page keeps the Run button available, as it is for a person.
     let with_setup = |name, page| {
@@ -705,6 +735,8 @@ pub fn fixtures() -> Vec<super::Fixture> {
         with_setup("passed", passed),
         with_setup("crashed", crashed),
         with_setup("log", full_log),
+        with_setup("history", history),
+        with_setup("refused", refused),
     ]
 }
 
