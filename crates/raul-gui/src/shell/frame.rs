@@ -120,11 +120,6 @@ pub trait PageSlots {
     fn column(&self) -> Option<f32> {
         None
     }
-    /// Whether the body keeps the room after its last block itself (the old pages' adapter does); the frame leaves the
-    /// room after the body of every other page.
-    fn keeps_end_room(&self) -> bool {
-        false
-    }
     /// Whether the page area is Setup's screen (`UiSetupLayout`) instead of an app page: `Some((welcome, key))` puts
     /// the stepper (the bar slot, left out on the welcome screen), the step (the body slot) and Back and Next (the
     /// nav slot) in the layout that centres them and scrolls only what is taller than the window; a new `key` starts
@@ -378,9 +373,7 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
             .show(&mut inner, |ui| {
                 let top = ui.max_rect().top();
                 slots.borrow_mut().body(ui);
-                if !slots.borrow().keeps_end_room() {
-                    end_room(ui, top);
-                }
+                end_room(ui, top);
             });
         drop(inner);
         page.over(ui);
@@ -397,8 +390,7 @@ fn main(ui: &mut egui::Ui, view: &ShellView, area: egui::Rect, page: &mut dyn Pa
 }
 
 /// The room after the last block of a body that does not fit, so scrolling clears it from the action bar over the page;
-/// a body that ends above the bar has no use for it and does not scroll into empty space (the same rule as the old
-/// pages'). `top` is where the body's content starts.
+/// a body that ends above the bar has no use for it and does not scroll into empty space (`top` is where the body's content starts.
 fn end_room(ui: &mut egui::Ui, top: f32) {
     let bar = crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT;
     let viewport = ui.clip_rect().height();
@@ -409,17 +401,14 @@ fn end_room(ui: &mut egui::Ui, top: f32) {
     }
     #[cfg(test)]
     {
-        let probe = super::legacy_page::PageScroll {
+        let probe = super::page_host::PageScroll {
             content_height: ui.min_rect().height(),
             drawn_bottom: drawn,
             content_top: top,
             viewport_height: viewport,
         };
         ui.data_mut(|d| {
-            d.insert_temp(
-                egui::Id::unique(super::legacy_page::PAGE_SCROLL_PROBE),
-                probe,
-            );
+            d.insert_temp(egui::Id::unique(super::page_host::PAGE_SCROLL_PROBE), probe);
         });
     }
 }

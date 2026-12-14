@@ -428,9 +428,9 @@ impl Page for Doctor {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
+    ) -> crate::shell::frame::FrameEvents {
         let snap = self.snapshot();
-        Some(crate::shell::frame::show(
+        crate::shell::frame::show(
             ui,
             shell,
             &mut Slots {
@@ -438,7 +438,7 @@ impl Page for Doctor {
                 cx,
                 snap,
             },
-        ))
+        )
     }
 
     fn restore(&mut self, state: &crate::store::AppState) {

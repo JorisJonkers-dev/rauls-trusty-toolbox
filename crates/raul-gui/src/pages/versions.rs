@@ -713,8 +713,8 @@ impl Page for Versions {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
-        Some(self.draw(ui, shell, cx))
+    ) -> crate::shell::frame::FrameEvents {
+        self.draw(ui, shell, cx)
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {
