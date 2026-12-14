@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797229783900,
+  "lastUpdate": 1797232276831,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23568,6 +23568,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 8.245531,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "55f60983c98b99b01ecfee49bd9f3d5489811816",
+          "message": "refactor(gui): draw Home with the shared ui components (#1133)\n\nHome is drawn through the Page::frame seam with StateHero, JobCard, Notice, Rows, Section and the shared untested snack, matching the demo. The old drawing code and the floating banner are gone.",
+          "timestamp": "2026-12-14T08:09:07+01:00",
+          "tree_id": "27c8353ed92baf473edf03f04b798822d2c47674",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/55f60983c98b99b01ecfee49bd9f3d5489811816"
+        },
+        "date": 1797232275629,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.650542,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.722461,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 49.944593000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.074109,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 6.888275999999999,
             "unit": "ms"
           }
         ]
