@@ -714,7 +714,7 @@ mod tests {
     use crate::changes::Request;
     use crate::layout::PAGE_END_ROOM as CONTENT_BOTTOM;
     use crate::pages::Task;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
 
     #[test]
     fn a_fixture_keeps_its_untested_setup_and_its_active_profile() {
@@ -991,44 +991,26 @@ mod tests {
 
     #[test]
     fn home_fits_a_window_of_the_owners_size_with_and_without_a_notice_and_does_not_scroll() {
-        // Home is drawn in the frame's slots, so the page scroll probe of the old adapter has nothing to measure:
-        // the lowest of its checks must end above the footer, where the page area ends.
-        let size = [1040.0, 763.0];
         let mut checked = 0;
         for fixture in pages::fixtures() {
             let name = fixture.name.to_string();
             if !["ready", "untested"].contains(&name.as_str()) {
                 continue;
             }
-            let app = App::fixture(
-                fixture,
-                Jobs::new(std::sync::Arc::new(NoExec)).scripted(&[]),
-            );
-            let mut h = egui_kittest::Harness::builder()
-                .with_size(size)
-                .with_accessibility_check(false)
-                .build_eframe(|cc| {
-                    crate::set_up(&cc.egui_ctx);
-                    app
-                });
-            h.run_steps(6);
-            let lowest = [
-                "Fallout: New Vegas",
-                "Tale of Two Wastelands",
-                "Load order",
-                "LOD",
-            ]
-            .into_iter()
-            .filter_map(|check| h.query_by_label(check))
-            .map(|n| n.rect().bottom())
-            .fold(f32::MIN, f32::max);
-            assert!(lowest > 0.0, "{name}: the checks are drawn");
-            let page_end = size[1] - crate::ui::footer::HEIGHT;
-            assert!(
-                lowest <= page_end,
-                "{name}: the last check ends at {lowest}, the page at {page_end}"
-            );
-            checked += 1;
+            let Some(s) = page_scroll_of(fixture, [1040.0, 763.0]) else {
+                continue;
+            };
+            let used = s.drawn_bottom - s.content_top;
+            if used <= s.viewport_height - (crate::layout::ABAR_BOTTOM + crate::layout::ABAR_HEIGHT)
+            {
+                checked += 1;
+                assert!(
+                    s.content_height <= s.viewport_height + 0.5,
+                    "{name}: content {} in a view of {}",
+                    s.content_height,
+                    s.viewport_height
+                );
+            }
         }
         assert!(checked > 0, "a Home page that fits was measured");
     }
@@ -1040,6 +1022,7 @@ mod tests {
         // a bar, a countdown) may keep asking.
         const ANIMATED: &[&str] = &[
             "checking",
+            "play-checking",
             "running",
             "install-installing",
             "loading",

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! How Home's state becomes what it shows: pure functions of the page's state, tested without drawing.
 
-use super::view::{
-    self, Check, Failed, Fix, Hero, Job, Kind, Next, Snapshot, Stop, StopRow,
-};
+use super::view::{self, Check, Failed, Fix, Hero, Job, Kind, Next, Snapshot, Stop, StopRow};
 use super::{
     ADD, BUILD_LOD, CHECK_STOPPED, CHECK_STOPPED_MANY, CHECK_STOPPED_ONE, CHECK_WARNED,
     CHECK_WARNED_MANY, CHECK_WARNED_ONE, DETAIL_COPY_ROW, FIX, Home, LINE_ATTENTION,
-    LINE_PLAY_STOPPED, LINE_PLAY_WARNED, LINE_STARTING, LINE_WARNINGS, LOD_NOT_BUILT, Mark,
-    MARK_NOT_CHECKED, PlayCheck, RAUL_ENDED, RAUL_ENDED_STOPPED, RAUL_READY,
-    REBUILD_LOD, REVIEW, ROW_ENGINE, ROW_LOD, ROW_MOD_SETUP, ROW_MODS, RUN_FAILED, STATE_ATTENTION,
+    LINE_PLAY_STOPPED, LINE_PLAY_WARNED, LINE_STARTING, LINE_WARNINGS, LOD_NOT_BUILT,
+    MARK_NOT_CHECKED, Mark, PlayCheck, RAUL_ENDED, RAUL_ENDED_STOPPED, RAUL_READY, REBUILD_LOD,
+    REVIEW, ROW_ENGINE, ROW_LOD, ROW_MOD_SETUP, ROW_MODS, RUN_FAILED, STATE_ATTENTION,
     STATE_CHECKING, STATE_NOT_READY, STATE_READY, STATE_RUNNING, STATE_STARTING, STATE_STOPPED,
     STATE_WARNINGS, TAG_STABLE, TAG_UNTESTED, mark_word, revert_offered, row_title,
 };
-use crate::pages::mods_test::TESTING_NOW;
 use crate::pages::PageCx;
+use crate::pages::mods_test::TESTING_NOW;
 use crate::pages::settings::without_command_hints;
 use raul_core::playtime::duration_text;
 use raul_ui_model::pages::home::{Launch, Level, Readiness, Row, RowId, Why};
@@ -52,7 +50,11 @@ impl Home {
                 return (Kind::Run, STATE_STARTING, Some(LINE_STARTING.to_owned()));
             }
             (Some(PlayCheck::Stopped { .. }), _) => {
-                return (Kind::Fail, STATE_STOPPED, Some(LINE_PLAY_STOPPED.to_owned()));
+                return (
+                    Kind::Fail,
+                    STATE_STOPPED,
+                    Some(LINE_PLAY_STOPPED.to_owned()),
+                );
             }
             (Some(PlayCheck::Warned), _) => {
                 return (
@@ -72,14 +74,14 @@ impl Home {
             return (Kind::Ok, STATE_READY, Some(line.to_owned()));
         }
         if matches!(self.state.launch, Launch::Failed(_)) {
-            return (Kind::Fail, STATE_STOPPED, Some(LINE_PLAY_STOPPED.to_owned()));
-        }
-        if self.state.block().is_some() {
             return (
                 Kind::Fail,
-                STATE_ATTENTION,
-                Some(LINE_ATTENTION.to_owned()),
+                STATE_STOPPED,
+                Some(LINE_PLAY_STOPPED.to_owned()),
             );
+        }
+        if self.state.block().is_some() {
+            return (Kind::Fail, STATE_ATTENTION, Some(LINE_ATTENTION.to_owned()));
         }
         if self.state.reading() {
             return (Kind::Run, STATE_CHECKING, None);
@@ -176,12 +178,14 @@ impl Home {
     /// How many of the reads the checks wait for have come in.
     fn reads_done(&self) -> usize {
         let read = !self.state.config.is_pending();
+        // The mod list and the LOD are asked for once the Instance is known.
+        let asked = read && self.state.instance_exists.is_some();
         [
             read,
             read && !self.state.load_order.is_pending(),
             read && !self.state.order_errors.is_pending(),
-            read && !self.pending.has(super::Job::Mods),
-            read && !self.pending.has(super::Job::Generated),
+            asked && !self.pending.has(super::Job::Mods),
+            asked && !self.pending.has(super::Job::Generated),
         ]
         .into_iter()
         .filter(|done| *done)
@@ -380,7 +384,11 @@ fn details_text(head: &str, rows: &[StopRow]) -> String {
     let mut text = head.to_owned();
     for row in rows {
         text.push('\n');
-        text.push_str(&DETAIL_COPY_ROW.replace("{name}", &row.name).replace("{why}", &row.why));
+        text.push_str(
+            &DETAIL_COPY_ROW
+                .replace("{name}", &row.name)
+                .replace("{why}", &row.why),
+        );
     }
     text
 }

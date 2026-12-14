@@ -6,8 +6,8 @@
 //! Regenerate (on the LOD page) instead of Remove and Update, it is never checked for updates and its file conflicts
 //! are expected, and one line says so. Every change is one command; the list is read again after it.
 
-use super::parts::rec_snack::{BANNER_HIDDEN_TOAST, revert_to_stable, run_stability_test};
 use super::mods_install::{self as install_panel, Panel};
+use super::parts::rec_snack::{BANNER_HIDDEN_TOAST, revert_to_stable, run_stability_test};
 use super::parts::{confirm, name};
 use super::settings::{Pending, Visits, failure_of, start};
 use super::{Fixture, ModRead, Page, PageCx, ShellState, Task};

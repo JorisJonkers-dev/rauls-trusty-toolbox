@@ -245,15 +245,19 @@ pub fn job_bar(done: usize, total: usize) -> TimeBar {
                 .replace("{n}", &(at + 1).min(total).to_string())
                 .replace("{total}", &total.to_string()),
         ),
-        segs: Some(vec![BarSeg::new(SegKind::Ok, at as f32)]),
-        total: Some(total as f32),
+        segs: Some(vec![BarSeg::new(
+            SegKind::Ok,
+            f32::from(u16::try_from(at).unwrap_or(u16::MAX)),
+        )]),
+        total: Some(f32::from(u16::try_from(total).unwrap_or(u16::MAX))),
         ..TimeBar::default()
     }
 }
 
 /// The day of a session in words: today, yesterday, or how many days ago (`dayLabel`).
 pub fn day_label(at: u64, now: u64, offset: i32) -> String {
-    let day = |t: u64| (i64::try_from(t).unwrap_or(i64::MAX) + i64::from(offset)).div_euclid(86_400);
+    let day =
+        |t: u64| (i64::try_from(t).unwrap_or(i64::MAX) + i64::from(offset)).div_euclid(86_400);
     match day(now) - day(at) {
         ..=0 => DAY_TODAY.to_owned(),
         1 => DAY_YESTERDAY.to_owned(),
@@ -278,7 +282,10 @@ pub fn sessions(playtime: &Playtime, now: u64, offset: i32) -> Option<Sessions> 
                 time: duration_text(s.seconds()),
             })
             .collect(),
-        total: IN_ALL.replace("{total}", &duration_text(all.iter().map(|s| s.seconds()).sum())),
+        total: IN_ALL.replace(
+            "{total}",
+            &duration_text(all.iter().map(raul_core::playtime::Session::seconds).sum()),
+        ),
     })
 }
 
@@ -350,9 +357,16 @@ mod tests {
         assert_eq!(day_label(99 * DAY + 80_000, now, 0), "Yesterday");
         assert_eq!(day_label(97 * DAY, now, 0), "3 days ago");
         // The zone moves the midnight: one hour before UTC midnight is already tomorrow at +2 h.
-        assert_eq!(day_label(100 * DAY - 3_600, 100 * DAY + 60, 2 * 3_600), "Today");
+        assert_eq!(
+            day_label(100 * DAY - 3_600, 100 * DAY + 60, 2 * 3_600),
+            "Today"
+        );
         assert_eq!(day_label(100 * DAY - 3_600, 100 * DAY + 60, 0), "Yesterday");
-        assert_eq!(day_label(now + DAY, now, 0), "Today", "a clock set back is today");
+        assert_eq!(
+            day_label(now + DAY, now, 0),
+            "Today",
+            "a clock set back is today"
+        );
     }
 
     #[test]

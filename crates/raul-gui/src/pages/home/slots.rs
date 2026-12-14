@@ -3,9 +3,7 @@
 //! state: what the person pressed is reported as an act.
 
 use super::view::{Act, Check, Failed, Fix, Hero, Job, Sessions, Snapshot, Stop, StopRow};
-use super::{
-    CANCEL, CHECK_AGAIN, CHECKS_TITLE, JOB_TITLE, LAST_PLAYED_TITLE, PLAY_ANYWAY,
-};
+use super::{CANCEL, CHECK_AGAIN, CHECKS_TITLE, JOB_TITLE, LAST_PLAYED_TITLE, PLAY_ANYWAY};
 use crate::catalogue as msg;
 use crate::pages::parts::rec_snack::{self, Answer};
 use crate::ui::button::{Button, Kind as ButtonKind};

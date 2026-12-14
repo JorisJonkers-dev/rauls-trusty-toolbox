@@ -7,11 +7,11 @@
 //! The helpers at the end of this file start a [`Command`] through the jobs and read its answer. Home, Versions
 //! and the setup wizard use them too, since all four pages read and write the same configuration.
 
-use crate::mark::Mark;
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::icons::Icon;
 use crate::jobs::Jobs;
+use crate::mark::Mark;
 use crate::picker::{Ask, Reply};
 use crate::shell;
 use crate::theme::{self, Tokens};

@@ -11,7 +11,7 @@ use crate::pages::parts::rec_snack::{BANNER_HIDDEN_TOAST, run_stability_test};
 use eframe::egui;
 use raul_core::stability::signature;
 use raul_ui_model::pages::settings::Fetch;
-use raul_ui_model::pages::{Flow, View};
+use raul_ui_model::pages::{Flow, PageId, View};
 
 impl Home {
     /// Takes in what happened since the last frame, then builds the snapshot the slots draw.
@@ -42,7 +42,8 @@ impl Home {
         let resume = cx.shell.setup == crate::pages::SetupOffer::Resume
             && !self.state.offered_setup
             && self.state.config.ready().is_some();
-        if (self.state.wants_setup() && cx.shell.setup == crate::pages::SetupOffer::Open) || resume {
+        if (self.state.wants_setup() && cx.shell.setup == crate::pages::SetupOffer::Open) || resume
+        {
             self.state.offered_setup = true;
             cx.shell.go_to = Some(View::Flow(Flow::Setup));
         }
@@ -98,8 +99,7 @@ impl Home {
                 }
                 Act::Copy(text) => ctx.copy_text(text),
                 Act::OpenLog => {
-                    if let Some(log) =
-                        raul_ui_service::failure_log::path().filter(|p| p.is_file())
+                    if let Some(log) = raul_ui_service::failure_log::path().filter(|p| p.is_file())
                     {
                         ctx.open_url(egui::OpenUrl::new_tab(format!("file://{}", log.display())));
                     }
@@ -147,5 +147,16 @@ impl crate::shell::frame::PageSlots for Slots<'_, '_> {
         self.page.apply(self.cx, &ui.ctx().clone(), acts.take());
     }
 
-    fn over(&mut self, _ui: &mut egui::Ui) {}
+    fn over(&mut self, ui: &mut egui::Ui) {
+        let full = ui.max_rect();
+        let t = *self.cx.tokens;
+        crate::changes::bar(
+            ui,
+            full,
+            &t,
+            None,
+            self.cx.shell.unsaved.as_mut(),
+            View::Page(PageId::Home),
+        );
+    }
 }

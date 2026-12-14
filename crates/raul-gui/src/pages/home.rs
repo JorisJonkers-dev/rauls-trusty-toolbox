@@ -849,7 +849,6 @@ impl Page for Home {
     }
 }
 
-
 /// What a press on Play found that the person should see first, shown as a card above the status card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PlayCheck {
@@ -861,7 +860,6 @@ enum PlayCheck {
     /// The game can start, but something is worth a look first.
     Warned,
 }
-
 
 /// Seconds since the Unix epoch, as the playtime and stability models take time.
 fn now_secs() -> u64 {
@@ -1011,7 +1009,6 @@ fn revert_failure(out: &Output) -> String {
         .and_then(|doc| doc["summary"].as_str().map(str::to_owned))
         .unwrap_or_else(|| failure_of(out))
 }
-
 
 fn row_title(id: RowId) -> &'static str {
     match id {

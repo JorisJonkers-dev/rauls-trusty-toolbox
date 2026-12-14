@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::jobs::Jobs;
+use crate::pages::mods_test::TESTING_NOW;
 use crate::shell::App;
 use crate::ui::status::Kind as StatusKind;
 use egui_kittest::Harness;
@@ -538,11 +539,7 @@ fn stops(exec: &Recording) -> usize {
 }
 
 /// Waits, running frames, until `done` holds or ten seconds have passed.
-fn until(
-    h: &mut Harness<'static, App>,
-    what: &str,
-    done: impl Fn(&Harness<'static, App>) -> bool,
-) {
+fn until(h: &mut Harness<'static, App>, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
     for _ in 0..1000 {
         h.run_steps(2);
         if done(h) {
@@ -576,8 +573,7 @@ fn start_game(
 }
 
 #[test]
-fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays()
- {
+fn play_in_the_top_bar_starts_one_game_and_turns_into_stop_with_the_status_bar_saying_what_plays() {
     let dir = scratch("play-journey");
     let exec = Arc::new(Recording::default());
     let h = start_game(&dir, &exec, [1280.0, 800.0]);
@@ -1072,7 +1068,10 @@ fn last_played_is_left_out_before_a_first_game_and_lists_the_sessions_of_every_p
         .collect();
     assert_eq!(
         rows,
-        [("Other", "Today", "2 h 46 min"), ("Hardcore", "Today", "1 h 35 min")]
+        [
+            ("Other", "Today", "2 h 46 min"),
+            ("Hardcore", "Today", "1 h 35 min")
+        ]
     );
     assert_eq!(sessions.total, "4 h 21 min in all");
 }
@@ -1408,10 +1407,7 @@ fn real_instance() -> (
 /// The window on the Stability tests page around the untested Home, which is never drawn, with the reads the
 /// other pages start for `instance` done.
 #[cfg(unix)]
-fn on_stability_with_home_undrawn(
-    jobs: Jobs,
-    instance: &std::path::Path,
-) -> Harness<'static, App> {
+fn on_stability_with_home_undrawn(jobs: Jobs, instance: &std::path::Path) -> Harness<'static, App> {
     let mut fixture = fixtures()
         .into_iter()
         .find(|f| f.name == "untested")
@@ -1584,14 +1580,17 @@ fn a_first_run_has_the_game_folder_as_its_next_thing_to_do() {
     let snap = snapshot_of(&home, 0);
     assert_eq!(snap.hero.title, STATE_ATTENTION);
     assert_eq!(snap.hero.kind, view::Kind::Fail);
-    let next = snap.hero.next.expect("a next thing to do");
+    let next = snap.hero.next.clone().expect("a next thing to do");
     assert_eq!(next.label, FIX);
     assert_eq!(next.aside, format!("{ROW_NEW_VEGAS}: {WHY_NOT_SET}"));
     assert_eq!(next.go, View::Page(PageId::Settings));
     let game = check(&snap, ROW_NEW_VEGAS);
     assert_eq!(game.kind, StatusKind::Fail);
     assert_eq!(game.fix.as_ref().map(|f| f.label.as_str()), Some(FIX));
-    assert_eq!(snap.checks[0].name, ROW_NEW_VEGAS, "the failed check is first");
+    assert_eq!(
+        snap.checks[0].name, ROW_NEW_VEGAS,
+        "the failed check is first"
+    );
 }
 
 #[test]
@@ -1604,7 +1603,10 @@ fn a_stale_lod_is_a_warning_with_a_review_button_and_the_next_thing_to_do() {
     assert_eq!(lod.kind, StatusKind::Warn);
     assert_eq!(lod.words, WORD_LOD_STALE);
     let fix = lod.fix.as_ref().unwrap();
-    assert_eq!((fix.label.as_str(), fix.go), (REVIEW, View::Page(PageId::Lod)));
+    assert_eq!(
+        (fix.label.as_str(), fix.go),
+        (REVIEW, View::Page(PageId::Lod))
+    );
     assert_eq!(snap.hero.kind, view::Kind::Warn);
     let next = snap.hero.next.unwrap();
     assert_eq!(next.label, REVIEW);
@@ -1620,7 +1622,11 @@ fn a_lod_that_is_not_built_is_offered_to_build_when_nothing_else_is_to_do() {
     assert_eq!(next.aside, format!("{ROW_LOD}: {LOD_NOT_BUILT}"));
     assert_eq!(next.go, View::Page(PageId::Lod));
     home.state.lod_generated = Some(true);
-    assert_eq!(snapshot_of(&home, 0).hero.next, None, "a built LOD needs nothing");
+    assert_eq!(
+        snapshot_of(&home, 0).hero.next,
+        None,
+        "a built LOD needs nothing"
+    );
 }
 
 #[test]
@@ -1646,7 +1652,8 @@ fn the_hero_names_the_profile_and_how_its_setup_was_tested() {
         format!("Hardcore · {TAG_UNTESTED}")
     );
     let setup = home.setup().unwrap();
-    home.stability.record_pass(signature(&setup), "run".into(), 1);
+    home.stability
+        .record_pass(signature(&setup), "run".into(), 1);
     assert_eq!(
         snapshot_of(&home, 0).hero.sub,
         format!("Hardcore · {TAG_STABLE}")
@@ -1734,13 +1741,20 @@ fn a_stopped_play_lists_what_stopped_it_with_the_first_fix_and_the_details() {
     assert_eq!(stop.head, "Play stopped: 2 checks failed");
     assert!(!stop.warn);
     let names: Vec<&str> = stop.rows.iter().map(|r| r.name.as_str()).collect();
-    assert_eq!(names, [ROW_STORAGE, ROW_LOAD_ORDER]);
+    assert_eq!(
+        names,
+        [ROW_LOAD_ORDER, ROW_STORAGE],
+        "the step readiness names first"
+    );
     let first = stop.first.unwrap();
-    assert_eq!((first.label.as_str(), first.go), (FIX, View::Page(PageId::Settings)));
+    assert_eq!(
+        (first.label.as_str(), first.go),
+        (FIX, View::Page(PageId::LoadOrder))
+    );
     assert_eq!(
         stop.details,
         format!(
-            "Play stopped: 2 checks failed\n{ROW_STORAGE}: {WHY_NOT_SET}\n{ROW_LOAD_ORDER}: {WHY_ORDER}"
+            "Play stopped: 2 checks failed\n{ROW_LOAD_ORDER}: {WHY_ORDER}\n{ROW_STORAGE}: {MARK_PROBLEM}"
         )
     );
     home.check = Some(PlayCheck::Stopped {
@@ -1774,7 +1788,10 @@ fn the_warnings_before_play_come_with_their_buttons() {
     assert!(stop.warn);
     assert_eq!(stop.first, None);
     let lod = &stop.rows[0];
-    assert_eq!((lod.name.as_str(), lod.button), (ROW_LOD, Some(REBUILD_LOD)));
+    assert_eq!(
+        (lod.name.as_str(), lod.button),
+        (ROW_LOD, Some(REBUILD_LOD))
+    );
     assert_eq!(lod.go, View::Page(PageId::Lod));
     let setup = &stop.rows[1];
     assert_eq!(setup.name, ROW_MOD_SETUP);
@@ -1789,21 +1806,32 @@ fn the_warnings_before_play_come_with_their_buttons() {
     home.state.lod_masters = 0;
     home.state.lod_generated = Some(true);
     home.check = Some(PlayCheck::Warned);
-    assert_eq!(home.snapshot(&cx, 0, 0).stop.unwrap().rows[0].button, Some(REBUILD_LOD));
+    assert_eq!(
+        home.snapshot(&cx, 0, 0).stop.unwrap().rows[0].button,
+        Some(REBUILD_LOD)
+    );
 }
 
 #[test]
 fn the_checks_before_play_count_the_reads_that_came_in() {
     let mut home = home_of(all_set());
-    assert_eq!(snapshot_of(&home, 0).job, None, "nothing waits for the checks");
+    assert_eq!(
+        snapshot_of(&home, 0).job,
+        None,
+        "nothing waits for the checks"
+    );
     home.state.config = Fetch::Loading;
     home.play_waiting = true;
     let job = snapshot_of(&home, 0).job.expect("the job");
     assert_eq!(job.bar.label.as_deref(), Some("Check 1 of 5"));
     home.state.config = Fetch::Ready(all_set());
     home.state.order_errors = Fetch::Loading;
+    home.state.instance_exists = None;
     let job = snapshot_of(&home, 0).job.expect("the job");
     assert_eq!(job.bar.label.as_deref(), Some("Check 3 of 5"));
+    home.state.instance_exists = Some(true);
+    let job = snapshot_of(&home, 0).job.expect("the job");
+    assert_eq!(job.bar.label.as_deref(), Some("Check 5 of 5"));
     home.state.order_errors = Fetch::Ready(0);
     assert_eq!(
         snapshot_of(&home, 0).job,
@@ -1816,10 +1844,14 @@ fn the_checks_before_play_count_the_reads_that_came_in() {
 fn a_game_that_did_not_start_says_what_the_command_said_without_its_command_line_hints() {
     let mut home = home_of(all_set());
     assert_eq!(snapshot_of(&home, 0).failed, None);
-    home.state.launch = Launch::Failed("refused: run `nvmod rollback`".to_owned());
+    home.state.launch = Launch::Failed("refused; run `nvmod rollback`".to_owned());
     let failed = snapshot_of(&home, 0).failed.expect("the failure");
     assert_eq!(failed.what, RUN_FAILED.what);
-    assert!(failed.detail.starts_with(RUN_FAILED.detail), "{}", failed.detail);
+    assert!(
+        failed.detail.starts_with(RUN_FAILED.detail),
+        "{}",
+        failed.detail
+    );
     assert!(failed.detail.contains("Check the Instance with the Doctor"));
     assert!(!failed.detail.contains("nvmod rollback"));
 }
@@ -1838,12 +1870,15 @@ fn open(name: &str, exec: &Arc<Recording>) -> Harness<'static, App> {
 fn cancel_on_the_checks_before_play_drops_the_play_that_waited() {
     let exec = Arc::new(Recording::default());
     let mut h = open("play-checking", &exec);
-    assert!(h.query_by_label_contains(JOB_TITLE).is_some(), "the job card");
+    assert!(
+        h.query_all_by_label_contains(JOB_TITLE).count() > 0,
+        "the job card"
+    );
     assert!(hero_says(&h, LINE_ATTENTION) || h.query_by_label(STATE_CHECKING).is_some());
     h.state_mut().shell_mut().play_requested = true;
     h.get_by_label(CANCEL).click();
     h.run_steps(4);
-    assert!(h.query_by_label_contains(JOB_TITLE).is_none(), "gone");
+    assert_eq!(h.query_all_by_label_contains(JOB_TITLE).count(), 0, "gone");
     assert!(
         !h.state_mut().shell_mut().play_requested,
         "no game starts later without a click"
@@ -1891,8 +1926,14 @@ fn copy_details_puts_the_stopped_checks_on_the_clipboard() {
         });
     }
     let text = text.expect("copied");
-    assert!(text.starts_with("Play stopped: 2 checks failed\n"), "{text}");
-    assert!(text.contains(&format!("{ROW_LOAD_ORDER}: {WHY_ORDER}")), "{text}");
+    assert!(
+        text.starts_with("Play stopped: 2 checks failed\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("{ROW_LOAD_ORDER}: {WHY_ORDER}")),
+        "{text}"
+    );
 }
 
 #[test]
@@ -1900,8 +1941,10 @@ fn the_warned_checks_have_their_own_buttons_and_play_anyway() {
     let exec = Arc::new(Recording::default());
     let mut h = open("play-warned", &exec);
     assert!(h.query_by_label("Before you play: 1 warning").is_some());
-    assert!(h.query_by_label(RUN_STABILITY_TEST).is_some());
-    h.get_by_role_and_label(egui::Role::Button, RUN_STABILITY_TEST)
+    assert!(h.query_by_label("Before you play: 1 warning").is_some());
+    h.get_all_by_role_and_label(egui::Role::Button, RUN_STABILITY_TEST)
+        .next()
+        .unwrap()
         .click();
     h.run_steps(4);
     assert_eq!(h.state().view(), View::Page(PageId::Stability));
@@ -1924,7 +1967,8 @@ fn the_state_hero_has_a_button_for_the_next_thing_to_do() {
     let exec = Arc::new(Recording::default());
     let mut h = open("first-run", &exec);
     assert!(
-        hero_says(&h, &format!("{ROW_NEW_VEGAS}: {WHY_NOT_SET}")) || h.query_by_label(FIX).is_some()
+        hero_says(&h, &format!("{ROW_NEW_VEGAS}: {WHY_NOT_SET}"))
+            || h.query_by_label(FIX).is_some()
     );
     h.get_all_by_role_and_label(egui::Role::Button, FIX)
         .next()
