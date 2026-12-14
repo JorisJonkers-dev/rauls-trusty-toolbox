@@ -560,7 +560,7 @@ mod tests {
         let top = rects.iter().map(egui::Rect::top).fold(f32::MAX, f32::min);
         let band = top - text.bottom();
         assert!(
-            (band - FOOTER_BAND).abs() < 1.5,
+            (band - FOOTER_BAND).abs() <= 0.5,
             "the footer follows the last line at the components' gap: {band}"
         );
     }

@@ -415,5 +415,8 @@ fn a_running_job_an_error_and_a_plain_toast_share_their_edges_and_text_start() {
         (closes[0].right() - closes[1].right()).abs() < 0.5,
         "the controls end at one inset: {closes:?}"
     );
-    assert!(closes[0].width() >= 32.0, "{closes:?}");
+    assert!(
+        (closes[0].width() - raul_gui::ui::tokens::BTN_H).abs() < 0.5,
+        "{closes:?}"
+    );
 }

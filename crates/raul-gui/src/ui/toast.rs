@@ -361,6 +361,20 @@ mod tests {
     }
 
     #[test]
+    fn the_text_starts_after_the_padding_the_tile_and_the_gap_of_the_demo() {
+        // `UiToast.vue`: padding 8 12, a 28 tile, a 10 gap, then the text; at least 52 high.
+        let mut h = testing::harness(|ui| {
+            Toast::new("Saved.").tid("pin").show(ui);
+        });
+        h.run_steps(3);
+        let toast = testing::node(&h, egui::Role::Status, "Saved.").rect();
+        let text = testing::text_rect(&h, "Saved.").expect("the text is painted");
+        testing::assert_close(text.left() - toast.left(), 12.0 + 28.0 + 10.0);
+        testing::assert_close(text.center().y, toast.center().y);
+        testing::assert_close(toast.height(), MIN_H);
+    }
+
+    #[test]
     fn the_dismiss_button_reports_close_and_the_tree_reads_the_toast() {
         let mut h = testing::harness_state(0_u32, |ui, closes| {
             let out = Toast::new("Saved.").tid("saved").show(ui);

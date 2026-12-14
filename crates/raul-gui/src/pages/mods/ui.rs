@@ -1087,3 +1087,54 @@ pub fn over(ui: &mut egui::Ui, dialog: &DialogView, scratch: &mut Scratch, event
 /// The size of the room the page keeps under its last row while the unsaved bar floats over it, so New group stays
 /// reachable.
 pub const BAR_ROOM: f32 = tokens::BTN_H * 2.0 + tokens::GAP_L;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    fn bar_with(stable: Option<bool>) -> BarView {
+        BarView {
+            stable,
+            on: 2,
+            all: 3,
+            status: None,
+            undo: None,
+            can_install: true,
+            install_ready: true,
+            query: String::new(),
+            filter: Filter::All,
+            counts: [3, 2, 1, 0],
+            busy: false,
+        }
+    }
+
+    /// The page bar of `stable` drawn in a window `width` wide.
+    fn drawn(stable: Option<bool>, width: f32) -> egui_kittest::Harness<'static> {
+        let view = bar_with(stable);
+        let events = Events::default();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([width, 200.0])
+            .with_accessibility_check(false)
+            .with_context_setup(crate::set_up)
+            .build_ui(move |ui| {
+                bar(ui, &view, false, &events);
+            });
+        h.run_steps(6);
+        h
+    }
+
+    #[test]
+    fn the_bar_says_tested_stable_or_not_tested_yet_after_the_title_and_nothing_while_no_mod_is_on()
+    {
+        // The demo's `ModsPage.vue`: a status chip after the title once a mod is on.
+        let tested = drawn(Some(true), 1000.0);
+        assert!(tested.query_by_label(TESTED).is_some());
+        assert!(tested.query_by_label(NOT_TESTED).is_none());
+        let untested = drawn(Some(false), 1000.0);
+        assert!(untested.query_by_label(NOT_TESTED).is_some());
+        assert!(untested.query_by_label(TESTED).is_none());
+        let none = drawn(None, 1000.0);
+        assert!(none.query_by_label(TESTED).is_none() && none.query_by_label(NOT_TESTED).is_none());
+    }
+}

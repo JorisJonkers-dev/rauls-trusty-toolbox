@@ -127,6 +127,23 @@ pub fn text_font<S>(h: &Harness<'_, S>, text: &str) -> Option<egui::FontId> {
         .find_map(|clipped| walk(&clipped.shape, text))
 }
 
+/// Where `text` was painted in the last frame: the rectangle of its galley.
+pub fn text_rect<S>(h: &Harness<'_, S>, text: &str) -> Option<egui::Rect> {
+    fn walk(shape: &egui::Shape, text: &str) -> Option<egui::Rect> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == text => {
+                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+            }
+            egui::Shape::Vec(all) => all.iter().find_map(|s| walk(s, text)),
+            _ => None,
+        }
+    }
+    h.output()
+        .shapes
+        .iter()
+        .find_map(|clipped| walk(&clipped.shape, text))
+}
+
 /// The family of the font face `name` of `crate::theme` (`theme::BOLD`).
 pub fn face(name: &str) -> egui::FontFamily {
     egui::FontFamily::Name(name.into())

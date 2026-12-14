@@ -650,6 +650,25 @@ mod tests {
     }
 
     #[test]
+    fn the_input_sits_in_the_box_as_in_the_demo() {
+        // `UiField.vue`: the box is 52 high with 14 (`--ui-pad-card`) of padding at the left, and its input has
+        // 20 above and 4 below, so the text is centred in what is left under the label. The demo's left padding is
+        // 14, not 8: the demo value is used.
+        let mut h = testing::harness_state("Name".to_owned(), |ui, value| {
+            ui.set_max_width(400.0);
+            Field::new(id(), value, "Profile name").show(ui);
+        });
+        h.run_steps(3);
+        let boxed = boxed(&h);
+        let input = h.get_by_role_and_label(TEXT, "Profile name").rect();
+        let text = testing::text_rect(&h, "Name").expect("the value is painted");
+        testing::assert_close(text.left() - boxed.left(), 1.0 + tokens::PAD_CARD);
+        testing::assert_close(input.left() - boxed.left(), 1.0 + tokens::PAD_CARD);
+        let room_mid = f32::midpoint(boxed.top() + INPUT_PAD.0, boxed.bottom() - INPUT_PAD.1);
+        testing::assert_close(text.center().y, room_mid);
+    }
+
+    #[test]
     fn the_field_is_a_text_input_named_by_its_label_that_takes_text() {
         let mut h = testing::harness_state((String::new(), 0_u32), |ui, (value, changes)| {
             ui.set_max_width(400.0);

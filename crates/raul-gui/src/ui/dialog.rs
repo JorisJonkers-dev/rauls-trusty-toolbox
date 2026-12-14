@@ -709,6 +709,42 @@ mod tests {
     }
 
     #[test]
+    fn the_buttons_follow_the_last_line_of_the_body_at_the_demos_band() {
+        // `UiDialog.vue`: the buttons come `--ui-gap-l` under the body. A bare line leaves 20 points from its box
+        // to the buttons; the confirm, name and changes dialogs end in a block `UiText` (20 more), the 40 points
+        // the old dialog tests asked for.
+        use crate::ui::text::{Spacing, Text};
+        for (block, band) in [(false, 20.0), (true, 40.0)] {
+            let mut h = testing::harness(move |ui| {
+                Dialog::new("Pinned")
+                    .actions(|ui| {
+                        Button::new().label("Go").kind(Kind::Primary).show(ui);
+                    })
+                    .show(ui, |ui| {
+                        if block {
+                            Text::new()
+                                .text("The last line of the body")
+                                .spacing(Spacing::Block)
+                                .show(ui);
+                        } else {
+                            ui.label("The last line of the body");
+                        }
+                    });
+            });
+            h.run_steps(8);
+            let line = h
+                .get_by_label_contains("The last line of the body")
+                .rect();
+            let go = testing::node(&h, egui::Role::Button, "Go").rect();
+            assert!(
+                ((go.top() - line.bottom()) - band).abs() <= 0.5,
+                "block {block}: band {}",
+                go.top() - line.bottom()
+            );
+        }
+    }
+
+    #[test]
     fn high_contrast_borders_the_box_and_keeps_its_width() {
         let hc = theme::Display {
             high_contrast: true,
