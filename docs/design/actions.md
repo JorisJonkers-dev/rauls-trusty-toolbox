@@ -36,8 +36,8 @@ Buttons counts are the visible buttons beside the content (floating bar plus hea
 | Versions | saved points, compare, revert | Create version, plus "unsaved changes" | 1 + 2 | Header: **Create version…** primary (no menu needed). |
 | Side by side | take pictures, compare | Cancel, Take pictures | 2 | Header: Take pictures primary. A running job is a card in the page, with Cancel in the card. |
 | Load order | sort, preview moves | Cancel, Apply N moves | 2 | Apply is the page header primary while a preview is open; Cancel in the preview card. |
-| LOD | build, rebuild, settings | Fine-tune, Cancel, Build/Rebuild, plus "unsaved changes" | 3 + 2 | Header: Build LOD primary; "⋯": Fine-tune. The run is a card in the page. |
-| LOD settings | many tuning controls | Undo restore, Restore defaults, Done | 3 | **Advanced**: reached from the LOD "⋯" only. Header: Done primary; "⋯": Restore defaults, Undo restore. |
+| LOD | build, rebuild, settings | Cancel, Build/Rebuild, plus "unsaved changes" | 3 + 2 | Header: Build LOD primary; the settings are the Settings tab. The run is a card in the page. |
+| LOD, Settings tab | many tuning controls | Undo restore, Restore defaults | 3 | A tab of the LOD page (Build, Settings, Plugins, History), no page of its own. "⋯": Restore defaults, Undo restore. |
 | TTW install | step flow | Cancel or Close, Back, Next | 2 to 3 | A flow, not a page: its own footer (Back, Next), no floating bar. Cancel in the header "⋯". |
 | System | engine, updates | Cancel, Check again, Update all | 2 to 3 | Header: Update all primary; "⋯": Check again. |
 | Doctor | checks | Cancel, Run all checks | 1 to 2 | Header: Run all checks primary. |
@@ -47,10 +47,10 @@ Buttons counts are the visible buttons beside the content (floating bar plus hea
 | Setup wizard | steps | step bar (Back, Next) | 2 | Stays: a flow with its own footer. |
 
 Pages that do too much: **Collection detail** (a plan, a run, a by-hand list, filters and eight actions on one page),
-**LOD settings** (every knob at once), **Game settings** (every option at once), **Installed** when a collection is open
+**the LOD Settings tab** (every knob at once), **Game settings** (every option at once), **Installed** when a collection is open
 in it. Proposed splits:
 
-- Collection detail becomes tabs (below). LOD settings becomes "Basic" (3 controls) and an "Advanced" fold. Game settings
+- Collection detail becomes tabs (below). The LOD Settings tab becomes "Basic" (3 controls) and an "Advanced" fold. Game settings
   does the same.
 
 ## Collection detail as tabs
