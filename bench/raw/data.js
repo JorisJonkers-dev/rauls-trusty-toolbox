@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797214241508,
+  "lastUpdate": 1797216197119,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23323,6 +23323,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.159689999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d713234f582bd864c3896b67db3c44303f1bb9e",
+          "message": "refactor(gui): draw the System page with the shared ui components (#1129)\n\nThe About and Update page draws through the Page frame seam with the shared ui components: an Updates tab with notices, job cards and rows, and a Folders tab with the folder component. The old drawing code is removed.",
+          "timestamp": "2026-12-14T03:40:51+01:00",
+          "tree_id": "8fb96372d07f11224d73866b1982d0f4393c2c47",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5d713234f582bd864c3896b67db3c44303f1bb9e"
+        },
+        "date": 1797216195926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.3172220000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.064881000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.650333,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.502131,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.975789000000001,
             "unit": "ms"
           }
         ]
