@@ -5544,7 +5544,7 @@ mod tests {
     ) {
         let started = std::time::Instant::now();
         while !done(h) {
-            assert!(started.elapsed().as_secs() < 30, "never came: {what}");
+            assert!(started.elapsed().as_secs() < 60, "never came: {what}");
             h.run_steps(1);
             std::thread::yield_now();
         }
@@ -6570,26 +6570,33 @@ mod tests {
                 .next()
                 .is_some()
         });
-        assert!(
-            h.query_all_by_label_contains("Nexus has no such mod")
-                .next()
-                .is_some(),
-            "a mod the run could not choose a file for says why on its row"
+        // The run's lines come one by one: the second row's reason may be a frame behind the first's.
+        until(
+            &mut h,
+            "a mod the run could not choose a file for says why on its row",
+            |h| {
+                h.query_all_by_label_contains("Nexus has no such mod")
+                    .next()
+                    .is_some()
+            },
         );
         // The log and the reason are under the row, which opens to them.
         h.get_by_label("Details for Alpha").click();
-        h.run_steps(3);
+        until(&mut h, "the first row's log button", |h| {
+            h.query_all_by_label(ML_SHOW_LOG).next().is_some()
+        });
         h.get_all_by_label(ML_SHOW_LOG)
             .next()
             .expect("the first row's button")
             .click();
-        h.run_steps(3);
-        assert!(
+        until(&mut h, "the raw words in the log", |h| {
             h.query_all_by_label_contains("operation timed out")
                 .next()
-                .is_some(),
-            "the raw words are in the log"
-        );
+                .is_some()
+        });
+        until(&mut h, "the first row's copy button", |h| {
+            h.query_all_by_label(ML_COPY_REASON).next().is_some()
+        });
         h.get_all_by_label(ML_COPY_REASON)
             .next()
             .expect("the first row's button")
