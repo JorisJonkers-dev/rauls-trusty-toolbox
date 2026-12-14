@@ -22,6 +22,7 @@ pub struct StepProgress {
     stage: usize,
     done: bool,
     right: Option<String>,
+    ind: bool,
 }
 
 impl StepProgress {
@@ -34,6 +35,7 @@ impl StepProgress {
             stage: 0,
             done: false,
             right: None,
+            ind: false,
         }
     }
 
@@ -67,6 +69,13 @@ impl StepProgress {
         self
     }
 
+    /// `ind`: not knowing how far the work is: the bar slides and says no percentage. The app's own addition: the
+    /// demo's work always knows its share; a phase of a real run may not.
+    pub fn ind(mut self, ind: bool) -> Self {
+        self.ind = ind;
+        self
+    }
+
     /// The text under the left end: the stage the work is in, while it runs.
     fn left(&self) -> Option<String> {
         let stages = self.stages.as_ref().filter(|_| !self.done)?;
@@ -94,6 +103,9 @@ impl StepProgress {
             .segs([BarSeg::new(kind, self.pct)])
             .total(100.0)
             .centre(self.percent());
+        if self.ind {
+            bar = bar.ind(true).centre(String::new());
+        }
         if let Some(left) = self.left() {
             bar = bar.left(left);
         }
@@ -200,6 +212,21 @@ mod tests {
         });
         h.run_steps(2);
         assert!(h.query_by_label("42 %").is_some());
+    }
+
+    #[test]
+    fn work_of_an_unknown_share_slides_and_says_no_percentage() {
+        let mut h = testing::harness(|ui| {
+            StepProgress::new(0.0)
+                .ind(true)
+                .stages(["Downloading", "Unpacking"])
+                .show(ui);
+        });
+        h.run_steps(2);
+        let bar = h.get_by_role(egui::Role::ProgressIndicator);
+        assert_eq!(bar.accesskit_node().numeric_value(), Some(0.0));
+        assert!(h.query_by_label("0 %").is_none());
+        assert!(h.query_by_label("Step 1 of 2 \u{b7} Downloading").is_some());
     }
 
     #[test]
