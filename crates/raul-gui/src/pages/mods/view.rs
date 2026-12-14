@@ -802,7 +802,7 @@ impl Mods {
         let e = super::ERRORS
             .iter()
             .chain(crate::catalogue::SHELL_ERRORS)
-            .chain(crate::pages::settings::ERRORS)
+            .chain(crate::pages::shared::ERRORS)
             .find(|e| e.id == p.id)
             .copied()
             .unwrap_or(super::LIST_FAILED);

@@ -6,7 +6,7 @@
 //! restores the previous one. A sort is reversible, so Apply does not ask; Undo is offered until the page reads
 //! another order.
 
-use super::settings::{Pending, Visits, failure_of, start};
+use super::shared::{Pending, Visits, failure_of, start};
 use super::{Fixture, Page, PageCx, ShellState, Task, Untested};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::Dialog;
@@ -260,10 +260,10 @@ impl LoadOrder {
         let mine = [("base", &mut self.base_open), ("ttw", &mut self.ttw_open)];
         let same = self.folds_scope == scope;
         for (name, open) in mine {
-            let saved = super::settings::group_fold(ctx, &scope, name);
+            let saved = super::shared::group_fold(ctx, &scope, name);
             if same {
                 if saved != Some(*open) {
-                    super::settings::set_group_fold(ctx, &scope, name, *open);
+                    super::shared::set_group_fold(ctx, &scope, name, *open);
                 }
             } else if let Some(saved) = saved {
                 *open = saved;

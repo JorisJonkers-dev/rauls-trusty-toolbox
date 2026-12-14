@@ -369,7 +369,7 @@ impl StabilityPage {
                             .failure(id)
                             .map_or_else(|| REASON_UNKNOWN.to_owned(), |f| f.what.clone())
                     },
-                    super::settings::failure_of,
+                    super::shared::failure_of,
                 );
                 self.state.cancel();
                 self.state

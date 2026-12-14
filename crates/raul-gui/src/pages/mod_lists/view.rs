@@ -1092,7 +1092,7 @@ impl ModLists {
         let marked = |id: &str| {
             cx.repaint
                 .as_ref()
-                .and_then(|ctx| super::super::settings::group_fold(ctx, &scope, id))
+                .and_then(|ctx| super::super::shared::group_fold(ctx, &scope, id))
                 == Some(true)
         };
         self.rows

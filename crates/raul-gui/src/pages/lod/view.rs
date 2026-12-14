@@ -13,7 +13,7 @@ use super::{
 use crate::catalogue::SHELL_ERRORS;
 use crate::pages::lod_settings::view::{ProblemView, TuneView};
 use crate::pages::parts::page_acts::Act;
-use crate::pages::settings::without_command_hints;
+use crate::pages::shared::without_command_hints;
 use crate::ui::lod_hero::LodState;
 use crate::ui::picture::Quality;
 use crate::ui::status::Kind as StatusKind;
@@ -454,7 +454,7 @@ impl Lod {
         let e = super::ERRORS
             .iter()
             .chain(SHELL_ERRORS)
-            .chain(crate::pages::settings::ERRORS)
+            .chain(crate::pages::shared::ERRORS)
             .find(|e| e.id == p.id)
             .copied()
             .unwrap_or(super::GENERATE_FAILED);

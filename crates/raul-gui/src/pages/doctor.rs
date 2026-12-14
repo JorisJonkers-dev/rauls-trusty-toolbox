@@ -14,7 +14,7 @@ mod slots;
 mod view;
 
 use self::view::{Act, Inputs, Phase, Snapshot, listed};
-use super::settings::{Pending, failure_of, start};
+use super::shared::{Pending, failure_of, start};
 use super::{Fixture, Page, PageCx};
 use crate::catalogue::ErrorText;
 use eframe::egui;

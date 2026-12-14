@@ -284,7 +284,9 @@ impl<'a> Field<'a> {
                 let line = ui
                     .horizontal(|ui| {
                         ui.add_space(tokens::PAD_CARD);
-                        ui.label(egui::RichText::new(note).font(font).color(colour))
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(note).font(font).color(colour)).wrap(),
+                        )
                     })
                     .inner;
                 if bad {

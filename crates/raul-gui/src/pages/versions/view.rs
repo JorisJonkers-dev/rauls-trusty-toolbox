@@ -5,12 +5,10 @@
 
 use super::Part;
 use crate::ui::changelog::Release;
-use crate::ui::folder::State as FolderState;
 use crate::ui::kv::KvItem;
 use crate::ui::notice::Kind as NoticeKind;
 use crate::ui::status::Kind as StatusKind;
 use crate::ui::types::{IconName, TimeBar};
-use raul_ui_model::pages::settings::Key;
 
 /// The tab of the page: the demo's `u` and `f`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -69,14 +67,8 @@ pub enum Act {
     RemoveBuild(String),
     /// Read the engine and the rules again.
     RetryParts,
-    /// A folder's field was left with a path.
-    Commit(Key, String),
-    /// A folder's Browse.
-    Browse(Key),
-    /// A folder's open button.
-    OpenFolder(Key),
-    /// Read the folders again.
-    RetryFolders,
+    /// Something was done in a folder.
+    Folder(crate::pages::folders::Act),
 }
 
 /// A button in a card, with what a press does.
@@ -265,23 +257,6 @@ pub struct UpdatesView {
     pub builds: Option<BuildsView>,
 }
 
-/// One folder of the Folders tab (`UiFolder`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct FolderView {
-    /// Its key in the configuration.
-    pub key: Key,
-    /// Its name.
-    pub label: String,
-    /// Its path, as typed.
-    pub path: String,
-    /// How it is.
-    pub state: FolderState,
-    /// What the state means.
-    pub why: Option<String>,
-    /// The free room in GB and what the folder needs, for the storage.
-    pub space: Option<(f32, f32)>,
-}
-
 /// The Folders tab.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FoldersView {
@@ -290,7 +265,7 @@ pub enum FoldersView {
     /// It could not be read: why.
     Failed(String),
     /// The folders.
-    Listed(Vec<FolderView>),
+    Listed(Vec<crate::pages::folders::FolderView>),
 }
 
 /// The body of the page.

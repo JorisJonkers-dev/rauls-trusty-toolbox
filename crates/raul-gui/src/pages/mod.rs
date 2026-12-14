@@ -10,6 +10,7 @@ pub mod benchmarks;
 pub mod bug_report;
 pub mod collection_choices;
 pub mod doctor;
+pub mod folders;
 pub mod game_settings;
 pub mod home;
 pub mod load_order;
@@ -23,7 +24,9 @@ pub mod parts;
 pub mod profile_versions;
 pub mod settings;
 pub mod setup;
+pub mod setup_nexus;
 mod setup_view;
+pub mod shared;
 pub mod side_by_side;
 pub mod stability;
 pub mod ttw;
@@ -450,6 +453,21 @@ pub fn registry() -> Vec<Box<dyn Page>> {
 /// The fixtures with a dialog open over a page (see [`mods::dialog_fixtures`]).
 pub fn dialog_fixtures() -> Vec<Fixture> {
     mods::dialog_fixtures()
+}
+
+/// The strings the pages share, by owner: they belong to no page, but the catalogue's checks cover them.
+pub fn shared_texts() -> [(&'static str, &'static [(&'static str, &'static str)]); 4] {
+    [
+        ("shared", shared::TEXTS),
+        ("folders", folders::TEXTS),
+        ("nexus-row", parts::nexus_row::TEXTS),
+        ("setup-nexus", setup_nexus::TEXTS),
+    ]
+}
+
+/// The errors the pages share, by owner.
+pub fn shared_errors() -> [(&'static str, &'static [ErrorText]); 2] {
+    [("shared", shared::ERRORS), ("folders", folders::ERRORS)]
 }
 
 /// Every page's fixtures.
