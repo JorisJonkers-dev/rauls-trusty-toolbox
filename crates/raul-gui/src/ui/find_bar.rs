@@ -93,7 +93,7 @@ impl FindBar {
                 Phase::Failed(words) => (Bar::new().p(1.0).tone(bar::Tone::Err), Kind::Fail, words),
             };
             bar.show(ui);
-            ui.vertical_centered(|ui| Status::new().kind(kind).label(words).show(ui));
+            ui.vertical_centered(|ui| Status::new().kind(kind).label(words).wrap(true).show(ui));
         })
         .response
     }

@@ -37,7 +37,7 @@ pub fn page_room_from(ctx: &egui::Context, top: f32) -> Option<f32> {
 /// `.mscroll` padding below the last block: room to scroll the last row clear of the action bar.
 pub const PAGE_END_ROOM: f32 = 84.0;
 /// The wizard's column (`.wiz .inner`), centred.
-pub const WIZARD_WIDTH: f32 = 900.0;
+pub const WIZARD_WIDTH: f32 = 720.0;
 
 /// `.phdr` min-height: the icon tile's size.
 pub const HEADER_HEIGHT: f32 = 48.0;

@@ -92,6 +92,8 @@ pub struct Plan {
 /// What stands beside the key field: the Save button, and Cancel while a key is replaced.
 const BESIDE: f32 = 150.0;
 const BESIDE_REPLACING: f32 = 230.0;
+/// What the avatar and the words before the field of the key row ask for, at least.
+const AVATAR_AND_WORDS: f32 = 240.0;
 /// The least width of the key field.
 const MIN_FIELD: f32 = 120.0;
 
@@ -328,6 +330,8 @@ pub fn show(ui: &mut egui::Ui, view: &NexusView, draft: &mut String) -> Vec<Act>
 
 /// The row of a key to paste.
 fn key_row(ui: &mut egui::Ui, key: &KeyView, draft: &mut String, acts: &mut Vec<Act>) {
+    // The room of the whole row: the slot of the field is as wide as its content, so it cannot say how much is left.
+    let row_width = ui.available_width();
     let mut get = false;
     let mut cancel = false;
     let mut save = false;
@@ -354,7 +358,7 @@ fn key_row(ui: &mut egui::Ui, key: &KeyView, draft: &mut String, acts: &mut Vec<
                     } else {
                         BESIDE
                     };
-                    let room = (ui.available_width() - beside)
+                    let room = (row_width - AVATAR_AND_WORDS - beside)
                         .clamp(MIN_FIELD, crate::ui::field::WIDTH_COMPACT);
                     ui.set_max_width(room);
                     Field::new(id, draft, FIELD)
@@ -444,6 +448,8 @@ fn account_row(ui: &mut egui::Ui, account: &AccountView, acts: &mut Vec<Act>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::testing;
+    use egui_kittest::kittest::Queryable;
 
     fn status(source: Option<Source>, user: Option<&str>, premium: Option<bool>) -> KeyStatus {
         KeyStatus {
@@ -554,5 +560,41 @@ mod tests {
             panic!("a saved key shows the account");
         };
         assert_eq!(account.name, ACCOUNT);
+    }
+
+    #[test]
+    fn the_key_field_takes_the_room_of_the_row_and_the_buttons_sit_at_its_end() {
+        let view = NexusView::Key(KeyView {
+            replacing: false,
+            busy: false,
+            typed: true,
+            save: "Save",
+            no_keyring: false,
+            failed: None,
+        });
+        let mut draft = String::new();
+        let h = testing::harness(move |ui| {
+            ui.set_max_width(720.0);
+            show(ui, &view, &mut draft);
+        });
+        let field = h.get_by_role(egui::accesskit::Role::PasswordInput).rect();
+        let save = h.get_by_label("Save").rect();
+        let get = h.get_by_label(GET_KEY).rect();
+        // The accessible rect is the text area inside the field's padding.
+        // The accessible rect is the text area; the field's box is the smallest painted rectangle round it.
+        let boxed = testing::rects(&h)
+            .iter()
+            .filter(|r| r.rect.contains_rect(field) && r.rect.width() > field.width() + 1.0)
+            .map(|r| r.rect.width())
+            .fold(f32::MAX, f32::min);
+        assert!(
+            boxed >= 250.0,
+            "the field is {boxed} points wide, not a narrow fixed width"
+        );
+        assert!(
+            get.right() <= field.left(),
+            "the words and the link are before the field"
+        );
+        assert!(save.left() >= field.right(), "Save is the last in the row");
     }
 }
