@@ -57,13 +57,16 @@ fn checked_now(h: &Harness<'static, App>) -> bool {
 fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
     for (slug, name, checking) in [
         ("versions", "update-available", "Checking for updates"),
-        ("ttw", "check-failed", "Checking the sources"),
+        ("ttw", "check-failed", "Checking the files"),
     ] {
         let exec = Arc::new(Recording::default());
         let mut h = fixture(slug, name, &exec);
         assert_eq!(h.query_all_by_label_contains(checking).count(), 0);
         // The System bar keeps Check again in its menu while an update is due: the main action is the update.
-        if h.query_all_by_label("Check again").next().is_none() {
+        // The TTW page has no Check again: its Install button checks first.
+        if slug == "ttw" {
+            h.get_by_label("Install").click();
+        } else if h.query_all_by_label("Check again").next().is_none() {
             let more = h
                 .query_all_by_label("More actions")
                 .next()
@@ -71,7 +74,9 @@ fn check_again_on_the_system_page_and_the_ttw_page_starts_the_check() {
             more.click();
             h.run_steps(3);
         }
-        h.get_all_by_label("Check again").next().unwrap().click();
+        if slug != "ttw" {
+            h.get_all_by_label("Check again").next().unwrap().click();
+        }
         for _ in 0..40 {
             h.run_steps(1);
             if h.query_all_by_label_contains(checking).count() > 0 || checked_now(&h) {

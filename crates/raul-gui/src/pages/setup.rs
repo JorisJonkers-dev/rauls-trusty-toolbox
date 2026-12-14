@@ -16,10 +16,9 @@ use super::setup_nexus::{
 };
 use super::setup_view::{self, Card};
 use super::shared::{
-    Pending, Visits, WAITING, available, config_answer, error_block, failure_of, read_config,
-    settle, share_config, start, start_then,
+    Pending, Visits, WAITING, available, config_answer, error_block, failure_of, phase_words,
+    read_config, report_of, settle, share_config, start, start_then,
 };
-use super::ttw::{phase_words, report_of};
 use super::{Fixture, Page, PageCx, Task};
 use crate::catalogue::{self as msg, ErrorText};
 use crate::dialog::{Dialog, PickList, PickOutcome, PickRow};

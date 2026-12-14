@@ -3,8 +3,8 @@
 //! in process, on synthetic fixtures from `ttwright-testkit`. It reads its `raul-events` stream and its
 //! `raul-ttw-result`, and feeds the job table. The fixtures are made up; no game data is involved.
 //!
-//! The TTW flow page is driven the same way: through the window, with the sources set by `raul config`, Next to the
-//! review (a dry run that writes nothing) and Install, which adds the Mod to the Instance.
+//! The TTW page is driven the same way: through the window, with the sources set by `raul config` and Install, which
+//! checks the files first (a dry run that writes nothing) and then adds the Mod to the Instance.
 #![cfg(unix)]
 
 use eframe::egui::accesskit::Role;
@@ -14,8 +14,8 @@ use nvmod_testkit::{BaseBuilder, TempDir};
 use raul_core::context::Context;
 use raul_gui::jobs::Jobs;
 use raul_gui::pages::ttw::{
-    CANCEL, INSTALL, INSTALL_CANCELLED, INSTALL_FAILED, INSTALL_UNKNOWN, INSTALLED_STATUS,
-    NEXT_INSTALL, NEXT_TTW_FILE, RESUME, TRY_AGAIN, UNSUPPORTED_PACKAGE,
+    CANCEL, INSTALL, INSTALL_CANCELLED, INSTALL_FAILED, INSTALL_UNKNOWN, INSTALLED_STATUS, RESUME,
+    UNSUPPORTED_PACKAGE,
 };
 use raul_gui::shell::App;
 use raul_testkit::{covers, ids};
@@ -376,33 +376,32 @@ fn settle(h: &mut Harness<'static, App>) {
     h.run_steps(8);
 }
 
-/// Next on the Fallout 3 and TTW file steps, which starts the Install step's dry run.
-fn to_review(h: &mut Harness<'static, App>) {
-    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
-        h.get_by_role_and_label(Role::Button, next).click();
-        settle(h);
-    }
-}
-
 /// The line of the install's stream the held install stands at: its first progress in the assets phase. The install
 /// goes on only when the test lets it, so what the test does while it stands there cannot race the install's speed.
 const ASSETS: &str = "\"assets\"";
 
 /// Runs the frames that start the install, waits until it stands still, then runs frames so the page shows its Cancel.
 fn until_held(h: &mut Harness<'static, App>, hold: &Hold) {
-    h.run_steps(4);
-    hold.wait_parked();
+    // The checks run first, then the install starts and parks at its first asset.
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while !hold.is_parked() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the install never parked"
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(10));
+    }
     h.run_steps(4);
 }
 
 #[test]
-fn the_flow_reviews_with_a_dry_run_then_installs_the_mod() {
+fn install_checks_with_a_dry_run_then_installs_the_mod() {
     covers(&[ids::gui::pages::TTW_FLOW]);
     let f = Fixture::for_window("gui-ttw-flow", &manifest());
     let mut h = f.window();
-    to_review(&mut h);
-    assert!(!f.installed(), "the review writes nothing");
-    assert!(!f.work().exists(), "the review's dry run wrote nothing");
+    assert!(!f.installed(), "showing the page writes nothing");
+    assert!(!f.work().exists(), "showing the page wrote nothing");
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     settle(&mut h);
     assert_eq!(
@@ -427,23 +426,22 @@ fn the_flow_reviews_with_a_dry_run_then_installs_the_mod() {
 }
 
 #[test]
-fn a_refused_install_says_why_and_tries_again_from_the_review() {
+fn a_refused_install_says_why_and_tries_again_from_the_checks() {
     let f = Fixture::for_window("gui-ttw-flow-refused", &manifest());
     let mut h = f.window();
-    to_review(&mut h);
-    // The package turns unsupported after the review, so the install refuses it.
+    // The package is not supported, so the checks refuse it before anything is written.
     let good = std::fs::read(&f.ttw.mpi).unwrap();
     f.unsupported_package();
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     settle(&mut h);
     assert!(h.query_by_label(UNSUPPORTED_PACKAGE.what).is_some());
     assert!(!f.installed());
+    assert!(!f.work().exists(), "the checks wrote nothing");
     std::fs::write(&f.ttw.mpi, &good).unwrap();
-    h.get_by_label(TRY_AGAIN).click();
-    settle(&mut h);
-    assert!(h.query_by_label(UNSUPPORTED_PACKAGE.what).is_none());
+    // The checks failed, so nothing started: Install checks again.
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     settle(&mut h);
+    assert!(h.query_by_label(UNSUPPORTED_PACKAGE.what).is_none());
     assert!(f.installed(), "checked again, then installed");
 }
 
@@ -452,7 +450,6 @@ fn a_stopped_install_resumes_where_it_left_off() {
     let f = Fixture::for_window("gui-ttw-flow-resume", &slow_manifest());
     let hold = Hold::at(ASSETS);
     let mut h = f.window_with(Some(Arc::clone(&hold)));
-    to_review(&mut h);
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     until_held(&mut h, &hold);
     h.get_by_role_and_label(Role::Button, CANCEL).click();
@@ -464,9 +461,6 @@ fn a_stopped_install_resumes_where_it_left_off() {
         f.work().join("out/.ttwright-journal.json").is_file(),
         "the journal is kept for --resume"
     );
-    h.get_by_label(RESUME).click();
-    settle(&mut h);
-    // Back on the review, whose one button now continues the stopped run.
     h.get_by_role_and_label(Role::Button, RESUME).click();
     settle(&mut h);
     assert!(f.installed(), "resumed and installed");
@@ -478,7 +472,6 @@ fn cancel_stops_a_running_install_and_the_instance_stays_as_it_was() {
     let f = Fixture::for_window("gui-ttw-flow-cancel", &slow_manifest());
     let hold = Hold::at(ASSETS);
     let mut h = f.window_with(Some(Arc::clone(&hold)));
-    to_review(&mut h);
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     until_held(&mut h, &hold);
     h.get_by_role_and_label(Role::Button, CANCEL).click();
@@ -512,14 +505,10 @@ fn press_by_keyboard(h: &mut Harness<'static, App>, label: &str) {
 }
 
 #[test]
-fn the_flow_reviews_and_installs_with_the_keyboard_only() {
+fn the_page_installs_with_the_keyboard_only() {
     let f = Fixture::for_window("gui-ttw-keys", &manifest());
     let mut h = f.window();
-    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
-        press_by_keyboard(&mut h, next);
-        settle(&mut h);
-    }
-    assert!(!f.installed(), "the review writes nothing");
+    assert!(!f.installed(), "showing the page writes nothing");
     press_by_keyboard(&mut h, INSTALL);
     settle(&mut h);
     assert_eq!(
@@ -559,7 +548,6 @@ fn a_quit_stops_a_running_install_and_the_instance_stays_as_it_was() {
     let f = Fixture::for_window("gui-ttw-flow-quit", &slow_manifest());
     let hold = Hold::at(ASSETS);
     let mut h = f.window_with(Some(Arc::clone(&hold)));
-    to_review(&mut h);
     h.get_by_role_and_label(Role::Button, INSTALL).click();
     until_held(&mut h, &hold);
     close_window(&mut h);
@@ -584,10 +572,6 @@ fn cancel_and_resume_are_reachable_by_keyboard_during_an_install() {
     let f = Fixture::for_window("gui-ttw-keys-cancel", &slow_manifest());
     let hold = Hold::at(ASSETS);
     let mut h = f.window_with(Some(Arc::clone(&hold)));
-    for next in [NEXT_TTW_FILE, NEXT_INSTALL] {
-        press_by_keyboard(&mut h, next);
-        settle(&mut h);
-    }
     press_by_keyboard(&mut h, INSTALL);
     until_held(&mut h, &hold);
     press_by_keyboard(&mut h, CANCEL);
@@ -598,9 +582,7 @@ fn cancel_and_resume_are_reachable_by_keyboard_during_an_install() {
         f.work().join("out/.ttwright-journal.json").is_file(),
         "the journal is kept for --resume"
     );
-    // The stopped run is continued from the keyboard too: Resume, then the review's button.
-    press_by_keyboard(&mut h, RESUME);
-    settle(&mut h);
+    // The stopped run is continued from the keyboard too.
     press_by_keyboard(&mut h, RESUME);
     settle(&mut h);
     assert!(f.installed(), "resumed and installed");

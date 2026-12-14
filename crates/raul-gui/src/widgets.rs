@@ -3824,25 +3824,6 @@ mod tests {
         h
     }
 
-    /// The buttons of the action bar's height whose label holds one of `wanted`, each asserted inside the window.
-    fn assert_bar_buttons_inside(h: &Harness<'static, crate::shell::App>, wanted: &[&str]) {
-        for label in wanted {
-            let found: Vec<egui::Rect> = h
-                .query_all_by_label_contains(label)
-                .filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-                .map(|n| n.rect())
-                .filter(|r| (r.height() - sizes::ACTION_BAR_BUTTON).abs() < 0.5)
-                .collect();
-            assert!(!found.is_empty(), "no action bar button says {label}");
-            for rect in found {
-                assert!(
-                    rect.left() >= 0.0 && rect.right() <= 640.0 && rect.bottom() <= 800.0,
-                    "{label} is cut off: {rect:?}"
-                );
-            }
-        }
-    }
-
     #[test]
     fn the_action_bar_of_a_collection_and_of_the_ttw_flow_fits_a_640_point_window() {
         let mut collection = crate::pages::mod_lists::fixtures()
@@ -3869,7 +3850,18 @@ mod tests {
             .find(|f| f.name == "check-failed")
             .expect("the failed check of the TTW flow");
         let h = narrow_window(ttw);
-        assert_bar_buttons_inside(&h, &["Install", "Check again", "Back", "Close"]);
+        // The page's buttons (Install on its row, Close on its bar) stay inside the window.
+        for label in ["Install", "Close"] {
+            let node = h
+                .query_all_by_label_contains(label)
+                .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+                .unwrap_or_else(|| panic!("no button says {label}"));
+            let rect = node.rect();
+            assert!(
+                rect.left() >= 0.0 && rect.right() <= 640.0 && rect.bottom() <= 800.0,
+                "{label} is cut off: {rect:?}"
+            );
+        }
     }
 
     /// The cursor icon after the pointer rests over the node `label`, in a ui showing one of each kind of text and
