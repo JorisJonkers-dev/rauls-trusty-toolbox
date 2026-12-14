@@ -11,12 +11,22 @@ use crate::theme::Tokens;
 use eframe::egui;
 use raul_ui_model::job::{JobError, JobId};
 use raul_ui_model::pages::settings::{Answer, Command, Config, Key};
+use raul_ui_model::pages::ttw::{Redirected, Report};
 use raul_ui_service::Output;
+use raul_ui_service::dto::TtwReport;
 use raul_ui_service::registry;
 
 crate::texts!(TEXTS {
     EXITED_WITH = "raul exited with code {code}";
     STOPPED = "raul was stopped";
+    UNREADABLE_RUN = "The run finished, but what it printed could not be read.";
+    PHASE_STARTING = "Starting";
+    PHASE_WORKING = "Working";
+    PHASE_PACKAGE = "Reading the package";
+    PHASE_ASSETS = "Building the files";
+    PHASE_ARCHIVES = "Packing the archives";
+    PHASE_POST = "Finishing the files";
+    PHASE_ADD_MOD = "Adding the Mod to the Instance";
 });
 
 crate::errors!(ERRORS {
@@ -273,12 +283,6 @@ impl Visits {
     }
 }
 
-/// A read on its way: a spinner and what is read. The command that reads it is kept as a parameter so callers
-/// still compile, but is no longer drawn on screen.
-pub(crate) fn waiting(ui: &mut egui::Ui, t: &Tokens, what: &str, _command: &Command) {
-    crate::blocks::working_card(ui, t, what, None);
-}
-
 /// How long a read may run before a page gives up on it: only a process that hangs outlives this, so the page
 /// shows the error state with a Try again, and a late answer still lands and mends the page.
 pub(crate) const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -334,6 +338,79 @@ pub(crate) fn without_command_hints(said: &str) -> String {
         .fold(said.to_owned(), |text, (hint, instead)| {
             text.replace(hint, instead)
         })
+}
+
+// ---- The TTW install's report and phases, shared by the TTW page and the setup wizard's TTW step. ----
+
+/// The report a finished `raul ttw --json` printed, whatever its status, or why there is none.
+pub(crate) fn report_of(result: &Result<Output, String>) -> Result<Report, String> {
+    let out = result.as_ref().map_err(Clone::clone)?;
+    let r = TtwReport::from_output(out).map_err(|e| {
+        let what = e.view_error().what;
+        if what.is_empty() {
+            UNREADABLE_RUN.to_owned()
+        } else {
+            what
+        }
+    })?;
+    let (redirected_total, redirected) = redirected_of(r.ttwright.as_ref());
+    Ok(Report {
+        status: r.status,
+        dry_run: r.dry_run,
+        plugins: r.plugins_enabled,
+        files: r.files,
+        resumable: r.resumable,
+        tool: r.tool.map(|t| t.name),
+        code: r.error.as_ref().map(|e| e.code.clone()),
+        message: r.error.map(|e| e.message),
+        redirected_total,
+        redirected,
+    })
+}
+
+/// The files the installer redirected, from its own result document: how many in all and the ones it listed.
+fn redirected_of(doc: Option<&serde_json::Value>) -> (u64, Vec<Redirected>) {
+    let Some(doc) = doc else {
+        return (0, Vec::new());
+    };
+    let text = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let listed: Vec<Redirected> = doc
+        .get("redirected")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(Vec::new, |files| {
+            files
+                .iter()
+                .map(|f| Redirected {
+                    location: text(f, "location"),
+                    target: text(f, "target"),
+                    written_to: text(f, "written_to"),
+                })
+                .collect()
+        });
+    let total = doc
+        .get("redirected_total")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0)
+        .max(listed.len() as u64);
+    (total, listed)
+}
+
+/// The words of a phase of the install's stream.
+pub(crate) fn phase_words(phase: &str) -> &'static str {
+    match phase {
+        "package" => PHASE_PACKAGE,
+        "assets" => PHASE_ASSETS,
+        "archives" => PHASE_ARCHIVES,
+        "post_install" => PHASE_POST,
+        "add_mod" => PHASE_ADD_MOD,
+        "" => PHASE_STARTING,
+        _ => PHASE_WORKING,
+    }
 }
 
 #[cfg(test)]
@@ -401,5 +478,54 @@ mod tests {
             assert_eq!(got, shown);
             assert!(!got.contains("--") && !got.contains("`raul") && !got.contains("`nvmod"));
         }
+    }
+
+    fn output(code: i64, stdout: &str) -> Output {
+        Output {
+            code: Some(code),
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        }
+    }
+
+    // The result document of the command; its `profile` field is internal and never shown.
+    const TTW_RESULT: &str = concat!(
+        r#"{"schema_version":1,"contract":"raul-events","seq":1,"command":"ttw","event":"result","result":{"schema_version":1,"contract":"raul-ttw-result","status":"cancelled","dry_run":false,"resumed":false,"instance":"/i","profile":"Default","mod":null,"plugins_enabled":[],"files":null,"staging":"/i/s","resumable":true,"tool":{"name":"ttwright","path":"/t","sha256":"00","version":"0.3.0"},"ttwright":null,"error":{"code":"cancelled","message":"stopped","ttwright_code":"cancelled"}}}"#,
+        "\n{\"schema_version\":1,\"contract\":\"raul-events\",\"seq\":2,\"command\":\"ttw\",\"event\":\"finished\",\"status\":\"cancelled\",\"exit_code\":4,\"code\":\"cancelled\",\"message\":\"stopped\",\"resumable\":true,\"changed\":false}"
+    );
+
+    #[test]
+    fn a_ttw_stream_becomes_the_report_the_page_shows() {
+        let r = report_of(&Ok(output(4, TTW_RESULT))).unwrap();
+        assert_eq!(r.status, raul_ui_model::events::Status::Cancelled);
+        assert!(r.resumable);
+        assert_eq!(r.tool.as_deref(), Some("ttwright"), "no Component version");
+        assert_eq!(r.code.as_deref(), Some("cancelled"));
+        assert_eq!(r.message.as_deref(), Some("stopped"));
+        assert!(report_of(&Ok(output(0, "not a stream"))).is_err());
+        assert_eq!(report_of(&Err("no raul".into())).unwrap_err(), "no raul");
+    }
+
+    #[test]
+    fn a_phase_of_the_stream_has_its_words() {
+        assert_eq!(phase_words("package"), PHASE_PACKAGE);
+        assert_eq!(phase_words("something new"), PHASE_WORKING);
+        assert_eq!(phase_words(""), PHASE_STARTING);
+    }
+
+    #[test]
+    fn the_installers_redirected_files_are_read_from_its_result() {
+        let doc = serde_json::json!({
+            "redirected_total": 150,
+            "redirected": [
+                {"step": "asset", "location": "FNV Root", "target": "/g/Data/a.bsa", "written_to": "_ttwright_game_root/a.bsa"}
+            ]
+        });
+        let (total, listed) = redirected_of(Some(&doc));
+        assert_eq!(total, 150);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].location, "FNV Root");
+        assert_eq!(redirected_of(None), (0, Vec::new()));
+        assert_eq!(redirected_of(Some(&serde_json::json!({}))), (0, Vec::new()));
     }
 }
