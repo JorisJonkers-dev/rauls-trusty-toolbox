@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797216197119,
+  "lastUpdate": 1797220698066,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23372,6 +23372,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.975789000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7334293a82a5bc60157bff0c8467c3714de2827",
+          "message": "fix(gui): make main's GUI tests green again after the System page port (#1132)\n\nWait for the notice's own Details link in the Versions hang test, and draw only the log lines in view so a log of 5000 lines is fast under coverage.",
+          "timestamp": "2026-12-14T04:56:04+01:00",
+          "tree_id": "6ca07834c478e4bfad75dba603c66123fe6340c8",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c7334293a82a5bc60157bff0c8467c3714de2827"
+        },
+        "date": 1797220696618,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.4022409999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 11.658328000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 44.905234,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 4.261705,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 8.025583,
             "unit": "ms"
           }
         ]
