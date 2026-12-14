@@ -146,7 +146,7 @@ fn the_update_button_sits_beside_the_version_and_checks_for_updates() {
         "the version is plain text beside its label"
     );
     assert!(
-        h.query_by_label_contains("0.5.0").is_some(),
+        h.query_all_by_label_contains("0.5.0").count() > 0,
         "the Toolbox's own version is shown"
     );
     let button = h.get_by_label(CHECK_AGAIN);
@@ -1677,9 +1677,9 @@ fn the_bar_has_one_main_action_and_the_rest_in_the_menu() {
     );
     assert_eq!(
         bar.rest.iter().map(|(act, _)| act).collect::<Vec<_>>(),
-        [&Act::Check]
+        [&Act::Check, &Act::Technical]
     );
-    // Nothing due: the check is the main action and the menu is empty.
+    // Nothing due: the check is the main action and the menu holds only Technical info.
     page.state.update = Update::Checked {
         raul: "0.5.0".into(),
         newer: None,
@@ -1687,7 +1687,10 @@ fn the_bar_has_one_main_action_and_the_rest_in_the_menu() {
     page.parts = Fetch::Failed("unread".to_owned());
     let bar = page.bar_view();
     assert_eq!(bar.main.as_ref().map(|(act, _)| act), Some(&Act::Check));
-    assert_eq!(bar.rest.len(), 0);
+    assert_eq!(
+        bar.rest.iter().map(|(act, _)| act).collect::<Vec<_>>(),
+        [&Act::Technical]
+    );
     // While a check or the Toolbox's change runs, the bar has no actions: the job card has its Cancel.
     page.state.update = Update::Checking;
     assert!(page.bar_view().main.is_none());
@@ -1905,5 +1908,73 @@ fn a_failure_offers_to_copy_its_details_and_a_job_card_offers_cancel() {
     assert!(
         h.query_by_label(msg::CANCEL).is_some(),
         "no job runs in the fixture, so there is nothing to stop"
+    );
+}
+
+/// Opens the Technical info dialog from the bar's menu.
+fn open_tech(h: &mut Harness<'static, App>) {
+    h.get_by_label("More actions").click();
+    h.run_steps(3);
+    h.get_by_label(TECH_INFO).click();
+    h.run_steps(4);
+}
+
+#[test]
+fn technical_info_lists_the_versions_and_the_system_and_closes() {
+    let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
+    h.run_steps(6);
+    assert!(h.query_by_label(TECH_CLOSE).is_none(), "closed at first");
+    open_tech(&mut h);
+    for label in [
+        TOOLBOX_LABEL,
+        ENGINE_LABEL,
+        SECTION_BUILDS,
+        RULES_ROW,
+        TECH_SYSTEM,
+    ] {
+        assert!(
+            h.query_all_by_label(label).count() > 0,
+            "the dialog lists {label}"
+        );
+    }
+    assert!(
+        h.query_all_by_label_contains("0.5.0").count() > 0,
+        "the Toolbox's version is in the list"
+    );
+    assert!(
+        h.query_all_by_label_contains(std::env::consts::OS).count() > 0,
+        "the system is in the list"
+    );
+    h.get_by_label(TECH_CLOSE).click();
+    h.run_steps(4);
+    assert!(h.query_by_label(TECH_CLOSE).is_none(), "Close closes it");
+}
+
+#[test]
+fn technical_info_text_has_a_line_for_every_pair_and_copy_is_offered() {
+    let page = checked_page(Arc::new(FakeParts::demo()));
+    let tech = page.tech_view();
+    assert_eq!(tech.items.len(), 5);
+    assert_eq!(tech.text.lines().count(), 5);
+    assert!(tech.text.starts_with(&format!("{TOOLBOX_LABEL}: 0.5.0")));
+    // Parts that cannot be read are said, not left out.
+    let unread = Versions::with(State::default());
+    assert!(unread.tech_view().text.contains(TECH_UNKNOWN));
+    let mut h = page_harness(page);
+    h.run_steps(6);
+    open_tech(&mut h);
+    h.get_by_label(TECH_COPY).click();
+    h.run_steps(3);
+    assert!(h.query_by_label(TECH_CLOSE).is_some(), "Copy keeps it open");
+}
+
+#[test]
+fn the_page_tells_the_shell_which_toolbox_release_is_out() {
+    let mut h = page_harness(checked_page(Arc::new(FakeParts::demo())));
+    h.run_steps(6);
+    assert_eq!(
+        h.state_mut().shell_mut().toolbox_update.as_deref(),
+        Some("0.6.0"),
+        "Home reads it from the shell"
     );
 }

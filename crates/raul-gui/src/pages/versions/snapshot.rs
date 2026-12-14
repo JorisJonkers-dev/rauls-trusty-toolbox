@@ -3,7 +3,7 @@
 
 use super::view::{
     Act, BarView, Body, BuildView, BuildsView, Card, Detail, FoldersView, JobView, NoticeView,
-    Press, RowView, Snapshot, UpdatesView, job_bar, step_of,
+    Press, RowView, Snapshot, TechView, UpdatesView, job_bar, step_of,
 };
 use super::{
     CHECK_AGAIN, DOWNLOADED, ENGINE_KEEPS, ENGINE_LABEL, ENGINE_STAGE_INSTALLING,
@@ -11,10 +11,10 @@ use super::{
     INSTALLED_NOW, INSTALLED_TAG, PARTS_FAILED, PARTS_UNREAD, Part, READING_PARTS, ROLE_ENGINE,
     ROLE_TOOLBOX, ROLLING_BACK, RULES_DETAIL, RULES_MESSAGES, RULES_NEVER, RULES_NEW,
     RULES_NO_MESSAGES, RULES_ROW, RULES_SUB, RULES_UP_TO_DATE, RULES_UPDATED, RULES_UPDATED_ONE,
-    RULES_UPDATING, RULES_USED, RULES_USED_KEY, STAGE_CHECKING, STAGE_DOWNLOADING,
-    STAGE_INSTALLING, STAGE_RESTARTING, STEP_OF, SUB_DOWNLOADING, SUB_INSTALLING, TITLE_NOT_HERE,
-    TITLE_READY, TITLE_UPDATED, TITLE_WENT_BACK, TOOLBOX_CURRENT, TOOLBOX_LABEL, TOOLBOX_UPDATE,
-    TRY_AGAIN, UPDATE_FAILED, UPDATE_READING, UPDATE_RULES, UPDATE_TO, UPDATING_TO,
+    RULES_UPDATING, RULES_USED, RULES_USED_KEY, SECTION_BUILDS, STAGE_CHECKING, STAGE_DOWNLOADING,
+    STAGE_INSTALLING, STAGE_RESTARTING, STEP_OF, SUB_DOWNLOADING, SUB_INSTALLING, TECH_INFO,
+    TITLE_NOT_HERE, TITLE_READY, TITLE_UPDATED, TITLE_WENT_BACK, TOOLBOX_CURRENT, TOOLBOX_LABEL,
+    TOOLBOX_UPDATE, TRY_AGAIN, UPDATE_FAILED, UPDATE_READING, UPDATE_RULES, UPDATE_TO, UPDATING_TO,
     VERSION_UNKNOWN, VERSION_UNREADABLE, Versions, WAITING_NOTE, WENT_BACK, WHATS_NEW,
     engine_shown, toolbox_shown,
 };
@@ -127,7 +127,43 @@ impl Versions {
         Snapshot {
             bar: self.bar_view(),
             body,
+            tech: self.tech.then(|| self.tech_view()),
         }
+    }
+
+    /// The Technical info: the versions the Toolbox runs with and the system under it, as pairs and as text to copy.
+    pub(super) fn tech_view(&self) -> TechView {
+        let report = self.parts.ready();
+        let unknown = || super::TECH_UNKNOWN.to_owned();
+        let toolbox = self.state.raul().map_or_else(unknown, str::to_owned);
+        let engine = report.map_or_else(unknown, |r| r.engine.version.clone());
+        let builds = report.map_or_else(unknown, |r| {
+            if r.builds.is_empty() {
+                unknown()
+            } else {
+                r.builds.join(", ")
+            }
+        });
+        let rules = report.map_or_else(unknown, |r| {
+            format!(
+                "LOOT masterlist, {}",
+                rules_updated(r.loot.updated_days_ago)
+            )
+        });
+        let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+        let items = vec![
+            KvItem::new(TOOLBOX_LABEL, toolbox).mono(true),
+            KvItem::new(ENGINE_LABEL, engine).mono(true),
+            KvItem::new(SECTION_BUILDS, builds).mono(true),
+            KvItem::new(RULES_ROW, rules),
+            KvItem::new(super::TECH_SYSTEM, system).mono(true),
+        ];
+        let text = items
+            .iter()
+            .map(|item| format!("{}: {}", item.label, item.value.join(", ")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        TechView { items, text }
     }
 
     /// The bar: the status with how long ago the check was, and the actions (the main one, the rest in the menu).
@@ -156,8 +192,9 @@ impl Versions {
             Act::Check,
             page_acts::Act::new(CHECK_AGAIN).icon(IconName::Refresh),
         );
+        let tech = (Act::Technical, page_acts::Act::new(TECH_INFO));
         let Some((label, _)) = self.primary() else {
-            return (Some(check), Vec::new());
+            return (Some(check), vec![tech]);
         };
         // While a part is read or changed the engine update cannot start: the button waits, rather than take a
         // press and drop it.
@@ -166,7 +203,7 @@ impl Versions {
         if let Some(line) = self.available_line() {
             main = main.title(line);
         }
-        (Some((Act::Primary, main)), vec![check])
+        (Some((Act::Primary, main)), vec![check, tech])
     }
 
     /// The Updates tab.

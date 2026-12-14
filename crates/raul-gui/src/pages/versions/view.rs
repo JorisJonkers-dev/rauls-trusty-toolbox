@@ -69,6 +69,10 @@ pub enum Act {
     RetryParts,
     /// Something was done in a folder.
     Folder(crate::pages::folders::Act),
+    /// Technical info was asked for.
+    Technical,
+    /// The technical info was closed.
+    CloseTechnical,
 }
 
 /// A button in a card, with what a press does.
@@ -277,6 +281,15 @@ pub enum Body {
     Folders(FoldersView),
 }
 
+/// The Technical info dialog (`TechDialog.vue`): the versions and the system the Toolbox runs with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TechView {
+    /// The pairs the dialog lists.
+    pub items: Vec<KvItem>,
+    /// The same pairs as lines of text, for Copy.
+    pub text: String,
+}
+
 /// Everything one frame of the page draws.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
@@ -284,6 +297,8 @@ pub struct Snapshot {
     pub bar: BarView,
     /// The body.
     pub body: Body,
+    /// The Technical info dialog, while it is open.
+    pub tech: Option<TechView>,
 }
 
 /// The step of a change from its fraction, as the demo's four steps: 0 to 3.
