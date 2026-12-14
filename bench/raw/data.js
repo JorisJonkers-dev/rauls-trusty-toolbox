@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797209963233,
+  "lastUpdate": 1797212643912,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23176,6 +23176,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 9.060254,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a3e3e15fd4c39aa0bf5bf23b5569f8b38a453568",
+          "message": "refactor(gui): draw Side by side with the shared ui components\n\nThe Side by side page is drawn through Page::frame with the shared ui components and matches the demo's page. The old drawing code is gone; the tests read the new roles. Checked with the page's unit tests, the end-to-end tests, clippy and CI.",
+          "timestamp": "2026-12-14T02:41:16+01:00",
+          "tree_id": "9a10a95d113bda58529e833fc54ced41cdc50d48",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/a3e3e15fd4c39aa0bf5bf23b5569f8b38a453568"
+        },
+        "date": 1797212641816,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.8234970000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.20565,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.742351,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.153095,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.808097,
             "unit": "ms"
           }
         ]
