@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797232276831,
+  "lastUpdate": 1797236895796,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -23617,6 +23617,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.888275999999999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "74975850+ExtraToast@users.noreply.github.com",
+            "name": "Joris Wouter Jonkers",
+            "username": "ExtraToast"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6f79b7ca3d5a7a7c1285ccc4e2ed37294d6254c",
+          "message": "chore(deps): allow GPL-3.0-only crates in the licence check (#1136)\n\nttwright-rs 0.7.0 and nv-scene publish under GPL-3.0-only, the Toolbox's own licence. Add the id to both cargo-deny allow lists so the ttwright-rs bump passes the licence check.",
+          "timestamp": "2026-12-14T09:25:32+01:00",
+          "tree_id": "3f4d7533e133dbf34df3d8ec20c4a17497509ca0",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/d6f79b7ca3d5a7a7c1285ccc4e2ed37294d6254c"
+        },
+        "date": 1797236894721,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 3.2543659999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 15.460143,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 62.71656,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.360372000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 9.634099,
             "unit": "ms"
           }
         ]
