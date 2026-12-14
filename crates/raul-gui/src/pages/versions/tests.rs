@@ -3,6 +3,9 @@
 
 use super::*;
 use crate::jobs::Jobs;
+use crate::pages::folders::{
+    FOLDER_FNV, FOLDER_FO3, FOLDER_STORE, FOLDERS_READING, FOLDERS_UNREAD, NO_DIALOG,
+};
 use crate::shell::App;
 use crate::ui::status::Kind as StatusKind;
 use egui_kittest::Harness;
