@@ -993,10 +993,10 @@ impl Page for Ttw {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
+    ) -> crate::shell::frame::FrameEvents {
         self.update(ui.ctx(), cx);
         let snap = self.snapshot(cx);
-        Some(crate::shell::frame::show(
+        crate::shell::frame::show(
             ui,
             shell,
             &mut Slots {
@@ -1004,7 +1004,7 @@ impl Page for Ttw {
                 cx,
                 snap,
             },
-        ))
+        )
     }
 
     fn texts(&self) -> &'static [(&'static str, &'static str)] {

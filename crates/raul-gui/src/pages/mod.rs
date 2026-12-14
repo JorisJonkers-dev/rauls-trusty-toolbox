@@ -271,17 +271,6 @@ pub trait Page {
         String::new()
     }
 
-    /// The state line as parts with a tone of their own (the demo's Load order line has orange counts); when a
-    /// page gives none, the header shows [`Page::state_line`] plain.
-    fn state_parts(&self) -> Vec<crate::widgets::SubPart<'_>> {
-        Vec::new()
-    }
-
-    /// The tone of the status icon before the header's state line (the demo's coloured mark); none by default.
-    fn state_tone(&self) -> Option<crate::widgets::Tone> {
-        None
-    }
-
     /// What needs attention, shown as a chip in the sidebar (UI-RULES G2).
     fn attention(&self) -> Option<Attention> {
         None
@@ -292,34 +281,14 @@ pub trait Page {
         NavFacts::default()
     }
 
-    /// The page tools at the right of its header; at most one primary button (UI-RULES A1).
-    fn tools(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let _ = (ui, cx);
-    }
-
-    /// What stays in view above the scrolling content, such as the steps of a flow; nothing by default.
-    fn pinned(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let _ = (ui, cx);
-    }
-
-    /// Draws the page's content inside the old page adapter (`shell::legacy_page`). A page built from `crate::ui`
-    /// draws through [`Page::frame`] instead and leaves this alone.
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut PageCx<'_>) {
-        let _ = (ui, cx);
-    }
-
     /// Draws the frame of the window with this page in its slots (`shell::frame::PageSlots`) and hands back what the
-    /// person did in the frame. A page built from `crate::ui` gives it; `None`, the default, is a page that still
-    /// runs inside the old adapter.
+    /// person did in the frame.
     fn frame(
         &mut self,
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
-        let _ = (ui, shell, cx);
-        None
-    }
+    ) -> crate::shell::frame::FrameEvents;
 
     /// Takes the state the window read at start; a page that keeps something between runs overrides it.
     fn restore(&mut self, state: &crate::store::AppState) {

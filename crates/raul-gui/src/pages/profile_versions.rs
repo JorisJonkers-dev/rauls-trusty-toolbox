@@ -556,8 +556,8 @@ impl Page for ProfileVersions {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
-        Some(self.draw(ui, shell, cx))
+    ) -> crate::shell::frame::FrameEvents {
+        self.draw(ui, shell, cx)
     }
 }
 

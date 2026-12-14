@@ -832,8 +832,8 @@ impl Page for Home {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
-        Some(self.draw(ui, shell, cx))
+    ) -> crate::shell::frame::FrameEvents {
+        self.draw(ui, shell, cx)
     }
 
     fn palette_task(&mut self, task: &Task, cx: &mut PageCx<'_>) -> bool {

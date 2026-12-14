@@ -5,7 +5,7 @@
 //! dialogs, the palette, the toasts, quitting, the profiles, and what runs behind the pages.
 //!
 //! One concern per file: [`frame`] the seam, [`nav`] the sidebar's items and dots, [`play`] the Play button,
-//! [`status`] the footer's line, [`history`] Back and Forward, `legacy_page` an old page inside the new container,
+//! [`status`] the footer's line, [`history`] Back and Forward, `page_host` the page on show inside the frame,
 //! `profiles` the profile menu and its dialogs, `toasts` the toast layer, `palette` the palette and Shortcuts, `quit`
 //! quitting, `watch` the Instance and versions reads, `versions_changes` the changes dialog's commands, and [`helpers`]
 //! the old helpers the pages still draw with.
@@ -13,8 +13,8 @@
 pub mod frame;
 pub mod helpers;
 pub mod history;
-pub mod legacy_page;
 pub mod nav;
+pub mod page_host;
 pub mod palette;
 pub mod play;
 pub mod profiles;
@@ -522,7 +522,7 @@ impl App {
         let busy: Vec<PageId> = self
             .running()
             .iter()
-            .map(|r| legacy_page::header_icon(r.view))
+            .map(|r| page_host::header_icon(r.view))
             .collect();
         let pages = &self.pages;
         let dot_of = |page: PageId| {
@@ -708,7 +708,7 @@ impl eframe::App for App {
 
 #[cfg(test)]
 mod tests {
-    use super::legacy_page::{PAGE_SCROLL_PROBE, PageScroll, TASK_NOT_NOW, TASK_WAIT_FRAMES};
+    use super::page_host::{PAGE_SCROLL_PROBE, PageScroll, TASK_NOT_NOW, TASK_WAIT_FRAMES};
     use super::versions_changes::CHANGES_NO_INSTANCE;
     use super::*;
     use crate::changes::Request;

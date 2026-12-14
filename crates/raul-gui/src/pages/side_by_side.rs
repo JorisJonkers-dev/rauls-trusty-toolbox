@@ -95,8 +95,8 @@ impl Page for SideBySidePage {
         ui: &mut egui::Ui,
         shell: &crate::shell::frame::ShellView,
         cx: &mut PageCx<'_>,
-    ) -> Option<crate::shell::frame::FrameEvents> {
-        Some(self.pictures.draw(ui, shell, cx))
+    ) -> crate::shell::frame::FrameEvents {
+        self.pictures.draw(ui, shell, cx)
     }
 
     fn holds_profile(&self) -> bool {
