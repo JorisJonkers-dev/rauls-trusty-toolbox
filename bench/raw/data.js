@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797307188211,
+  "lastUpdate": 1797392797456,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24254,6 +24254,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.537127,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb9c5a996f001f99b797eefeca1d7a1c6a70a4b8",
+          "message": "chore(deps): update googleapis/release-please-action action to v5.0.1 (#1153)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-16T03:44:26Z",
+          "tree_id": "c71974e8775afb9e51c03adac001ffdbb2873d30",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/cb9c5a996f001f99b797eefeca1d7a1c6a70a4b8"
+        },
+        "date": 1797392796107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.682496,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.774901999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 50.043127999999996,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.0713479999999995,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.08156,
             "unit": "ms"
           }
         ]
