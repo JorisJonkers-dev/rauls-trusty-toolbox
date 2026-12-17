@@ -5,8 +5,8 @@
  "imported": true,
  "run": {
   "id": "raul-bench",
-  "date": "2026-12-14",
-  "commit": "09e16c8",
+  "date": "2026-12-17",
+  "commit": "d3b1652",
   "version": null,
   "machine": "GitHub-hosted ubuntu-latest runner (shared, so noisy)",
   "method": "raul bench on synthetic fixtures (no game data), median wall time of the timed runs. Read from the history that github-action-benchmark keeps on the gh-pages branch; the raw chart page is kept at bench/raw/.",
@@ -30,31 +30,31 @@
     {
      "name": "sort/small",
      "values": {
-      "ours": 3.167151
+      "ours": 2.1481030000000003
      }
     },
     {
      "name": "sort/medium",
      "values": {
-      "ours": 15.168106
+      "ours": 10.313191
      }
     },
     {
      "name": "sort/ttw-sized",
      "values": {
-      "ours": 61.710445
+      "ours": 39.218466
      }
     },
     {
      "name": "plugin-headers/ttw-sized",
      "values": {
-      "ours": 5.156695
+      "ours": 3.9368670000000003
      }
     },
     {
      "name": "install/zip",
      "values": {
-      "ours": 8.905713
+      "ours": 6.151898999999999
      }
     }
    ],
@@ -10409,6 +10409,90 @@
       },
       "install/zip": {
        "ours": 8.905713
+      }
+     }
+    },
+    {
+     "date": "2026-12-14",
+     "commit": "eb3c971",
+     "values": {
+      "sort/small": {
+       "ours": 1.3343090000000002
+      },
+      "sort/medium": {
+       "ours": 5.924614
+      },
+      "sort/ttw-sized": {
+       "ours": 25.845816
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 1.4634349999999998
+      },
+      "install/zip": {
+       "ours": 6.332784
+      }
+     }
+    },
+    {
+     "date": "2026-12-15",
+     "commit": "b9f5efe",
+     "values": {
+      "sort/small": {
+       "ours": 1.9061670000000002
+      },
+      "sort/medium": {
+       "ours": 8.521799999999999
+      },
+      "sort/ttw-sized": {
+       "ours": 38.854993
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 2.204076
+      },
+      "install/zip": {
+       "ours": 7.537127
+      }
+     }
+    },
+    {
+     "date": "2026-12-16",
+     "commit": "cb9c5a9",
+     "values": {
+      "sort/small": {
+       "ours": 2.682496
+      },
+      "sort/medium": {
+       "ours": 12.774901999999999
+      },
+      "sort/ttw-sized": {
+       "ours": 50.043127999999996
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 5.0713479999999995
+      },
+      "install/zip": {
+       "ours": 7.08156
+      }
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "commit": "d3b1652",
+     "values": {
+      "sort/small": {
+       "ours": 2.1481030000000003
+      },
+      "sort/medium": {
+       "ours": 10.313191
+      },
+      "sort/ttw-sized": {
+       "ours": 39.218466
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 3.9368670000000003
+      },
+      "install/zip": {
+       "ours": 6.151898999999999
       }
      }
     }
