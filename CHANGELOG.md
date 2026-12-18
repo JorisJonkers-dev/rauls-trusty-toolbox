@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.13.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.12.0...v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **gui:** 25 more components of the design demo on egui ([#1099](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1099)) ([503e879](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/503e8793da2566614bb67e4d35b5a300303055da))
+* **gui:** 26 more components of the design demo on egui ([#1097](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1097)) ([1dae951](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1dae95153637ec6bd56c7ce8ca8433fcbe24007c))
+* **gui:** build the Collections page from the ui components ([#1109](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1109)) ([7eeedb6](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/7eeedb63528ea5b46d03660b3b26dde23ceba8af))
+* **gui:** build the window's frame from the ui components ([#1107](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1107)) ([b775356](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/b77535626144b3d9c96c834d95b2e6d1102278fc))
+* **gui:** Nexus key saves as typed, Technical info, Home update row, LOD docs ([e10a0f1](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e10a0f1d636466a51b8b6285e68da8b17bfa2e64))
+* **gui:** the design demo's component set on egui, foundation and the first 33 components ([#1094](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1094)) ([330d198](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/330d198080bc42df4bda57fa7fec902757eddda4))
+* **gui:** the last 14 components of the design demo on egui ([#1100](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1100)) ([df4322e](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/df4322e64f55cabd18eced63cbff3a1c7787406c))
+* **load-order:** draw the Load order page with the ui components ([#1113](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1113)) ([54f613a](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/54f613a0e96338114e04c680a4f845f3638e36dc))
+* **modlist:** bundle Essentials, Beautiful Lite and Vanilla+ ([#1103](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1103)) ([dcc0103](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/dcc0103a350b79b102a1806586b31c607f307428))
+* **modlist:** drop NVAC, update versions and replace superseded mods in the bundled lists ([#1106](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1106)) ([f351811](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f3518117bc87b39d301cb68f90972b1739389511))
+* **mods:** draw the Installed page with the ui components ([f6e53be](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/f6e53be679fca44d656b48d11c4c5abef1914fa0))
+* **site:** guided tour and published demo move to the Vue design demo ([#1104](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1104)) ([c35539b](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c35539b2aa1f59a03e1083eaf325e1b8472b6947))
+* **ui:** fill the component gaps between the app and the demo ([eb04cf5](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/eb04cf5aa14d1d2031bcd20608f243ac8d43242a))
+* **versions:** draw the Versions page with the ui components ([5082d30](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5082d30908a49c46a2f93dca14443f722590ad86))
+
+
+### Bug Fixes
+
+* **core:** build a missing Staging tree one job at a time ([#1095](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1095)) ([e1c85b5](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/e1c85b57ef2f165241e28315d3fa733c0d943131))
+* **deps:** update minor and patch dependencies ([#1022](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1022)) ([eb3c971](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/eb3c971f7ab057c795515288f9682a1f5824cc81))
+* **deps:** update minor and patch dependencies ([#1151](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1151)) ([86dc29f](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/86dc29fa5b580ea857dd80ed5e3d7b0bf1849a6e))
+* **gui:** cut a column header that is wider than its column ([5523d4b](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/5523d4b0d981c407738990aac0ab54bb80299c0e))
+* **gui:** make main's GUI tests green again after the System page port ([#1132](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/issues/1132)) ([c733429](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/c7334293a82a5bc60157bff0c8467c3714de2827))
+
 ## [0.12.0](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/compare/v0.11.0...v0.12.0) (2026-12-13)
 
 
