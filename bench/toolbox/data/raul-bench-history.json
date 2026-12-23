@@ -5,8 +5,8 @@
  "imported": true,
  "run": {
   "id": "raul-bench",
-  "date": "2026-12-17",
-  "commit": "86dc29f",
+  "date": "2026-12-21",
+  "commit": "36fd1af",
   "version": null,
   "machine": "GitHub-hosted ubuntu-latest runner (shared, so noisy)",
   "method": "raul bench on synthetic fixtures (no game data), median wall time of the timed runs. Read from the history that github-action-benchmark keeps on the gh-pages branch; the raw chart page is kept at bench/raw/.",
@@ -30,31 +30,31 @@
     {
      "name": "sort/small",
      "values": {
-      "ours": 3.100715
+      "ours": 1.338248
      }
     },
     {
      "name": "sort/medium",
      "values": {
-      "ours": 14.679488
+      "ours": 6.009061
      }
     },
     {
      "name": "sort/ttw-sized",
      "values": {
-      "ours": 60.030902999999995
+      "ours": 26.348482999999998
      }
     },
     {
      "name": "plugin-headers/ttw-sized",
      "values": {
-      "ours": 4.982106
+      "ours": 1.488376
      }
     },
     {
      "name": "install/zip",
      "values": {
-      "ours": 8.884197
+      "ours": 6.227993000000001
      }
     }
    ],
@@ -10514,6 +10514,48 @@
       },
       "install/zip": {
        "ours": 8.884197
+      }
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "commit": "3731eb8",
+     "values": {
+      "sort/small": {
+       "ours": 1.515889
+      },
+      "sort/medium": {
+       "ours": 7.052112999999999
+      },
+      "sort/ttw-sized": {
+       "ours": 31.286676
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 1.755085
+      },
+      "install/zip": {
+       "ours": 6.340835
+      }
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "commit": "36fd1af",
+     "values": {
+      "sort/small": {
+       "ours": 1.338248
+      },
+      "sort/medium": {
+       "ours": 6.009061
+      },
+      "sort/ttw-sized": {
+       "ours": 26.348482999999998
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 1.488376
+      },
+      "install/zip": {
+       "ours": 6.227993000000001
       }
      }
     }
