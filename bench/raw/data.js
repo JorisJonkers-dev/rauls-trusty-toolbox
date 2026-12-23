@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797985325222,
+  "lastUpdate": 1798002507609,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24548,6 +24548,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 5.28833,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1fd8887e0d2cd4f6fd2c923fc865901845a24c9c",
+          "message": "chore(deps): update dependency vue-tsc to v3.4.2 (#1158)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-23T05:05:43Z",
+          "tree_id": "4f4a58bf5584792776f3625985ce75ae7b9f256e",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/1fd8887e0d2cd4f6fd2c923fc865901845a24c9c"
+        },
+        "date": 1798002505779,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.770839,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 8.220618,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 36.075561,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 2.086173,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.342526,
             "unit": "ms"
           }
         ]
