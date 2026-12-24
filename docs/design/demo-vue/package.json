@@ -5,7 +5,7 @@
   "description": "The clickable design demo of Raul's Toolbox, built from one Vue component set into a single static HTML file",
   "license": "GPL-3.0-only",
   "engines": {
-    "node": "v26.15.0"
+    "node": "26.15.1"
   },
   "scripts": {
     "dev": "vite",
