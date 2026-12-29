@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798082686690,
+  "lastUpdate": 1798555505461,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24695,6 +24695,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 6.989998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6234531a12103d1de9b04bc2460221021f5fa97e",
+          "message": "fix(deps): update minor and patch dependencies (#1163)\n\n* fix(deps): update minor and patch dependencies\n\n* fix(deps): lock the fixed zbus and accept the new lock differences\n\nzbus 5.19.1 fixes RUSTSEC-2026-0724. It is younger than seven days, so it was locked with the age off for that one command, as .cargo/config.toml describes.\n\nSigned-off-by: J.W. Jonkers <info@jorisjonkers.dev>\n\n---------\n\nSigned-off-by: J.W. Jonkers <info@jorisjonkers.dev>\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: J.W. Jonkers <info@jorisjonkers.dev>",
+          "timestamp": "2026-12-29T14:41:24Z",
+          "tree_id": "55f7bca9541ede3910ffc35d76cbc94a218e5b5f",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6234531a12103d1de9b04bc2460221021f5fa97e"
+        },
+        "date": 1798555503961,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.322207,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.085892,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 27.003123,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.4892880000000002,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 4.87561,
             "unit": "ms"
           }
         ]
