@@ -5,8 +5,8 @@
  "imported": true,
  "run": {
   "id": "raul-bench",
-  "date": "2026-12-23",
-  "commit": "1fd8887",
+  "date": "2026-12-24",
+  "commit": "1256470",
   "version": null,
   "machine": "GitHub-hosted ubuntu-latest runner (shared, so noisy)",
   "method": "raul bench on synthetic fixtures (no game data), median wall time of the timed runs. Read from the history that github-action-benchmark keeps on the gh-pages branch; the raw chart page is kept at bench/raw/.",
@@ -30,31 +30,31 @@
     {
      "name": "sort/small",
      "values": {
-      "ours": 1.770839
+      "ours": 2.684288
      }
     },
     {
      "name": "sort/medium",
      "values": {
-      "ours": 8.220618
+      "ours": 12.875156
      }
     },
     {
      "name": "sort/ttw-sized",
      "values": {
-      "ours": 36.075561
+      "ours": 50.96341
      }
     },
     {
      "name": "plugin-headers/ttw-sized",
      "values": {
-      "ours": 2.086173
+      "ours": 5.066346
      }
     },
     {
      "name": "install/zip",
      "values": {
-      "ours": 7.342526
+      "ours": 6.989998
      }
     }
    ],
@@ -10598,6 +10598,48 @@
       },
       "install/zip": {
        "ours": 7.342526
+      }
+     }
+    },
+    {
+     "date": "2026-12-24",
+     "commit": "4fd34d6",
+     "values": {
+      "sort/small": {
+       "ours": 3.2099059999999997
+      },
+      "sort/medium": {
+       "ours": 15.196044
+      },
+      "sort/ttw-sized": {
+       "ours": 62.463001999999996
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 5.121022
+      },
+      "install/zip": {
+       "ours": 9.369513
+      }
+     }
+    },
+    {
+     "date": "2026-12-24",
+     "commit": "1256470",
+     "values": {
+      "sort/small": {
+       "ours": 2.684288
+      },
+      "sort/medium": {
+       "ours": 12.875156
+      },
+      "sort/ttw-sized": {
+       "ours": 50.96341
+      },
+      "plugin-headers/ttw-sized": {
+       "ours": 5.066346
+      },
+      "install/zip": {
+       "ours": 6.989998
       }
      }
     }
