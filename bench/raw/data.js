@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798555505461,
+  "lastUpdate": 1798556299873,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24744,6 +24744,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 4.87561,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6342cf8b2023247ee049f06a027e994e7963a1ac",
+          "message": "chore(deps): update github actions dependencies (#1162)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: Joris Wouter Jonkers <74975850+ExtraToast@users.noreply.github.com>",
+          "timestamp": "2026-12-29T14:55:53Z",
+          "tree_id": "60e2746df0480420f81a1902cc62bae4ec881777",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/6342cf8b2023247ee049f06a027e994e7963a1ac"
+        },
+        "date": 1798556298156,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 2.67993,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 12.783643000000001,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 50.319343,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 5.019247999999999,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 7.219531000000001,
             "unit": "ms"
           }
         ]
