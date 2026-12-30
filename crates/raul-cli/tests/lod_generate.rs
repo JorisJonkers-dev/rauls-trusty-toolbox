@@ -24,33 +24,21 @@ const MOD: &str = "Generated LOD (Default)";
 const PREVIOUS: &str = "Generated LOD (Default) previous";
 const LEGACY: &str = "LOD (lodwright)";
 
-/// The lodwright-rs version this build links, from the Component's own `Cargo.toml`, without its `v`.
+/// The lodwright-rs version this build links, from the Component's own release-please manifest (the version of the
+/// commit checked out under `components/`, as `scripts/component-version.sh` reads it), without its `v`.
 fn shipped_lodwright_version() -> String {
-    let text = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../components/lodwright-rs/Cargo.toml"),
-    )
-    .expect("read components/lodwright-rs/Cargo.toml");
-    let mut in_package = false;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_package = line == "[package]" || line == "[workspace.package]";
-            continue;
-        }
-        if !in_package {
-            continue;
-        }
-        if let Some(value) = line.strip_prefix("version")
-            && let Some(value) = value.trim().strip_prefix('=')
-        {
-            return value
-                .trim()
-                .trim_matches('"')
-                .trim_start_matches('v')
-                .to_owned();
-        }
-    }
-    panic!("components/lodwright-rs/Cargo.toml states no version");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../components/lodwright-rs/.release-please-manifest.json");
+    let text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|e| panic!("{} cannot be read ({e})", file.display()));
+    let doc: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("{} is not JSON: {e}", file.display()));
+    doc["."]
+        .as_str()
+        .unwrap_or_else(|| panic!("{} states no version for \".\"", file.display()))
+        .trim()
+        .trim_start_matches('v')
+        .to_owned()
 }
 
 struct Fixture {
