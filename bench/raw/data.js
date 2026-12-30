@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798556299873,
+  "lastUpdate": 1798625472595,
   "repoUrl": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox",
   "entries": {
     "raul bench": [
@@ -24793,6 +24793,55 @@ window.BENCHMARK_DATA = {
           {
             "name": "install/zip",
             "value": 7.219531000000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "29139614+renovate[bot]@users.noreply.github.com",
+            "name": "renovate[bot]",
+            "username": "renovate[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8c4c52a9ad73b75598cc975b04cb3291e9c6726e",
+          "message": "fix(deps): update minor and patch dependencies (#1164)\n\n* fix(deps): update minor and patch dependencies\n\n* fix(deps): close the zbus and zvariant advisories and accept the zip drift\n\ncargo-deny and cargo-audit found two vulnerabilities: RUSTSEC-2026-0740 in\nzbus 5.19.1 and RUSTSEC-2026-0741 in zvariant 5.15.1, both of the workspace's\nlock files. Both are repaired inside the range the manifests already allow:\nzbus 5.19.2 and zvariant 5.15.2, which the advisories name as the fixed\nversions. The Engine link job also failed because the accepted drift of\nscripts/component-locks.allow still named zip 9.10.0 while the update moved\nthe GUI lock to zip 9.10.1; the line and its comment now name 9.10.1.\n\nSigned-off-by: J.W. Jonkers <info@jorisjonkers.dev>\n\n* fix(deps): complete the zbus and zvariant family in both lock files\n\nzvariant 5.15.2 requires zvariant_utils 4.2.1 or newer, which both lock files\nlacked, so every cargo command failed before a check began. Both hold it now;\nthe rest of the family already matched what a fresh resolution selects.\n\nSigned-off-by: J.W. Jonkers <info@jorisjonkers.dev>\n\n---------\n\nSigned-off-by: J.W. Jonkers <info@jorisjonkers.dev>\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>\nCo-authored-by: J.W. Jonkers <info@jorisjonkers.dev>",
+          "timestamp": "2026-12-30T10:05:26Z",
+          "tree_id": "16bea50c267044ae95ff14dffee040f7b20c833d",
+          "url": "https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/commit/8c4c52a9ad73b75598cc975b04cb3291e9c6726e"
+        },
+        "date": 1798625470455,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "sort/small",
+            "value": 1.342711,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/medium",
+            "value": 6.1168450000000005,
+            "unit": "ms"
+          },
+          {
+            "name": "sort/ttw-sized",
+            "value": 26.968807,
+            "unit": "ms"
+          },
+          {
+            "name": "plugin-headers/ttw-sized",
+            "value": 1.498729,
+            "unit": "ms"
+          },
+          {
+            "name": "install/zip",
+            "value": 5.049967,
             "unit": "ms"
           }
         ]
